@@ -110,8 +110,8 @@ final class PmsBackupRestoreManager {
       LocalPmsRepository.verifyEncryptedSnapshot(database, databaseKey);
       writeJournal(journal, "VALIDATED", stage.getName(), hadDatabase ? rollback.getName() : "", hadDatabase);
 
-      if (rollback.exists()) deleteIfPresent(rollback);
-      journal.delete();
+      // Keep the rollback point until the Capacitor repository has reopened and
+      // passed its own startup/domain integrity checks. The plugin finalizes it.
     } catch (Exception failure) {
       Exception rollbackFailure = null;
       try {
@@ -129,6 +129,61 @@ final class PmsBackupRestoreManager {
         throw new IllegalStateException("Restore failed and the previous database could not be fully restored. Keep the app closed and preserve the database directory.", failure);
       }
       throw failure;
+    }
+  }
+
+  static synchronized void finalizeRestore(Context context) throws Exception {
+    File database = context.getDatabasePath(DATABASE_NAME).getCanonicalFile();
+    File directory = database.getParentFile();
+    AtomicFile journal = new AtomicFile(new File(directory, JOURNAL_NAME));
+    if (!journal.exists()) return;
+    JSONObject state = readJournal(journal);
+    if (!"VALIDATED".equals(state.optString("phase", ""))) {
+      throw new SecurityException("Cannot finalize a restore that has not passed SQLCipher validation.");
+    }
+    String rollbackName = state.optString("rollback", "");
+    File rollback = rollbackName.isEmpty() ? null : safeChild(directory, rollbackName, "aurelia-pms.rollback-");
+    String stageName = state.optString("stage", "");
+    File stage = stageName.isEmpty() ? null : safeChild(directory, stageName, "aurelia-pms.restore-");
+    if (rollback != null) deleteIfPresent(rollback);
+    if (stage != null) deleteIfPresent(stage);
+    journal.delete();
+  }
+
+  static synchronized void rollbackValidatedRestore(Context context) throws Exception {
+    File database = context.getDatabasePath(DATABASE_NAME).getCanonicalFile();
+    File directory = database.getParentFile();
+    AtomicFile journal = new AtomicFile(new File(directory, JOURNAL_NAME));
+    if (!journal.exists()) return;
+    JSONObject state = readJournal(journal);
+    if (!"VALIDATED".equals(state.optString("phase", ""))) {
+      recoverInterruptedSwap(context);
+      return;
+    }
+    String rollbackName = state.optString("rollback", "");
+    File rollback = rollbackName.isEmpty() ? null : safeChild(directory, rollbackName, "aurelia-pms.rollback-");
+    if (rollback != null && rollback.exists()) {
+      deleteIfPresent(database);
+      rename(rollback, database);
+    } else if (!state.optBoolean("hadDatabase", false)) {
+      deleteIfPresent(database);
+    } else {
+      throw new SecurityException("The pre-restore rollback database is unavailable.");
+    }
+    deleteSidecars(database);
+    journal.delete();
+  }
+
+  private static JSONObject readJournal(AtomicFile journal) throws Exception {
+    try (FileInputStream input = journal.openRead();
+         java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream()) {
+      byte[] buffer = new byte[4096];
+      int read;
+      while ((read = input.read(buffer)) != -1) {
+        if (bytes.size() + read > 8192) throw new SecurityException("Restore journal exceeds its size limit.");
+        bytes.write(buffer, 0, read);
+      }
+      return new JSONObject(bytes.toString("UTF-8"));
     }
   }
 
