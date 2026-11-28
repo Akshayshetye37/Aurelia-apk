@@ -121,10 +121,11 @@ test('SQLCipher dependencies are inserted idempotently and native plugin is regi
   assert.doesNotMatch(patch, /\beval\s*\(/);
 });
 
-test('native repository opens lazily so an unavailable key does not crash app startup', () => {
-  assert.match(plugin, /load\(\) \{ super\.load\(\); \}/);
+test('native repository opens lazily and recovers an interrupted SQLCipher restore before access', () => {
+  assert.match(plugin, /load\(\) \{ super\.load\(\); activeInstance = this; \}/);
   assert.match(plugin, /private synchronized LocalPmsRepository repository\(\)/);
-  assert.match(plugin, /if \(repository == null\) repository = new LocalPmsRepository\(getContext\(\)\)/);
+  assert.match(plugin, /PmsBackupRestoreManager\.recoverInterruptedSwap\(getContext\(\)\)/);
+  assert.match(plugin, /repository = new LocalPmsRepository\(getContext\(\)\)/);
 });
 
 test('native actions use the scoped Capacitor bridge, not frame-exposed JavascriptInterface', () => {
