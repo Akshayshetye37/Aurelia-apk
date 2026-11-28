@@ -271,26 +271,18 @@ public class MainActivity extends BridgeActivity {
     js("window.aureliaNativeBackupFolderResult && window.aureliaNativeBackupFolderResult(" + q(id) + "," + ok + "," + q(message) + ")");
   }
   private void backupResult(String id, boolean ok, String error) {
-    js("window.aureliaNativeDeviceBackupResult && window.aureliaNativeDeviceBackupResult(" + q(id) + "," + ok + "," + q(error) + ")");
+    backupResult(id, ok, error, "");
   }
-  private void recoveryResult(String id, boolean ok, String payload, String fileName) {
-    js("window.aureliaNativeRecoveryBackupResult && window.aureliaNativeRecoveryBackupResult(" + q(id) + "," + ok + "," + q(payload) + "," + q(fileName) + ")");
+  private void backupResult(String id, boolean ok, String error, String fileName) {
+    js("window.aureliaNativeDeviceBackupResult && window.aureliaNativeDeviceBackupResult(" + q(id) + "," + ok + "," + q(error) + "," + q(fileName) + ")");
   }
-  private boolean hasBackupForHash(String dataHash) throws Exception {
+  private void recoveryResult(String id, boolean ok, String message, String fileName) {
+    js("window.aureliaNativeEncryptedRestoreResult && window.aureliaNativeEncryptedRestoreResult(" + q(id) + "," + ok + "," + q(message) + "," + q(fileName) + ")");
+  }
+  private boolean hasBackupForHash(String ignoredDataHash) {
     String saved = prefs.getString("backup_tree_uri", "");
     if (saved.isEmpty()) return false;
-    Uri tree = Uri.parse(saved);
-    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-    String[] projection = { DocumentsContract.Document.COLUMN_DISPLAY_NAME };
-    try (Cursor cursor = getContentResolver().query(children, projection, null, null, null)) {
-      if (cursor == null) throw new IllegalStateException("The selected backup folder cannot be read.");
-      int nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
-      while (cursor.moveToNext()) {
-        String name = cursor.getString(nameCol);
-        if (name != null && name.startsWith("aurelia-backup-") && name.endsWith("-" + dataHash + ".json")) return true;
-      }
-    }
-    return false;
+    return PmsBackupService.hasBackup(this, Uri.parse(saved));
   }
   private JSONObject readLatestBackupFromSelectedFolder(String excludedJson) throws Exception {
     String saved = prefs.getString("backup_tree_uri", "");
@@ -795,26 +787,13 @@ public class MainActivity extends BridgeActivity {
           final boolean folderSelected = selected, matchingBackupExists = backupExists;
           js("window.aureliaNativeDeviceBackupStatusResult && window.aureliaNativeDeviceBackupStatusResult(" + q(requestId) + "," + folderSelected + "," + matchingBackupExists + ")");
         } else if ("recoverLatestBackup".equals(type)) {
-          final String excluded = obj.optJSONArray("exclude") == null ? "[]" : obj.optJSONArray("exclude").toString();
-          backupExecutor.execute(() -> {
-            try {
-              JSONObject result = readLatestBackupFromSelectedFolder(excluded);
-              recoveryResult(requestId, true, result.optString("payload", ""), result.optString("name", ""));
-            } catch (Exception e) { recoveryResult(requestId, false, e.getMessage() == null ? "Could not read a backup from the selected folder." : e.getMessage(), ""); }
-          });
-        } else if ("backupDeviceNow".equals(type)) {
-          final String name = obj.optString("name", "aurelia-backup.json");
-          final String payload = obj.optString("payload", "");
           final String folderUri = prefs.getString("backup_tree_uri", "");
-          if (folderUri.isEmpty()) {
-            runOnUiThread(() -> saveDocument(requestId, name, "application/json", payload.getBytes(StandardCharsets.UTF_8), true));
-          } else {
-            backupExecutor.execute(() -> {
-              String error = writeToSelectedFolder(name, payload, requestId);
-              boolean saved = error == null || error.startsWith("WARN:");
-              backupResult(requestId, saved, error == null ? "" : error);
-            });
-          }
+          CapacitorPmsStoragePlugin.restoreLatestNativeBackup(folderUri,
+              (ok, fileName, error) -> recoveryResult(requestId, ok, error, fileName));
+        } else if ("backupDeviceNow".equals(type)) {
+          final String folderUri = prefs.getString("backup_tree_uri", "");
+          CapacitorPmsStoragePlugin.createNativeBackup(folderUri,
+              (ok, fileName, error) -> backupResult(requestId, ok, error, fileName));
         } else if ("openUrl".equals(type)) {
           String url = obj.optString("url", "");
           Uri target = Uri.parse(url);
