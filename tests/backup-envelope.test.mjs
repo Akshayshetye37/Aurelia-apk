@@ -96,11 +96,14 @@ test("backup key recovery client requires HTTPS and requests a fresh Firebase to
 });
 
 
-test("PMS UI export and restore paths accept only server-wrapped encrypted backup envelopes", async () => {
+test("PMS backup UI uses native SQLCipher backup and restore instead of server-wrapped JSON", async () => {
   const html = await (await import("node:fs/promises")).readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /const payload = await encryptBackupPayload\(snapshot\)/);
-  assert.match(html, /const snapshot = await decryptBackupPayload\(String\(payload \|\| ""\)\)/);
-  assert.match(html, /const parsed = await decryptBackupPayload\(txt\)/);
-  assert.match(html, /Encrypted backups require an authenticated Google owner session/);
-  assert.doesNotMatch(html, /return \{ payload: JSON\.stringify\(snapshot, null, 2\)/);
+  assert.match(html, /type: "backupDeviceNow"/);
+  assert.match(html, /type: "recoverLatestBackup"/);
+  assert.match(html, /window\.aureliaNativeEncryptedRestoreResult/);
+  assert.match(html, /Portable browser backup is disabled/);
+  assert.match(html, /Legacy JSON restore is disabled/);
+  assert.doesNotMatch(html, /encryptBackupPayload/);
+  assert.doesNotMatch(html, /decryptBackupPayload/);
+  assert.doesNotMatch(html, /AURELIA_BACKUP_KEY_SERVICE_URL/);
 });
