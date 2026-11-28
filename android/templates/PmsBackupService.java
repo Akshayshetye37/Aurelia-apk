@@ -323,7 +323,7 @@ final class PmsBackupService {
       identity.put("tenantId", "local_" + installation);
       identity.put("propertyId", "property_" + UUID.randomUUID().toString());
       identity.put("deviceId", "device_" + UUID.randomUUID().toString());
-      identity.put("createdAt", new java.util.Date().toInstant().toString());
+      identity.put("createdAt", String.valueOf(System.currentTimeMillis()));
       identity.put("scope", "LOCAL_ONLY");
       KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
       generator.init(new KeyGenParameterSpec.Builder(IDENTITY_ALIAS,
