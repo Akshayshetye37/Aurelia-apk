@@ -6,6 +6,9 @@ const archive = await readFile(new URL("../android/templates/PmsBackupArchive.ja
 const generator = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
 const envelope = await readFile(new URL("../src/security/backup-envelope.mjs", import.meta.url), "utf8");
 const repository = await readFile(new URL("../android/templates/LocalPmsRepository.java", import.meta.url), "utf8");
+const restoreManager = await readFile(new URL("../android/templates/PmsBackupRestoreManager.java", import.meta.url), "utf8");
+const backupService = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+const keyManager = await readFile(new URL("../android/templates/PmsBackupKeyManager.java", import.meta.url), "utf8");
 
 test("native backup archive uses Tink Streaming AEAD and consumes decrypting stream through authenticated EOF", () => {
   assert.match(archive, /com\.google\.crypto\.tink\.StreamingAead/);
@@ -38,10 +41,29 @@ test("Tink keyset is device-bound to Android Keystore and refuses plaintext or m
   assert.match(keyManager, /keysetExists/);
 });
 
-test("Android Gradle generation uses a real dependencies-block regex for Tink", () => {
-  const tinkBlock = generator.slice(generator.indexOf("com.google.crypto.tink:tink-android:"), generator.indexOf("if (!gradle.includes('androidx.biometric:biometric:'))"));
-  assert.match(tinkBlock, /gradle\.replace\(\/dependencies\\s\*\\\{/);
-  assert.doesNotMatch(tinkBlock, /dependencies\\\\s/);
+test("native backup key manager imports Tink Streaming AEAD classes from the 1.24 package", () => {
+  assert.ok(keyManager.includes("import com.google.crypto.tink.streamingaead.StreamingAeadConfig;"));
+  assert.ok(keyManager.includes("import com.google.crypto.tink.streamingaead.StreamingAeadKeyTemplates;"));
+  assert.match(keyManager, /static synchronized boolean hasKeyset/);
+});
+
+test("Android Gradle generation uses a valid dependencies-block regex", () => {
+  const slash = String.fromCharCode(92);
+  assert.ok(generator.includes("gradle.replace(/dependencies" + slash + "s*" + slash + "{/"));
+  assert.ok(!generator.includes("dependencies" + slash.repeat(2) + "s"));
+});
+
+test("restore journal uses Android AtomicFile APIs and a durable repository-validated commit marker", () => {
+  assert.ok(!restoreManager.includes("journal.exists()"));
+  assert.ok(restoreManager.includes("journal.getBaseFile().exists()"));
+  assert.ok(restoreManager.includes("if (\"VALIDATED\".equals(phase))"));
+  assert.ok(restoreManager.includes("writeJournal(journal, \"COMMITTED\""));
+  assert.ok(restoreManager.includes("if (\"COMMITTED\".equals(phase))"));
+});
+
+test("first backup identity initializes only when no prior device backup key material exists", () => {
+  assert.ok(backupService.includes("PmsBackupKeyManager.hasKeyset(context)"));
+  assert.ok(keyManager.includes("contains(KEYSET_NAME)"));
 });
 
 test("native SQLCipher backup snapshot is checkpointed, encrypted and integrity-verified", () => {

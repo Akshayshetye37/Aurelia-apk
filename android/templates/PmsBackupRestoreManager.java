@@ -29,7 +29,7 @@ final class PmsBackupRestoreManager {
     File directory = database.getParentFile();
     if (directory == null) throw new IOException("PMS database directory is unavailable.");
     AtomicFile journal = new AtomicFile(new File(directory, JOURNAL_NAME));
-    if (!journal.exists()) return;
+    if (!journal.getBaseFile().exists()) return;
 
     JSONObject state;
     try (FileInputStream input = journal.openRead();
@@ -43,6 +43,7 @@ final class PmsBackupRestoreManager {
       state = new JSONObject(bytes.toString("UTF-8"));
     }
 
+    if (state.optInt("version", -1) != 1) throw new SecurityException("Restore journal version is invalid.");
     String phase = state.optString("phase", "");
     String stageName = state.optString("stage", "");
     String rollbackName = state.optString("rollback", "");
@@ -54,15 +55,30 @@ final class PmsBackupRestoreManager {
       if (rollback != null && rollback.exists()) {
         deleteIfPresent(database);
         rename(rollback, database);
+      } else if (hadDatabase && !database.exists()) {
+        throw new SecurityException("Prepared restore lost both the live and rollback databases.");
       } else if (!hadDatabase && database.exists() && (stage == null || !stage.exists())) {
         // A first-time restore crashed after installing the staged database.
         deleteIfPresent(database);
       }
       if (stage != null) deleteIfPresent(stage);
     } else if ("VALIDATED".equals(phase)) {
+      // SQLCipher validation alone is not the commit point. The app must reopen
+      // the repository and pass domain integrity before finalizeRestore writes COMMITTED.
+      if (hadDatabase) {
+        if (rollback == null || !rollback.exists()) {
+          throw new SecurityException("Validated restore is missing its required rollback database.");
+        }
+        deleteIfPresent(database);
+        rename(rollback, database);
+      } else {
+        deleteIfPresent(database);
+      }
+      if (stage != null) deleteIfPresent(stage);
+    } else if ("COMMITTED".equals(phase)) {
       if (!database.exists()) {
         if (rollback == null || !rollback.exists()) {
-          throw new SecurityException("Validated restore has neither a live database nor a rollback database.");
+          throw new SecurityException("Committed restore has neither a live nor rollback database.");
         }
         rename(rollback, database);
       }
@@ -136,11 +152,15 @@ final class PmsBackupRestoreManager {
     File database = context.getDatabasePath(DATABASE_NAME).getCanonicalFile();
     File directory = database.getParentFile();
     AtomicFile journal = new AtomicFile(new File(directory, JOURNAL_NAME));
-    if (!journal.exists()) return;
+    if (!journal.getBaseFile().exists()) return;
     JSONObject state = readJournal(journal);
     if (!"VALIDATED".equals(state.optString("phase", ""))) {
-      throw new SecurityException("Cannot finalize a restore that has not passed SQLCipher validation.");
+      throw new SecurityException("Cannot finalize a restore that has not passed repository integrity validation.");
     }
+    // Durable commit marker must land before rollback deletion. A crash after
+    // this point keeps the newly reopened and domain-validated database.
+    writeJournal(journal, "COMMITTED", state.optString("stage", ""),
+        state.optString("rollback", ""), state.optBoolean("hadDatabase", false));
     String rollbackName = state.optString("rollback", "");
     File rollback = rollbackName.isEmpty() ? null : safeChild(directory, rollbackName, "aurelia-pms.rollback-");
     String stageName = state.optString("stage", "");
@@ -154,9 +174,10 @@ final class PmsBackupRestoreManager {
     File database = context.getDatabasePath(DATABASE_NAME).getCanonicalFile();
     File directory = database.getParentFile();
     AtomicFile journal = new AtomicFile(new File(directory, JOURNAL_NAME));
-    if (!journal.exists()) return;
+    if (!journal.getBaseFile().exists()) return;
     JSONObject state = readJournal(journal);
-    if (!"VALIDATED".equals(state.optString("phase", ""))) {
+    String phase = state.optString("phase", "");
+    if (!"VALIDATED".equals(phase)) {
       recoverInterruptedSwap(context);
       return;
     }

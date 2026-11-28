@@ -3,8 +3,8 @@ package com.aurelia.pms;
 import android.content.Context;
 import android.os.Build;
 import com.google.crypto.tink.StreamingAead;
-import com.google.crypto.tink.StreamingAeadConfig;
-import com.google.crypto.tink.StreamingAeadKeyTemplates;
+import com.google.crypto.tink.streamingaead.StreamingAeadConfig;
+import com.google.crypto.tink.streamingaead.StreamingAeadKeyTemplates;
 import com.google.crypto.tink.integration.android.AndroidKeysetManager;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -32,6 +32,11 @@ final class PmsBackupKeyManager {
   static synchronized StreamingAead getExisting(Context context)
       throws GeneralSecurityException, IOException {
     return load(context, false);
+  }
+
+  static synchronized boolean hasKeyset(Context context) {
+    return context != null && context.getApplicationContext()
+        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).contains(KEYSET_NAME);
   }
 
   private static StreamingAead load(Context context, boolean allowCreate)

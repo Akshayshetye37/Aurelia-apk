@@ -312,10 +312,11 @@ final class PmsBackupService {
     if (sealed == null) {
       KeyStore existingStore = KeyStore.getInstance("AndroidKeyStore");
       existingStore.load(null);
-      if (existingStore.containsAlias(IDENTITY_ALIAS)
-          || context.getDatabasePath("aurelia-pms.db").exists()) {
-        throw new SecurityException("The existing local PMS identity is missing; refusing to generate a replacement identity.");
+      if (existingStore.containsAlias(IDENTITY_ALIAS) || PmsBackupKeyManager.hasKeyset(context)) {
+        throw new SecurityException("The existing local PMS identity is missing while device backup keys remain; refusing to generate a replacement identity.");
       }
+      // A pre-backup installation may already have a database but no backup
+      // identity. Initialize once only when neither identity nor backup keyset exists.
       String installation = "ins_" + UUID.randomUUID().toString();
       JSONObject identity = new JSONObject();
       identity.put("schemaVersion", 1);
