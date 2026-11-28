@@ -39,6 +39,14 @@ final class PmsBackupKeyManager {
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).contains(KEYSET_NAME);
   }
 
+  static synchronized boolean hasAnyKeyMaterial(Context context)
+      throws GeneralSecurityException, IOException {
+    if (context == null) throw new IllegalArgumentException("Android context is required.");
+    KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+    store.load(null);
+    return hasKeyset(context) || store.containsAlias(MASTER_KEY_ALIAS);
+  }
+
   private static StreamingAead load(Context context, boolean allowCreate)
       throws GeneralSecurityException, IOException {
     if (context == null) throw new IllegalArgumentException("Android context is required.");
@@ -53,18 +61,16 @@ final class PmsBackupKeyManager {
       throw new GeneralSecurityException("This device has no backup keyset; cross-device key recovery is not available.");
     }
 
-    if (keysetExists) {
-      KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-      try {
-        store.load(null);
-        if (!store.containsAlias(MASTER_KEY_ALIAS)) {
-          throw new GeneralSecurityException("The Android Keystore backup master key is missing; refusing keyset replacement.");
-        }
-      } catch (GeneralSecurityException error) {
-        throw error;
-      } catch (Exception error) {
-        throw new GeneralSecurityException("Could not inspect the Android Keystore backup master key.", error);
-      }
+    KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+    boolean masterKeyExists;
+    try {
+      store.load(null);
+      masterKeyExists = store.containsAlias(MASTER_KEY_ALIAS);
+    } catch (Exception error) {
+      throw new GeneralSecurityException("Could not inspect the Android Keystore backup master key.", error);
+    }
+    if (keysetExists != masterKeyExists) {
+      throw new GeneralSecurityException("The Android Keystore backup key and encrypted Tink keyset are incomplete; refusing silent key replacement.");
     }
 
     StreamingAeadConfig.register();

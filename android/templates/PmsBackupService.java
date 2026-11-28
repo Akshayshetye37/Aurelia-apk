@@ -312,7 +312,7 @@ final class PmsBackupService {
     if (sealed == null) {
       KeyStore existingStore = KeyStore.getInstance("AndroidKeyStore");
       existingStore.load(null);
-      if (existingStore.containsAlias(IDENTITY_ALIAS) || PmsBackupKeyManager.hasKeyset(context)) {
+      if (existingStore.containsAlias(IDENTITY_ALIAS) || PmsBackupKeyManager.hasAnyKeyMaterial(context)) {
         throw new SecurityException("The existing local PMS identity is missing while device backup keys remain; refusing to generate a replacement identity.");
       }
       // A pre-backup installation may already have a database but no backup

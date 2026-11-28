@@ -45,6 +45,8 @@ test("native backup key manager imports Tink Streaming AEAD classes from the 1.2
   assert.ok(keyManager.includes("import com.google.crypto.tink.streamingaead.StreamingAeadConfig;"));
   assert.ok(keyManager.includes("import com.google.crypto.tink.streamingaead.StreamingAeadKeyTemplates;"));
   assert.match(keyManager, /static synchronized boolean hasKeyset/);
+  assert.match(keyManager, /static synchronized boolean hasAnyKeyMaterial/);
+  assert.match(keyManager, /keysetExists != masterKeyExists/);
 });
 
 test("Android Gradle generation uses a valid dependencies-block regex", () => {
@@ -62,7 +64,7 @@ test("restore journal uses Android AtomicFile APIs and a durable repository-vali
 });
 
 test("first backup identity initializes only when no prior device backup key material exists", () => {
-  assert.ok(backupService.includes("PmsBackupKeyManager.hasKeyset(context)"));
+  assert.ok(backupService.includes("PmsBackupKeyManager.hasAnyKeyMaterial(context)"));
   assert.ok(keyManager.includes("contains(KEYSET_NAME)"));
 });
 
