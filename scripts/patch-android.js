@@ -1,6 +1,3 @@
-  '-keep class com.aurelia.pms.PmsBackupKeyManager { *; }',
-  '-keep class com.aurelia.pms.PmsBackupRestoreManager { *; }',
-  '-keep class com.aurelia.pms.PmsBackupService { *; }',
 const fs = require('fs');
 const path = require('path');
 const { stripForbiddenPermissions, disableManifestBackup, hardenGroovyReleaseBuild } = require('./android-manifest-security.cjs');
@@ -163,6 +160,9 @@ const proguardRules = [
   '-keep class com.aurelia.pms.LocalPmsRepository { *; }',
   '-keep class com.aurelia.pms.PmsDatabaseKeyManager { *; }',
   '-keep class com.aurelia.pms.PmsUnlockManager { *; }',
+  '-keep class com.aurelia.pms.PmsBackupKeyManager { *; }',
+  '-keep class com.aurelia.pms.PmsBackupRestoreManager { *; }',
+  '-keep class com.aurelia.pms.PmsBackupService { *; }',
   '-keep class com.aurelia.pms.AureliaNativeActionsPlugin { *; }',
   '-keep class com.aurelia.pms.AureliaUPINotificationListener { *; }',
   '-keep class com.aurelia.pms.PayBridgeClient { *; }',
