@@ -86,8 +86,8 @@ if (fs.existsSync(appGradleGroovy)) {
       match + "\n    implementation 'androidx.sqlite:sqlite:2.7.0'");
   }
   if (!gradle.includes('com.google.crypto.tink:tink-android:')) {
-    gradle = gradle.replace(/dependencies\\s*\\{/, match =>
-      match + "\\n    implementation 'com.google.crypto.tink:tink-android:1.24.0'");
+    gradle = gradle.replace(/dependencies\s*\{/, match =>
+      match + "\n    implementation 'com.google.crypto.tink:tink-android:1.24.0'");
   }
   if (!gradle.includes('androidx.biometric:biometric:')) {
     gradle = gradle.replace(/dependencies\s*\{/, match =>
