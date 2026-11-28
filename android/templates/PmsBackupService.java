@@ -45,7 +45,6 @@ final class PmsBackupService {
   private static final String BACKUP_SUFFIX = ".aurelia-backup";
   private static final String IDENTITY_PREFS = "aurelia_local_identity_v1";
   private static final String IDENTITY_ALIAS = "aurelia.pms.local.identity.v1";
-  private static final String IDENTITY_AAD = "com.aurelia.pms|local.identity|v1";
 
   private PmsBackupService() {}
 
@@ -320,7 +319,6 @@ final class PmsBackupService {
       if (iv.length != 12 || ciphertext.length < 17) throw new SecurityException("The local PMS identity envelope is malformed.");
       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
       cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));
-      cipher.updateAAD(IDENTITY_AAD.getBytes(StandardCharsets.UTF_8));
       plaintext = cipher.doFinal(ciphertext);
       JSONObject identity = new JSONObject(new String(plaintext, StandardCharsets.UTF_8));
       String propertyId = identity.optString("propertyId", "");
@@ -390,12 +388,13 @@ final class PmsBackupService {
       String propertyId = new String(propertyBytes, StandardCharsets.UTF_8);
       String backupId = new String(idBytes, StandardCharsets.US_ASCII);
       if (!propertyId.matches("[A-Za-z0-9._:-]{1,128}")
-          || !backupId.matches("[0-9a-fA-F-]{36}")) {
+          || !backupId.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
         throw new SecurityException("Backup archive identity metadata is invalid.");
       }
       return new Header(propertyId, backupId, createdAt, schemaVersion, bytes.toByteArray());
     } finally {
       java.util.Arrays.fill(propertyBytes, (byte) 0);
+      if (idBytes != null) java.util.Arrays.fill(idBytes, (byte) 0);
     }
   }
 
