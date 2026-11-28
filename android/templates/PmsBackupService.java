@@ -5,6 +5,8 @@ import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.database.Cursor;
 import android.util.Base64;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
@@ -23,6 +25,7 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.UUID;
 import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import com.google.crypto.tink.StreamingAead;
@@ -303,8 +306,49 @@ final class PmsBackupService {
   }
 
   private static String localPropertyId(Context context) throws Exception {
-    String sealed = context.getSharedPreferences(IDENTITY_PREFS, Context.MODE_PRIVATE).getString("identity", null);
-    if (sealed == null) throw new SecurityException("The local PMS property identity is not initialized.");
+    android.content.SharedPreferences identityPrefs =
+        context.getSharedPreferences(IDENTITY_PREFS, Context.MODE_PRIVATE);
+    String sealed = identityPrefs.getString("identity", null);
+    if (sealed == null) {
+      KeyStore existingStore = KeyStore.getInstance("AndroidKeyStore");
+      existingStore.load(null);
+      if (existingStore.containsAlias(IDENTITY_ALIAS)
+          || context.getDatabasePath("aurelia-pms.db").exists()) {
+        throw new SecurityException("The existing local PMS identity is missing; refusing to generate a replacement identity.");
+      }
+      String installation = "ins_" + UUID.randomUUID().toString();
+      JSONObject identity = new JSONObject();
+      identity.put("schemaVersion", 1);
+      identity.put("installationId", installation);
+      identity.put("tenantId", "local_" + installation);
+      identity.put("propertyId", "property_" + UUID.randomUUID().toString());
+      identity.put("deviceId", "device_" + UUID.randomUUID().toString());
+      identity.put("createdAt", new java.util.Date().toInstant().toString());
+      identity.put("scope", "LOCAL_ONLY");
+      KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+      generator.init(new KeyGenParameterSpec.Builder(IDENTITY_ALIAS,
+          KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+          .setKeySize(256)
+          .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+          .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+          .setRandomizedEncryptionRequired(true)
+          .build());
+      SecretKey newKey = generator.generateKey();
+      Cipher identityCipher = Cipher.getInstance("AES/GCM/NoPadding");
+      identityCipher.init(Cipher.ENCRYPT_MODE, newKey);
+      byte[] iv = identityCipher.getIV();
+      byte[] encrypted = identityCipher.doFinal(identity.toString().getBytes(StandardCharsets.UTF_8));
+      try {
+        sealed = Base64.encodeToString(iv, Base64.NO_WRAP) + ":" +
+            Base64.encodeToString(encrypted, Base64.NO_WRAP);
+        if (!identityPrefs.edit().putString("identity", sealed).commit()) {
+          throw new IllegalStateException("Could not persist the local PMS identity.");
+        }
+      } finally {
+        java.util.Arrays.fill(iv, (byte) 0);
+        java.util.Arrays.fill(encrypted, (byte) 0);
+      }
+    }
     String[] parts = sealed.split(":", 2);
     if (parts.length != 2) throw new SecurityException("The local PMS property identity envelope is invalid.");
     KeyStore store = KeyStore.getInstance("AndroidKeyStore");
