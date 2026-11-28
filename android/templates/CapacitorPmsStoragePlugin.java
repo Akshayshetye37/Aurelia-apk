@@ -12,6 +12,7 @@ import androidx.fragment.app.FragmentActivity;
 import java.util.concurrent.Executor;
 import android.database.sqlite.SQLiteFullException;
 import android.provider.Settings;
+import android.net.Uri;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.concurrent.ExecutorService;
@@ -31,22 +32,118 @@ import javax.crypto.spec.GCMParameterSpec;
 /** Promise boundary for the complete local SQLite repository contract. */
 @CapacitorPlugin(name = "CapacitorPmsStorage")
 public final class CapacitorPmsStoragePlugin extends Plugin {
+  private static volatile CapacitorPmsStoragePlugin activeInstance;
+  interface NativeBackupCallback { void onResult(boolean success, String fileName, String message); }
+
   private final ExecutorService io = Executors.newSingleThreadExecutor();
   private volatile LocalPmsRepository repository;
   private boolean databaseAuthInFlight = false;
 
-  @Override public void load() { super.load(); }
+  @Override public void load() { super.load(); activeInstance = this; }
 
   private synchronized LocalPmsRepository repository() {
-    if (repository == null) repository = new LocalPmsRepository(getContext());
+    if (repository == null) {
+      try { PmsBackupRestoreManager.recoverInterruptedSwap(getContext()); }
+      catch (Exception recoveryError) { throw new IllegalStateException("PMS restore journal recovery failed; database access is blocked.", recoveryError); }
+      repository = new LocalPmsRepository(getContext());
+    }
     return repository;
   }
   @Override protected void handleOnDestroy() {
     synchronized (this) { if (repository != null) { repository.close(); repository = null; } }
+    if (activeInstance == this) activeInstance = null;
     // Activity/bridge recreation must not relock a process-scoped authenticated DEK.
     // Process death clears the static key material; explicit lockDatabase() clears it earlier.
     io.shutdown();
     super.handleOnDestroy();
+  }
+
+  static void createNativeBackup(String treeUri, NativeBackupCallback callback) {
+    CapacitorPmsStoragePlugin instance = activeInstance;
+    if (instance == null) { callback.onResult(false, "", "Native PMS storage is not ready."); return; }
+    instance.io.execute(() -> {
+      try {
+        if (!PmsUnlockManager.isUnlocked()) throw new SecurityException("Unlock Aurelia PMS with the Android screen lock before creating a backup.");
+        if (treeUri == null || treeUri.isEmpty()) throw new IllegalArgumentException("Select a backup folder before creating a backup.");
+        JSONObject result = PmsBackupService.createBackup(instance.getContext(),
+            instance.repository(), Uri.parse(treeUri));
+        callback.onResult(true, result.optString("fileName", ""), "");
+      } catch (Exception error) {
+        callback.onResult(false, "", safeBackupError(error, false));
+      }
+    });
+  }
+
+  static void restoreLatestNativeBackup(String treeUri, NativeBackupCallback callback) {
+    CapacitorPmsStoragePlugin instance = activeInstance;
+    if (instance == null) { callback.onResult(false, "", "Native PMS storage is not ready."); return; }
+    instance.io.execute(() -> {
+      byte[] databaseKey = null;
+      LocalPmsRepository restoredRepository = null;
+      boolean liveRepositoryClosed = false;
+      try {
+        if (!PmsUnlockManager.isUnlocked()) throw new SecurityException("Unlock Aurelia PMS with the Android screen lock before restoring a backup.");
+        if (treeUri == null || treeUri.isEmpty()) throw new IllegalArgumentException("Select the backup folder before restoring.");
+        android.content.Context context = instance.getContext();
+        LocalPmsRepository current = instance.repository();
+        databaseKey = PmsDatabaseKeyManager.requireUnlockedDatabaseKey(context);
+        current.checkpointAndCloseForRestore();
+        synchronized (instance) { instance.repository = null; liveRepositoryClosed = true; }
+
+        JSONObject result = PmsBackupService.restoreLatestBackup(context, Uri.parse(treeUri), databaseKey);
+        restoredRepository = new LocalPmsRepository(context);
+        JSONObject integrity = restoredRepository.storageIntegrityCheck();
+        if (!integrity.optBoolean("ok", false)) {
+          restoredRepository.close();
+          restoredRepository = null;
+          PmsBackupRestoreManager.rollbackValidatedRestore(context);
+          throw new SecurityException("Restored PMS database failed native storage integrity validation.");
+        }
+        synchronized (instance) { instance.repository = restoredRepository; }
+        try {
+          PmsBackupRestoreManager.finalizeRestore(context);
+        } catch (Exception cleanupError) {
+          android.util.Log.w("AureliaBackup", "Verified restore succeeded; rollback cleanup will be retried on next process start.");
+        }
+        callback.onResult(true, result.optString("fileName", ""), "");
+      } catch (Exception error) {
+        if (restoredRepository != null) {
+          try { restoredRepository.close(); } catch (Exception ignored) { }
+          restoredRepository = null;
+        }
+        try {
+          android.content.Context context = instance.getContext();
+          PmsBackupRestoreManager.rollbackValidatedRestore(context);
+          PmsBackupRestoreManager.recoverInterruptedSwap(context);
+          if (liveRepositoryClosed) {
+            synchronized (instance) {
+              if (instance.repository == null) instance.repository = new LocalPmsRepository(context);
+            }
+          }
+        } catch (Exception rollbackError) {
+          error.addSuppressed(rollbackError);
+          callback.onResult(false, "", "Restore failed and rollback recovery needs attention. Keep Aurelia PMS closed and preserve its app data.");
+          if (databaseKey != null) java.util.Arrays.fill(databaseKey, (byte) 0);
+          return;
+        }
+        callback.onResult(false, "", safeBackupError(error, true));
+      } finally {
+        if (databaseKey != null) java.util.Arrays.fill(databaseKey, (byte) 0);
+      }
+    });
+  }
+
+  private static String safeBackupError(Exception error, boolean restore) {
+    if (error instanceof SecurityException) {
+      return restore ? "Restore verification or device-key validation failed. The existing PMS database was retained."
+          : "Backup security verification failed. No backup was published.";
+    }
+    if (error instanceof IllegalArgumentException) {
+      String message = error.getMessage();
+      return message == null ? "Backup request is invalid." : message;
+    }
+    return restore ? "Native encrypted restore failed. The previous PMS database was retained."
+        : "Native encrypted backup failed. Check the selected folder permission and available storage.";
   }
 
   @PluginMethod public void getOrCreateLocalIdentity(PluginCall call) {
