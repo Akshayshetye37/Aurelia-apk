@@ -1,0 +1,441 @@
+package com.aurelia.pms;
+
+import android.content.Context;
+import android.net.Uri;
+import android.provider.DocumentsContract;
+import android.database.Cursor;
+import android.util.Base64;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.UUID;
+import javax.crypto.Cipher;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+import com.google.crypto.tink.StreamingAead;
+import org.json.JSONObject;
+
+/**
+ * Same-device encrypted SQLCipher backup over the owner-selected SAF tree.
+ *
+ * The archive keyset and SQLCipher DEK are device-bound. This implementation
+ * deliberately rejects a restore when those original device keys are absent.
+ */
+final class PmsBackupService {
+  private static final byte[] MAGIC = "AURELIA1".getBytes(StandardCharsets.US_ASCII);
+  private static final int FORMAT_VERSION = 1;
+  private static final int DATABASE_SCHEMA_VERSION = 8;
+  private static final long MAX_DATABASE_BYTES = 512L * 1024L * 1024L;
+  private static final long MAX_ARCHIVE_BYTES = MAX_DATABASE_BYTES + 64L * 1024L * 1024L;
+  private static final int COPY_BUFFER_BYTES = 64 * 1024;
+  private static final String BACKUP_PREFIX = "aurelia-pms-backup-";
+  private static final String BACKUP_SUFFIX = ".aurelia-backup";
+  private static final String IDENTITY_PREFS = "aurelia_local_identity_v1";
+  private static final String IDENTITY_ALIAS = "aurelia.pms.local.identity.v1";
+  private static final String IDENTITY_AAD = "com.aurelia.pms|local.identity|v1";
+
+  private PmsBackupService() {}
+
+  static JSONObject createBackup(Context context, LocalPmsRepository repository, Uri tree)
+      throws Exception {
+    requireTree(context, tree);
+    String propertyId = localPropertyId(context);
+    String backupId = UUID.randomUUID().toString();
+    long createdAt = System.currentTimeMillis();
+    byte[] header = encodeHeader(propertyId, backupId, createdAt, DATABASE_SCHEMA_VERSION);
+    File snapshot = new File(context.getCacheDir(), "aurelia-pms-snapshot-" + backupId + ".db");
+    File archive = new File(context.getCacheDir(), "aurelia-pms-archive-" + backupId + ".tmp");
+    File verifyDb = new File(context.getCacheDir(), "aurelia-pms-verify-" + backupId + ".db");
+    Uri stageDocument = null;
+    Uri publishedDocument = null;
+    String finalName = BACKUP_PREFIX + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT)
+        .format(new Date(createdAt)) + "-" + backupId.substring(0, 8) + BACKUP_SUFFIX;
+    try {
+      repository.exportEncryptedSnapshot(snapshot);
+      if (snapshot.length() > MAX_DATABASE_BYTES) {
+        throw new SecurityException("PMS database exceeds the configured backup size limit.");
+      }
+      StreamingAead primitive = PmsBackupKeyManager.getOrCreate(context);
+      try (InputStream input = new BufferedInputStream(new FileInputStream(snapshot));
+           OutputStream output = new BufferedOutputStream(new FileOutputStream(archive))) {
+        output.write(header);
+        output.flush();
+        PmsBackupArchive.encrypt(input, output, primitive, header, MAX_DATABASE_BYTES);
+      }
+      if (!archive.isFile() || archive.length() <= header.length || archive.length() > MAX_ARCHIVE_BYTES) {
+        throw new SecurityException("Encrypted PMS backup archive size is invalid.");
+      }
+
+      Uri root = treeRoot(context, tree);
+      String stageName = "." + finalName + ".staging-" + backupId;
+      stageDocument = DocumentsContract.createDocument(context.getContentResolver(), root,
+          "application/vnd.aurelia.pms-backup", stageName);
+      if (stageDocument == null) throw new IllegalStateException("Could not create a staging file in the selected backup folder.");
+      copyFileToDocument(context, archive, stageDocument, MAX_ARCHIVE_BYTES);
+
+      File stageReadback = new File(context.getCacheDir(), "aurelia-pms-readback-" + backupId + ".tmp");
+      try {
+        copyDocumentToFile(context, stageDocument, stageReadback, MAX_ARCHIVE_BYTES);
+        verifyArchive(context, stageReadback, propertyId, verifyDb, snapshot);
+      } finally {
+        deletePrivate(stageReadback);
+        deletePrivate(verifyDb);
+      }
+
+      try {
+        publishedDocument = DocumentsContract.renameDocument(context.getContentResolver(), stageDocument, finalName);
+      } catch (Exception renameUnsupported) {
+        publishedDocument = null;
+      }
+      if (publishedDocument == null) {
+        publishedDocument = DocumentsContract.createDocument(context.getContentResolver(), root,
+            "application/vnd.aurelia.pms-backup", finalName);
+        if (publishedDocument == null) throw new IllegalStateException("Could not publish the verified PMS backup.");
+        copyFileToDocument(context, archive, publishedDocument, MAX_ARCHIVE_BYTES);
+      }
+      File publishedReadback = new File(context.getCacheDir(), "aurelia-pms-published-" + backupId + ".tmp");
+      File publishedDb = new File(context.getCacheDir(), "aurelia-pms-published-db-" + backupId + ".db");
+      try {
+        copyDocumentToFile(context, publishedDocument, publishedReadback, MAX_ARCHIVE_BYTES);
+        verifyArchive(context, publishedReadback, propertyId, publishedDb, snapshot);
+      } finally {
+        deletePrivate(publishedReadback);
+        deletePrivate(publishedDb);
+      }
+      if (!publishedDocument.equals(stageDocument)) deleteDocumentQuiet(context, stageDocument);
+
+      JSONObject result = new JSONObject();
+      result.put("fileName", finalName);
+      result.put("backupId", backupId);
+      result.put("propertyId", propertyId);
+      result.put("createdAt", createdAt);
+      result.put("encrypted", true);
+      result.put("verified", true);
+      result.put("databaseBytes", snapshot.length());
+      return result;
+    } catch (Exception error) {
+      if (publishedDocument != null) deleteDocumentQuiet(context, publishedDocument);
+      if (stageDocument != null) deleteDocumentQuiet(context, stageDocument);
+      throw error;
+    } finally {
+      java.util.Arrays.fill(header, (byte) 0);
+      deletePrivate(snapshot);
+      deletePrivate(archive);
+      deletePrivate(verifyDb);
+    }
+  }
+
+  static JSONObject restoreLatestBackup(Context context, Uri tree, byte[] databaseKey)
+      throws Exception {
+    requireTree(context, tree);
+    if (databaseKey == null || databaseKey.length != 32) {
+      throw new SecurityException("The unlocked SQLCipher database key is unavailable.");
+    }
+    String expectedPropertyId = localPropertyId(context);
+    Uri selected = findLatestBackup(context, tree);
+    String fileName = queryDisplayName(context, selected);
+    File stage = new File(context.getCacheDir(), "aurelia-pms-restore-" + UUID.randomUUID() + ".db");
+    try (InputStream raw = context.getContentResolver().openInputStream(selected)) {
+      if (raw == null) throw new IllegalStateException("The selected backup file could not be opened.");
+      DataInputStream input = new DataInputStream(new BufferedInputStream(raw));
+      Header header = readHeader(input);
+      if (!expectedPropertyId.equals(header.propertyId)) {
+        throw new SecurityException("This backup belongs to a different local property identity.");
+      }
+      if (header.schemaVersion != DATABASE_SCHEMA_VERSION) {
+        throw new SecurityException("This backup uses an unsupported SQLCipher database schema version.");
+      }
+      StreamingAead primitive = PmsBackupKeyManager.getExisting(context);
+      PmsBackupArchive.Verification verification;
+      try (FileOutputStream output = new FileOutputStream(stage)) {
+        verification = PmsBackupArchive.decryptAndVerify(input, output, primitive,
+            header.associatedData, MAX_DATABASE_BYTES);
+        output.getFD().sync();
+      }
+      if (verification.plaintextBytes < 4096L || !stage.isFile()) {
+        throw new SecurityException("Decrypted SQLCipher backup is incomplete.");
+      }
+      LocalPmsRepository.verifyEncryptedSnapshot(stage, databaseKey);
+      PmsBackupRestoreManager.restoreDatabase(context, stage, databaseKey);
+
+      JSONObject result = new JSONObject();
+      result.put("fileName", fileName);
+      result.put("backupId", header.backupId);
+      result.put("createdAt", header.createdAt);
+      result.put("restored", true);
+      result.put("databaseBytes", verification.plaintextBytes);
+      return result;
+    } finally {
+      deletePrivate(stage);
+    }
+  }
+
+  static boolean hasBackup(Context context, Uri tree) {
+    try { return findLatestBackup(context, tree) != null; }
+    catch (Exception unavailable) { return false; }
+  }
+
+  private static void verifyArchive(Context context, File archive, String expectedPropertyId,
+      File decrypted, File expectedSnapshot) throws Exception {
+    try (InputStream raw = new BufferedInputStream(new FileInputStream(archive))) {
+      DataInputStream input = new DataInputStream(raw);
+      Header header = readHeader(input);
+      if (!expectedPropertyId.equals(header.propertyId)) throw new SecurityException("Backup property identity changed during read-back.");
+      StreamingAead primitive = PmsBackupKeyManager.getExisting(context);
+      PmsBackupArchive.Verification verification;
+      try (FileOutputStream output = new FileOutputStream(decrypted)) {
+        verification = PmsBackupArchive.decryptAndVerify(input, output, primitive,
+            header.associatedData, MAX_DATABASE_BYTES);
+        output.getFD().sync();
+      }
+      if (verification.plaintextBytes != expectedSnapshot.length()
+          || !verification.sha256.equals(sha256(expectedSnapshot))
+          || !verification.sha256.equals(sha256(decrypted))) {
+        throw new SecurityException("Encrypted backup read-back did not match the SQLCipher snapshot.");
+      }
+    }
+  }
+
+  private static Uri findLatestBackup(Context context, Uri tree) throws Exception {
+    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
+        tree, DocumentsContract.getTreeDocumentId(tree));
+    String[] projection = {
+      DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+      DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+      DocumentsContract.Document.COLUMN_LAST_MODIFIED
+    };
+    Uri latest = null;
+    long latestModified = Long.MIN_VALUE;
+    try (Cursor cursor = context.getContentResolver().query(children, projection, null, null, null)) {
+      if (cursor == null) throw new IllegalStateException("The selected backup folder cannot be listed.");
+      int idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+      int nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+      int modifiedColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED);
+      while (cursor.moveToNext()) {
+        String name = cursor.getString(nameColumn);
+        if (name == null || !name.startsWith(BACKUP_PREFIX) || !name.endsWith(BACKUP_SUFFIX)) continue;
+        long modified = modifiedColumn >= 0 && !cursor.isNull(modifiedColumn) ? cursor.getLong(modifiedColumn) : 0L;
+        if (latest == null || modified > latestModified) {
+          latestModified = modified;
+          latest = DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(idColumn));
+        }
+      }
+    }
+    if (latest == null) throw new IllegalStateException("No native encrypted Aurelia PMS backup exists in the selected folder.");
+    return latest;
+  }
+
+  private static String queryDisplayName(Context context, Uri document) throws Exception {
+    try (Cursor cursor = context.getContentResolver().query(document,
+        new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+      if (cursor == null || !cursor.moveToFirst()) throw new IllegalStateException("Backup file metadata is unavailable.");
+      return cursor.getString(0);
+    }
+  }
+
+  private static void copyFileToDocument(Context context, File source, Uri destination, long limit)
+      throws Exception {
+    try (InputStream input = new FileInputStream(source);
+         OutputStream output = context.getContentResolver().openOutputStream(destination, "wt")) {
+      if (output == null) throw new IllegalStateException("Selected backup provider refused a writable stream.");
+      copyBounded(input, output, limit);
+      output.flush();
+    }
+  }
+
+  private static void copyDocumentToFile(Context context, Uri source, File destination, long limit)
+      throws Exception {
+    try (InputStream input = context.getContentResolver().openInputStream(source);
+         FileOutputStream output = new FileOutputStream(destination)) {
+      if (input == null) throw new IllegalStateException("Selected backup provider refused a readable stream.");
+      copyBounded(input, output, limit);
+      output.flush();
+      output.getFD().sync();
+    }
+  }
+
+  private static void copyBounded(InputStream input, OutputStream output, long limit) throws Exception {
+    byte[] buffer = new byte[COPY_BUFFER_BYTES];
+    long total = 0L;
+    try {
+      int read;
+      while ((read = input.read(buffer)) != -1) {
+        if (read == 0) continue;
+        if (total > limit - read) throw new SecurityException("Backup file exceeds its configured size limit.");
+        total += read;
+        output.write(buffer, 0, read);
+      }
+    } finally {
+      java.util.Arrays.fill(buffer, (byte) 0);
+    }
+  }
+
+  private static void requireTree(Context context, Uri tree) throws Exception {
+    if (context == null || tree == null || !"content".equalsIgnoreCase(tree.getScheme())
+        || !DocumentsContract.isTreeUri(tree)) {
+      throw new IllegalArgumentException("Select an Android Storage Access Framework backup folder first.");
+    }
+    boolean granted = false;
+    for (android.content.UriPermission permission : context.getContentResolver().getPersistedUriPermissions()) {
+      if (tree.equals(permission.getUri()) && permission.isReadPermission() && permission.isWritePermission()) {
+        granted = true;
+        break;
+      }
+    }
+    if (!granted) throw new SecurityException("The selected backup folder permission was revoked; select the folder again.");
+    treeRoot(context, tree);
+  }
+
+  private static Uri treeRoot(Context context, Uri tree) {
+    return DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+  }
+
+  private static String localPropertyId(Context context) throws Exception {
+    String sealed = context.getSharedPreferences(IDENTITY_PREFS, Context.MODE_PRIVATE).getString("identity", null);
+    if (sealed == null) throw new SecurityException("The local PMS property identity is not initialized.");
+    String[] parts = sealed.split(":", 2);
+    if (parts.length != 2) throw new SecurityException("The local PMS property identity envelope is invalid.");
+    KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+    store.load(null);
+    KeyStore.Entry entry = store.getEntry(IDENTITY_ALIAS, null);
+    if (!(entry instanceof KeyStore.SecretKeyEntry)) throw new SecurityException("The local PMS identity Keystore key is missing.");
+    SecretKey key = ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+    byte[] iv = Base64.decode(parts[0], Base64.NO_WRAP);
+    byte[] ciphertext = Base64.decode(parts[1], Base64.NO_WRAP);
+    byte[] plaintext = null;
+    try {
+      if (iv.length != 12 || ciphertext.length < 17) throw new SecurityException("The local PMS identity envelope is malformed.");
+      Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+      cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));
+      cipher.updateAAD(IDENTITY_AAD.getBytes(StandardCharsets.UTF_8));
+      plaintext = cipher.doFinal(ciphertext);
+      JSONObject identity = new JSONObject(new String(plaintext, StandardCharsets.UTF_8));
+      String propertyId = identity.optString("propertyId", "");
+      if (!propertyId.matches("[A-Za-z0-9._:-]{1,128}")) throw new SecurityException("The local PMS property identity is invalid.");
+      return propertyId;
+    } finally {
+      java.util.Arrays.fill(iv, (byte) 0);
+      java.util.Arrays.fill(ciphertext, (byte) 0);
+      if (plaintext != null) java.util.Arrays.fill(plaintext, (byte) 0);
+    }
+  }
+
+  private static byte[] encodeHeader(String propertyId, String backupId, long createdAt, int schemaVersion)
+      throws Exception {
+    byte[] property = propertyId.getBytes(StandardCharsets.UTF_8);
+    byte[] id = backupId.getBytes(StandardCharsets.US_ASCII);
+    if (property.length < 1 || property.length > 256 || id.length != 36) {
+      throw new IllegalArgumentException("PMS backup metadata is invalid.");
+    }
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream(64 + property.length);
+    try (DataOutputStream output = new DataOutputStream(bytes)) {
+      output.write(MAGIC);
+      output.writeInt(FORMAT_VERSION);
+      output.writeLong(createdAt);
+      output.writeInt(schemaVersion);
+      output.writeShort(property.length);
+      output.write(property);
+      output.writeShort(id.length);
+      output.write(id);
+      output.flush();
+    }
+    return bytes.toByteArray();
+  }
+
+  private static Header readHeader(DataInputStream input) throws Exception {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream(320);
+    DataOutputStream copy = new DataOutputStream(bytes);
+    byte[] magic = new byte[MAGIC.length];
+    input.readFully(magic);
+    if (!MessageDigest.isEqual(MAGIC, magic)) throw new SecurityException("Backup archive magic is invalid.");
+    copy.write(magic);
+    int version = input.readInt();
+    long createdAt = input.readLong();
+    int schemaVersion = input.readInt();
+    int propertyLength = input.readUnsignedShort();
+    if (version != FORMAT_VERSION || createdAt <= 0L || schemaVersion < 1
+        || propertyLength < 1 || propertyLength > 256) {
+      throw new SecurityException("Backup archive header is invalid.");
+    }
+    byte[] propertyBytes = new byte[propertyLength];
+    input.readFully(propertyBytes);
+    int idLength;
+    byte[] idBytes;
+    try {
+      copy.writeInt(version);
+      copy.writeLong(createdAt);
+      copy.writeInt(schemaVersion);
+      copy.writeShort(propertyLength);
+      copy.write(propertyBytes);
+      idLength = input.readUnsignedShort();
+      if (idLength != 36) throw new SecurityException("Backup ID length is invalid.");
+      idBytes = new byte[idLength];
+      input.readFully(idBytes);
+      copy.writeShort(idLength);
+      copy.write(idBytes);
+      copy.flush();
+      String propertyId = new String(propertyBytes, StandardCharsets.UTF_8);
+      String backupId = new String(idBytes, StandardCharsets.US_ASCII);
+      if (!propertyId.matches("[A-Za-z0-9._:-]{1,128}")
+          || !backupId.matches("[0-9a-fA-F-]{36}")) {
+        throw new SecurityException("Backup archive identity metadata is invalid.");
+      }
+      return new Header(propertyId, backupId, createdAt, schemaVersion, bytes.toByteArray());
+    } finally {
+      java.util.Arrays.fill(propertyBytes, (byte) 0);
+    }
+  }
+
+  private static String sha256(File file) throws Exception {
+    MessageDigest digest = MessageDigest.getInstance("SHA-256");
+    byte[] buffer = new byte[COPY_BUFFER_BYTES];
+    try (InputStream input = new FileInputStream(file)) {
+      int read;
+      while ((read = input.read(buffer)) != -1) if (read > 0) digest.update(buffer, 0, read);
+    } finally {
+      java.util.Arrays.fill(buffer, (byte) 0);
+    }
+    StringBuilder result = new StringBuilder(64);
+    for (byte value : digest.digest()) result.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+    return result.toString();
+  }
+
+  private static void deletePrivate(File file) {
+    if (file != null && file.exists() && !file.delete()) {
+      android.util.Log.w("AureliaBackup", "Could not remove a private temporary backup file.");
+    }
+  }
+
+  private static void deleteDocumentQuiet(Context context, Uri document) {
+    try { DocumentsContract.deleteDocument(context.getContentResolver(), document); }
+    catch (Exception error) { android.util.Log.w("AureliaBackup", "Could not remove an incomplete backup document."); }
+  }
+
+  private static final class Header {
+    final String propertyId;
+    final String backupId;
+    final long createdAt;
+    final int schemaVersion;
+    final byte[] associatedData;
+    Header(String propertyId, String backupId, long createdAt, int schemaVersion, byte[] associatedData) {
+      this.propertyId = propertyId;
+      this.backupId = backupId;
+      this.createdAt = createdAt;
+      this.schemaVersion = schemaVersion;
+      this.associatedData = associatedData;
+    }
+  }
+}
