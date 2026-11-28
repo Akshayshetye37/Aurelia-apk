@@ -26,3 +26,19 @@ test("legacy browser envelope remains fail-closed and is not mistaken for the na
   assert.match(envelope, /Server-managed backup key recovery is not configured/);
   assert.doesNotMatch(envelope, /PmsBackupArchive/);
 });
+
+test("Tink keyset is device-bound to Android Keystore and refuses plaintext or missing-key fallback", async () => {
+  const keyManager = await readFile(new URL("../android/templates/PmsBackupKeyManager.java", import.meta.url), "utf8");
+  assert.match(keyManager, /withMasterKeyUri\(MASTER_KEY_URI\)/);
+  assert.match(keyManager, /withSharedPref\(app, KEYSET_NAME, PREFS_NAME\)/);
+  assert.match(keyManager, /manager\.isUsingKeystore\(\)/);
+  assert.match(keyManager, /plaintext keyset fallback is prohibited/);
+  assert.match(keyManager, /getExisting\(Context context\)/);
+  assert.match(keyManager, /keysetExists/);
+});
+
+test("Android Gradle generation uses a real dependencies-block regex for Tink", () => {
+  const tinkBlock = generator.slice(generator.indexOf("com.google.crypto.tink:tink-android:"), generator.indexOf("if (!gradle.includes('androidx.biometric:biometric:'))"));
+  assert.match(tinkBlock, /gradle\.replace\(\/dependencies\\s\*\\\{/);
+  assert.doesNotMatch(tinkBlock, /dependencies\\\\s/);
+});
