@@ -10,6 +10,8 @@ import org.json.JSONTokener;
 import org.json.JSONObject;
 import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
+import java.io.File;
+import java.io.FileOutputStream;
 
 /** Durable local entity, migration-snapshot and transactional outbox store. */
 final class LocalPmsRepository extends SQLiteOpenHelper {
@@ -18,6 +20,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   private static final String MIGRATION_KEY = "legacy-localstorage";
   private static final String[] LEGACY_ARRAYS = {"rooms","b","g","t","exp","inv","led","aud"};
   private final byte[] databaseKey;
+  private final Context appContext;
 
   LocalPmsRepository(Context context) {
     this(context, loadDatabaseKey(context));
@@ -26,6 +29,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   private LocalPmsRepository(Context context, byte[] key) {
     super(context.getApplicationContext(), NAME, key, null, VERSION, 0, null, null, true);
     this.databaseKey = key;
+    this.appContext = context.getApplicationContext();
   }
 
   private static byte[] loadDatabaseKey(Context context) {
@@ -35,6 +39,106 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
 
   @Override public synchronized void close() {
     try { super.close(); } finally { java.util.Arrays.fill(databaseKey, (byte) 0); }
+  }
+
+  /**
+   * Exports a transactionally consistent, still-SQLCipher-encrypted copy of the
+   * entire PMS database. The destination must remain inside the app-private cache.
+   * The caller must wrap this file in the Tink archive before writing to SAF.
+   */
+  synchronized void exportEncryptedSnapshot(File destination) throws Exception {
+    if (destination == null) throw new IllegalArgumentException("Backup snapshot destination is required.");
+    File cache = appContext.getCacheDir().getCanonicalFile();
+    File target = destination.getCanonicalFile();
+    if (!target.getPath().startsWith(cache.getPath() + File.separator)) {
+      throw new SecurityException("SQLCipher snapshot destination must be app-private.");
+    }
+    File parent = target.getParentFile();
+    if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) {
+      throw new IllegalStateException("Could not create private SQLCipher snapshot directory.");
+    }
+    if (target.exists() && !target.delete()) {
+      throw new IllegalStateException("Could not replace stale private SQLCipher snapshot.");
+    }
+
+    SQLiteDatabase db = getWritableDatabase();
+    try (Cursor checkpoint = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null)) {
+      if (!checkpoint.moveToFirst() || checkpoint.getInt(0) != 0) {
+        throw new IllegalStateException("SQLCipher WAL checkpoint was busy; backup was not created.");
+      }
+    }
+
+    boolean attached = false;
+    try {
+      db.execSQL("ATTACH DATABASE ? AS aurelia_backup KEY ?",
+          new Object[]{target.getAbsolutePath(), sqlCipherHexKey(databaseKey)});
+      attached = true;
+      // rawExecSQL is required because sqlcipher_export is a row-returning SELECT.
+      db.rawExecSQL("SELECT sqlcipher_export('aurelia_backup')");
+    } finally {
+      if (attached) db.execSQL("DETACH DATABASE aurelia_backup");
+    }
+
+    if (!target.isFile() || target.length() < 4096L) {
+      throw new SecurityException("SQLCipher did not produce a complete database snapshot.");
+    }
+    try (FileOutputStream sync = new FileOutputStream(target, true)) {
+      sync.getFD().sync();
+    }
+    verifyEncryptedSnapshot(target, databaseKey);
+  }
+
+  /** Validates SQLCipher authentication, SQLite integrity and required PMS tables. */
+  static void verifyEncryptedSnapshot(File snapshot, byte[] databaseKey) throws Exception {
+    if (snapshot == null || !snapshot.isFile() || snapshot.length() < 4096L
+        || databaseKey == null || databaseKey.length != 32) {
+      throw new SecurityException("SQLCipher snapshot is missing or invalid.");
+    }
+    System.loadLibrary("sqlcipher");
+    SQLiteDatabase check = SQLiteDatabase.openDatabase(snapshot.getAbsolutePath(),
+        sqlCipherHexKey(databaseKey), null, SQLiteDatabase.OPEN_READONLY, null);
+    try {
+      try (Cursor integrity = check.rawQuery("PRAGMA integrity_check", null)) {
+        if (!integrity.moveToFirst() || !"ok".equalsIgnoreCase(integrity.getString(0))) {
+          throw new SecurityException("Restored SQLCipher database failed SQLite integrity_check.");
+        }
+      }
+      try (Cursor cipher = check.rawQuery("PRAGMA cipher_integrity_check", null)) {
+        if (cipher.moveToFirst()) {
+          throw new SecurityException("Restored SQLCipher database failed cipher_integrity_check.");
+        }
+      }
+      String[] requiredTables = {
+        "pms_entities", "pms_outbox", "pms_migrations", "pms_migration_snapshots",
+        "pms_meta", "pms_legacy_backup", "pms_authority", "aurelia_upi_evidence"
+      };
+      for (String table : requiredTables) {
+        try (Cursor exists = check.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            new String[]{table})) {
+          if (!exists.moveToFirst()) throw new SecurityException("Required PMS table is missing from SQLCipher snapshot.");
+        }
+      }
+      try (Cursor workspace = check.rawQuery(
+          "SELECT data_json FROM pms_entities WHERE entity_type='workspace' AND entity_id='current'", null)) {
+        if (workspace.moveToFirst()) {
+          JSONObject data = new JSONObject(workspace.getString(0));
+          if (!(data.opt("settings") instanceof JSONObject)) {
+            throw new SecurityException("SQLCipher snapshot workspace schema is invalid.");
+          }
+        }
+      }
+    } finally {
+      check.close();
+    }
+  }
+
+  private static String sqlCipherHexKey(byte[] key) {
+    if (key == null || key.length != 32) throw new IllegalArgumentException("SQLCipher DEK must be 256 bits.");
+    StringBuilder value = new StringBuilder(2 + key.length * 2);
+    value.append("x'");
+    for (byte item : key) value.append(String.format(java.util.Locale.ROOT, "%02x", item & 0xff));
+    return value.append("'").toString();
   }
 
   @Override public void onConfigure(SQLiteDatabase db) { super.onConfigure(db); db.setForeignKeyConstraintsEnabled(true); try(Cursor mode=db.rawQuery("PRAGMA journal_mode=WAL",null)){if(!mode.moveToFirst()||!"wal".equalsIgnoreCase(mode.getString(0)))throw new IllegalStateException("SQLite WAL mode could not be enabled");} db.execSQL("PRAGMA synchronous=FULL"); db.execSQL("PRAGMA cipher_memory_security=ON"); }
