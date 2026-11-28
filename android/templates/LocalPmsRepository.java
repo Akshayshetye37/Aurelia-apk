@@ -41,6 +41,17 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     try { super.close(); } finally { java.util.Arrays.fill(databaseKey, (byte) 0); }
   }
 
+  synchronized void checkpointAndCloseForRestore() throws Exception {
+    SQLiteDatabase db = getWritableDatabase();
+    try (Cursor checkpoint = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null)) {
+      if (!checkpoint.moveToFirst() || checkpoint.getInt(0) != 0) {
+        throw new IllegalStateException("SQLCipher WAL checkpoint was busy; restore was not started.");
+      }
+    }
+    close();
+  }
+
+
   /**
    * Exports a transactionally consistent, still-SQLCipher-encrypted copy of the
    * entire PMS database. The destination must remain inside the app-private cache.
