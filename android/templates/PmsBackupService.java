@@ -371,7 +371,7 @@ final class PmsBackupService {
     byte[] propertyBytes = new byte[propertyLength];
     input.readFully(propertyBytes);
     int idLength;
-    byte[] idBytes;
+    byte[] idBytes = null;
     try {
       copy.writeInt(version);
       copy.writeLong(createdAt);
