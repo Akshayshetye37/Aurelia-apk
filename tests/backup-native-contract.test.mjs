@@ -6,6 +6,10 @@ const archive = await readFile(new URL("../android/templates/PmsBackupArchive.ja
 const generator = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
 const envelope = await readFile(new URL("../src/security/backup-envelope.mjs", import.meta.url), "utf8");
 const repository = await readFile(new URL("../android/templates/LocalPmsRepository.java", import.meta.url), "utf8");
+const backupService = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+const restoreManager = await readFile(new URL("../android/templates/PmsBackupRestoreManager.java", import.meta.url), "utf8");
+const storagePlugin = await readFile(new URL("../android/templates/CapacitorPmsStoragePlugin.java", import.meta.url), "utf8");
+const mainUi = await readFile(new URL("../index.html", import.meta.url), "utf8");
 
 test("native backup archive uses Tink Streaming AEAD and consumes decrypting stream through authenticated EOF", () => {
   assert.match(archive, /com\.google\.crypto\.tink\.StreamingAead/);
@@ -54,4 +58,45 @@ test("native SQLCipher backup snapshot is checkpointed, encrypted and integrity-
   assert.match(repository, /PRAGMA cipher_integrity_check/);
   assert.match(repository, /pms_outbox/);
   assert.match(repository, /aurelia_upi_evidence/);
+});
+
+test("native backup uses a property-bound Tink archive and the persisted SAF tree permission", () => {
+  assert.match(backupService, /PmsBackupKeyManager\.getOrCreate\(context\)/);
+  assert.match(backupService, /PmsBackupKeyManager\.getExisting\(context\)/);
+  assert.match(backupService, /PmsBackupArchive\.encrypt/);
+  assert.match(backupService, /PmsBackupArchive\.decryptAndVerify/);
+  assert.match(backupService, /DocumentsContract\.createDocument/);
+  assert.match(backupService, /getPersistedUriPermissions\(\)/);
+  assert.match(backupService, /readHeader/);
+  assert.match(backupService, /associatedData/);
+  assert.match(backupService, /localPropertyId/);
+  assert.match(backupService, /MAX_ARCHIVE_BYTES/);
+  assert.match(backupService, /refusing to generate a replacement identity/);
+});
+
+test("restore stages and verifies the SQLCipher database before a crash-recoverable atomic swap", () => {
+  assert.match(restoreManager, /AtomicFile/);
+  assert.match(restoreManager, /PREPARED/);
+  assert.match(restoreManager, /VALIDATED/);
+  assert.match(restoreManager, /Os\.rename/);
+  assert.match(restoreManager, /recoverInterruptedSwap/);
+  assert.match(restoreManager, /rollbackValidatedRestore/);
+  assert.match(restoreManager, /finalizeRestore/);
+  assert.match(storagePlugin, /checkpointAndCloseForRestore/);
+  assert.match(storagePlugin, /PmsBackupRestoreManager\.rollbackValidatedRestore/);
+  assert.match(storagePlugin, /PmsBackupRestoreManager\.finalizeRestore/);
+});
+
+test("Android backup and restore UI no longer transports PMS JSON or invokes server key recovery", () => {
+  assert.match(storagePlugin, /PmsBackupService\.createBackup/);
+  assert.match(storagePlugin, /PmsBackupService\.restoreLatestBackup/);
+  assert.match(generator, /'PmsBackupService\.java'/);
+  assert.match(generator, /'PmsBackupRestoreManager\.java'/);
+  assert.match(mainUi, /window\.aureliaNativeEncryptedRestoreResult/);
+  assert.match(mainUi, /Portable browser backup is disabled/);
+  assert.match(mainUi, /Legacy JSON restore is disabled/);
+  assert.doesNotMatch(mainUi, /encryptedBackupContext/);
+  assert.doesNotMatch(mainUi, /encryptBackupPayload/);
+  assert.doesNotMatch(mainUi, /decryptBackupPayload/);
+  assert.doesNotMatch(mainUi, /AURELIA_BACKUP_KEY_SERVICE_URL/);
 });
