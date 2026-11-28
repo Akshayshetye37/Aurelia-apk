@@ -1,3 +1,4 @@
+  '-keep class com.aurelia.pms.PmsBackupKeyManager { *; }',
 const fs = require('fs');
 const path = require('path');
 const { stripForbiddenPermissions, disableManifestBackup, hardenGroovyReleaseBuild } = require('./android-manifest-security.cjs');
@@ -172,6 +173,7 @@ fs.writeFileSync(path.join(appModuleDir, 'proguard-rules.pro'), proguardRules);
 
 const nativeTemplates = [
   'PmsBackupArchive.java',
+  'PmsBackupKeyManager.java',
   'PmsDatabaseKeyManager.java',
   'PmsUnlockManager.java',
   'AureliaNativeActionsPlugin.java',
