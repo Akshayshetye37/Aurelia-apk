@@ -268,7 +268,7 @@ Until these gates pass, describe the relevant capability as planned or in progre
 - Encrypt backup archives before writing them. Never write plaintext PMS data, database keys or authentication tokens to the selected folder.
 - Keep Android Auto Backup supplementary only; never rely on its quota as the primary PMS backup.
 - Do not use Drive REST API or Drive OAuth scopes for PMS backup unless Google has expressly approved the exact app-content backup use case in writing. SAF must not be described as a policy workaround; review Google's current applicable terms for the actual app behavior.
-- Cross-device restore remains blocked until the DEK can be recovered securely without a user-held recovery PIN/passphrase/key. Google Sign-In plus the replacement phone's screen lock does not by itself recover a key protected by the original phone's Android Keystore.
+- Cross-device restore remains blocked. Google Sign-In and the replacement phone's screen lock do not recover the original phone's Android Keystore key. Android Restore Credentials restores a WebAuthn authentication credential, not an exportable private key or arbitrary PMS DEK; it also requires a WebAuthn relying-party server. See docs/PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md.
 
 ### Google Drive application-data policy gate — clarification
 
@@ -364,12 +364,15 @@ The current isolated implementation is under review in draft PR #98. Do not trea
 - A one-time migration path exists for legacy databases that still have a usable v1 biometric envelope: it rewraps the same DEK, opens the existing database and verifies integrity before retiring old envelopes.
 - PMS domain entities and outbox records are projected from the SQLCipher workspace and synchronized after workspace saves. Financial ledger and audit history are append-only.
 - The compatibility workspace remains the UI read model. Direct domain command/read cutover and a single atomic transaction spanning the compatibility workspace and all domain writes are not yet complete.
-- Client-side encrypted backup envelopes use a fresh per-backup DEK, chunked AES-256-GCM, property/backup-bound authenticated data and a server-wrapped DEK. Plaintext backup export/restore is blocked.
+- The native SAF backup implementation uses Tink Streaming AEAD with an Android-Keystore-protected keyset to encrypt SQLCipher snapshots. The backup keyset and database key are device-bound: copying the archive to Drive or another SAF provider does **not** make it decryptable on a replacement phone. This is a same-device encrypted backup path, not portable cross-device recovery.
+- The separate BACKUP-KEY-RECOVERY-CONTRACT document records an older Firebase + Cloud Run + Cloud KMS envelope prototype. It is not the native SAF implementation, is not deployed, conflicts with the no-central-key-service decision, and is not approved for release.
 
 ### Explicitly not yet operational
 
 - Google Credential Manager sign-in, Firebase Authentication and trusted owner/property membership authorization are not yet configured or deployed.
-- The Firebase owner-membership provisioning service and Cloud KMS wrap/unwrap service are not deployed. Portable encrypted backup and restore are therefore unavailable until those services exist.
+- Google Credential Manager sign-in, Firebase Authentication and trusted owner/property membership authorization are not yet configured or deployed.
+- The account-wide one-active-property invariant is not enforceable until a trusted online owner registry is selected, implemented and qualified. Without that registry, only one active workspace per installation can be guaranteed.
+- Cross-device backup-key recovery is not implemented. Google Restore Credentials can restore a WebAuthn sign-in credential, but it does not expose an arbitrary encryption key to decrypt a PMS backup. The no-user-secret/no-key-service/lost-original-device requirement is not technically satisfiable as stated; see docs/PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md.
 - Existing legacy databases that have only the old PIN/recovery envelope still require the original legacy unlock factor. No replacement key is generated and the old database is not overwritten.
 - Physical-device qualification (biometric/device credential, process death, device credential change, restore and Keystore invalidation) is outstanding.
 - Full PMS workflow and financial-ledger end-to-end qualification remains outstanding.
@@ -397,7 +400,7 @@ This section records the current product decision for Google Mode. It supersedes
 
 - In Google Mode, the owner must complete Google Sign-In through the approved passwordless account-login flow before creating a new Google-owned property. Aurelia does not collect or create an Aurelia password.
 - The authenticated Google account is the owner's account identity for the property. Bind the property to the verified Google identity (the stable Google account subject); show the associated Gmail address to the owner. Do not trust a manually typed email address as proof of identity.
-- Aurelia is a **single-active-property PMS**: one Google account can have only one active property at a time. This is not a multi-property management interface.
+- Aurelia is intended to be a **single-active-property PMS**: one Google account has at most one active property at a time. Enforcing this across devices requires a trusted online owner registry with atomic compare-and-set semantics. Until that registry is implemented and qualified, the app can guarantee only one active workspace per installation; it must not claim global account-wide enforcement. This is not a multi-property management interface.
 - Each property has its own permanent, unique Property ID. Replacing the active property creates a new Property ID; it never reuses or mutates the previous Property ID.
 - The previous property is archived and remains independently recoverable. "Delete old property" in the replacement confirmation means remove it from the active device workspace, not erase its property identity, cloud backup folder, backup generations or recovery metadata.
 - Local Mode remains a separate offline mode and does not claim or create a Google-account-owned property.
@@ -441,7 +444,7 @@ The final action should be explicit (for example, **Archive Old Property & Creat
 Before this lifecycle is considered implemented or release-qualified, verify:
 
 - Google Sign-In is required before Google Mode property creation; no Aurelia password is introduced.
-- One Google account resolves to one active property, while archived Property IDs remain distinct and recoverable.
+- The trusted owner registry resolves one active property per Google account, while archived Property IDs remain distinct and recoverable. Until that registry exists, this criterion is not passed globally.
 - Native device authentication is required for replacing an existing active property.
 - Authentication cancellation, process death and initialization failure preserve the previous property.
 - The new property receives a fresh Property ID and isolated SQLCipher workspace.
@@ -451,3 +454,15 @@ Before this lifecycle is considered implemented or release-qualified, verify:
 - Cross-device restoration is not claimed until the approved PRK recovery mechanism is verified on a replacement device.
 
 These are product and security requirements, not evidence that the complete lifecycle is already implemented or physically tested.
+
+
+## Account-wide property uniqueness and cross-device recovery — engineering resolution
+
+The single-property lifecycle is a product requirement, but two platform constraints must be respected:
+
+- **Account-wide uniqueness needs an authority.** Offline clients and SAF folders cannot coordinate a globally unique active-property pointer across concurrent devices. A metadata-only owner registry is required in Google Mode if the product keeps the global one-active-property rule. It may store the verified Google subject, active/archived Property IDs, version and idempotent operation state only; it must not store PMS records, backup bytes, database keys or backup DEKs. This is a control-plane service and must be explicitly approved. If no online registry is allowed, scope the guarantee to one active property per installation.
+- **Google Restore Credentials is not backup-key recovery.** It silently restores a WebAuthn credential using Android/Google backup or device-to-device transfer, but its client response is an authentication assertion. The app does not receive the credential's private key for decrypting arbitrary backup ciphertext. The feature also requires a WebAuthn relying-party server. Do not substitute it for a DEK recovery protocol.
+
+Under the current constraints (no Aurelia key service, no user-held recovery secret, and restore after loss of the original phone), secure cross-device decryption is not available. A no-server transfer can be supported only while the original device is present, unlocked and explicitly approves a cryptographic device-to-device transfer. If the original device is lost, the owner must accept a recovery factor or an owner-approved key-recovery service; otherwise restore must fail closed. No plaintext or Google-token-derived fallback is permitted.
+
+See [the property lifecycle and recovery decision record](docs/PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md) for the exact boundaries and release gates.

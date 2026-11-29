@@ -1,3 +1,9 @@
+> **REJECTED / HISTORICAL PROTOTYPE — NOT AN APPROVED RELEASE ARCHITECTURE**
+>
+> This Firebase + Cloud Run + Cloud KMS wrap/unwrap design conflicts with the current no-central-key-service product constraint. It is retained for audit history only. Do not deploy, enable or describe it as the production recovery path without an explicit product decision changing that constraint. The native SAF backup path is separate and uses Android-Keystore-protected Tink key material; it is device-bound and does not provide cross-device recovery.
+>
+> The platform evaluation and current decision are in PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md.
+
 # Aurelia PMS encrypted backup and key-recovery service contract
 
 Status: client-side cryptographic envelope implemented; trusted server service and cloud resources are NOT deployed.

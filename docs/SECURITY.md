@@ -143,11 +143,13 @@ The v2 domain repository adapter now validates the actual native SQLCipher contr
 This is source/CI qualification only. Migration must still be exercised on a physical device with representative v1 databases before release.
 
 
-## Encrypted backup status — 28 November 2026
+## Encrypted backup status — 30 November 2026
 
-The client now uses an authenticated encrypted archive envelope: a fresh 256-bit DEK per backup, chunked AES-256-GCM, per-chunk authenticated data, property/backup binding, SHA-256 verification, and a server-wrapped DEK. The app's manual and Android SAF backup/restore paths now accept only this encrypted envelope. Plaintext export and restore fallback are blocked.
+The native SAF backup implementation encrypts SQLCipher snapshots using Tink Streaming AEAD and a keyset protected by Android Keystore. The backup keyset and SQLCipher DEK are device-bound. A backup copied to Drive or another SAF provider is therefore decryptable only on the original installation while its required Keystore material remains available; it is not a portable replacement-device backup. Uninstall, device replacement or Keystore invalidation can make the archive unrecoverable.
 
-The key-recovery client requires a fresh Firebase ID token and an HTTPS key-service endpoint. **The server service is not implemented/deployed and Google owner sessions are not configured**, so encrypted backup and restore remain intentionally unavailable until the server-side Firebase membership checks and Cloud KMS wrapping service are deployed. See docs/BACKUP-KEY-RECOVERY-CONTRACT.md. This is a fail-closed transition, not a claim that portable backup recovery is operational.
+The separate BACKUP-KEY-RECOVERY-CONTRACT document describes a historical Firebase + Cloud Run + Cloud KMS envelope prototype. It is not the native SAF backup path, is not deployed, and is not approved under the current no-central-key-service product constraint. Do not enable it or describe it as the release architecture.
+
+Google Restore Credentials does not solve this encryption-key problem. It restores a WebAuthn sign-in credential and requires a relying-party server; the app receives an authentication assertion, not the private key needed to decrypt arbitrary PMS backup ciphertext. Until an approved transfer/recovery protocol exists, cross-device restore must remain unavailable and fail closed. See docs/PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md.
 
 
 ## Native domain/outbox persistence status — 28 November 2026

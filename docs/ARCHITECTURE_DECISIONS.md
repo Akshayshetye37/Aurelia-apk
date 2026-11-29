@@ -15,10 +15,11 @@ Aurelia PMS is an offline-first application. Hotel operations must remain availa
 | Payment ledger and receipt history | Local canonical ledger | Record verified evidence; never infer settlement from a QR or intent |
 | Licensing and subscription entitlements | Server-issued signed entitlement | Validate cached signed token until expiry; restrict protected features after expiry |
 | Payment settlement verification | Trusted payment/bank evidence source and server policy | Queue verification; do not mark settled without evidence |
-| Backup authorization and cloud backup access | Server | Local export/recovery remains available subject to local authorization |
+| Backup file access | Owner-selected Android SAF document tree plus native local authorization | Same-device encrypted backup remains local; cross-device decryption requires a separate approved key-transfer/recovery mechanism |
+| Google owner/property registry | Trusted online metadata registry only if account-wide one-active-property enforcement is required | Google Mode creation/replacement is blocked while the registry is unavailable; Local Mode remains fully offline |
 | Application integrity | Native checks plus server verification | Do not destroy or lock locally stored operational data |
 
-Local business rules are not confidential. Licensing secrets, signing private keys, API credentials and privileged authorization decisions must never be embedded in JavaScript, HTML, APK resources or source control.
+Local business rules are not confidential. Licensing secrets, signing private keys, API credentials and privileged authorization decisions must never be embedded in JavaScript, HTML, APK resources or source control. A metadata-only owner registry, if approved for Google Mode, is not a PMS data or backup service; it must not receive guest records, bookings, folios, financial records, backup bytes, database keys or backup DEKs. Without that registry, an account-wide one-active-property invariant cannot be enforced across offline or concurrent devices.
 
 ## 2. Canonical storage
 
@@ -45,7 +46,7 @@ The previous source implementation that wrapped the DEK with an Aurelia PIN, a u
 - Keep the DEK out of WebView memory and browser storage. Expose only narrow native repository operations through the validated Capacitor bridge.
 - If device authentication is unavailable, cancelled or the Keystore key is invalidated, fail closed and preserve the database. Never silently generate a replacement DEK for an existing database.
 
-A device-bound Keystore key cannot be used on a replacement phone. Google Sign-In and the new phone's screen lock do not recover the original device's DEK. SAF transfers encrypted backup files, not the original Keystore key. Cross-device restore is therefore a release blocker until a secure key-transfer design is approved that does not introduce a user-held recovery PIN, passphrase or key. Do not weaken encryption or store the DEK alongside the backup.
+A device-bound Keystore key cannot be used on a replacement phone. Google Sign-In and the new phone's screen lock do not recover the original device's DEK. SAF transfers encrypted backup files, not the original Keystore key. Android Restore Credentials is a WebAuthn sign-in credential: it requires a relying-party server and returns an authentication assertion, not an exportable private key for decrypting arbitrary backup ciphertext. It is not a DEK recovery mechanism. A trusted-device transfer can work only while the original device is available and unlocked. If the original device is lost, recovery requires an owner-approved recovery factor or key-recovery service. Under the current no-secret/no-key-service requirement, lost-device cross-device restore is impossible and must remain a release blocker. Do not weaken encryption or store the DEK alongside the backup.
 
 Until SQLCipher is connected to live business reads/writes and the complete unlock, migration, rollback and device test gates pass, browser storage remains the live compatibility store. Do not claim native SQLCipher is canonical or migrate live user data.
 
