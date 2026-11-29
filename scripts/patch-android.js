@@ -922,7 +922,7 @@ public class MainActivity extends BridgeActivity {
         }
       } catch (Exception error) {
         String message = error.getMessage() == null ? "Native backup operation failed." : error.getMessage();
-        if (isDriveStorageFull(error)) {
+        if ("photoUploadToDrive".equals(operationType) && isDriveStorageFull(error)) {
           prefs.edit().putBoolean("drive_storage_full", true).apply();
           message = "DRIVE_STORAGE_FULL:Google Drive storage is full. Aurelia is continuing to save PMS text records on this device; guest photo uploads are paused.";
         }
