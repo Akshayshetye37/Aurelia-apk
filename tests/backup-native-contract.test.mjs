@@ -99,6 +99,7 @@ test("Drive quota exhaustion triggers text-only local PMS mode and blocks guest 
   assert.match(html, /textOnlyMode/);
   assert.match(html, /PMS text records continue saving in encrypted device storage/);
   assert.match(html, /data-action="guest-photo"/);
+  assert.match(html, /not yet portable to another device or reinstall/);
   assert.match(html, /data-action="backup-retry"/);
 });
 
