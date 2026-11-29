@@ -274,6 +274,8 @@ public class MainActivity extends BridgeActivity {
     backupResult(id, ok, error, "");
   }
   private void backupResult(String id, boolean ok, String error, String fileName) {
+    if (ok) prefs.edit().putBoolean("drive_storage_full", false).apply();
+    else if (error != null && error.startsWith("DRIVE_STORAGE_FULL:")) prefs.edit().putBoolean("drive_storage_full", true).apply();
     js("window.aureliaNativeDeviceBackupResult && window.aureliaNativeDeviceBackupResult(" + q(id) + "," + ok + "," + q(error) + "," + q(fileName) + ")");
   }
   private void recoveryResult(String id, boolean ok, String message, String fileName) {
@@ -480,6 +482,79 @@ public class MainActivity extends BridgeActivity {
     if (key == null || !key.matches("[A-Za-z0-9_-]{1,120}")) throw new IllegalArgumentException("Invalid photo key");
     return new java.io.File(photoDir(), key + ".txt");
   }
+  private boolean isDriveStorageFull(Throwable error) {
+    for (Throwable current = error; current != null; current = current.getCause()) {
+      String message = current.getMessage();
+      if (message == null) continue;
+      String value = message.toLowerCase(java.util.Locale.ROOT);
+      if (value.contains("quota exceeded") || value.contains("storage quota") ||
+          value.contains("user storage limit") || value.contains("insufficient storage") ||
+          value.contains("storage is full") || value.contains("drive is full") ||
+          value.contains("no space left") || value.contains("enospc") ||
+          value.contains("not enough space") || value.contains("out of storage")) return true;
+    }
+    return false;
+  }
+
+  private byte[] readPrivatePhotoBytes(java.io.File file) throws Exception {
+    try (java.io.FileInputStream input = new java.io.FileInputStream(file);
+         java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+      byte[] buffer = new byte[8192];
+      int count;
+      while ((count = input.read(buffer)) != -1) {
+        if (output.size() + count > PHOTO_MAX_CHARS + 64) throw new SecurityException("Encrypted photo exceeds its upload size limit.");
+        output.write(buffer, 0, count);
+      }
+      return output.toByteArray();
+    }
+  }
+
+  private void uploadPhotoToDrive(String key) throws Exception {
+    String saved = prefs.getString("backup_tree_uri", "");
+    if (saved == null || saved.isEmpty()) throw new IllegalStateException("Select your Google Drive backup folder before uploading guest photos.");
+    Uri tree = Uri.parse(saved);
+    if (!DocumentsContract.isTreeUri(tree)) throw new SecurityException("The selected Drive folder permission is invalid.");
+    boolean granted = false;
+    for (android.content.UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
+      if (tree.equals(permission.getUri()) && permission.isReadPermission() && permission.isWritePermission()) {
+        granted = true; break;
+      }
+    }
+    if (!granted) throw new SecurityException("The selected Drive folder permission was revoked. Select it again.");
+    java.io.File source = photoFile(key);
+    if (!source.isFile()) throw new IllegalStateException("The encrypted guest photo is not available on this device.");
+    byte[] bytes = readPrivatePhotoBytes(source);
+    Uri stage = null, published = null;
+    String name = "aurelia-photo-" + key + ".bin";
+    Uri root = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+    try {
+      stage = DocumentsContract.createDocument(getContentResolver(), root, "application/octet-stream",
+          "." + name + ".staging-" + java.util.UUID.randomUUID().toString());
+      if (stage == null) throw new IllegalStateException("The Drive provider refused to create a guest photo upload.");
+      writeDocument(stage, bytes);
+      if (!sha256(bytes).equals(sha256(readDocument(stage)))) throw new IllegalStateException("Guest photo upload failed encrypted read-back verification.");
+      try { published = DocumentsContract.renameDocument(getContentResolver(), stage, name); }
+      catch (Exception renameUnsupported) { published = null; }
+      if (published == null) {
+        published = DocumentsContract.createDocument(getContentResolver(), root, "application/octet-stream", name);
+        if (published == null) throw new IllegalStateException("The Drive provider refused to publish the verified guest photo.");
+        writeDocument(published, bytes);
+        if (!sha256(bytes).equals(sha256(readDocument(published)))) throw new IllegalStateException("Published guest photo failed encrypted read-back verification.");
+      }
+      if (!published.equals(stage)) {
+        try { DocumentsContract.deleteDocument(getContentResolver(), stage); } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove photo staging document.", cleanupError); }
+      }
+      prefs.edit().putBoolean("drive_storage_full", false).apply();
+    } catch (Exception error) {
+      if (published != null) try { DocumentsContract.deleteDocument(getContentResolver(), published); } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove incomplete Drive photo.", cleanupError); }
+      if (stage != null) try { DocumentsContract.deleteDocument(getContentResolver(), stage); } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove incomplete photo staging document.", cleanupError); }
+      if (isDriveStorageFull(error)) prefs.edit().putBoolean("drive_storage_full", true).apply();
+      throw error;
+    } finally {
+      java.util.Arrays.fill(bytes, (byte) 0);
+    }
+  }
+
   private void photoResult(String id, boolean ok, String payload) {
     js("window.aureliaNativePhotoResult && window.aureliaNativePhotoResult(" + q(id) + "," + ok + "," + q(payload) + ")");
   }
@@ -660,6 +735,16 @@ public class MainActivity extends BridgeActivity {
           validatePhotoData(data);
           writePhoto(photoFile(key), key, data);
           photoResult(requestId, true, "stored");
+        } else if ("photoUploadToDrive".equals(type)) {
+          String key = obj.optString("key", "");
+          if (key.isEmpty()) throw new IllegalArgumentException("Guest photo key is required.");
+          uploadPhotoToDrive(key);
+          photoResult(requestId, true, "uploaded");
+        } else if ("photoDelete".equals(type)) {
+          String key = obj.optString("key", "");
+          java.io.File file = photoFile(key);
+          if (file.exists() && !file.delete()) throw new IllegalStateException("Could not remove the unuploaded guest photo from device storage.");
+          photoResult(requestId, true, "deleted");
         } else if ("photoLoad".equals(type)) {
           String key = obj.optString("key", "");
           java.io.File file = photoFile(key);
@@ -785,7 +870,8 @@ public class MainActivity extends BridgeActivity {
             if (selected) backupExists = hasBackupForHash(obj.optString("hash", ""));
           } catch (Exception folderError) { selected = false; backupExists = false; }
           final boolean folderSelected = selected, matchingBackupExists = backupExists;
-          js("window.aureliaNativeDeviceBackupStatusResult && window.aureliaNativeDeviceBackupStatusResult(" + q(requestId) + "," + folderSelected + "," + matchingBackupExists + ")");
+          final boolean driveFull = prefs.getBoolean("drive_storage_full", false);
+          js("window.aureliaNativeDeviceBackupStatusResult && window.aureliaNativeDeviceBackupStatusResult(" + q(requestId) + "," + folderSelected + "," + matchingBackupExists + "," + driveFull + ")");
         } else if ("recoverLatestBackup".equals(type)) {
           final String folderUri = prefs.getString("backup_tree_uri", "");
           CapacitorPmsStoragePlugin.restoreLatestNativeBackup(folderUri,
@@ -836,7 +922,11 @@ public class MainActivity extends BridgeActivity {
         }
       } catch (Exception error) {
         String message = error.getMessage() == null ? "Native backup operation failed." : error.getMessage();
-        if ("photoStore".equals(operationType) || "photoLoad".equals(operationType) || "photoArchive".equals(operationType) || "photoRestore".equals(operationType)) photoResult(operationRequestId, false, message);
+        if (isDriveStorageFull(error)) {
+          prefs.edit().putBoolean("drive_storage_full", true).apply();
+          message = "DRIVE_STORAGE_FULL:Google Drive storage is full. Aurelia is continuing to save PMS text records on this device; guest photo uploads are paused.";
+        }
+        if ("photoStore".equals(operationType) || "photoUploadToDrive".equals(operationType) || "photoDelete".equals(operationType) || "photoLoad".equals(operationType) || "photoArchive".equals(operationType) || "photoRestore".equals(operationType)) photoResult(operationRequestId, false, message);
         else if ("backupDeviceNow".equals(operationType)) backupResult(operationRequestId, false, message);
         else if ("recoverLatestBackup".equals(operationType)) recoveryResult(operationRequestId, false, message, "");
         else if ("deviceBackupStatus".equals(operationType)) js("window.aureliaNativeDeviceBackupStatusResult && window.aureliaNativeDeviceBackupStatusResult(" + q(operationRequestId) + ",false)");
