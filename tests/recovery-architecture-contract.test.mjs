@@ -32,7 +32,7 @@ test("lost-original-device restore fails closed under the no-secret/no-key-servi
 
 test("global one-active-property enforcement requires an authoritative owner registry", () => {
   assert.match(recovery, /authoritative owner\/property registry/);
-  assert.match(recovery, /one active property per installation\/device/);
+  assert.match(recovery, /one active property per local installation/);
   assert.match(readme, /trusted online owner registry/);
   assert.match(architecture, /Google owner\/property registry/);
 });
