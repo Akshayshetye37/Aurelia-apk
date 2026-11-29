@@ -38,6 +38,20 @@ import org.json.JSONObject;
  * deliberately rejects a restore when those original device keys are absent.
  */
 final class PmsBackupService {
+  static boolean isDriveStorageFull(Throwable error) {
+    for (Throwable current = error; current != null; current = current.getCause()) {
+      String message = current.getMessage();
+      if (message == null) continue;
+      String value = message.toLowerCase(Locale.ROOT);
+      if (value.contains("quota exceeded") || value.contains("storage quota") ||
+          value.contains("user storage limit") || value.contains("insufficient storage") ||
+          value.contains("storage is full") || value.contains("drive is full") ||
+          value.contains("no space left") || value.contains("enospc") ||
+          value.contains("not enough space") || value.contains("out of storage")) return true;
+    }
+    return false;
+  }
+
   private static final byte[] MAGIC = "AURELIA1".getBytes(StandardCharsets.US_ASCII);
   private static final int FORMAT_VERSION = 1;
   private static final int DATABASE_SCHEMA_VERSION = 8;
@@ -255,6 +269,9 @@ final class PmsBackupService {
       if (output == null) throw new IllegalStateException("Selected backup provider refused a writable stream.");
       copyBounded(input, output, limit);
       output.flush();
+    } catch (Exception error) {
+      if (isDriveStorageFull(error)) throw new IOException("DRIVE_STORAGE_FULL:Google Drive storage quota is full.", error);
+      throw error;
     }
   }
 
