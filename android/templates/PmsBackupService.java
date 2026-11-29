@@ -39,7 +39,13 @@ import org.json.JSONObject;
  * deliberately rejects a restore when those original device keys are absent.
  */
 final class PmsBackupService {
-  static boolean isDriveStorageFull(Throwable error) {
+  static final class DriveStorageFullException extends IOException {
+    DriveStorageFullException(Throwable cause) {
+      super("DRIVE_STORAGE_FULL:Google Drive storage quota is full.", cause);
+    }
+  }
+
+  private static boolean hasProviderQuotaError(Throwable error) {
     for (Throwable current = error; current != null; current = current.getCause()) {
       String message = current.getMessage();
       if (message == null) continue;
@@ -49,6 +55,13 @@ final class PmsBackupService {
           value.contains("storage is full") || value.contains("drive is full") ||
           value.contains("no space left") || value.contains("enospc") ||
           value.contains("not enough space") || value.contains("out of storage")) return true;
+    }
+    return false;
+  }
+
+  static boolean isDriveStorageFull(Throwable error) {
+    for (Throwable current = error; current != null; current = current.getCause()) {
+      if (current instanceof DriveStorageFullException) return true;
     }
     return false;
   }
@@ -271,7 +284,7 @@ final class PmsBackupService {
       copyBounded(input, output, limit);
       output.flush();
     } catch (Exception error) {
-      if (isDriveStorageFull(error)) throw new IOException("DRIVE_STORAGE_FULL:Google Drive storage quota is full.", error);
+      if (hasProviderQuotaError(error)) throw new DriveStorageFullException(error);
       throw error;
     }
   }
