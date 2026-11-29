@@ -145,12 +145,11 @@ This is source/CI qualification only. Migration must still be exercised on a phy
 
 ## Encrypted backup status — 30 November 2026
 
-The native SAF backup implementation encrypts SQLCipher snapshots using Tink Streaming AEAD and a keyset protected by Android Keystore. The backup keyset and SQLCipher DEK are device-bound. A backup copied to Drive or another SAF provider is therefore decryptable only on the original installation while its required Keystore material remains available; it is not a portable replacement-device backup. Uninstall, device replacement or Keystore invalidation can make the archive unrecoverable.
+The current native SAF implementation still uses an Android-Keystore-protected Tink keyset and a separate device-bound SQLCipher DEK. It is same-device only. The selected v2 recovery design uses Google Play services Block Store as a small encrypted carrier for a random Recovery Root Key, then wraps both the per-backup Tink keyset and SQLCipher DEK with domain-separated HKDF-SHA256/AES-256-GCM envelopes. This v2 design is not implemented or physically qualified yet; do not claim portable restore is operational.
 
-The separate BACKUP-KEY-RECOVERY-CONTRACT document describes a historical Firebase + Cloud Run + Cloud KMS envelope prototype. It is not the native SAF backup path, is not deployed, and is not approved under the current no-central-key-service product constraint. Do not enable it or describe it as the release architecture.
+Block Store cloud backup is requested only when isEndToEndEncryptionAvailable() returns true. Otherwise a separate D2D-only record is used. Block Store cloud sync is periodic and not confirmed by storeBytes; the UI must not claim cloud recovery is complete merely because the API accepted the bytes. Missing or mismatched recovery material fails closed.
 
-Google Restore Credentials does not solve this encryption-key problem. It restores a WebAuthn sign-in credential and requires a relying-party server; the app receives an authentication assertion, not the private key needed to decrypt arbitrary PMS backup ciphertext. Until an approved transfer/recovery protocol exists, cross-device restore must remain unavailable and fail closed. See docs/PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md.
-
+The separate BACKUP-KEY-RECOVERY-CONTRACT document describes a historical Firebase + Cloud Run + Cloud KMS envelope prototype. It is not the native SAF path and is not approved under the no-central-key-service product constraint. Android Restore Credentials is for WebAuthn sign-in, not arbitrary backup DEK recovery. See docs/BLOCKSTORE-RECOVERY-ARCHITECTURE.md and docs/PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md.
 
 ## Native domain/outbox persistence status — 28 November 2026
 
