@@ -84,6 +84,7 @@ test("native SQLCipher backup snapshot is checkpointed, encrypted and integrity-
 });
 
 test("Drive quota exhaustion triggers text-only local PMS mode and blocks guest photo upload", () => {
+  assert.match(backupService, /import java\\.io\\.IOException;/);
   assert.match(backupService, /isDriveStorageFull/);
   assert.match(backupService, /DRIVE_STORAGE_FULL/);
   assert.match(storagePlugin, /DRIVE_STORAGE_FULL:/);
