@@ -370,8 +370,7 @@ The current isolated implementation is under review in draft PR #98. Do not trea
 ### Explicitly not yet operational
 
 - Google Credential Manager sign-in, Firebase Authentication and trusted owner/property membership authorization are not yet configured or deployed.
-- Google Credential Manager sign-in, Firebase Authentication and trusted owner/property membership authorization are not yet configured or deployed.
-- The account-wide one-active-property invariant is not enforceable until a trusted online owner registry is selected, implemented and qualified. Without that registry, only one active workspace per installation can be guaranteed.
+- The account-wide one-active-property invariant is not enforceable until a trusted online owner registry is selected, implemented and qualified. Until then, Google Mode creation/replacement must fail closed if the global rule remains in force; the product may instead explicitly revise the rule to one active workspace per installation.
 - Cross-device backup-key recovery is not implemented. Google Restore Credentials can restore a WebAuthn sign-in credential, but it does not expose an arbitrary encryption key to decrypt a PMS backup. The no-user-secret/no-key-service/lost-original-device requirement is not technically satisfiable as stated; see docs/PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md.
 - Existing legacy databases that have only the old PIN/recovery envelope still require the original legacy unlock factor. No replacement key is generated and the old database is not overwritten.
 - Physical-device qualification (biometric/device credential, process death, device credential change, restore and Keystore invalidation) is outstanding.

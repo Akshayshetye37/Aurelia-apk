@@ -92,7 +92,7 @@ If the product approves an online metadata-only registry, it should contain only
 
 It must not contain guest records, bookings, folios, financial records, backup archives, SQLCipher DEKs or backup DEKs. A Firestore/Firebase-backed registry is one possible implementation, but it is still an online control-plane service and must be explicitly approved, secured with server-enforced ownership rules and transaction/CAS semantics, and independently tested.
 
-If no online registry is permitted, the guarantee must be narrowed to **one active property per installation/device**. Do not claim that one Google account is globally restricted to one property. Google Mode property creation/replacement must fail closed when the required registry is unavailable; Local Mode remains usable offline.
+If no online registry is permitted, the product owner must explicitly revise the guarantee to **one active property per installation/device**. Do not claim that one Google account is globally restricted to one property. Until either the registry is available or that narrower product rule is approved, Google Mode property creation/replacement must fail closed. Local Mode remains usable offline.
 
 ## 6. Crash-safe property replacement
 
