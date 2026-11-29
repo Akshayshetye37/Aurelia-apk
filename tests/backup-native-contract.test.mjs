@@ -87,6 +87,7 @@ test("Drive quota exhaustion triggers text-only local PMS mode and blocks guest 
   assert.match(backupService, /import java\\.io\\.IOException;/);
   assert.match(backupService, /DriveStorageFullException extends IOException/);
   assert.match(backupService, /hasProviderQuotaError\(error\)/);
+  assert.match(backupService, /createDriveDocument\\(context, root,/);
   assert.match(backupService, /instanceof DriveStorageFullException/);
   assert.match(backupService, /isDriveStorageFull/);
   assert.match(backupService, /DRIVE_STORAGE_FULL/);
