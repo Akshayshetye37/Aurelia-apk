@@ -66,6 +66,16 @@ final class PmsBackupService {
     return false;
   }
 
+  private static Uri createDriveDocument(Context context, Uri root, String mimeType, String name)
+      throws Exception {
+    try {
+      return createDriveDocument(context, root, mimeType, name);
+    } catch (Exception error) {
+      if (hasProviderQuotaError(error)) throw new DriveStorageFullException(error);
+      throw error;
+    }
+  }
+
   private static final byte[] MAGIC = "AURELIA1".getBytes(StandardCharsets.US_ASCII);
   private static final int FORMAT_VERSION = 1;
   private static final int DATABASE_SCHEMA_VERSION = 8;
