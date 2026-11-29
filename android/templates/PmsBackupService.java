@@ -69,7 +69,7 @@ final class PmsBackupService {
   private static Uri createDriveDocument(Context context, Uri root, String mimeType, String name)
       throws Exception {
     try {
-      return createDriveDocument(context, root, mimeType, name);
+      return DocumentsContract.createDocument(context.getContentResolver(), root, mimeType, name);
     } catch (Exception error) {
       if (hasProviderQuotaError(error)) throw new DriveStorageFullException(error);
       throw error;
