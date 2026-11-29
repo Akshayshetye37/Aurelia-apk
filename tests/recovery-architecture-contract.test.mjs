@@ -10,10 +10,10 @@ const legacyKms = read("../docs/BACKUP-KEY-RECOVERY-CONTRACT.md");
 const architecture = read("../docs/ARCHITECTURE_DECISIONS.md");
 const security = read("../docs/SECURITY.md");
 
-test("native SAF backup is accurately documented as device-bound, not portable", () => {
+test("native SAF backup remains documented as device-bound until Block Store v2 is qualified", () => {
   assert.match(readme, /Tink Streaming AEAD/);
   assert.match(readme, /device-bound/);
-  assert.match(readme, /not portable cross-device recovery/);
+  assert.match(readme, /Block Store has been selected/);
   assert.match(security, /same-device only/);
 });
 
@@ -24,20 +24,20 @@ test("Restore Credentials is not described as an arbitrary backup DEK recovery k
   assert.match(readme, /Block Store has been selected as the no-Aurelia-server recovery-key carrier/);
 });
 
-test("lost-original-device restore fails closed under the no-secret/no-key-service constraint", () => {
-  assert.match(recovery, /lost-device cross-device restore is unavailable/);
-  assert.match(recovery, /must fail closed/);
-  assert.match(google, /lost-device restore is unavailable/);
+test("lost-phone restore is conditional on Block Store and fails closed when the RRK is unavailable", () => {
+  assert.match(recovery, /Block Store does not guarantee cloud availability/);
+  assert.match(recovery, /fail closed/);
+  assert.match(google, /Lost-phone restore is conditional/);
 });
 
-test("global one-active-property enforcement requires an authoritative owner registry", () => {
+test("global one-active-property enforcement is not falsely attributed to Block Store", () => {
   assert.match(recovery, /authoritative owner\/property registry/);
   assert.match(recovery, /one active property per local installation/);
   assert.match(readme, /trusted online owner registry/);
   assert.match(architecture, /Google owner\/property registry/);
 });
 
-test("legacy Cloud KMS contract is explicitly rejected, not a release design", () => {
+test("legacy Cloud KMS contract remains rejected, not a release design", () => {
   assert.match(legacyKms, /REJECTED \/ HISTORICAL PROTOTYPE/);
   assert.match(readme, /not approved for release/);
   assert.match(security, /not approved under the no-central-key-service product constraint/);
