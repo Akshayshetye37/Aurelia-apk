@@ -108,7 +108,8 @@ test("guest photo upload copies only the Android-Keystore-encrypted photo file a
 });
 
 test("Aurelia inline application script parses after the Drive-full UI integration", () => {
-  const match = html.match(/<script>([\\s\\S]*?)<\\/script>/);
-  assert.ok(match, "main inline application script must exist");
-  assert.doesNotThrow(() => new vm.Script(match[1], { filename: "index.html inline application script" }));
+  const start = html.indexOf("<script>");
+  const end = html.indexOf("</script>", start + 8);
+  assert.ok(start >= 0 && end > start, "main inline application script must exist");
+  assert.doesNotThrow(() => new vm.Script(html.slice(start + 8, end), { filename: "index.html inline application script" }));
 });
