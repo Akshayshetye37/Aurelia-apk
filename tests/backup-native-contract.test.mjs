@@ -9,6 +9,8 @@ const repository = await readFile(new URL("../android/templates/LocalPmsReposito
 const restoreManager = await readFile(new URL("../android/templates/PmsBackupRestoreManager.java", import.meta.url), "utf8");
 const backupService = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
 const keyManager = await readFile(new URL("../android/templates/PmsBackupKeyManager.java", import.meta.url), "utf8");
+const storagePlugin = await readFile(new URL("../android/templates/CapacitorPmsStoragePlugin.java", import.meta.url), "utf8");
+const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 
 test("native backup archive uses Tink Streaming AEAD and consumes decrypting stream through authenticated EOF", () => {
   assert.match(archive, /com\.google\.crypto\.tink\.StreamingAead/);
@@ -78,4 +80,27 @@ test("native SQLCipher backup snapshot is checkpointed, encrypted and integrity-
   assert.match(repository, /PRAGMA cipher_integrity_check/);
   assert.match(repository, /pms_outbox/);
   assert.match(repository, /aurelia_upi_evidence/);
+});
+
+test("Drive quota exhaustion triggers text-only local PMS mode and blocks guest photo upload", () => {
+  assert.match(backupService, /isDriveStorageFull/);
+  assert.match(backupService, /DRIVE_STORAGE_FULL/);
+  assert.match(storagePlugin, /DRIVE_STORAGE_FULL:/);
+  assert.match(generator, /photoUploadToDrive/);
+  assert.match(generator, /drive_storage_full/);
+  assert.match(html, /Google Drive Full/);
+  assert.match(html, /textOnlyMode/);
+  assert.match(html, /PMS text records continue saving in encrypted device storage/);
+  assert.match(html, /data-action="guest-photo"/);
+  assert.match(html, /data-action="backup-retry"/);
+});
+
+test("guest photo upload copies only the Android-Keystore-encrypted photo file and verifies Drive read-back", () => {
+  assert.match(generator, /uploadPhotoToDrive/);
+  assert.match(generator, /photoFile\(key\)/);
+  assert.match(generator, /sha256\(bytes\)\.equals\(sha256\(readDocument\(stage\)\)\)/);
+  assert.match(generator, /photoDelete/);
+  assert.match(html, /nativePhotoAction\("photoStore"/);
+  assert.match(html, /nativePhotoAction\("photoUploadToDrive"/);
+  assert.match(html, /nativePhotoAction\("photoDelete"/);
 });
