@@ -24,10 +24,19 @@ test("Restore Credentials is not described as an arbitrary backup DEK recovery k
   assert.match(readme, /does not expose an arbitrary encryption key/);
 });
 
-test("lost-original-device restore fails closed under the no-secret/no-key-service constraint", () => {
-  assert.match(recovery, /lost-device cross-device restore is unavailable/);
-  assert.match(recovery, /must fail closed/);
-  assert.match(google, /lost-device restore is unavailable/);
+test("Block Store is selected as a distinct E2EE recovery carrier, not Restore Credentials", () => {
+  assert.match(recovery, /Google Block Store is a separate app-data carrier/);
+  assert.match(recovery, /isEndToEndEncryptionAvailable\(\)/);
+  assert.match(recovery, /1,024 bytes/);
+  assert.match(google, /Selected no-Aurelia-server recovery direction: Google Block Store/);
+  assert.match(google, /shouldBackupToCloud=true/);
+  assert.match(google, /not a live account registry/);
+});
+
+test("missing Block Store recovery material fails closed without key replacement", () => {
+  assert.match(recovery, /Missing\/cleared Block Store data fails closed/);
+  assert.match(recovery, /Never silently generate a new key/);
+  assert.match(google, /Do not create a new key and imply old backups remain usable/);
 });
 
 test("global one-active-property enforcement requires an authoritative owner registry", () => {

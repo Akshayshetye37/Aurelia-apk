@@ -22,12 +22,24 @@ Official references:
 - https://developer.android.com/identity/sign-in/restore-credentials-implementation
 - https://developer.android.com/privacy-and-security/keystore
 
+## Selected no-Aurelia-server recovery direction: Google Block Store
+
+Google Block Store is distinct from Credential Manager Restore Credentials. Block Store stores app-supplied byte arrays (up to 1,024 bytes for the key plus payload) and can transfer them during supported Google cloud/device restore flows. Its API exposes `isEndToEndEncryptionAvailable()`; the app must require `true` before relying on cloud recovery and set `shouldBackupToCloud=true`. Block Store data may be cleared and is not guaranteed to be present on every replacement device.
+
+The selected design is:
+
+1. After successful Google owner authentication, generate a cryptographically random 256-bit PRK. Never derive it from Google UID, email or ID/access/refresh tokens.
+2. Store the PRK in a versioned Block Store entry, with cloud backup enabled; retrieve it immediately and constant-time verify the exact bytes before declaring recovery configured.
+3. Wrap each backup's SQLCipher DEK and Tink Streaming AEAD keyset using the PRK. Bind envelopes with authenticated data containing verified owner subject, Property ID, backup ID, format version and algorithm.
+4. On a replacement phone, verify the Google owner identity, retrieve the PRK from Block Store, unwrap the old SQLCipher DEK, require native device-lock authentication and rewrap the DEK under the new phone's Android Keystore key. Restore to a private staging file, verify SQLCipher and domain/financial integrity, then promote atomically.
+5. If Block Store E2EE is unavailable or the key is missing, fail closed and state that this archive cannot be recovered on this device. Do not create a new key and imply old backups remain usable. An optional printed recovery code may be offered, but it is not a login factor.
+
+Block Store is a recovery carrier, **not** a live account registry. It cannot enforce one active property across simultaneously active devices or concurrent replacement requests. No Aurelia server, Cloud KMS, plaintext DEK or token-derived key is part of this design.
+
 ## Approved safety boundary
 
-- Same-device encrypted restore may use the original installation's Android Keystore-protected Tink keyset while that key material remains valid.
-- A trusted-device transfer may be implemented only when the original device is present, unlocked and explicitly approves a cryptographic transfer to the replacement device.
-- If the original device is lost, destroyed, wiped or unavailable, recovery requires either an owner-held recovery factor or a trusted key-recovery service. If both are prohibited, lost-device restore is unavailable.
-- Never derive keys from Google UID, email, ID/access/refresh tokens, phone number or device credential.
+- Same-device restore may continue to use the current device-bound keyset until the PRK-wrapped archive format is implemented and migrated.
+- Lost-original-device recovery is a target of the Block Store design, but remains unimplemented and unqualified until real Google restore flows pass physical-device testing.
 - Never put plaintext DEKs beside ciphertext or fall back to plaintext backups.
 - Never silently generate a new key to make an old archive appear recoverable.
 

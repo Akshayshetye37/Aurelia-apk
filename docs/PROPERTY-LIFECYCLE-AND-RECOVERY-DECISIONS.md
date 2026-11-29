@@ -48,15 +48,9 @@ Official platform references:
 
 ## 4. Cross-device recovery decision
 
-The combination below cannot recover an encrypted backup after the original phone is lost:
+Google identity authenticates the account; the replacement phone's Keystore is a different device key; SAF moves ciphertext, not the original key. Credential Manager Restore Credentials is for WebAuthn sign-in and does not expose an arbitrary app data key. Google Block Store is a separate app-data carrier and can carry an app-generated PRK without an Aurelia server.
 
-1. Google Sign-In only.
-2. No user-held recovery secret or factor.
-3. No trusted-device transfer from the original phone.
-4. No owner-operated or Aurelia-operated key-recovery service.
-5. Encrypted backup file stored in a user-selected SAF folder.
-
-Google identity authenticates the account; the replacement phone's Keystore is a different device key; SAF moves ciphertext, not the original key. No platform API identified in the official Android documentation exposes a stable Google-held secret for arbitrary application ciphertext.
+The selected implementation target is a random 256-bit PRK stored in Block Store only when `isEndToEndEncryptionAvailable()` is true. Set cloud backup enabled, keep key+payload within 1,024 bytes, verify the stored bytes, and bind wrapped SQLCipher DEKs and per-backup Tink keysets to owner subject, Property ID, backup ID, format and algorithm with AAD. Missing/cleared Block Store data fails closed. Block Store transfer is dependent on Google's supported restore flow and is not guaranteed on every device. This path is selected but not implemented or physically qualified yet.
 
 The safe supported paths are:
 
@@ -76,7 +70,7 @@ If the product must recover after loss of the original phone, one constraint mus
 - The owner explicitly authorizes a recovery service that can release/unwrap the backup key after strong owner authentication (this is a key-recovery service even if the backup bytes remain in the owner's Drive); or
 - Aurelia operates such a service, which is not the current approved product direction.
 
-If none is accepted, lost-device cross-device restore is unavailable. The app must say so before backup is relied upon and must fail closed. Do not derive keys from Google UID, email, ID tokens, OAuth tokens, phone numbers or device credentials.
+If Block Store E2EE is unavailable or the recovery entry is missing, lost-device cross-device restore is unavailable for that archive. The app must say so before backup is relied upon and must fail closed. Do not derive keys from Google UID, email, ID tokens, OAuth tokens, phone numbers or device credentials.
 
 ## 5. One active property per Google account
 

@@ -149,7 +149,7 @@ The native SAF backup implementation encrypts SQLCipher snapshots using Tink Str
 
 The separate BACKUP-KEY-RECOVERY-CONTRACT document describes a historical Firebase + Cloud Run + Cloud KMS envelope prototype. It is not the native SAF backup path, is not deployed, and is not approved under the current no-central-key-service product constraint. Do not enable it or describe it as the release architecture.
 
-Google Restore Credentials does not solve this encryption-key problem. It restores a WebAuthn sign-in credential and requires a relying-party server; the app receives an authentication assertion, not the private key needed to decrypt arbitrary PMS backup ciphertext. Until an approved transfer/recovery protocol exists, cross-device restore must remain unavailable and fail closed. See docs/PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md.
+Google Restore Credentials does not solve this encryption-key problem: it restores WebAuthn sign-in, not an arbitrary backup DEK. Google Block Store is a separate API that can carry a small app-generated random PRK through supported Google restore flows. Cloud recovery is enabled only when `isEndToEndEncryptionAvailable()` returns true; store with cloud backup enabled, verify read-back, enforce the 1,024-byte key+payload limit, and treat missing/cleared data as unrecoverable. The native backup implementation has not yet been migrated to PRK-wrapped per-backup keysets and SQLCipher DEKs; cross-device restore is not yet operational. See docs/PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md.
 
 
 ## Native domain/outbox persistence status — 28 November 2026
