@@ -379,3 +379,12 @@ See [docs/SECURITY.md](docs/SECURITY.md) and [docs/BACKUP-KEY-RECOVERY-CONTRACT.
 ### Candidate-branch verification
 
 The latest candidate commit was verified with Node contract tests, web packaging, dependency audit and Android native Java compilation. These checks do not constitute a signed APK build, physical-device test, deployed Google/Firebase configuration or production backup service.
+
+
+## Drive storage-full behavior
+
+When the owner-selected SAF provider explicitly reports a storage-quota exhaustion error, Aurelia marks the Drive destination as full and shows a persistent dashboard warning. The canonical PMS workspace continues saving text records in the encrypted on-device SQLCipher database. Guest photo capture/upload is paused; photos are not silently downgraded to unencrypted local copies. A guest photo is encrypted with the device's Android Keystore key, uploaded to the selected Drive folder as ciphertext, and accepted only after a SHA-256 read-back check. If the upload fails, the new local photo staging file is deleted.
+
+The Drive-full warning remains until a subsequent verified backup or photo upload succeeds. SAF providers do not expose a universal quota API, so Aurelia detects explicit quota/full errors returned during provider writes; it cannot reliably predict remaining Drive quota before an upload. If the provider returns only a generic write failure, Aurelia reports a backup/upload failure without claiming that Drive is full.
+
+The local fallback is the existing encrypted SQLCipher PMS database on the same device, not a second portable cloud backup. Android Keystore-protected database/photo keys remain device-bound. This behavior does not claim cross-device or post-uninstall recovery; that remains gated on a standards-based recovery mechanism that does not export or co-store a plaintext key.
