@@ -87,7 +87,7 @@ test("Drive quota exhaustion triggers text-only local PMS mode and blocks guest 
   assert.match(backupService, /DRIVE_STORAGE_FULL/);
   assert.match(storagePlugin, /DRIVE_STORAGE_FULL:/);
   assert.match(generator, /photoUploadToDrive/);
-  assert.match(generator, /"photoUploadToDrive"\\.equals\\(operationType\\) && isDriveStorageFull/);
+  assert.ok(generator.includes('"photoUploadToDrive".equals(operationType) && isDriveStorageFull(error)'));
   assert.match(generator, /drive_storage_full/);
   assert.match(html, /Google Drive Full/);
   assert.match(html, /textOnlyMode/);
