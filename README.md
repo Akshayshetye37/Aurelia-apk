@@ -371,7 +371,7 @@ The current isolated implementation is under review in draft PR #98. Do not trea
 
 - Google Credential Manager sign-in, Firebase Authentication and trusted owner/property membership authorization are not yet configured or deployed.
 - The account-wide one-active-property invariant is not enforceable until a trusted online owner registry is selected, implemented and qualified. Until then, Google Mode creation/replacement must fail closed if the global rule remains in force; the product may instead explicitly revise the rule to one active workspace per installation.
-- Cross-device backup-key recovery is not implemented. Google Restore Credentials can restore a WebAuthn sign-in credential, but it does not expose an arbitrary encryption key to decrypt a PMS backup. The no-user-secret/no-key-service/lost-original-device requirement is not technically satisfiable as stated; see docs/PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md.
+- Block Store has been selected as the no-Aurelia-server recovery-key carrier, but the v2 implementation is not yet wired. It must wrap both the per-backup Tink keyset and SQLCipher DEK; transporting only one of them is insufficient. Cloud recovery is conditional on Block Store E2EE, periodic sync and supported Android restore; see docs/BLOCKSTORE-RECOVERY-ARCHITECTURE.md.
 - Existing legacy databases that have only the old PIN/recovery envelope still require the original legacy unlock factor. No replacement key is generated and the old database is not overwritten.
 - Physical-device qualification (biometric/device credential, process death, device credential change, restore and Keystore invalidation) is outstanding.
 - Full PMS workflow and financial-ledger end-to-end qualification remains outstanding.
@@ -389,7 +389,7 @@ When the owner-selected SAF provider explicitly reports a storage-quota exhausti
 
 The Drive-full warning remains until a subsequent verified backup or photo upload succeeds. SAF providers do not expose a universal quota API, so Aurelia detects explicit quota/full errors returned during provider writes; it cannot reliably predict remaining Drive quota before an upload. If the provider returns only a generic write failure, Aurelia reports a backup/upload failure without claiming that Drive is full.
 
-The local fallback is the existing encrypted SQLCipher PMS database on the same device, not a second portable cloud backup. Android Keystore-protected database/photo keys remain device-bound. This behavior does not claim cross-device or post-uninstall recovery; that remains gated on a standards-based recovery mechanism that does not export or co-store a plaintext key.
+The local fallback is the existing encrypted SQLCipher PMS database on the same device, not a second portable cloud backup. Android Keystore-protected database/photo keys remain device-bound. Block Store v2 recovery is selected for implementation but is not yet operational; do not claim cross-device or post-uninstall recovery until the RRK, Tink keyset and SQLCipher DEK restore path passes physical-device tests.
 
 ## Google passwordless sign-in and single-property lifecycle — 30 November 2026
 
