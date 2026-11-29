@@ -5938,7 +5938,7 @@ module.exports = QRCode;
           <label class="fld"><span>ID Number</span><input id="gp-idn" value="${esc(g.idn)}"></label>
         </div>
         ${idx >= 0 ? `<section class="nb-repeat-section">
-          <div class="nb-repeat-section-head"><div><strong>Guest ID Photo</strong><div class="dim">${g.imgKey ? "Photo stored locally and uploaded to your selected Drive folder." : "Optional · encrypted on this device and uploaded to your selected Drive folder."}</div></div></div>
+          <div class="nb-repeat-section-head"><div><strong>Guest ID Photo</strong><div class="dim">${g.imgKey ? "Encrypted photo uploaded to your Drive and cached on this device. It is not yet portable to another device or reinstall." : "Optional · encrypted on this device and uploaded to your Drive folder. Recovery remains device-bound."}</div></div></div>
           <button class="btn full ghost" type="button" data-action="guest-photo" data-idx="${idx}">Capture / Upload Photo</button>
           <input id="gp-photo-input" data-idx="${idx}" type="file" accept="image/*" capture="environment" hidden>
         </section>` : ""}
