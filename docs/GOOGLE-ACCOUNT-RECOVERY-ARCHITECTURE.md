@@ -1,44 +1,37 @@
-# Google-account-authorized recovery — current platform decision
+# Google-account-authorized recovery — Block Store decision
 
-**Status:** The original requirement is not achievable as stated for a lost-original-device scenario. This document supersedes the earlier proposal to implement a generic owner-controlled recovery envelope without specifying how a replacement device obtains its secret.
+**Status:** Block Store is selected as the no-Aurelia-server recovery-key carrier for implementation. This is not yet implemented or device-qualified.
 
-The product wants the owner to sign in with the same Google account, select an encrypted SAF backup and restore it without an Aurelia PIN, OTP, password, passphrase, manual recovery code or Aurelia-operated key service.
+Google Sign-In authenticates the owner; it is not an encryption key. Android Keystore keys are device-bound. SAF transfers encrypted backup files, not Keystore keys. Android Credential Manager Restore Credentials is a WebAuthn app sign-in credential, not a general-purpose exportable key for arbitrary backup ciphertext.
 
-Google Sign-In authenticates the owner; it does not provide an encryption key. Android Keystore keys are non-exportable and device-bound. SAF moves encrypted files, not Keystore keys.
+## Selected recovery carrier
 
-## Restore Credentials evaluation
+Use Google Play services Block Store to carry one random 256-bit Recovery Root Key (RRK) for the verified Firebase UID. Block Store supports small byte entries (documented maximum 1,024 bytes per key/value and 16 entries), device-to-device transfer and cloud backup when end-to-end encryption is available.
 
-Android Credential Manager Restore Credentials was evaluated against the requirement. It is a WebAuthn-based app sign-in restoration mechanism, not an application data-encryption-key export mechanism.
+- Call isEndToEndEncryptionAvailable() before cloud publication. Request cloud backup only when it returns true.
+- Use a separate D2D-only key when cloud E2EE is unavailable; never update the cloud key with shouldBackupToCloud=false, because this can remove the prior cloud copy on a later sync.
+- Block Store cloud sync is periodic and the API does not confirm cloud completion. The UI must say requested/pending, not guaranteed/recovered.
+- The RRK is generated randomly, protected locally by Android Keystore, and never derived from Google identity or device credentials.
+- Per-backup Tink keysets and the SQLCipher DEK are separately wrapped using HKDF-SHA256 domain separation and AES-256-GCM. The archive binds owner hash, Property ID, Backup ID, schema and format version as authenticated data.
+- The replacement device verifies the native Firebase owner, unwraps both keys, verifies the staged SQLCipher database, asks for Android device authentication, wraps the recovered DEK in the new device Keystore, then atomically promotes the database.
 
-- Android/Google may transfer the Restore Credential through end-to-end encrypted Android cloud backup or device-to-device setup.
-- Cloud transfer requires Google account sign-in, Android data backup enabled and device E2EE (such as a screen lock). If cloud E2EE is unavailable, the documented isCloudBackupEnabled=false fallback is device-to-device only.
-- The feature requires a WebAuthn relying-party server to issue creation/authentication challenges and verify/store the public credential.
-- The app receives registration/authentication response JSON. It does not receive the credential's private key, a generic Google-held encryption key or the SQLCipher/backup DEK.
+Block Store carries only the RRK, not PMS data or backup bytes. Backup files remain in the owner's SAF-selected storage. The implementation details and release gates are in docs/BLOCKSTORE-RECOVERY-ARCHITECTURE.md.
 
-Therefore Restore Credentials may be considered for restoring app sign-in, but **must not** be used or described as the backup DEK recovery solution.
+## Restore limitations
+
+Lost-phone restore is conditional on Block Store cloud E2EE being available, cloud backup being requested and actually synced, Android/Google backup being enabled, the user restoring Aurelia through a supported Android restore flow, and Google Play services retaining the record. If any condition fails, the archive cannot be decrypted on the replacement phone; fail closed. A trusted-device transfer is a secondary route only while the original device is available and unlocked.
+
+Restore Credentials may be evaluated for restoring sign-in only. It requires a WebAuthn relying-party server and returns an authentication assertion; it does not expose the private key needed to decrypt PMS backup data.
 
 Official references:
+- https://developer.android.com/identity/block-store
 - https://developer.android.com/identity/sign-in/restore-credentials
-- https://developer.android.com/identity/sign-in/restore-credentials-implementation
 - https://developer.android.com/privacy-and-security/keystore
 
-## Approved safety boundary
+## Account-wide one-property constraint
 
-- Same-device encrypted restore may use the original installation's Android Keystore-protected Tink keyset while that key material remains valid.
-- A trusted-device transfer may be implemented only when the original device is present, unlocked and explicitly approves a cryptographic transfer to the replacement device.
-- If the original device is lost, destroyed, wiped or unavailable, recovery requires either an owner-held recovery factor or a trusted key-recovery service. If both are prohibited, lost-device restore is unavailable.
-- Never derive keys from Google UID, email, ID/access/refresh tokens, phone number or device credential.
-- Never put plaintext DEKs beside ciphertext or fall back to plaintext backups.
-- Never silently generate a new key to make an old archive appear recoverable.
-
-The exact trade-off and release gates are recorded in docs/PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md.
-
-## Owner/property authorization and account-wide uniqueness
-
-Google authentication alone does not authorize a Property ID. A trusted owner/property registry is required to enforce one active property per Google account across multiple devices. Such a registry is a separate online metadata control plane; it must not store PMS records, backup bytes or encryption keys.
-
-If no online registry is approved, the product can enforce one active property per installation only. Local Mode remains fully offline and must not depend on Google or the registry.
+The current no-Aurelia-server requirement is preserved. Block Store can restore a property metadata snapshot on a replacement phone, but it is not a live transactional owner registry and cannot serialize simultaneous creation on disconnected devices. Until an online metadata-only registry is explicitly approved, Aurelia must not claim globally enforced one-active-property-per-Google-account across concurrent devices. Local Mode remains fully offline.
 
 ## Legacy KMS design
 
-docs/BACKUP-KEY-RECOVERY-CONTRACT.md documents an older Firebase + Cloud Run + Cloud KMS prototype. It conflicts with the no-central-key-service direction and is not approved for release. It remains in the repository only as historical engineering context. The PR must remain draft until the owner selects an acceptable lost-device recovery constraint and account-wide registry policy.
+BACKUP-KEY-RECOVERY-CONTRACT.md remains rejected historical Firebase + Cloud Run + Cloud KMS work. Do not deploy or enable it.
