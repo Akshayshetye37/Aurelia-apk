@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import vm from "node:vm";
 
 const archive = await readFile(new URL("../android/templates/PmsBackupArchive.java", import.meta.url), "utf8");
 const generator = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
@@ -104,4 +105,10 @@ test("guest photo upload copies only the Android-Keystore-encrypted photo file a
   assert.match(html, /nativePhotoAction\("photoStore"/);
   assert.match(html, /nativePhotoAction\("photoUploadToDrive"/);
   assert.match(html, /nativePhotoAction\("photoDelete"/);
+});
+
+test("Aurelia inline application script parses after the Drive-full UI integration", () => {
+  const match = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+  assert.ok(match, "main inline application script must exist");
+  assert.doesNotThrow(() => new vm.Script(match[1], { filename: "index.html inline application script" }));
 });
