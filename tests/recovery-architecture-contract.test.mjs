@@ -14,14 +14,14 @@ test("native SAF backup is accurately documented as device-bound, not portable",
   assert.match(readme, /Tink Streaming AEAD/);
   assert.match(readme, /device-bound/);
   assert.match(readme, /not portable cross-device recovery/);
-  assert.match(security, /not a portable replacement-device backup/);
+  assert.match(security, /same-device only/);
 });
 
 test("Restore Credentials is not described as an arbitrary backup DEK recovery key", () => {
   assert.match(recovery, /does \*\*not\*\* receive an exportable private key/);
   assert.match(recovery, /WebAuthn relying-party server/);
-  assert.match(google, /not an application data-encryption-key export mechanism/);
-  assert.match(readme, /does not expose an arbitrary encryption key/);
+  assert.match(google, /not a general-purpose exportable key/);
+  assert.match(readme, /Block Store has been selected as the no-Aurelia-server recovery-key carrier/);
 });
 
 test("lost-original-device restore fails closed under the no-secret/no-key-service constraint", () => {
@@ -40,5 +40,5 @@ test("global one-active-property enforcement requires an authoritative owner reg
 test("legacy Cloud KMS contract is explicitly rejected, not a release design", () => {
   assert.match(legacyKms, /REJECTED \/ HISTORICAL PROTOTYPE/);
   assert.match(readme, /not approved for release/);
-  assert.match(security, /not approved under the current no-central-key-service product constraint/);
+  assert.match(security, /not approved under the no-central-key-service product constraint/);
 });
