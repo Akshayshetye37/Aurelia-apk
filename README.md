@@ -388,3 +388,66 @@ When the owner-selected SAF provider explicitly reports a storage-quota exhausti
 The Drive-full warning remains until a subsequent verified backup or photo upload succeeds. SAF providers do not expose a universal quota API, so Aurelia detects explicit quota/full errors returned during provider writes; it cannot reliably predict remaining Drive quota before an upload. If the provider returns only a generic write failure, Aurelia reports a backup/upload failure without claiming that Drive is full.
 
 The local fallback is the existing encrypted SQLCipher PMS database on the same device, not a second portable cloud backup. Android Keystore-protected database/photo keys remain device-bound. This behavior does not claim cross-device or post-uninstall recovery; that remains gated on a standards-based recovery mechanism that does not export or co-store a plaintext key.
+
+## Google passwordless sign-in and single-property lifecycle — 30 November 2026
+
+This section records the current product decision for Google Mode. It supersedes any earlier README wording that implies that one Google account can manage multiple active properties or that creating a new property permanently deletes the previous property's identity or backups.
+
+### Account and property identity
+
+- In Google Mode, the owner must complete Google Sign-In through the approved passwordless account-login flow before creating a new Google-owned property. Aurelia does not collect or create an Aurelia password.
+- The authenticated Google account is the owner's account identity for the property. Bind the property to the verified Google identity (the stable Google account subject); show the associated Gmail address to the owner. Do not trust a manually typed email address as proof of identity.
+- Aurelia is a **single-active-property PMS**: one Google account can have only one active property at a time. This is not a multi-property management interface.
+- Each property has its own permanent, unique Property ID. Replacing the active property creates a new Property ID; it never reuses or mutates the previous Property ID.
+- The previous property is archived and remains independently recoverable. "Delete old property" in the replacement confirmation means remove it from the active device workspace, not erase its property identity, cloud backup folder, backup generations or recovery metadata.
+- Local Mode remains a separate offline mode and does not claim or create a Google-account-owned property.
+
+### Sign-in and existing-property flow
+
+1. The owner completes Google Sign-In.
+2. Aurelia resolves the property already associated with that verified Google account.
+3. If the existing property's local workspace is present and valid, open it after the required Android native device-credential authorization. Do not ask the owner to restore a backup when valid local property data is already available.
+4. If local property data is missing or requires recovery (for example, on a replacement phone), offer the SAF folder-selection and restore flow for that same Property ID.
+5. Do not show a generic restore prompt before Aurelia has identified the signed-in account and its associated property.
+
+### Create New Property / replace active property
+
+- Show **Create New Property** only after successful Google passwordless sign-in in Google Mode.
+- If that account already has an active property, explain that Aurelia supports one active property per account and that continuing will replace the active property on this device.
+- The confirmation action should clearly say that the old property will be removed from the active device workspace. Do not claim that its cloud identity or backups will be deleted.
+- Require Android's native device-credential authentication (device PIN, pattern or password, with supported biometric authentication) before authorizing the replacement. This is the Android system credential prompt, not an Aurelia-created PIN or password.
+- If authentication is cancelled or fails, cancel the replacement and leave the existing property active and unchanged.
+- Preserve the old Property ID, authenticated property metadata, recovery metadata and all existing backup generations in the owner's previously selected storage location. Never delete the old Drive/SAF folder as part of property replacement.
+- Archive the old local workspace safely. Do not destroy or overwrite it until the new workspace has been initialized and validated. If new-property initialization fails, the previous property must remain recoverable.
+- Generate a new Property ID and initialize an independent SQLCipher workspace for the new property. Do not copy old bookings, guests, folios, payment history, settings or other business records into the new property.
+- After the new property is initialized, ask the owner to select a **new SAF backup destination** for it. Explain: "Do not select the previous property's Aurelia backup folder."
+- Create a new property-specific Aurelia folder beneath the selected parent folder where supported. Authenticate and inspect its manifest before accepting it. If the selected folder or its manifest belongs to the previous Property ID, reject it and ask the owner to select a different destination. A warning alone is not sufficient.
+- Keep the old property and new property backup namespaces isolated. A restore must match the authenticated owner and the exact Property ID selected for recovery; it must never overwrite another property's workspace.
+
+### Required user-facing warning
+
+When an owner with an existing property chooses **Create New Property**, show a destructive-action confirmation similar to:
+
+> **Replace the active property on this device?**
+>
+> Aurelia supports one active property per Google account. Your current property will be archived on this device and a new, separate property will be created. Your old property's identity and existing backups in its selected storage folder will remain intact and recoverable.
+>
+> You will need to authenticate with your Android device lock before continuing. You must choose a different backup folder for the new property.
+
+The final action should be explicit (for example, **Archive Old Property & Create New**). A cancel action must leave the current property untouched.
+
+### Qualification requirements
+
+Before this lifecycle is considered implemented or release-qualified, verify:
+
+- Google Sign-In is required before Google Mode property creation; no Aurelia password is introduced.
+- One Google account resolves to one active property, while archived Property IDs remain distinct and recoverable.
+- Native device authentication is required for replacing an existing active property.
+- Authentication cancellation, process death and initialization failure preserve the previous property.
+- The new property receives a fresh Property ID and isolated SQLCipher workspace.
+- The previous property's SAF backup folder and generations remain unchanged.
+- Selecting the previous property's backup folder for the new property is detected and rejected by authenticated Property ID, not just by folder name.
+- Restore discovers only backups matching the authenticated owner and explicitly selected Property ID.
+- Cross-device restoration is not claimed until the approved PRK recovery mechanism is verified on a replacement device.
+
+These are product and security requirements, not evidence that the complete lifecycle is already implemented or physically tested.
