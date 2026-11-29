@@ -3533,8 +3533,14 @@ module.exports = QRCode;
       const weekTotal = [...S.histRevenue, S.todayRevenue].reduce((a, b) => a + b, 0);
 
       const roomTypes = [...new Set(S.rooms.map(r => r.t))];
-      const alertsHtml = (cleanRooms.length || lowStock.length)
+      const alertsHtml = (cleanRooms.length || lowStock.length || S.deviceBackup?.driveFull)
         ? `<div class="dashboard-alerts">
+            ${S.deviceBackup?.driveFull ? `<div class="card card-tight row" role="alert" aria-live="assertive">
+              <div><span class="tag out">Google Drive Full</span> <strong style="margin-left:6px">Cloud backup and guest photo uploads are paused</strong>
+                <div class="dim" style="margin-top:3px">PMS text records continue saving in encrypted device storage. Images are not included in this local fallback. Free Drive space or select another folder to resume uploads.</div>
+              </div>
+              <button class="btn sm ghost" type="button" data-action="backup-retry">Retry</button>
+            </div>` : ""}
             ${cleanRooms.length ? `<div class="card card-tight row">
               <div><span class="tag clean">Housekeeping</span> <strong style="margin-left:6px">${cleanRooms.length} room${cleanRooms.length > 1 ? "s" : ""} awaiting release</strong><div class="dim" style="margin-top:3px">Rooms ${cleanRooms.map(r => esc(r.n)).join(", ")}</div></div>
               <button class="btn sm ghost" type="button" data-nav="hk">Manage</button>
@@ -5931,11 +5937,30 @@ module.exports = QRCode;
           <label class="fld"><span>ID Type</span><select id="gp-idt">${ID_TYPES.map(t => `<option ${g.idt === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
           <label class="fld"><span>ID Number</span><input id="gp-idn" value="${esc(g.idn)}"></label>
         </div>
+        ${idx >= 0 ? `<section class="nb-repeat-section">
+          <div class="nb-repeat-section-head"><div><strong>Guest ID Photo</strong><div class="dim">${g.imgKey ? "Photo stored locally and uploaded to your selected Drive folder." : "Optional · encrypted on this device and uploaded to your selected Drive folder."}</div></div></div>
+          <button class="btn full ghost" type="button" data-action="guest-photo" data-idx="${idx}">Capture / Upload Photo</button>
+          <input id="gp-photo-input" data-idx="${idx}" type="file" accept="image/*" capture="environment" hidden>
+        </section>` : ""}
         <button class="btn full" type="button" data-action="guest-save" data-idx="${idx}">Save Guest</button>
       `);
       return;
     }
 
+    if (act === "guest-photo") {
+      if (S.deviceBackup?.driveFull) {
+        openModal("Google Drive is Full", "Aurelia is saving PMS text records in encrypted device storage. Guest photo capture and upload are paused until Drive has free space.", '<button class="btn full" type="button" data-action="backup-retry">Retry Drive backup</button>');
+        return;
+      }
+      if (!S.deviceBackup?.folder) {
+        openModal("Connect Your Drive Folder", "Select your own Google Drive folder before capturing and uploading guest ID photos.", '<button class="btn full" type="button" data-action="choose-native-backup-folder">Select Drive Folder</button>');
+        return;
+      }
+      document.getElementById("gp-photo-input")?.click();
+      return;
+    }
+    if (act === "choose-native-backup-folder") { chooseNativeBackupFolder(); return; }
+    if (act === "backup-retry") { createNativeDeviceBackup(); return; }
     if (act === "guest-whatsapp") { guestWhatsAppAction(actEl.dataset.phone, actEl.dataset.name); return; }
     if (act === "guest-save") {
       const idx = Number(actEl.dataset.idx);
@@ -5948,7 +5973,8 @@ module.exports = QRCode;
         idt: document.getElementById("gp-idt").value,
         idn: document.getElementById("gp-idn").value.trim(),
         occ: idx >= 0 ? (S.guests[idx].occ || []) : [],
-        veh: idx >= 0 ? (S.guests[idx].veh || []) : []
+        veh: idx >= 0 ? (S.guests[idx].veh || []) : [],
+        imgKey: idx >= 0 ? (S.guests[idx].imgKey || "") : ""
       };
       if (idx >= 0) {
         const oldName = S.guests[idx].n;
@@ -6255,8 +6281,43 @@ module.exports = QRCode;
     }
   });
 
-  /* Change Handlers (Room Link in Dining + JSON Restore) */
+  /* Change Handlers (Room Link, Guest Photo Capture and JSON Restore) */
   document.addEventListener("change", e => {
+    if (e.target.id === "gp-photo-input") {
+      const input = e.target;
+      const file = input.files && input.files[0];
+      const guestIndex = Number(input.dataset.idx);
+      input.value = "";
+      if (!file) return;
+      if (S.deviceBackup?.driveFull) {
+        openModal("Google Drive is Full", "PMS text records continue saving locally. Guest photos are paused and are not included in the local text-only fallback.");
+        return;
+      }
+      if (!S.deviceBackup?.folder) { toast("Select your Google Drive folder before uploading guest photos."); return; }
+      void (async () => {
+        let key = "";
+        try {
+          const guest = S.guests[guestIndex];
+          if (!guest) throw new Error("Guest profile is no longer available. Reopen the guest record and try again.");
+          const data = await compressGuestPhoto(file);
+          key = "guest-" + (window.crypto?.randomUUID ? window.crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2));
+          await nativePhotoAction("photoStore", { key, data });
+          try { await nativePhotoAction("photoUploadToDrive", { key }); }
+          catch (uploadError) { await nativePhotoAction("photoDelete", { key }).catch(() => {}); throw uploadError; }
+          guest.imgKey = key;
+          S.deviceBackup = { ...(S.deviceBackup || {}), driveFull: false, textOnlyMode: false };
+          addAudit("Guest ID photo uploaded", guest.n);
+          await persistMutation();
+          closeModal(); render();
+          toast("Guest ID photo encrypted, uploaded and read-back verified.");
+        } catch (error) {
+          const message = String(error?.message || error || "Guest photo upload failed.");
+          if (message.startsWith("DRIVE_STORAGE_FULL:")) await markDriveStorageFull(message);
+          else toast(message);
+        }
+      })();
+      return;
+    }
     if (e.target.id === "dining-room-link") {
       const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
       if (!t) return;
@@ -6451,8 +6512,47 @@ module.exports = QRCode;
         try { payload = JSON.parse(payload); } catch (error) { pending.reject(error); return; }
       }
       pending.resolve(payload);
-    } else pending.reject(new Error(payload || "Native photo archive operation failed."));
+    } else {
+      const message = payload || "Native photo archive operation failed.";
+      pending.reject(new Error(message));
+    }
   };
+  async function markDriveStorageFull(message) {
+    S.deviceBackup = { ...(S.deviceBackup || {}), driveFull: true, textOnlyMode: true, driveErrorAt: new Date().toISOString() };
+    await persistMutation();
+    render();
+    openModal("Google Drive is Full", "PMS text records continue saving in encrypted device storage. Guest photo capture and upload are paused. No guest images are included in this text-only local fallback. Free Drive space or choose another folder, then retry the backup.");
+  }
+  function compressGuestPhoto(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\/(jpeg|png|webp)$/i.test(file.type || "")) { reject(new Error("Choose a JPEG, PNG or WebP image.")); return; }
+      if (file.size > 20 * 1024 * 1024) { reject(new Error("Image is too large to process safely.")); return; }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read the selected guest photo."));
+      reader.onload = () => {
+        const image = new Image();
+        image.onerror = () => reject(new Error("The selected guest photo could not be decoded."));
+        image.onload = () => {
+          const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(image.width * scale));
+          canvas.height = Math.max(1, Math.round(image.height * scale));
+          const context = canvas.getContext("2d");
+          if (!context) { reject(new Error("Image processing is unavailable on this device.")); return; }
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(blob => {
+            if (!blob) { reject(new Error("Could not prepare the guest photo.")); return; }
+            const output = new FileReader();
+            output.onerror = () => reject(new Error("Could not encode the guest photo."));
+            output.onload = () => resolve(String(output.result || ""));
+            output.readAsDataURL(blob);
+          }, "image/jpeg", 0.82);
+        };
+        image.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+  }
   function nativePhotoAction(type, extra = {}) {
     return new Promise((resolve, reject) => {
       if (!nativeActionsAvailable()) { reject(new Error("Native photo archive is available only in the Android app.")); return; }
@@ -6521,8 +6621,11 @@ module.exports = QRCode;
   window.aureliaNativeDeviceBackupResult = async (id, ok, error, fileName) => {
     if (!pendingDeviceBackup || String(id) !== String(pendingDeviceBackup.requestId)) return;
     pendingDeviceBackup = null;
-    if (!ok) { toast("Device backup failed: " + String(error || "unknown error")); return; }
-    S.deviceBackup = { ...(S.deviceBackup || {}), verified: true, last: new Date().toISOString(), file: String(fileName || "") };
+    if (!ok) {
+      if (String(error || "").startsWith("DRIVE_STORAGE_FULL:")) { await markDriveStorageFull(error); return; }
+      toast("Device backup failed: " + String(error || "unknown error")); return;
+    }
+    S.deviceBackup = { ...(S.deviceBackup || {}), verified: true, driveFull: false, textOnlyMode: false, last: new Date().toISOString(), file: String(fileName || "") };
     await persistMutation();
     toast("Encrypted SQLCipher backup saved and read-back verified.");
   };
@@ -6533,10 +6636,12 @@ module.exports = QRCode;
     await persistMutation();
     toast(ok ? "Device backup folder selected." : (String(label || "Folder selection cancelled.")));
   };
-  window.aureliaNativeDeviceBackupStatusResult = async (id, selected, backupExists) => {
+  window.aureliaNativeDeviceBackupStatusResult = async (id, selected, backupExists, driveFull) => {
     if (pendingBackupFolder && String(id) !== String(pendingBackupFolder)) return;
-    S.deviceBackup = { ...(S.deviceBackup || {}), folder: !!selected, backupExists: !!backupExists };
+    S.deviceBackup = { ...(S.deviceBackup || {}), folder: !!selected, backupExists: !!backupExists,
+      driveFull: !!driveFull, textOnlyMode: !!driveFull };
     await persistMutation();
+    render();
   };
   window.aureliaNativeEncryptedRestoreResult = async (id, ok, message, fileName) => {
     if (!pendingDeviceRecovery || String(id) !== String(pendingDeviceRecovery)) return;
@@ -6736,7 +6841,10 @@ module.exports = QRCode;
     return true;
   }).finally(() => {
     S.deviceBackup = S.deviceBackup && typeof S.deviceBackup === "object" ? S.deviceBackup : { folder: false, verified: false, last: null };
+    S.deviceBackup.driveFull = !!S.deviceBackup.driveFull;
+    S.deviceBackup.textOnlyMode = !!S.deviceBackup.driveFull;
     render();
+    if (nativeActionsAvailable()) nativeAction({ type: "deviceBackupStatus", requestId: "aurelia-drive-status-" + Date.now() });
     updateClock();
     setInterval(updateClock, 30000);
   });
