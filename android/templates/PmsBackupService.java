@@ -121,7 +121,7 @@ final class PmsBackupService {
 
       Uri root = treeRoot(context, tree);
       String stageName = "." + finalName + ".staging-" + backupId;
-      stageDocument = DocumentsContract.createDocument(context.getContentResolver(), root,
+      stageDocument = createDriveDocument(context, root,
           "application/vnd.aurelia.pms-backup", stageName);
       if (stageDocument == null) throw new IllegalStateException("Could not create a staging file in the selected backup folder.");
       copyFileToDocument(context, archive, stageDocument, MAX_ARCHIVE_BYTES);
@@ -141,7 +141,7 @@ final class PmsBackupService {
         publishedDocument = null;
       }
       if (publishedDocument == null) {
-        publishedDocument = DocumentsContract.createDocument(context.getContentResolver(), root,
+        publishedDocument = createDriveDocument(context, root,
             "application/vnd.aurelia.pms-backup", finalName);
         if (publishedDocument == null) throw new IllegalStateException("Could not publish the verified PMS backup.");
         copyFileToDocument(context, archive, publishedDocument, MAX_ARCHIVE_BYTES);
