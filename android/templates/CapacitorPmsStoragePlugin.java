@@ -134,6 +134,9 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
   }
 
   private static String safeBackupError(Exception error, boolean restore) {
+    if (!restore && PmsBackupService.isDriveStorageFull(error)) {
+      return "DRIVE_STORAGE_FULL:Google Drive storage is full. Aurelia is continuing to save PMS text records on this device; guest photo uploads are paused.";
+    }
     if (error instanceof SecurityException) {
       return restore ? "Restore verification or device-key validation failed. The existing PMS database was retained."
           : "Backup security verification failed. No backup was published.";
