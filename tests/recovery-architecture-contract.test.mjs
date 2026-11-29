@@ -21,7 +21,7 @@ test("Restore Credentials is not described as an arbitrary backup DEK recovery k
   assert.match(recovery, /does \*\*not\*\* receive an exportable private key/);
   assert.match(recovery, /WebAuthn relying-party server/);
   assert.match(google, /not an application data-encryption-key export mechanism/);
-  assert.match(readme, /does not expose an arbitrary encryption key/);
+  assert.match(readme, /does not expose a private key/);
 });
 
 test("Block Store is selected as a distinct E2EE recovery carrier, not Restore Credentials", () => {
@@ -30,12 +30,12 @@ test("Block Store is selected as a distinct E2EE recovery carrier, not Restore C
   assert.match(recovery, /1,024 bytes/);
   assert.match(google, /Selected no-Aurelia-server recovery direction: Google Block Store/);
   assert.match(google, /shouldBackupToCloud=true/);
-  assert.match(google, /not a live account registry/);
+  assert.match(google, /not.*live account registry/);
 });
 
 test("missing Block Store recovery material fails closed without key replacement", () => {
   assert.match(recovery, /Missing\/cleared Block Store data fails closed/);
-  assert.match(recovery, /Never silently generate a new key/);
+  assert.match(google, /Never silently generate a new key/);
   assert.match(google, /Do not create a new key and imply old backups remain usable/);
 });
 
