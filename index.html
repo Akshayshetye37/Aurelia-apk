@@ -2598,6 +2598,8 @@ module.exports = QRCode;
     const defaults = createDefaultState();
     S = Object.assign(defaults, value);
     S.settings = Object.assign(defaults.settings, value.settings || {});
+    // Remove legacy bearer tokens from persisted PMS state and future JSON backups.
+    delete S.settings.bookingApiKey;
     S.restaurant = Object.assign(defaults.restaurant, value.restaurant || {});
     S.autopilot = Object.assign(defaults.autopilot, value.autopilot || {});
     S.menu = Object.assign(defaults.menu, value.menu || {});
@@ -4177,7 +4179,7 @@ module.exports = QRCode;
               <div class="dim" style="margin-bottom:12px">Optional HTTPS-only feed for guest contact and stay details. Government ID numbers/photos, folio balances, payments and dining sales are excluded.</div>
               <label class="fld"><span>Enable Booking API</span><select id="set-booking-api-enabled"><option value="false" ${S.settings.bookingApiEnabled ? "" : "selected"}>Off</option><option value="true" ${S.settings.bookingApiEnabled ? "selected" : ""}>On</option></select></label>
               <label class="fld"><span>HTTPS API Base URL</span><input id="set-booking-api-url" type="url" value="${esc(S.settings.bookingApiUrl || "")}" placeholder="https://api.example.com/v1"></label>
-              <label class="fld"><span>Bearer Token (optional)</span><input id="set-booking-api-key" type="password" autocomplete="off" value="${esc(S.settings.bookingApiKey || "")}" placeholder="Stored only in this device's PMS settings"></label>
+              <label class="fld"><span>Bearer Token (optional)</span><input id="set-booking-api-key" type="password" autocomplete="off" value="" placeholder="Session-only; re-enter after app restart"></label>
               <div class="row-wrap"><label class="check"><input id="set-booking-api-current" type="checkbox" ${S.settings.bookingApiIncludeCurrent !== false ? "checked" : ""}> Include current stays</label><label class="check"><input id="set-booking-api-past" type="checkbox" ${S.settings.bookingApiIncludePast !== false ? "checked" : ""}> Include past stays</label></div>
               <div class="row-wrap"><button class="btn sm ghost" type="button" data-action="booking-api-preview">Preview Safe Feed</button><button class="btn sm ghost" type="button" data-action="booking-api-push">Push to HTTPS API</button></div>
             </div>
@@ -6077,6 +6079,8 @@ module.exports = QRCode;
         catch (error) { toast(error?.message || "Property logo could not be processed."); return; }
       }
       const bookingApiUrlInput = document.getElementById("set-booking-api-url")?.value || "";
+      const bookingApiKeyInput = String(document.getElementById("set-booking-api-key")?.value || "").trim();
+      const previousBookingApiSessionToken = bookingApiSessionToken;
       const validatedApiUrl = validatedBookingApiBaseUrl(bookingApiUrlInput);
       if (bookingApiUrlInput.trim() && !validatedApiUrl) { toast("Booking API URL must be HTTPS and must not contain credentials, query strings or fragments."); return; }
       const previousSettings = { ...S.settings };
@@ -6090,7 +6094,7 @@ module.exports = QRCode;
       S.settings.logoDataUrl = propertyLogoDataUrl;
       S.settings.bookingApiEnabled = document.getElementById("set-booking-api-enabled")?.value === "true";
       S.settings.bookingApiUrl = validatedApiUrl;
-      S.settings.bookingApiKey = validatedApiUrl ? String(document.getElementById("set-booking-api-key")?.value || "").trim() : "";
+      bookingApiSessionToken = validatedApiUrl ? bookingApiKeyInput : "";
       S.settings.bookingApiIncludeCurrent = !!document.getElementById("set-booking-api-current")?.checked;
       S.settings.bookingApiIncludePast = !!document.getElementById("set-booking-api-past")?.checked;
       S.settings.gst = Math.max(0, Number(document.getElementById("set-gst").value) || 0);
@@ -6100,6 +6104,7 @@ module.exports = QRCode;
       if (!(await persistMutation())) {
         S.settings = previousSettings;
         S.audit = previousAudit;
+        bookingApiSessionToken = previousBookingApiSessionToken;
         toast("Property identity was not saved. Existing device data has been preserved.");
         return;
       }
@@ -6267,6 +6272,7 @@ module.exports = QRCode;
     if (el) el.textContent = new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, hour: "2-digit", minute: "2-digit", hour12: true }).format(new Date()) + " IST";
   }
 
+  let bookingApiSessionToken = "";
   function validatedBookingApiBaseUrl(value) {
     try {
       var parsed = new URL(String(value || "").trim());
@@ -6281,7 +6287,7 @@ module.exports = QRCode;
     return {
       enabled: !!settings.bookingApiEnabled && !!baseUrl,
       baseUrl: baseUrl,
-      apiKey: baseUrl ? (settings.bookingApiKey || "") : "",
+      apiKey: baseUrl ? bookingApiSessionToken : "",
       includePast: settings.bookingApiIncludePast !== false,
       includeCurrent: settings.bookingApiIncludeCurrent !== false
     };
