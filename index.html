@@ -5731,6 +5731,10 @@ module.exports = QRCode;
         toast("Room " + n + " already exists. Room numbers must be unique.");
         return;
       }
+      if (orig && String(orig) !== String(n) && S.bookings.some(booking => String(booking.room) === String(orig))) {
+        toast("Room number cannot change while booking history exists. Keep the identifier or retire this room and create a new one.");
+        return;
+      }
       const previousState = JSON.stringify(S);
       if (!orig) {
         S.rooms.push({ n, t, r: rate, s: "ready" });
@@ -5738,7 +5742,6 @@ module.exports = QRCode;
       } else {
         const room = getRoom(orig);
         if (!room) { toast("The room being edited no longer exists."); return; }
-        S.bookings.forEach(booking => { if (String(booking.room) === String(orig)) booking.room = n; });
         room.n = n; room.t = t; room.r = rate;
         const status = document.getElementById("rm-status");
         if (status) room.s = status.value;
@@ -5753,7 +5756,7 @@ module.exports = QRCode;
 
     if (act === "room-del") {
       const num = actEl.dataset.room;
-      if (S.bookings.some(b => String(b.room) === String(num) && b.st !== "done")) { toast("Room has active bookings."); return; }
+      if (S.bookings.some(b => String(b.room) === String(num))) { toast("Room has booking history. Keep it and mark it out of service instead of deleting it."); return; }
       const previousState = JSON.stringify(S);
       S.rooms = S.rooms.filter(r => String(r.n) !== String(num));
       addAudit("Room removed", `Room ${num}`);
@@ -5931,6 +5934,7 @@ module.exports = QRCode;
       const number = Number(actEl.dataset.table);
       const table = S.tables.find(x => Number(x.n) === number);
       if (table && table.o.length) { toast("Settle open ticket before removing table."); return; }
+      if (S.sales.some(sale => String(sale.t) === String(number))) { toast("This table has sales history. Keep the table number to preserve historical receipts."); return; }
       if (S.tables.length <= 1) { toast("Keep at least one table."); return; }
       const previousState = JSON.stringify(S);
       S.tables = S.tables.filter(x => Number(x.n) !== number);
