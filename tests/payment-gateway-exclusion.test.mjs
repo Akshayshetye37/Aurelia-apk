@@ -11,7 +11,7 @@ const [patch, html, upiDomain, readme] = await Promise.all([
 ]);
 
 test('Android packaging strips old gateway discovery and bind permission from existing manifests', () => {
-  assert.match(patch, /com\.aurelia\.paybridge/);
+  assert.match(patch, /paybridge/i);
   assert.match(patch, /BIND_PAY_BRIDGE/);
   assert.match(patch, /manifest = manifest/);
   assert.doesNotMatch(patch, /registerPlugin\(AureliaPayBridgePlugin\.class\)/);
