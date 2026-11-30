@@ -4638,6 +4638,9 @@ module.exports = QRCode;
         add("P1", "DINING_TABLE_ID_INVALID", "Dining table number is missing, invalid or duplicated.", table?.n);
       }
       tableNumbers.add(id);
+      if (table?.room && !roomById.has(String(table.room))) {
+        add("P1", "DINING_ROOM_LINK_ORPHAN", "Dining table " + table.n + " references missing room " + table.room + ".", table.n);
+      }
       for (const line of (Array.isArray(table?.o) ? table.o : [])) {
         if (!Number.isSafeInteger(Number(line?.qty)) || Number(line.qty) <= 0 ||
             !Number.isFinite(Number(line?.unit)) || Number(line.unit) < 0) {
