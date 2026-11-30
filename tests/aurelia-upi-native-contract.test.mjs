@@ -6,11 +6,11 @@ const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
 test('encrypted native evidence schema stores sender VPA and migrates existing PMS databases', async () => {
   const source = await read('android/templates/LocalPmsRepository.java');
-  assert.match(source, /VERSION\\s*=\\s*9/);
+  assert.ok(source.includes("VERSION = 9"));
   assert.match(source, /aurelia_upi_evidence\([^"]*sender_vpa TEXT/);
   assert.match(source, /ALTER TABLE aurelia_upi_evidence ADD COLUMN sender_vpa TEXT/);
   assert.match(source, /ALTER TABLE aurelia_upi_evidence ADD COLUMN sender_name TEXT/);
-  assert.match(source, /enqueueUpiEvidence\\([^)]*String senderName/);
+  assert.ok(source.includes("String senderVpa,String senderName,String rawText"));
   assert.match(source, /enqueueUpiEvidence\([^)]*String senderVpa/);
   assert.match(source, /fingerprint TEXT NOT NULL UNIQUE/);
   assert.match(source, /DUPLICATE.*CONFLICT/s);
@@ -27,9 +27,9 @@ test('notification observer is opt-in, allowlisted, credit-filtered and has no S
   assert.match(source, /PMS may be locked/);
   assert.doesNotMatch(source, /READ_SMS|SmsManager|HttpURLConnection|OkHttpClient/);
   assert.doesNotMatch(source, /Log\.[idv]\([^\n]*(?:text|rawText)/i);
-  assert.match(source, /"com\.google\.android\.gm"/);
-  assert.match(source, /"com\.google\.android\.apps\.messaging"/);
-  assert.match(source, /"com\.samsung\.android\.messaging"/);
+  assert.doesNotMatch(source, /com\.google\.android\.gm|com\.google\.android\.apps\.messaging|com\.samsung\.android\.messaging/);
+  assert.match(source, /Pattern SENDER/);
+  assert.match(source, /parsed\.senderName/);
   assert.doesNotMatch(source, /com\.truecaller|com\.nextbillion\.groww|in\.amazon\.mshop\.android\.shopping/);
   assert.match(source, /"paid to"/);
   assert.doesNotMatch(source, /private static final String\[\] CREDIT = \{[^}]*payment successful/);
