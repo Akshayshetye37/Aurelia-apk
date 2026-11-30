@@ -36,7 +36,7 @@ test('uploaded checkout and dining payment entry points route to the project Aur
   const html = await read('index.html');
   assert.match(html, /window\.openAureliaUpiForFolio\(b\.id, amount\)/);
   assert.match(html, /window\.openAureliaUpiForDining/);
-  assert.match(html, /AureliaUPI\.openCollection/);
+  assert.match(html, /upi\.openCollection\(/);
   assert.match(html, /AureliaUPI\.render\(window\.AureliaPmsContext\)/);
   assert.doesNotMatch(html, /createUpiSession\(\{ kind: "folio"/);
 });
