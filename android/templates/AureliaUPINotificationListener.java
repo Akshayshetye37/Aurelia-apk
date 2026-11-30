@@ -70,7 +70,9 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
   private static final String[] BANK_SMS_SENDER_IDS = {
     "HDFCBK", "HDFCBANK", "SBIINB", "SBIBNK", "ICICIB", "ICIBNK", "AXISBK", "AXISBANK",
     "KOTAKB", "KOTAK", "IDFCFB", "YESBNK", "FEDBNK", "UNIONB", "CANBNK", "PNBSMS",
-    "BOIIND", "BOB", "INDUSB", "BANDHN", "CNRBNK", "IDBIBK", "RBLBNK", "AUBLBNK"
+    "BOIIND", "BOB", "INDUSB", "BANDHN", "CNRBNK", "IDBIBK", "RBLBNK", "AUBLBNK",
+    "MAHABNK", "UCOBANK", "IOB", "INDIANB", "PUNB", "JKBANK", "DCBBANK", "CSBANK", "SIB",
+    "KVB", "TMB", "KARUR", "DBS", "IDBIBANK"
   };
   private static final Pattern AMOUNT = Pattern.compile("(?:₹|INR\\s*|Rs\\.?\\s*)([0-9,]+(?:\\.[0-9]{1,2})?)|([0-9,]+(?:\\.[0-9]{1,2})?)\\s*(?:INR|Rs\\.?)", Pattern.CASE_INSENSITIVE);
   private static final Pattern BALANCE = Pattern.compile("(?i)(?:(?:available|avl|current|ledger|closing|total)\\s+)?(?:bal|balance)\\s*[:=-]?\\s*(?:₹|INR\\s*|Rs\\.?\\s*)?[0-9,]+(?:\\.[0-9]{1,2})?");
