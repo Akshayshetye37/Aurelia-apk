@@ -41,12 +41,30 @@ test('historical folios use booked room rate snapshots instead of current room r
   const source = extractFunction('roomSubtotalForBooking', 'booking, currentRoomRate');
   const calculate = new Function(source + String.fromCharCode(10) + 'return roomSubtotalForBooking;')();
   assert.equal(calculate({ in: 1, out: 4, roomRate: 4800 }, 5500), 14400);
-  assert.equal(calculate({ in: 1, out: 4 }, 5500), 16500);
-  assert.match(html, /roomRate: Math\.max\(0, Number\(getRoom\(roomNum\)\?\.r\) \|\| 0\)/);
+  assert.equal(calculate({ in: 1, out: 4, roomRate: null, legacyRateReviewRequired: true }, 5500), 0);
+  assert.equal(calculate({ in: 1, out: 4 }, 5500), 0);
 });
 
-test('legacy bookings receive a one-time rate snapshot during normalization', () => {
-  assert.match(html, /roomRate: Number\.isFinite\(Number\(b\.roomRate\)\)[\s\S]*?S\.rooms\.find\(room => String\(room\.n\) === String\(b\.room\)\)/);
+test('legacy bookings with unknown historic rates are flagged instead of inheriting today's room rate', () => {
+  const normalize = extractFunction('normalizeLoadedState', 'value');
+  assert.match(normalize, /legacyRateReviewRequired: b\.legacyRateReviewRequired === true \|\| !hasBookedRate/);
+  assert.match(normalize, /roomRate: hasBookedRate \? Number\(b\.roomRate\) : null/);
+  const subtotal = extractFunction('roomSubtotalForBooking', 'booking, currentRoomRate');
+  assert.match(subtotal, /booking\?\.legacyRateReviewRequired === true/);
+  assert.match(subtotal, /return 0/);
+  assert.match(html, /BOOKING_HISTORICAL_RATE_UNVERIFIED/);
+});
+
+test('legacy rate review requires an evidence note and a verified save before folio collection is enabled', () => {
+  const review = extractFunction('saveLegacyRateReview', 'bookingId');
+  assert.match(review, /sourceNote\.length < 8/);
+  assert.match(review, /legacyRateVerifiedAt/);
+  assert.match(review, /legacyRateVerifiedBy: "LOCAL_OPERATOR"/);
+  assert.match(review, /persistOrRollback\(previousState/);
+  for (const [name, signature] of [['recordManualFolioPayment','bookingId'],['recordCheckoutPayment','bookingId'],['completeCheckout','bookingId'],['openInvoiceModal','id']]) {
+    assert.match(extractFunction(name, signature), /bookingRateIsVerified\(b\)/);
+  }
+  assert.match(html, /data-action="legacy-rate-review"/);
 });
 
 test('legacy booking and dining collections are normalized before folio and ticket operations', () => {
