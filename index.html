@@ -4524,6 +4524,104 @@ module.exports = QRCode;
     mountCharts();
   }
 
+  function collectPmsIntegrityFindings(state) {
+    const findings = [];
+    const add = (severity, code, message, entityId = "") => findings.push({ severity, code, message, entityId: String(entityId || "") });
+    const rooms = Array.isArray(state?.rooms) ? state.rooms : [];
+    const bookings = Array.isArray(state?.bookings) ? state.bookings : [];
+    const inventory = Array.isArray(state?.inventory) ? state.inventory : [];
+    const tables = Array.isArray(state?.tables) ? state.tables : [];
+    const roomById = new Map();
+    const inventoryByName = new Map();
+    const seenBookingIds = new Set();
+    const seenInvoices = new Set();
+
+    for (const room of rooms) {
+      const id = String(room?.n ?? "").trim();
+      if (!id) { add("P1", "ROOM_ID_MISSING", "A room has no room number."); continue; }
+      if (roomById.has(id)) add("P1", "ROOM_ID_DUPLICATE", "Room number " + id + " is duplicated.", id);
+      else roomById.set(id, room);
+      if (!Number.isFinite(Number(room.r)) || Number(room.r) <= 0) add("P1", "ROOM_RATE_INVALID", "Room " + id + " has an invalid nightly rate.", id);
+    }
+
+    for (const item of inventory) {
+      const name = String(item?.n ?? "").trim();
+      if (!name) { add("P1", "INVENTORY_ID_MISSING", "An inventory item has no name."); continue; }
+      if (inventoryByName.has(name)) add("P1", "INVENTORY_ID_DUPLICATE", "Inventory item " + name + " is duplicated.", name);
+      else inventoryByName.set(name, item);
+      if (!Number.isFinite(Number(item.q)) || Number(item.q) < 0) add("P1", "INVENTORY_QUANTITY_INVALID", "Inventory quantity for " + name + " is invalid or negative.", name);
+    }
+
+    for (const booking of bookings) {
+      const id = String(booking?.id ?? "");
+      if (!id || seenBookingIds.has(id)) add("P1", "BOOKING_ID_DUPLICATE", "A booking has a missing or duplicate ID.", id);
+      seenBookingIds.add(id);
+      const roomId = String(booking?.room ?? "");
+      const room = roomById.get(roomId);
+      if (!room) add("P1", "BOOKING_ROOM_ORPHAN", "Booking " + id + " references missing room " + roomId + ".", id);
+      if (!["res", "in", "done"].includes(booking?.st)) add("P1", "BOOKING_STATUS_INVALID", "Booking " + id + " has an unsupported status.", id);
+      if (!Number.isFinite(Number(booking?.in)) || !Number.isFinite(Number(booking?.out)) || Number(booking.out) <= Number(booking.in)) {
+        add("P1", "BOOKING_DATES_INVALID", "Booking " + id + " has an invalid arrival/departure range.", id);
+      }
+      const roomRate = Number(booking?.roomRate);
+      if (booking?.roomRate != null && (!Number.isFinite(roomRate) || roomRate <= 0)) {
+        add("P1", "BOOKING_RATE_INVALID", "Booking " + id + " has an invalid booked nightly rate.", id);
+      }
+      if (booking?.iv) {
+        const invoice = String(booking.iv);
+        if (seenInvoices.has(invoice)) add("P1", "INVOICE_ID_DUPLICATE", "Invoice " + invoice + " is assigned to multiple bookings.", invoice);
+        seenInvoices.add(invoice);
+      }
+      const charges = Array.isArray(booking.ch) ? booking.ch : [];
+      const payments = Array.isArray(booking.pays) ? booking.pays : [];
+      for (const charge of charges) if (!Number.isFinite(Number(charge?.a)) || Number(charge.a) < 0) {
+        add("P1", "FOLIO_CHARGE_INVALID", "Booking " + id + " contains an invalid folio charge.", id);
+      }
+      for (const payment of payments) if (!Number.isFinite(Number(payment?.a)) || Number(payment.a) <= 0) {
+        add("P1", "FOLIO_PAYMENT_INVALID", "Booking " + id + " contains an invalid payment entry.", id);
+      }
+      const nights = Math.max(0, Number(booking.out) - Number(booking.in));
+      const baseRate = Number.isFinite(roomRate) && roomRate > 0 ? roomRate : Number(room?.r) || 0;
+      const gross = nights * baseRate + charges.reduce((sum, row) => sum + (Number(row?.a) || 0), 0);
+      const discount = Number(booking.dc) || 0;
+      const paid = payments.reduce((sum, row) => sum + (Number(row?.a) || 0), 0);
+      if (discount < 0 || discount > gross + 0.009) add("P1", "FOLIO_DISCOUNT_INVALID", "Booking " + id + " has a discount outside its gross folio value.", id);
+      if (paid > Math.max(0, gross - discount) + 0.009) add("P2", "FOLIO_OVERPAID", "Booking " + id + " has recorded payments greater than its calculated folio total.", id);
+    }
+
+    const active = bookings.filter(booking => booking && ["res", "in"].includes(booking.st));
+    for (let i = 0; i < active.length; i++) {
+      for (let j = i + 1; j < active.length; j++) {
+        const left = active[i], right = active[j];
+        if (String(left.room) === String(right.room) &&
+            Number(left.in) < Number(right.out) && Number(right.in) < Number(left.out)) {
+          add("P1", "ROOM_BOOKING_OVERLAP", "Room " + left.room + " has overlapping active bookings " + left.id + " and " + right.id + ".", left.room);
+        }
+      }
+    }
+
+    const tableNumbers = new Set();
+    for (const table of tables) {
+      const id = Number(table?.n);
+      if (!Number.isSafeInteger(id) || id < 1 || tableNumbers.has(id)) {
+        add("P1", "DINING_TABLE_ID_INVALID", "Dining table number is missing, invalid or duplicated.", table?.n);
+      }
+      tableNumbers.add(id);
+      for (const line of (Array.isArray(table?.o) ? table.o : [])) {
+        if (!Number.isSafeInteger(Number(line?.qty)) || Number(line.qty) <= 0 ||
+            !Number.isFinite(Number(line?.unit)) || Number(line.unit) < 0) {
+          add("P1", "DINING_TICKET_LINE_INVALID", "Table " + table.n + " has an invalid ticket line.", table.n);
+        }
+        if (line?.stockItem && !inventoryByName.has(String(line.stockItem))) {
+          add("P1", "DINING_STOCK_REFERENCE_MISSING", "Table " + table.n + " references missing stock item " + line.stockItem + ".", table.n);
+        }
+      }
+    }
+
+    if (state?.settings?.bookingApiKey) add("P1", "BOOKING_API_SECRET_PERSISTED", "A legacy booking API bearer token is still present in PMS settings.");
+    return findings;
+  }
+
   /* ================= MODALS & FLOWS ================= */
   function openGlobalSearch() {
     openModal("Search Workspace", "Find guests, rooms, or active reservations instantly", `
@@ -6329,14 +6427,24 @@ module.exports = QRCode;
       return;
     }
     if (act === "health-check") {
-      const missingRooms = S.bookings.filter(b => !getRoom(b.room)).length;
-      openModal("System Health Check", "Integrity scan of local PMS records", `
-        <div class="list-rows">
-          <div class="list-item"><span>Chambers</span><span class="tag ready">${S.rooms.length} OK</span></div>
-          <div class="list-item"><span>Bookings</span><span class="tag ready">${S.bookings.length} OK</span></div>
-          <div class="list-item"><span>Guest Profiles</span><span class="tag ready">${S.guests.length} OK</span></div>
-          <div class="list-item"><span>Orphan Room References</span><span class="tag ${missingRooms ? "out" : "ready"}">${missingRooms || "None"}</span></div>
-          <div class="list-item"><span>Aurelia UPI VPA</span><span class="tag ${S.settings.upi ? "ready" : "clean"}">${S.settings.upi ? "Configured" : "Not Set"}</span></div>
+      const findings = collectPmsIntegrityFindings(S);
+      if (persistenceLoadBlocked || (nativeStorageRequired && !nativeStorageActive)) {
+        findings.unshift({ severity: "P0", code: "PERSISTENCE_NOT_READY", message: persistenceMessage || "Canonical native PMS storage is not ready." });
+      }
+      if (nativeStorageActive && nativeDomainSyncPending) {
+        findings.unshift({ severity: "P1", code: "DOMAIN_SYNC_PENDING", message: "The SQLCipher workspace is saved, but canonical domain/outbox synchronization is pending." });
+      }
+      const rows = findings.map(item => '<div class="list-item"><div class="item-main"><strong>' +
+        esc(item.severity + " · " + item.code) + '</strong><small>' + esc(item.message) + '</small></div></div>').join("");
+      openModal("System Health Check", findings.length ? findings.length + " integrity finding(s) require review." : "No structural, booking, folio or dining integrity findings.", `
+        <div class="list-rows" style="max-height:55vh;overflow:auto">
+          ${rows || '<div class="empty-state">No integrity findings detected.</div>'}
+        </div>
+        <div class="row-wrap" style="margin-top:12px">
+          <span class="tag ready">${S.rooms.length} rooms</span>
+          <span class="tag ready">${S.bookings.length} bookings</span>
+          <span class="tag ready">${S.guests.length} guests</span>
+          <span class="tag ready">${S.tables.length} dining tables</span>
         </div>
       `);
       return;
