@@ -5462,7 +5462,7 @@ module.exports = QRCode;
 
     if (act === "checkin") {
       const b = getBooking(actEl.dataset.id);
-      if (!b) return;
+      if (!b || b.st !== "res") { toast("Only a confirmed reservation can be checked in."); return; }
       const g = getGuest(b.g);
       const r = getRoom(b.room);
       if (r && r.s !== "ready") { toast(`Room ${b.room} is currently ${r.s}. Release it in Housekeeping first.`); return; }
@@ -5477,7 +5477,7 @@ module.exports = QRCode;
 
     if (act === "submit-checkin") {
       const b = getBooking(actEl.dataset.id);
-      if (!b) return;
+      if (!b || b.st !== "res") { toast("Only a confirmed reservation can be checked in."); return; }
       const idn = document.getElementById("ci-idn").value.trim();
       if (!idn) { toast("Government ID number is mandatory for check-in."); return; }
       const room = getRoom(b.room);
