@@ -134,7 +134,60 @@ async function refreshData() {
         status: item.status || "UNMATCHED",
         native: true
       };
-      if (normalized.id && !state.evidence.some(row => row.id === normalized.id)) {
+      if (normalized.id) {
+        const existingEvidence = state.evidence.find(row => row.id === normalized.id);
+        if (existingEvidence) {
+          const terminal = [existingEvidence.status, existingEvidence.matchDecision]
+            .some(value => ["DUPLICATE", "CONFLICT", "REJECTED", "CONFIRMED"].includes(value));
+          // Revisit only previously unmatched native evidence. Never remap an already assigned or reviewed payment.
+          if (!terminal && !existingEvidence.bookingId) {
+            const folioMatch = matchEvidenceToFolios(normalized, state.folios);
+            if (folioMatch.decision === "FOLIO_MATCHED_PENDING") {
+              const folio = folioMatch.folio;
+              const matchedEvidence = {
+                ...existingEvidence,
+                senderName: normalized.senderName || existingEvidence.senderName || null,
+                senderVpa: normalized.senderVpa || existingEvidence.senderVpa || null,
+                utr: normalized.utr || existingEvidence.utr || null,
+                bookingId: String(folio.id),
+                matchedGuestName: folio.guestName,
+                matchedRoom: folio.room || "",
+                matchedBalancePaise: Number(folio.balancePaise),
+                status: "REVIEW_REQUIRED",
+                matchDecision: "REVIEW_REQUIRED",
+                matchReason: folioMatch.reason,
+                suggestedSessionId: null
+              };
+              const pendingPayment = {
+                id: "notification_payment_" + normalized.id,
+                evidenceId: normalized.id,
+                bookingId: String(folio.id),
+                guestName: folio.guestName,
+                room: folio.room || "",
+                amountPaise: normalized.amountPaise,
+                currency: "INR",
+                rail: "AURELIA_UPI",
+                status: "PENDING_VERIFICATION",
+                transactionReference: normalized.utr || null,
+                senderVpa: normalized.senderVpa || null,
+                createdAt: normalized.receivedAt,
+                manualVerified: false
+              };
+              if (!state.payments.some(row => row.id === pendingPayment.id)) {
+                await repository.savePayment(pendingPayment, "AURELIA_UPI_NOTIFICATION_FOLIO_MATCHED");
+                state.payments.unshift(pendingPayment);
+              }
+              await repository.saveEvidence(matchedEvidence, "AURELIA_UPI_NOTIFICATION_EVIDENCE_MATCHED");
+              state.evidence = state.evidence.map(row => row.id === normalized.id ? matchedEvidence : row);
+              announceMatchedPayment({ ...normalized, matchedGuestName: folio.guestName, matchedRoom: folio.room || "" });
+            } else if (folioMatch.decision === "AMBIGUOUS" && existingEvidence.matchDecision !== "AMBIGUOUS") {
+              const ambiguousEvidence = { ...existingEvidence, matchDecision: "AMBIGUOUS", matchReason: folioMatch.reason };
+              await repository.saveEvidence(ambiguousEvidence, "AURELIA_UPI_NOTIFICATION_MATCH_AMBIGUOUS");
+              state.evidence = state.evidence.map(row => row.id === normalized.id ? ambiguousEvidence : row);
+            }
+          }
+          continue;
+        }
         const folioMatch = matchEvidenceToFolios(normalized, state.folios);
         const terminalEvidenceStatus = ["DUPLICATE", "CONFLICT", "REJECTED", "CONFIRMED"].includes(normalized.status);
         normalized.matchDecision = terminalEvidenceStatus ? normalized.status :
