@@ -6988,6 +6988,19 @@ module.exports = QRCode;
       }
       return false;
     },
+    hasNotificationFolioPayment: (bookingId, evidenceId, amountPaise, utr) => {
+      const booking = getBooking(bookingId);
+      if (!booking) return false;
+      const payment = (booking.pays || []).find(row => String(row.evidenceId || "") === String(evidenceId));
+      if (!payment) return false;
+      if (payment.source !== "AURELIA_UPI_NOTIFICATION" ||
+          Math.round(Number(payment.a) * 100) !== Number(amountPaise) ||
+          String(payment.r || "").toUpperCase() !== String(utr || "").trim().toUpperCase()) {
+        throw new Error("An existing folio row conflicts with the notification's immutable payment identity.");
+      }
+      if (payment.reversedAt) throw new Error("This notification payment was already reversed.");
+      return true;
+    },
     applyNotificationFolioPayment: async (bookingId, amountPaise, utr, evidenceId) => {
       const booking = getBooking(bookingId);
       if (!booking) throw new Error("The matched guest folio no longer exists.");
