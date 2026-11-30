@@ -6162,6 +6162,7 @@ module.exports = QRCode;
       const idx = Number(actEl.dataset.idx);
       const n = document.getElementById("gp-n").value.trim();
       if (!n) { toast("Guest name is required."); return; }
+      const previousState = JSON.stringify(S);
       const rec = {
         n,
         ph: document.getElementById("gp-ph").value.trim(),
@@ -6173,14 +6174,14 @@ module.exports = QRCode;
         imgKey: idx >= 0 ? (S.guests[idx].imgKey || "") : ""
       };
       if (idx >= 0) {
+        if (!S.guests[idx]) return;
         const oldName = S.guests[idx].n;
         S.guests[idx] = rec;
-        if (oldName !== n) S.bookings.forEach(b => { if (b.g === oldName) b.g = n; });
+        if (oldName !== n) S.bookings.forEach(booking => { if (booking.g === oldName) booking.g = n; });
       } else S.guests.unshift(rec);
       addAudit("Guest saved", n);
-      closeModal();
-      render();
-      toast("Guest profile saved");
+      if (!(await persistOrRollback(previousState, "Guest profile was not saved. Guest and booking references were restored."))) { render(); return; }
+      closeModal(); render(); toast("Guest profile saved");
       return;
     }
 
