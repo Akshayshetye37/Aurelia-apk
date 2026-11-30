@@ -15,11 +15,19 @@ if (!manifest.includes('android.permission.INTERNET')) {
 // Use Android Photo Picker and Storage Access Framework; remove broad permissions.
 manifest = stripForbiddenPermissions(manifest);
 manifest = disableManifestBackup(manifest);
-// Remove stale gateway-app discovery/permission entries from previously patched manifests.
-manifest = manifest
-  .replace(/<package\s+android:name=["']com\.aurelia\.paybridge["']\s*\/>\s*/g, '')
-  .replace(/<uses-permission\s+android:name=["']com\.aurelia\.paybridge\.permission\.BIND_PAY_BRIDGE["']\s*\/>\s*/g, '');
-manifest = manifest.replace(/<queries>\s*<\/queries>/g, '');
+// PayBridge is the authenticated IPC boundary to the separate Aurelia Gateway app.
+// Discover only its exact package and require its signature-level bind permission.
+if (!manifest.includes('android:name="com.aurelia.paybridge"')) {
+  if (!manifest.includes('<queries>')) {
+    manifest = manifest.replace(/<manifest\\b[^>]*>/, match => match + '\\n    <queries><package android:name="com.aurelia.paybridge" /></queries>');
+  } else {
+    manifest = manifest.replace('</queries>', '        <package android:name="com.aurelia.paybridge" />\\n    </queries>');
+  }
+}
+if (!manifest.includes('com.aurelia.paybridge.permission.BIND_PAY_BRIDGE')) {
+  manifest = manifest.replace(/<application\\b/, '    <uses-permission android:name="com.aurelia.paybridge.permission.BIND_PAY_BRIDGE" />\\n    <application');
+}
+manifest = manifest.replace(/<queries>\\s*<\\/queries>/g, '');
 if (!manifest.includes('AureliaUPINotificationListener')) {
   const observer = '    <service android:name="com.aurelia.pms.AureliaUPINotificationListener" ' +
     'android:label="Aurelia UPI notification observer" android:exported="true" ' +
@@ -66,16 +74,6 @@ if (fs.existsSync(iconSvg)) {
 
 const javaDir = path.join(appDir, 'java', 'com', 'aurelia', 'pms');
 fs.mkdirSync(javaDir, { recursive: true });
-// Remove generated gateway client sources left by earlier Aurelia PMS builds.
-const retiredGatewayTemplates = [
-  'AureliaPayBridgePlugin.java',
-  'PayBridgeClient.java',
-  'PayBridgeProtocol.java'
-];
-for (const templateName of retiredGatewayTemplates) {
-  const generatedSource = path.join(javaDir, templateName);
-  if (fs.existsSync(generatedSource)) fs.unlinkSync(generatedSource);
-}
 
 const appModuleDir = path.join(androidDir, 'app');
 const appGradleGroovy = path.join(appModuleDir, 'build.gradle');
@@ -169,6 +167,9 @@ const proguardRules = [
   '-keep class com.aurelia.pms.PmsBackupRestoreManager { *; }',
   '-keep class com.aurelia.pms.PmsBackupService { *; }',
   '-keep class com.aurelia.pms.AureliaNativeActionsPlugin { *; }',
+  '-keep class com.aurelia.pms.PayBridgeClient { *; }',
+  '-keep class com.aurelia.pms.PayBridgeProtocol { *; }',
+  '-keep class com.aurelia.pms.AureliaPayBridgePlugin { *; }',
   '-keep class com.aurelia.pms.AureliaUPINotificationListener { *; }',
   '-keep class net.zetetic.database.** { *; }',
   ''
@@ -187,6 +188,9 @@ const nativeTemplates = [
   'CapacitorPmsStoragePlugin.java',
   'StorageSerializationException.java',
   'AureliaUPINotificationListener.java',
+  'PayBridgeProtocol.java',
+  'PayBridgeClient.java',
+  'AureliaPayBridgePlugin.java',
 ];
 for (const templateName of nativeTemplates) {
   const source = path.join(androidDir, 'templates', templateName);
@@ -247,6 +251,7 @@ public class MainActivity extends BridgeActivity {
   @Override public void onCreate(Bundle savedInstanceState) {
     registerPlugin(CapacitorPmsStoragePlugin.class);
     registerPlugin(AureliaNativeActionsPlugin.class);
+    registerPlugin(AureliaPayBridgePlugin.class);
     super.onCreate(savedInstanceState);
     if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) WebView.setWebContentsDebuggingEnabled(false);
     if (bridge != null && bridge.getWebView() != null) {
