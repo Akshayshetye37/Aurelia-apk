@@ -59,8 +59,19 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     "in.org.npci.upiapp",
     "indwin.c3.shareapp",
     "money.jupiter",
-    "net.one97.paytm"
+    "net.one97.paytm",
+    "com.google.android.apps.messaging",
+    "com.samsung.android.messaging"
   ));
+  private static final Set<String> SMS_NOTIFICATION_PACKAGES = new HashSet<>(Arrays.asList(
+    "com.google.android.apps.messaging",
+    "com.samsung.android.messaging"
+  ));
+  private static final String[] BANK_SMS_SENDER_IDS = {
+    "HDFCBK", "HDFCBANK", "SBIINB", "SBIBNK", "ICICIB", "ICIBNK", "AXISBK", "AXISBANK",
+    "KOTAKB", "KOTAK", "IDFCFB", "YESBNK", "FEDBNK", "UNIONB", "CANBNK", "PNBSMS",
+    "BOIIND", "BOB", "INDUSB", "BANDHN", "CNRBNK", "IDBIBK", "RBLBNK", "AUBLBNK"
+  };
   private static final Pattern AMOUNT = Pattern.compile("(?:₹|INR\\s*|Rs\\.?\\s*)([0-9,]+(?:\\.[0-9]{1,2})?)|([0-9,]+(?:\\.[0-9]{1,2})?)\\s*(?:INR|Rs\\.?)", Pattern.CASE_INSENSITIVE);
   private static final Pattern BALANCE = Pattern.compile("(?i)(?:(?:available|avl|current|ledger|closing|total)\\s+)?(?:bal|balance)\\s*[:=-]?\\s*(?:₹|INR\\s*|Rs\\.?\\s*)?[0-9,]+(?:\\.[0-9]{1,2})?");
   private static final Pattern UTR = Pattern.compile("\\b(?:UTR|UPI\\s*(?:Ref(?:erence)?|ID|Txn)|RRN|Ref(?:erence)?\\s*(?:No\\.?|Number)?)\\s*[:#-]?\\s*([A-Z0-9_-]{8,30})\\b", Pattern.CASE_INSENSITIVE);
@@ -88,8 +99,13 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     if (!connected || posted == null || posted.getNotification() == null) return;
     String packageName = posted.getPackageName();
     if (packageName == null || !ALLOWED_PACKAGES.contains(packageName)) return;
-    String text = notificationText(posted.getNotification().extras);
+    Bundle extras = posted.getNotification().extras;
+    String title = notificationTitle(extras);
+    String text = notificationText(extras);
     if (text.isEmpty() || text.length() > 4000) return;
+    // Messages apps are observed only for notifications whose sender is a known bank.
+    // Other personal SMS previews are discarded before parsing or persistence.
+    if (SMS_NOTIFICATION_PACKAGES.contains(packageName) && !isBankSmsSender(title, text)) return;
     ParsedCredit parsed = parseCredit(text);
     if (parsed == null) return;
     long receivedAt = posted.getPostTime() > 0L ? posted.getPostTime() : System.currentTimeMillis();
@@ -111,6 +127,21 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
         Log.w(TAG, "UPI observer could not persist evidence; PMS may be locked");
       }
     });
+  }
+
+  private static String notificationTitle(Bundle extras) {
+    if (extras == null) return "";
+    CharSequence title = extras.getCharSequence(Notification.EXTRA_TITLE);
+    return title == null ? "" : title.toString().trim();
+  }
+
+  private static boolean isBankSmsSender(String title, String text) {
+    String normalizedTitle = title == null ? "" : title.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+    String normalizedText = text == null ? "" : text.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+    for (String senderId : BANK_SMS_SENDER_IDS) {
+      if (normalizedTitle.contains(senderId) || normalizedText.contains(senderId)) return true;
+    }
+    return false;
   }
 
   private static String notificationText(Bundle extras) {
