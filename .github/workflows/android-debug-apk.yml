@@ -82,10 +82,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
-          "$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk |
-            grep -E 'Signer #1 certificate SHA-1 digest'
+          CERT_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK" 2>&1 || true)"
+          printf '%s\\n' "$CERT_OUTPUT"
+          SHA1="$(printf '%s\\n' "$CERT_OUTPUT" | sed -nE 's/.*SHA-1 digest:[[:space:]]*//p' | head -n 1)"
+          if [[ -z "$SHA1" ]]; then
+            CERT_OUTPUT="$(keytool -printcert -jarfile "$APK" 2>&1)"
+            printf '%s\\n' "$CERT_OUTPUT"
+            SHA1="$(printf '%s\\n' "$CERT_OUTPUT" | sed -nE 's/.*SHA1:[[:space:]]*//p' | head -n 1)"
+          fi
+          test -n "$SHA1"
+          echo "APK signer SHA-1: $SHA1"
 
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
