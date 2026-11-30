@@ -6,15 +6,17 @@ const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
 test('encrypted native evidence schema stores sender VPA and migrates existing PMS databases', async () => {
   const source = await read('android/templates/LocalPmsRepository.java');
-  assert.match(source, /VERSION\s*=\s*8/);
+  assert.ok(source.includes("VERSION = 9"));
   assert.match(source, /aurelia_upi_evidence\([^"]*sender_vpa TEXT/);
   assert.match(source, /ALTER TABLE aurelia_upi_evidence ADD COLUMN sender_vpa TEXT/);
+  assert.match(source, /ALTER TABLE aurelia_upi_evidence ADD COLUMN sender_name TEXT/);
+  assert.ok(source.includes("String senderVpa,String senderName,String rawText"));
   assert.match(source, /enqueueUpiEvidence\([^)]*String senderVpa/);
   assert.match(source, /fingerprint TEXT NOT NULL UNIQUE/);
   assert.match(source, /DUPLICATE.*CONFLICT/s);
 });
 
-test('notification observer is opt-in, allowlisted, credit-filtered and has no SMS permission or network client', async () => {
+test('notification observer is opt-in, bank/UPI allowlisted, credit-filtered and has no SMS inbox permission or network client', async () => {
   const source = await read('android/templates/AureliaUPINotificationListener.java');
   assert.match(source, /extends NotificationListenerService/);
   assert.match(source, /ALLOWED_PACKAGES/);
@@ -25,9 +27,16 @@ test('notification observer is opt-in, allowlisted, credit-filtered and has no S
   assert.match(source, /PMS may be locked/);
   assert.doesNotMatch(source, /READ_SMS|SmsManager|HttpURLConnection|OkHttpClient/);
   assert.doesNotMatch(source, /Log\.[idv]\([^\n]*(?:text|rawText)/i);
-  assert.match(source, /"com\.google\.android\.gm"/);
-  assert.match(source, /"com\.google\.android\.apps\.messaging"/);
-  assert.match(source, /"com\.samsung\.android\.messaging"/);
+  assert.match(source, /SMS_NOTIFICATION_PACKAGES/);
+  assert.ok(source.includes("com.android.mms"));
+  assert.ok(source.includes("com.miui.mms"));
+  assert.match(source, /isBankSmsSender/);
+  assert.ok(source.includes("SMS_NOTIFICATION_PACKAGES.contains(packageName) && !isBankSmsSender(title)"));
+  assert.match(source, /Pattern SENDER/);
+  assert.match(source, /while \(senderMatcher\.find\(\)\)/);
+  assert.match(source, /requestRebind\(new ComponentName/);
+  assert.match(source, /Build\.VERSION\.SDK_INT >= 24/);
+  assert.match(source, /parsed\.senderName/);
   assert.doesNotMatch(source, /com\.truecaller|com\.nextbillion\.groww|in\.amazon\.mshop\.android\.shopping/);
   assert.match(source, /"paid to"/);
   assert.doesNotMatch(source, /private static final String\[\] CREDIT = \{[^}]*payment successful/);
@@ -47,6 +56,8 @@ test('native plugin exposes evidence review and the notification settings bridge
   const repository = await read('android/templates/LocalPmsRepository.java');
   assert.match(repository, /if\(status\.equals\(current\)\)/);
   assert.match(actions, /openNotificationAccessSettings/);
+  assert.match(actions, /announcePayment/);
+  assert.match(actions, /TextToSpeech/);
   assert.match(patcher, /AureliaUPINotificationListener/);
   assert.match(patcher, /BIND_NOTIFICATION_LISTENER_SERVICE/);
   assert.match(patcher, /androidx\.biometric:biometric:1\.1\.0/);
@@ -96,4 +107,30 @@ test('Aurelia UPI domain includes customer-claim and manual refund transitions',
   assert.match(app, /completeRefund/);
   assert.match(app, /notificationAccessEnabled/);
   assert.match(app, /manualVerified/);
+});
+
+test('native observer persists sender names and filters SMS previews to known bank senders', async () => {
+  const observer = await read('android/templates/AureliaUPINotificationListener.java');
+  const repository = await read('android/templates/LocalPmsRepository.java');
+  assert.match(observer, /Pattern SENDER/);
+  assert.ok(observer.includes("parsed.senderName"));
+  assert.match(observer, /SMS_NOTIFICATION_PACKAGES/);
+  assert.match(observer, /BANK_SMS_SENDER_IDS/);
+  assert.match(observer, /requestRebind\(new ComponentName/);
+  assert.ok(observer.includes("SMS_NOTIFICATION_PACKAGES.contains(packageName) && !isBankSmsSender(title)"));
+  assert.match(repository, /sender_name TEXT/);
+  assert.ok(repository.includes('row.put("senderName"'));
+});
+
+test('native evidence cursor reads the sender-name migration column consistently', async () => {
+  const repository = await read('android/templates/LocalPmsRepository.java');
+  assert.equal((repository.match(/updated_at,sender_name FROM aurelia_upi_evidence/g) || []).length, 2);
+  assert.match(repository, /row.put\("senderName"/);
+});
+
+
+test('native UTR deduplication reserves a bank reference even after an operator rejects the evidence', async () => {
+  const source = await read('android/templates/LocalPmsRepository.java');
+  assert.match(source, /SELECT amount_paise FROM aurelia_upi_evidence WHERE utr=\? LIMIT 1/);
+  assert.doesNotMatch(source, /SELECT amount_paise FROM aurelia_upi_evidence WHERE utr=\? AND status<>/);
 });

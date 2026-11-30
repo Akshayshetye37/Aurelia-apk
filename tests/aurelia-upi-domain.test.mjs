@@ -13,6 +13,8 @@ import {
   promoteNextSession,
   parseIncomingUpiNotification,
   matchEvidenceToSessions,
+  matchEvidenceToFolios,
+  normalizeGuestName,
   createRefundRecord,
   completeRefundRecord,
   markCustomerPaid
@@ -343,4 +345,35 @@ test('incoming alert candidates require exact guest identity in addition to amou
     receivedAt: evidence.receivedAt,
     rawText: 'UPI credit received from Test Guest. INR 1,250.50'
   }, [folio]).suggestedSessionId, 'identity-match');
+});
+
+test('active folio matching requires one exact normalized guest name and a valid open balance', () => {
+  const nowMs = Date.parse('2026-11-30T12:00:00.000Z');
+  const evidence = { amountPaise: 50000, senderName: '  JOSÉ   SHETYE ', utr: '123456789012', senderVpa: 'jose@upi', receivedAt: '2026-11-30T11:59:00.000Z' };
+  const folio = { id: 'B-100', guestName: 'Jose Shetye', room: '4', balancePaise: 90000 };
+  const matched = matchEvidenceToFolios(evidence, [folio], { nowMs });
+  assert.equal(normalizeGuestName('  JOSÉ   SHETYE '), 'jose shetye');
+  assert.equal(matched.decision, 'FOLIO_MATCHED_PENDING');
+  assert.equal(matched.folio.id, 'B-100');
+  assert.equal(matched.folio.room, '4');
+});
+
+test('active folio matching refuses duplicate guest names and never guesses by amount alone', () => {
+  const nowMs = Date.parse('2026-11-30T12:00:00.000Z');
+  const evidence = { amountPaise: 50000, senderName: 'Same Guest', receivedAt: '2026-11-30T11:59:00.000Z' };
+  const a = { id: 'B-1', guestName: 'Same Guest', balancePaise: 80000 };
+  const b = { id: 'B-2', guestName: 'Same Guest', balancePaise: 80000 };
+  assert.equal(matchEvidenceToFolios(evidence, [a, b], { nowMs }).decision, 'AMBIGUOUS');
+  assert.equal(matchEvidenceToFolios(evidence, [{ ...a, balancePaise: 20000 }, b], { nowMs }).decision, 'AMBIGUOUS');
+  assert.equal(matchEvidenceToFolios({ ...evidence, senderName: '' }, [a], { nowMs }).reason, 'sender_name_not_detected');
+});
+
+test('active folio matching rejects closed, overpaid and stale folio candidates', () => {
+  const nowMs = Date.parse('2026-11-30T12:00:00.000Z');
+  const evidence = { amountPaise: 90000, senderName: 'Same Guest', receivedAt: '2026-11-30T11:59:00.000Z' };
+  const closed = { id: 'B-1', guestName: 'Same Guest', balancePaise: 0 };
+  const underfunded = { id: 'B-2', guestName: 'Same Guest', balancePaise: 50000 };
+  assert.equal(matchEvidenceToFolios(evidence, [closed], { nowMs }).decision, 'UNMATCHED');
+  assert.equal(matchEvidenceToFolios(evidence, [underfunded], { nowMs }).reason, 'payment_exceeds_open_folio_balance');
+  assert.equal(matchEvidenceToFolios({ ...evidence, receivedAt: '2026-11-28T00:00:00.000Z' }, [underfunded], { nowMs }).reason, 'notification_outside_match_window');
 });

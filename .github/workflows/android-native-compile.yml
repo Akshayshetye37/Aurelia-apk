@@ -7,6 +7,7 @@ on:
       - main
       - feature/aurelia-upi-sovereign-redesign-2026-11-26
       - feature/native-device-auth-sqlcipher-cutover
+      - fix/aurelia-pms-native-operational-integrity
   pull_request:
     branches:
       - main

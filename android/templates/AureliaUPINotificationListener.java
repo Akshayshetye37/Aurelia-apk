@@ -1,7 +1,9 @@
 package com.aurelia.pms;
 
 import android.app.Notification;
+import android.content.ComponentName;
 import android.os.Bundle;
+import android.os.Build;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
@@ -38,8 +40,6 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     "com.fedmobile",
     "com.fisglobal.bandhanupi.app",
     "com.freecharge.android",
-    "com.google.android.apps.messaging",
-    "com.google.android.gm",
     "com.google.android.apps.nbu.paisa.user",
     "com.hdfcbank.payzapp",
     "com.icicibank.pockets",
@@ -51,7 +51,6 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     "com.msf.kbank.mobile",
     "com.myairtelapp",
     "com.phonepe.app",
-    "com.samsung.android.messaging",
     "com.samsung.android.spay",
     "com.sbi.lotusintouch",
     "com.sbi.upi",
@@ -62,11 +61,29 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     "in.org.npci.upiapp",
     "indwin.c3.shareapp",
     "money.jupiter",
-    "net.one97.paytm"
+    "net.one97.paytm",
+    "com.google.android.apps.messaging",
+    "com.samsung.android.messaging",
+    "com.android.mms",
+    "com.miui.mms"
   ));
+  private static final Set<String> SMS_NOTIFICATION_PACKAGES = new HashSet<>(Arrays.asList(
+    "com.google.android.apps.messaging",
+    "com.samsung.android.messaging",
+    "com.android.mms",
+    "com.miui.mms"
+  ));
+  private static final String[] BANK_SMS_SENDER_IDS = {
+    "HDFCBK", "HDFCBANK", "SBIINB", "SBIBNK", "SBIN", "ICICIB", "ICIBNK", "AXISBK", "AXISBANK",
+    "KOTAKB", "KOTAK", "IDFCFB", "YESBNK", "FEDBNK", "UNIONB", "CANBNK", "PNBSMS",
+    "BOIIND", "BOBSMS", "BOBIND", "INDUSB", "BANDHN", "CNRBNK", "IDBIBK", "RBLBNK", "AUBLBNK",
+    "MAHABNK", "UCOBANK", "INDIANB", "PUNB", "JKBANK", "DCBBANK", "CSBANK",
+    "SIBANK", "KVBANK", "TMBLTD", "KARUR", "DBSBANK", "IDBIBANK"
+  };
   private static final Pattern AMOUNT = Pattern.compile("(?:₹|INR\\s*|Rs\\.?\\s*)([0-9,]+(?:\\.[0-9]{1,2})?)|([0-9,]+(?:\\.[0-9]{1,2})?)\\s*(?:INR|Rs\\.?)", Pattern.CASE_INSENSITIVE);
   private static final Pattern BALANCE = Pattern.compile("(?i)(?:(?:available|avl|current|ledger|closing|total)\\s+)?(?:bal|balance)\\s*[:=-]?\\s*(?:₹|INR\\s*|Rs\\.?\\s*)?[0-9,]+(?:\\.[0-9]{1,2})?");
   private static final Pattern UTR = Pattern.compile("\\b(?:UTR|UPI\\s*(?:Ref(?:erence)?|ID|Txn)|RRN|Ref(?:erence)?\\s*(?:No\\.?|Number)?)\\s*[:#-]?\\s*([A-Z0-9_-]{8,30})\\b", Pattern.CASE_INSENSITIVE);
+  private static final Pattern SENDER = Pattern.compile("(?i)(?:from|by)\\s+([\\p{L}][\\p{L}\\p{M} .-]{1,60}?)(?=\\s*(?:\\(|<)|\\s+(?:via|on|at|upi|vpa|utr|rrn|ref|txn|transaction|a/c|account)\\b|[,;|.]|$)");
   private static final Pattern VPA = Pattern.compile("([A-Za-z0-9._-]{2,64}@[A-Za-z0-9-]{2,64}(?:[.][A-Za-z0-9-]{2,64})*)");
   private static final String[] CREDIT = {"credited", "received", "received from", "paid you", "money received", "payment received", "deposit", "transferred to your", "added to account"};
   private static final String[] EXCLUDE = {"debited", "withdrawn", "deducted", "spent", "paid to", "you paid", "sent to", "money sent", "payment failed", "declined", "reversed", "refund", "otp"};
@@ -84,14 +101,22 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     connected = false;
     getSharedPreferences("aurelia_upi_observer", MODE_PRIVATE).edit().putBoolean("connected", false).apply();
     super.onListenerDisconnected();
+    if (Build.VERSION.SDK_INT >= 24) {
+      requestRebind(new ComponentName(this, AureliaUPINotificationListener.class));
+    }
   }
 
   @Override public void onNotificationPosted(StatusBarNotification posted) {
     if (!connected || posted == null || posted.getNotification() == null) return;
     String packageName = posted.getPackageName();
     if (packageName == null || !ALLOWED_PACKAGES.contains(packageName)) return;
-    String text = notificationText(posted.getNotification().extras);
+    Bundle extras = posted.getNotification().extras;
+    String title = notificationTitle(extras);
+    String text = notificationText(extras);
     if (text.isEmpty() || text.length() > 4000) return;
+    // Messages apps are observed only for notifications whose sender is a known bank.
+    // Other personal SMS previews are discarded before parsing or persistence.
+    if (SMS_NOTIFICATION_PACKAGES.contains(packageName) && !isBankSmsSender(title)) return;
     ParsedCredit parsed = parseCredit(text);
     if (parsed == null) return;
     long receivedAt = posted.getPostTime() > 0L ? posted.getPostTime() : System.currentTimeMillis();
@@ -106,13 +131,27 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     worker.execute(() -> {
       try (LocalPmsRepository repository = new LocalPmsRepository(this)) {
         repository.enqueueUpiEvidence(evidenceId, packageName, parsed.amountPaise,
-          parsed.utr, parsed.senderVpa, text, receivedAt, fingerprint);
+          parsed.utr, parsed.senderVpa, parsed.senderName, text, receivedAt, fingerprint);
       } catch (Exception error) {
         // The database is intentionally not unlocked by the observer. If PMS is locked,
         // evidence is not persisted and no plaintext fallback is created.
         Log.w(TAG, "UPI observer could not persist evidence; PMS may be locked");
       }
     });
+  }
+
+  private static String notificationTitle(Bundle extras) {
+    if (extras == null) return "";
+    CharSequence title = extras.getCharSequence(Notification.EXTRA_TITLE);
+    return title == null ? "" : title.toString().trim();
+  }
+
+  private static boolean isBankSmsSender(String title) {
+    String normalizedTitle = title == null ? "" : title.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+    for (String senderId : BANK_SMS_SENDER_IDS) {
+      if (normalizedTitle.contains(senderId)) return true;
+    }
+    return false;
   }
 
   private static String notificationText(Bundle extras) {
@@ -148,8 +187,20 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
       Matcher utrMatcher = UTR.matcher(text);
       String utr = utrMatcher.find() ? utrMatcher.group(1).toUpperCase(Locale.ROOT) : null;
       Matcher vpaMatcher = VPA.matcher(text);
-      String senderVpa = vpaMatcher.find() ? vpaMatcher.group(1) : null;
-      return new ParsedCredit(paise, utr, senderVpa);
+      String senderVpa = null;
+      if (vpaMatcher.find()) {
+        String candidateVpa = vpaMatcher.group(1);
+        if (!vpaMatcher.find()) senderVpa = candidateVpa;
+      }
+      Matcher senderMatcher = SENDER.matcher(text);
+      String senderName = null;
+      while (senderMatcher.find()) {
+        String candidateName = senderMatcher.group(1).trim().replaceAll("\\s+", " ");
+        if (candidateName.length() > 80 || candidateName.matches("(?i)your|your bank|your account|bank|account|customer|merchant|upi|upi id|upi payment|upi transaction|payment|payment received")) continue;
+        senderName = candidateName;
+        break;
+      }
+      return new ParsedCredit(paise, utr, senderVpa, senderName);
     } catch (Exception ignored) {
       return null;
     }
@@ -173,10 +224,12 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     final long amountPaise;
     final String utr;
     final String senderVpa;
-    ParsedCredit(long amountPaise, String utr, String senderVpa) {
+    final String senderName;
+    ParsedCredit(long amountPaise, String utr, String senderVpa, String senderName) {
       this.amountPaise = amountPaise;
       this.utr = utr;
       this.senderVpa = senderVpa;
+      this.senderName = senderName;
     }
   }
 }
