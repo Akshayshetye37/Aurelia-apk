@@ -111,7 +111,7 @@ test('native observer persists sender names and filters SMS previews to known ba
   assert.ok(observer.includes("parsed.senderName"));
   assert.match(observer, /SMS_NOTIFICATION_PACKAGES/);
   assert.match(observer, /BANK_SMS_SENDER_IDS/);
-  assert.ok(observer.includes("SMS_NOTIFICATION_PACKAGES.contains(packageName) && !isBankSmsSender(title, text)"));
+  assert.ok(observer.includes("SMS_NOTIFICATION_PACKAGES.contains(packageName) && !isBankSmsSender(title)"));
   assert.match(repository, /sender_name TEXT/);
   assert.ok(repository.includes('row.put("senderName"'));
 });
