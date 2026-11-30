@@ -13,7 +13,7 @@ function extractFunction(name, signature) {
 
 test('folio room subtotal uses the booked rate snapshot after room rates change', () => {
   const source = extractFunction('roomSubtotalForBooking', 'booking, currentRoomRate');
-  const calculate = new Function(source + '\\nreturn roomSubtotalForBooking;')();
+  const calculate = new Function(source + '\nreturn roomSubtotalForBooking;')();
   assert.equal(calculate({ in: 1, out: 4, roomRate: 4800 }, 5500), 14400);
   assert.equal(calculate({ in: 1, out: 4 }, 5500), 16500);
 });
@@ -51,7 +51,7 @@ test('room, booking, check-in, checkout and stay-extension mutations commit befo
 test('manual folio and dining settlement cannot clear or post a ticket before persistence succeeds', () => {
   for (const name of ['recordManualFolioPayment', 'recordManualDiningPayment']) {
     const start = html.indexOf('async function ' + name);
-    const end = html.indexOf('\\n  }', start);
+    const end = html.indexOf('\n  }', start);
     assert.ok(start >= 0 && end > start);
     assert.match(html.slice(start, end), /persistOrRollback\(previousState/);
   }
@@ -64,7 +64,7 @@ test('manual folio and dining settlement cannot clear or post a ticket before pe
 test('stock adjustment rejects negative stock and records compensating inventory movements', () => {
   const source = extractFunction('applyStockAdjustment', 'item, delta, note');
   const state = { stockLedger: [] };
-  const adjust = new Function('S', source + '\\nreturn applyStockAdjustment;')(state);
+  const adjust = new Function('S', source + '\nreturn applyStockAdjustment;')(state);
   const item = { n: 'Water', q: 1 };
   assert.equal(adjust(item, -1, 'Sold'), true);
   assert.equal(item.q, 0);
