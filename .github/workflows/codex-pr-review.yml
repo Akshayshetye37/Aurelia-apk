@@ -35,7 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/origin/pr/${PR_NUMBER}"
-          git diff --no-ext-diff --no-renames --unified=80 "${BASE_SHA}...refs/remotes/origin/pr/${PR_NUMBER}" > .codex-review-input.patch
+          git diff --no-ext-diff --no-renames --unified=80 "${BASE_SHA}" "refs/remotes/origin/pr/${PR_NUMBER}" > .codex-review-input.patch
           test -s .codex-review-input.patch
 
       - name: Require OpenAI API key
