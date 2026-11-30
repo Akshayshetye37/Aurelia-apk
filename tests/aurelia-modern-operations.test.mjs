@@ -196,7 +196,7 @@ test('session-based UPI confirmation requires a unique UTR and locks immutable r
 test('session folio and dining retries cannot treat a conflicting payment as an idempotent success', () => {
   assert.match(html, /different folio, amount or UTR/);
   assert.match(html, /This bank UTR already exists in the PMS ledger/);
-  assert.match(html, /different table or amount/);
+  assert.match(html, /different table, amount or UTR/);
 });
 
 
