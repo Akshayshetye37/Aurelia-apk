@@ -9,14 +9,36 @@ command -v node >/dev/null 2>&1 || fail "Node.js is required."
 command -v npm >/dev/null 2>&1 || fail "npm is required."
 node -e 'const major=Number(process.versions.node.split(".")[0]); if (major < 22) process.exit(1)' || fail "Node.js 22 or later is required."
 
-branch="$(git branch --show-current 2>/dev/null || true)"
-[[ -n "$branch" ]] || fail "Unable to determine the current Git branch."
-[[ "$branch" != "main" ]] || fail "Refusing to run the project verifier on main; use a feature branch."
+# GitHub Actions checks out pull requests at a synthetic merge ref (detached
+# HEAD). Prefer the source branch for PRs and the ref name for push/manual runs.
+# Outside CI, use the actual local branch so Termux and developer workflows
+# retain the same protection.
+if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+  if [[ "${GITHUB_EVENT_NAME:-}" == "pull_request" ]]; then
+    branch="${GITHUB_HEAD_REF:-}"
+  else
+    branch="${GITHUB_REF_NAME:-}"
+  fi
+  [[ -n "$branch" ]] || fail "GitHub Actions did not provide a usable branch name."
+  ci_mode=1
+else
+  branch="$(git branch --show-current 2>/dev/null || true)"
+  [[ -n "$branch" ]] || fail "Unable to determine the current Git branch."
+  ci_mode=0
+fi
+
+# CI runs are isolated and read-only with respect to GitHub; local runs must
+# never execute the project verifier directly on main.
+if [[ "$branch" == "main" && "$ci_mode" -eq 0 ]]; then
+  fail "Refusing to run the project verifier on main; use a feature branch."
+fi
 
 printf 'Aurelia verification\n'
 printf 'Branch: %s\n' "$branch"
+printf 'Mode: %s\n' "$([[ "$ci_mode" -eq 1 ]] && printf 'GitHub Actions (read-only)' || printf 'local')"
 printf 'Commit: '
 git rev-parse HEAD
+
 printf '\nInitial working-tree state (preserved):\n'
 git status --short
 
@@ -45,7 +67,7 @@ printf '\n[3/4] Dependency audit\n'
 if [[ -f package-lock.json || -f npm-shrinkwrap.json ]]; then
   npm audit --audit-level=high
 else
-  printf 'SKIPPED: no committed npm lockfile; CI creates and audits its install lock.\n'
+  printf 'SKIPPED: no committed npm lockfile; CI performs a separate install-tree audit.\n'
 fi
 
 printf '\n[4/4] Git whitespace validation\n'
