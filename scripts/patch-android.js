@@ -145,9 +145,9 @@ const rootBuildGradle = path.join(androidDir, 'build.gradle');
 if (!fs.existsSync(rootBuildGradle)) throw new Error('Android root Gradle build file was not found.');
 let rootGradle = fs.readFileSync(rootBuildGradle, 'utf8');
 if (!rootGradle.includes('com.google.gms:google-services:4.4.4')) {
-  const buildscriptDeps = /(buildscript\\s*\\{[\\s\\S]*?dependencies\\s*\\{)/;
+  const buildscriptDeps = /(buildscript\s*\{[\s\S]*?dependencies\s*\{)/;
   if (buildscriptDeps.test(rootGradle)) {
-    rootGradle = rootGradle.replace(buildscriptDeps, '$1\\n        classpath \'com.google.gms:google-services:4.4.4\'');
+    rootGradle = rootGradle.replace(buildscriptDeps, "$1\n        classpath 'com.google.gms:google-services:4.4.4'");
   } else {
     throw new Error('Could not safely add the Google Services Gradle plugin to the Android root build.');
   }
