@@ -2,6 +2,8 @@ package com.aurelia.pms;
 
 import android.app.Activity;
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 
 import androidx.credentials.ClearCredentialStateRequest;
 import androidx.credentials.Credential;
@@ -25,6 +27,7 @@ import com.google.firebase.auth.AuthCredential;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.GoogleAuthProvider;
+import java.util.concurrent.Executor;
 
 /**
  * Google-only identity bridge for Google Mode.
@@ -69,6 +72,7 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
 
     final CredentialManager credentialManager;
     final GetCredentialRequest request;
+    final Executor mainExecutor = command -> new Handler(Looper.getMainLooper()).post(command);
     try {
       credentialManager = CredentialManager.create(context);
       String webClientId = context.getString(R.string.default_web_client_id);
@@ -93,7 +97,7 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
         activity,
         request,
         null,
-        activity.getMainExecutor(),
+        mainExecutor,
         new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
           @Override
           public void onResult(GetCredentialResponse response) {
@@ -161,10 +165,11 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
     }
 
     try {
+      Executor mainExecutor = command -> new Handler(Looper.getMainLooper()).post(command);
       CredentialManager.create(getContext()).clearCredentialStateAsync(
           new ClearCredentialStateRequest(),
           null,
-          activity.getMainExecutor(),
+          mainExecutor,
           new CredentialManagerCallback<Void, ClearCredentialException>() {
             @Override
             public void onResult(Void result) {
