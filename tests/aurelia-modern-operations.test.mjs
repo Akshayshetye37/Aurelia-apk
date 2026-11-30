@@ -198,3 +198,9 @@ test('session folio and dining retries cannot treat a conflicting payment as an 
   assert.match(html, /This bank UTR already exists in the PMS ledger/);
   assert.match(html, /different table or amount/);
 });
+
+
+test('dining idempotent retry also verifies the original UTR, not only table and amount', () => {
+  assert.match(html, /different table, amount or UTR/);
+  assert.match(html, /existingSale\.ref \|\| ""\)\.toUpperCase\(\) !== reference/);
+});
