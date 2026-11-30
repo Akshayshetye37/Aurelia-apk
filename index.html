@@ -2587,6 +2587,33 @@ module.exports = QRCode;
   }
 
   let S = createDefaultState();
+  let googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", loading: true };
+
+  function googleIdentityPlugin() {
+    return window.Capacitor?.Plugins?.AureliaGoogleIdentity || null;
+  }
+
+  async function refreshGoogleIdentityState() {
+    const plugin = googleIdentityPlugin();
+    if (!plugin || typeof plugin.getCurrentUser !== "function") {
+      googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", loading: false };
+      return googleIdentityState;
+    }
+    googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", loading: true };
+    try {
+      const result = await plugin.getCurrentUser();
+      googleIdentityState = {
+        available: result?.available === true,
+        signedIn: result?.signedIn === true,
+        email: String(result?.email || ""),
+        displayName: String(result?.displayName || ""),
+        loading: false
+      };
+    } catch (_) {
+      googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", loading: false };
+    }
+    return googleIdentityState;
+  }
   let revenueChartInst = null;
   let donutChartInst = null;
   const DB_NAME = "aurelia_pms_device_store";
@@ -4411,6 +4438,17 @@ module.exports = QRCode;
             </div>
 
             <div class="card">
+              <h3 style="font-size:22px;margin-bottom:4px">Google Account</h3>
+              <div class="dim" style="margin-bottom:12px">Google-only account sign-in for Google Mode. Local Mode remains available offline without an account.</div>
+              ${googleIdentityState.loading
+                ? '<div class="checkout-note">Checking Google account session…</div>'
+                : googleIdentityState.signedIn
+                  ? `<div class="list-item"><div class="item-main"><strong>${esc(googleIdentityState.displayName || "Google account connected")}</strong><small>${esc(googleIdentityState.email)}</small></div><span class="tag ready">Connected</span></div><button class="btn sm ghost" style="margin-top:10px" type="button" data-action="google-sign-out">Sign Out</button>`
+                  : `<div class="checkout-note">${googleIdentityState.available ? "No Google account is connected." : "Google sign-in is available in the Android app. Browser preview remains local-only."}</div><button class="btn sm full" style="margin-top:10px" type="button" data-action="google-sign-in" ${googleIdentityState.available ? "" : "disabled"}>Sign in with Google</button>`}
+              <div class="checkout-note" style="margin-top:10px">Authentication uses Google Credential Manager and Firebase Auth. Google ID tokens are exchanged natively and are not stored in browser state. No phone OTP, email OTP or Aurelia password is used.</div>
+            </div>
+
+            <div class="card">
               <h3 style="font-size:22px;margin-bottom:8px">Guest Payment Methods</h3>
               <div class="list-rows">
                 <div class="list-item"><div class="item-main"><strong>Aurelia UPI · QR &amp; guest payment request</strong><small>Exact INR amount, folio-linked session, WhatsApp share and manual receiving-bank verification with mandatory UTR / RRN.</small></div><span class="tag ready">Available</span></div>
@@ -5593,6 +5631,36 @@ module.exports = QRCode;
     const act = actEl.dataset.action;
 
     if (act === "close-modal") { closeModal(); return; }
+    if (act === "google-sign-in") {
+      const plugin = googleIdentityPlugin();
+      if (!plugin || typeof plugin.signIn !== "function") { toast("Google sign-in is available only in the Android app."); return; }
+      try {
+        const result = await plugin.signIn();
+        googleIdentityState = { available: true, signedIn: result?.signedIn === true, email: String(result?.email || ""), displayName: String(result?.displayName || ""), loading: false };
+        if (!googleIdentityState.signedIn) throw new Error("Firebase did not confirm the Google account.");
+        toast("Google account connected.");
+        render();
+      } catch (_) {
+        await refreshGoogleIdentityState();
+        toast("Google sign-in was cancelled or could not be verified. No PMS data was changed.");
+        render();
+      }
+      return;
+    }
+    if (act === "google-sign-out") {
+      const plugin = googleIdentityPlugin();
+      if (!plugin || typeof plugin.signOut !== "function") { toast("Google sign-out is unavailable in this build."); return; }
+      try {
+        await plugin.signOut();
+        googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", loading: false };
+        toast("Google account signed out. Local PMS data was preserved.");
+      } catch (_) {
+        await refreshGoogleIdentityState();
+        toast("Google sign-out could not be completed.");
+      }
+      render();
+      return;
+    }
     if (act === "print-now") { printActiveDocument(actEl); return; }
     if (act === "check-avail") { openAvailabilityModal(); return; }
     if (act === "new-booking") { openNewBookingModal(actEl.dataset.room, actEl.dataset.day, actEl.dataset.nights, actEl.dataset.guest); return; }
@@ -7502,10 +7570,11 @@ module.exports = QRCode;
       }
     }
     return true;
-  }).finally(() => {
+  }).finally(async () => {
     S.deviceBackup = S.deviceBackup && typeof S.deviceBackup === "object" ? S.deviceBackup : { folder: false, verified: false, last: null };
     S.deviceBackup.driveFull = !!S.deviceBackup.driveFull;
     S.deviceBackup.textOnlyMode = !!S.deviceBackup.driveFull;
+    await refreshGoogleIdentityState();
     render();
     if (nativeActionsAvailable()) nativeAction({ type: "deviceBackupStatus", requestId: "aurelia-drive-status-" + Date.now() });
     updateClock();
