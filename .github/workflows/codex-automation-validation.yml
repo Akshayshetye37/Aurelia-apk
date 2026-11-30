@@ -1,16 +1,19 @@
-name: Codex automation branch validation
+name: Aurelia repository validation
 
 on:
   push:
     branches:
       - feature/aurelia-autonomous-maintenance
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: codex-automation-validation-${{ github.ref }}
+  group: aurelia-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -24,11 +27,12 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
+          cache: npm
 
-      - name: Install dependencies without changing manifests
+      - name: Install project dependencies
         run: npm install --no-save --no-package-lock --no-audit --no-fund
 
       - name: Run repository tests
