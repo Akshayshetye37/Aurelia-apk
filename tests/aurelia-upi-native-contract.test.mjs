@@ -16,7 +16,7 @@ test('encrypted native evidence schema stores sender VPA and migrates existing P
   assert.match(source, /DUPLICATE.*CONFLICT/s);
 });
 
-test('notification observer is opt-in, allowlisted, credit-filtered and has no SMS permission or network client', async () => {
+test('notification observer is opt-in, bank/UPI allowlisted, credit-filtered and has no SMS inbox permission or network client', async () => {
   const source = await read('android/templates/AureliaUPINotificationListener.java');
   assert.match(source, /extends NotificationListenerService/);
   assert.match(source, /ALLOWED_PACKAGES/);
@@ -27,7 +27,9 @@ test('notification observer is opt-in, allowlisted, credit-filtered and has no S
   assert.match(source, /PMS may be locked/);
   assert.doesNotMatch(source, /READ_SMS|SmsManager|HttpURLConnection|OkHttpClient/);
   assert.doesNotMatch(source, /Log\.[idv]\([^\n]*(?:text|rawText)/i);
-  assert.doesNotMatch(source, /com\.google\.android\.gm|com\.google\.android\.apps\.messaging|com\.samsung\.android\.messaging/);
+  assert.match(source, /SMS_NOTIFICATION_PACKAGES/);
+  assert.match(source, /isBankSmsSender/);
+  assert.match(source, /SMS_NOTIFICATION_PACKAGES\.contains\(packageName\) && !isBankSmsSender\(title, text\)/);
   assert.match(source, /Pattern SENDER/);
   assert.match(source, /parsed\.senderName/);
   assert.doesNotMatch(source, /com\.truecaller|com\.nextbillion\.groww|in\.amazon\.mshop\.android\.shopping/);
@@ -102,7 +104,7 @@ test('Aurelia UPI domain includes customer-claim and manual refund transitions',
   assert.match(app, /manualVerified/);
 });
 
-test('native observer persists sender names and excludes all messaging/SMS applications', async () => {
+test('native observer persists sender names and filters SMS previews to known bank senders', async () => {
   const observer = await read('android/templates/AureliaUPINotificationListener.java');
   const repository = await read('android/templates/LocalPmsRepository.java');
   assert.match(observer, /Pattern SENDER/);
