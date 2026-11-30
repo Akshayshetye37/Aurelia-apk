@@ -3164,7 +3164,7 @@ module.exports = QRCode;
   const roomSubtotal = b => roomSubtotalForBooking(b, (getRoom(b.room) || {}).r);
   const chargesSubtotal = b => (b.ch || []).reduce((s, x) => s + (Number(x.a) || 0), 0);
   const bookingTotal = b => Math.max(0, roomSubtotal(b) + chargesSubtotal(b) - (Number(b.dc) || 0));
-  const bookingPaid = b => (b.pays || []).reduce((s, x) => s + (Number(x.a) || 0), 0);
+  const bookingPaid = b => (b.pays || []).reduce((s, x) => s + (x.reversedAt ? 0 : (Number(x.a) || 0)), 0);
   const bookingDue = b => Math.max(0, bookingTotal(b) - bookingPaid(b));
   const isRoomFree = (roomNum, start, end, excludeId) => !S.bookings.some(b =>
     Number(b.id) !== Number(excludeId) &&
@@ -6990,21 +6990,53 @@ module.exports = QRCode;
     },
     applyNotificationFolioPayment: async (bookingId, amountPaise, utr, evidenceId) => {
       const booking = getBooking(bookingId);
-      const amount = Number(amountPaise) / 100;
       if (!booking) throw new Error("The matched guest folio no longer exists.");
-      if (!Number.isSafeInteger(Number(amountPaise)) || !(amount > 0)) throw new Error("The detected payment amount is invalid.");
+      if (!Number.isSafeInteger(Number(amountPaise)) || Number(amountPaise) <= 0 || !/^[A-Za-z0-9_-]{8,128}$/.test(String(evidenceId || ""))) {
+        throw new Error("The notification payment identity or amount is invalid.");
+      }
+      const amount = Number(amountPaise) / 100;
       booking.pays = Array.isArray(booking.pays) ? booking.pays : [];
       const marker = "AURELIA-NOTIFICATION:" + String(evidenceId);
-      if (booking.pays.some(payment => payment.evidenceId === evidenceId || payment.r === marker)) return true;
+      const existing = S.bookings.flatMap(row => (row.pays || []).map(payment => ({ booking: row, payment })))
+        .find(item => String(item.payment.evidenceId || "") === String(evidenceId) || item.payment.r === marker);
+      if (existing) {
+        if (String(existing.booking.id) !== String(booking.id) || Math.round(Number(existing.payment.a) * 100) !== Number(amountPaise)) {
+          throw new Error("This notification is already attached to a different folio or amount. Manual reconciliation is required.");
+        }
+        if (existing.payment.reversedAt) throw new Error("This notification payment was reversed and cannot be reposted.");
+        return true;
+      }
+      const reference = String(utr || "").trim().toUpperCase();
+      if (!/^[A-Z0-9]{8,30}$/.test(reference)) throw new Error("A valid bank UTR / RRN is required.");
+      if (paymentReferenceExists(reference)) throw new Error("This bank reference already exists in the PMS ledger.");
       if (amount > bookingDue(booking) + 0.009) throw new Error("The folio balance changed or is now lower than the detected payment.");
       const beforePays = booking.pays.slice(), beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
-      const reference = String(utr || marker).trim().slice(0, 80);
-      booking.pays.push({ a: amount, m: "UPI bank credit · verified", r: reference, evidenceId: String(evidenceId), at: new Date().toISOString(), source: "AURELIA_UPI_NOTIFICATION" });
+      booking.pays.push({ a: amount, m: "UPI bank credit · operator verified", r: reference, evidenceId: String(evidenceId), at: new Date().toISOString(), source: "AURELIA_UPI_NOTIFICATION", reversedAt: null });
       S.todayRevenue = beforeRevenue + amount;
-      addAudit("UPI notification payment posted", booking.g + " · Room " + booking.room + " · " + fmtMoney(amount) + " · " + (utr || "Bank credit verified"));
+      addAudit("UPI notification payment posted", booking.g + " · Room " + booking.room + " · " + fmtMoney(amount) + " · UTR " + reference);
       if (!(await persistMutation())) {
         booking.pays = beforePays; S.todayRevenue = beforeRevenue; S.audit = beforeAudit;
-        throw new Error("The folio payment could not be saved. The notification remains pending verification/posting.");
+        throw new Error("The folio payment could not be saved. The verified notification remains pending for safe retry.");
+      }
+      render();
+      return true;
+    },
+    undoNotificationFolioPayment: async (bookingId, evidenceId) => {
+      const booking = getBooking(bookingId);
+      if (!booking) throw new Error("The original folio no longer exists.");
+      const payment = (booking.pays || []).find(row => String(row.evidenceId || "") === String(evidenceId));
+      if (!payment || payment.source !== "AURELIA_UPI_NOTIFICATION") throw new Error("The original notification payment was not found.");
+      if (payment.reversedAt) return true;
+      const amount = Number(payment.a) || 0;
+      if (!(amount > 0)) throw new Error("The original settlement amount is invalid.");
+      const before = JSON.stringify(S);
+      payment.reversedAt = new Date().toISOString();
+      payment.reversedBy = "LOCAL_OPERATOR";
+      payment.reversalReason = "UPI notification folio posting undone; bank transaction unchanged";
+      if (new Date(payment.at || 0).toDateString() === new Date().toDateString()) S.todayRevenue = Math.max(0, (Number(S.todayRevenue) || 0) - amount);
+      addAudit("UPI notification folio posting reversed", booking.g + " · Room " + booking.room + " · " + fmtMoney(amount) + " · Evidence " + evidenceId);
+      if (!(await persistOrRollback(before, "Undo could not be saved. The original folio balance was restored in memory.")) ) {
+        throw new Error("Undo failed; the saved folio posting was preserved.");
       }
       render();
       return true;
