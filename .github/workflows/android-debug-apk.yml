@@ -78,13 +78,14 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Report CI debug signing fingerprint
+      - name: Report APK signing certificate fingerprint
         shell: bash
         run: |
           set -euo pipefail
-          keytool -list -v -keystore "$HOME/.android/debug.keystore" \
-            -alias androiddebugkey -storepass android -keypass android |
-            grep -E 'SHA1:|SHA-1:'
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk |
+            grep -E 'Signer #1 certificate SHA-1 digest'
 
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
