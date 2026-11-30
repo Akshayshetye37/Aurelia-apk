@@ -158,7 +158,7 @@ test('notification folio posting writes a durable pending record before mutating
 });
 
 test('notification folio posting validates immutable idempotency identity and rejects duplicate bank references', () => {
-  assert.match(html, /This notification is already attached to a different folio or amount/);
+  assert.match(html, /This notification is already attached to a different folio, amount or UTR/);
   assert.match(html, /paymentReferenceExists\(reference\)/);
   assert.match(html, /A valid bank UTR \/ RRN is required/);
   assert.match(html, /reversedAt \? 0 : \(Number\(x\.a\) \|\| 0\)/);
