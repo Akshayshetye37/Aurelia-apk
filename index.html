@@ -5245,8 +5245,8 @@ module.exports = QRCode;
         <div class="row"><span>Session</span><strong>${esc(s.id)}</strong></div>
         <div class="row" style="margin-top:4px"><span>Locked Amount</span><strong style="color:var(--gold)">${fmtMoney(s.amount)}</strong></div>
       </div>
-      <label class="fld"><span>UPI UTR / Bank Reference Number <small>(Optional)</small></span><input id="upi-utr-input" value="${esc(prefillUtr || "")}" inputmode="numeric" autocomplete="off" placeholder="Enter only if available"></label>
-      <div class="checkout-note" style="margin:8px 0">UTR entry is optional. You can post the payment after verifying the exact credit in your bank account. If supplied, the UTR is saved for reconciliation.</div>
+      <label class="fld"><span>UPI UTR / Bank Reference Number <small>(Required)</small></span><input id="upi-utr-input" value="${esc(prefillUtr || "")}" inputmode="text" autocomplete="off" maxlength="30" placeholder="Enter bank UTR / RRN"></label>
+      <div class="checkout-note" style="margin:8px 0">Enter the bank UTR / RRN and verify the exact credit in the receiving bank account. A payment cannot be posted without a valid, unused reference.</div>
       <label class="check-row">
         <input id="upi-manual-confirm" type="checkbox">
         <span>I have verified in the receiving bank account that <strong>${fmtMoney(s.amount)}</strong> has actually been credited.</span>
@@ -5293,31 +5293,65 @@ module.exports = QRCode;
     return sess;
   }
 
+  const upiVerificationInFlight = new Set();
+
   function commitUpiVerification(sessId, utr) {
-    const s = S.upiSessions.find(x => x.id === sessId);
-    if (!s || s.status !== "ACTIVE") return;
+    const sessionId = String(sessId || "");
+    if (upiVerificationInFlight.has(sessionId)) {
+      toast("This payment is already being saved. Wait for the result.");
+      return;
+    }
+    const s = S.upiSessions.find(x => x.id === sessionId);
+    if (!s || s.status !== "ACTIVE") { toast("This UPI request is no longer active."); return; }
+
+    const reference = String(utr || "").trim().toUpperCase();
+    if (!/^[A-Z0-9]{8,30}$/.test(reference)) {
+      toast("A valid bank UTR / RRN is required before posting.");
+      return;
+    }
+    if (paymentReferenceExists(reference)) {
+      toast("This bank UTR / RRN has already been recorded in the PMS ledger.");
+      return;
+    }
+
     const before = JSON.stringify(S);
     const checkoutBookingId = s.kind === "folio" ? s.bookingId : null;
     const now = new Date().toISOString();
-    if (s.kind === "folio" && s.bookingId) {
-      const b = getBooking(s.bookingId);
+
+    if (s.kind === "folio") {
+      const b = s.bookingId ? getBooking(s.bookingId) : null;
       if (!b) { toast("Linked folio not found."); return; }
+      if (Number(s.amount) <= 0 || Number(s.amount) > bookingDue(b) + 0.009) {
+        toast("The folio balance changed or is lower than this UPI request. Refresh the collection.");
+        return;
+      }
       b.pays = b.pays || [];
-      b.pays.push({ a: s.amount, m: "Aurelia UPI", r: utr, at: now });
+      b.pays.push({ a: s.amount, m: "Aurelia UPI", r: reference, at: now, source: "AURELIA_UPI_LEGACY_SESSION" });
       S.todayRevenue += s.amount;
-      addAudit("Aurelia UPI payment posted", `${fmtMoney(s.amount)} · Room ${b.room} · UTR ${utr}`);
-    } else if (s.kind === "restaurant" && s.tableId) {
+      addAudit("Aurelia UPI payment posted", `${fmtMoney(s.amount)} · Room ${b.room} · UTR ${reference}`);
+    } else if (s.kind === "restaurant") {
       const t = S.tables.find(x => Number(x.n) === Number(s.tableId));
-      if (!t || !t.o.length) { toast("Linked dining table has no open order."); return; }
+      if (!t || !Array.isArray(t.o) || !t.o.length) { toast("Linked dining table has no open order."); return; }
+      const currentAmount = t.o.reduce((sum, item) => sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
+      if (Number(s.amount) <= 0 || Math.abs(currentAmount - Number(s.amount)) > 0.009) {
+        toast("The dining bill changed. Refresh the ticket before posting this payment.");
+        return;
+      }
+      const saleId = "RS-UPI-" + String(s.id).replace(/[^A-Za-z0-9_-]/g, "").slice(-48);
+      if (S.sales.some(sale => sale.id === saleId || sale.aureliaUpiSessionId === s.id)) {
+        toast("This UPI request already has a dining settlement record.");
+        return;
+      }
       const sale = {
-        id: "RS-" + String(Date.now()).slice(-5),
+        id: saleId,
         t: t.n,
         guest: t.guest || s.guestName || "Walk-in",
         phone: t.phone || "",
         items: t.o.map(x => ({ ...x })),
         a: s.amount,
         m: "Aurelia UPI",
-        ref: utr,
+        ref: reference,
+        aureliaUpiSessionId: s.id,
         at: now,
         status: "paid",
         postedToHotel: false
@@ -5325,22 +5359,24 @@ module.exports = QRCode;
       S.sales.push(sale);
       t.o = [];
       S.todayRevenue += s.amount;
-      addAudit("Restaurant UPI settled", `${sale.guest} · Table ${t.n} · ${fmtMoney(s.amount)}`);
+      addAudit("Restaurant UPI settled", `${sale.guest} · Table ${t.n} · ${fmtMoney(s.amount)} · UTR ${reference}`);
     } else {
       S.todayRevenue += s.amount;
-      addAudit("Standalone UPI verified", `${s.guestName} · ${fmtMoney(s.amount)} · UTR ${utr}`);
+      addAudit("Standalone UPI verified", `${s.guestName} · ${fmtMoney(s.amount)} · UTR ${reference}`);
     }
+
     s.status = "VERIFIED";
-    s.utr = utr;
+    s.utr = reference;
     s.verifiedAt = now;
     S.upiAlerts.forEach(al => {
-      if (al.status === "OPEN" && utr && al.utr === utr && Math.abs(al.amount - s.amount) < 0.01) al.status = "RECONCILED";
+      if (al.status === "OPEN" && String(al.utr || "").trim().toUpperCase() === reference &&
+          Math.abs(Number(al.amount) - Number(s.amount)) < 0.01) al.status = "RECONCILED";
     });
-    persistMutation().then(saved => {
+
+    upiVerificationInFlight.add(sessionId);
+    Promise.resolve().then(() => persistMutation()).then(saved => {
       if (!saved) {
-        // Restore the pre-posting in-memory snapshot so a failed write cannot leave a
-        // session appearing VERIFIED while the ledger remains uncommitted on device.
-        try { normalizeLoadedState(JSON.parse(before)); render(); openUpiIntentModal(sessId); }
+        try { normalizeLoadedState(JSON.parse(before)); render(); openUpiIntentModal(sessionId); }
         catch (_) { setPersistenceState("unavailable", "NOT SAVED — verification could not be committed. Restore a verified backup before further changes."); }
         return;
       }
@@ -5348,9 +5384,14 @@ module.exports = QRCode;
       render();
       toast(`${fmtMoney(s.amount)} bank credit verified and posted.`);
       if (checkoutBookingId) openCheckoutModal(checkoutBookingId);
+    }).catch(error => {
+      try { normalizeLoadedState(JSON.parse(before)); render(); }
+      catch (_) { setPersistenceState("unavailable", "NOT SAVED — verification could not be committed. Restore a verified backup before further changes."); }
+      toast(error?.message || "Payment could not be saved. No settlement was committed.");
+    }).finally(() => {
+      upiVerificationInFlight.delete(sessionId);
     });
   }
-
   function downloadCsv(filename, rows) {
     const csv = "\uFEFF" + rows.map(r => r.map(v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"').join(",")).join("\r\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -6144,7 +6185,7 @@ module.exports = QRCode;
     if (act === "upi-commit-verify") {
       if (!document.getElementById("upi-manual-confirm").checked) { toast("Confirm that bank credit was verified manually."); return; }
       const utr = document.getElementById("upi-utr-input").value.trim();
-      if (utr && !/^[A-Z0-9]{8,30}$/i.test(utr)) { toast("If supplied, the UTR must contain 8–30 letters or digits."); return; }
+      if (!/^[A-Z0-9]{8,30}$/i.test(utr)) { toast("Enter a valid bank UTR / RRN containing 8–30 letters or digits."); return; }
       commitUpiVerification(actEl.dataset.id, utr);
       return;
     }
