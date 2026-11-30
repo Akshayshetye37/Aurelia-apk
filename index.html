@@ -2929,10 +2929,12 @@ module.exports = QRCode;
     }
     const serialized = JSON.stringify(S);
     let legacyMirrorError = null;
-    try {
-      (window.__aureliaStorage || window.localStorage).setItem(STORAGE_KEY, serialized);
-      if (window.localStorage.getItem(STORAGE_KEY) !== serialized) throw new Error("Browser storage read-back verification failed.");
-    } catch (error) { legacyMirrorError = error; }
+    if (!nativeApp) {
+      try {
+        (window.__aureliaStorage || window.localStorage).setItem(STORAGE_KEY, serialized);
+        if (window.localStorage.getItem(STORAGE_KEY) !== serialized) throw new Error("Browser storage read-back verification failed.");
+      } catch (error) { legacyMirrorError = error; }
+    }
 
     pendingWrite = pendingWrite.catch(() => false).then(async () => {
       if (persistenceDb) {
