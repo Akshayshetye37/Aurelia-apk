@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { access, readFile } from 'node:fs/promises';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
-const [patch, html, upiDomain, readme] = await Promise.all([
+const [patch, html, upiDomain, readme, settlement, repositorySettlement, safety] = await Promise.all([
   read('../scripts/patch-android.js'),
   read('../index.html'),
   read('../src/aurelia-upi/domain.mjs'),
-  read('../README.md')
+  read('../README.md'),
+  read('../src/payments/settlement-service.mjs'),
+  read('../src/payments/repository-settlement-service.mjs'),
+  read('../src/payments/payment-safety-gate.mjs')
 ]);
 
 test('Android packaging strips old gateway discovery and bind permission from existing manifests', () => {
@@ -53,4 +56,18 @@ test('README makes gateway-provider exclusion and settlement rules explicit', ()
   assert.match(readme, /Third-party payment gateway\/provider integrations are excluded from Aurelia PMS/);
   assert.match(readme, /A QR scan, UPI app return, customer claim, notification or device callback is not proof of settlement/);
   assert.doesNotMatch(readme, /Aurelia PayBridge|Aurelia Gateway|PayBridgeClient|AureliaPayBridgePlugin/);
+});
+
+test('provider-signed and automatic gateway settlement paths are removed', async () => {
+  assert.match(settlement, /new Set\(\["manual", "staff_review", "reservation_advance"\]\)/);
+  assert.doesNotMatch(settlement, /verified_gateway|gatewayActive|providerAccountId|providerTransactionId|isVerifiedBinding|source === "auto"/);
+  assert.doesNotMatch(repositorySettlement, /verified_gateway|Provider gateway settlement|trusted settlement projector/);
+  assert.doesNotMatch(safety, /onlineGatewayPayments|payBridge|ccavenue|enabledProviders|assertOnlineGatewayAllowed|assertPayBridgeAllowed/);
+  for (const path of [
+    '../src/payments/settlement-authorization.mjs',
+    '../src/payments/settlement-gate.mjs',
+    '../src/payments/settlement-trust.mjs'
+  ]) {
+    await assert.rejects(access(new URL(path, import.meta.url)), { code: 'ENOENT' });
+  }
 });
