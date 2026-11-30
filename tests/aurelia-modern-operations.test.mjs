@@ -221,3 +221,10 @@ test('previously unmatched native evidence is rematched when a unique active gue
   assert.match(upi, /AURELIA_UPI_NOTIFICATION_MATCH_AMBIGUOUS/);
   assert.match(upi, /state\.evidence = state\.evidence\.map\(row => row\.id === normalized\.id \? matchedEvidence : row\)/);
 });
+
+
+test('matched notifications without a parsed UTR allow the operator to enter it once before posting', () => {
+  const confirm = upi.slice(upi.indexOf('async function confirmFolioEvidence'), upi.indexOf('async function confirmEvidence'));
+  assert.match(confirm, /existing\.transactionReference && String\(existing\.transactionReference\)/);
+  assert.match(confirm, /transactionReference: utr/);
+});
