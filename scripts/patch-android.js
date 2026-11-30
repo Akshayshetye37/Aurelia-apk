@@ -107,12 +107,12 @@ if (fs.existsSync(appGradleGroovy)) {
   }
   if (!gradle.includes('com.google.firebase:firebase-bom:')) {
     gradle = gradle.replace(/dependencies\s*\{/, match => match +
-      "\n    implementation platform('com.google.firebase:firebase-bom:35.2.0')" +
+      "\n    implementation platform('com.google.firebase:firebase-bom:34.19.0')" +
       "\n    implementation 'com.google.firebase:firebase-auth'" +
       "\n    implementation 'androidx.credentials:credentials:1.5.0'" +
       "\n    implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'" +
       "\n    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'" +
-      "\n    implementation 'com.google.android.gms:play-services-auth-blockstore:16.4.0'");
+      "");
   }
   if (!gradle.includes("com.google.gms.google-services")) {
     gradle += "\napply plugin: 'com.google.gms.google-services'\n";
@@ -124,7 +124,6 @@ if (fs.existsSync(appGradleGroovy)) {
       !gradle.includes("com.google.firebase:firebase-auth") ||
       !gradle.includes("androidx.credentials:credentials:1.5.0") ||
       !gradle.includes("com.google.android.libraries.identity.googleid:googleid:1.1.1") ||
-      !gradle.includes("com.google.android.gms:play-services-auth-blockstore:16.4.0") ||
       !gradle.includes("com.google.gms.google-services")) {
     throw new Error('Required SQLCipher and biometric Android dependencies could not be installed into the generated Gradle project.');
   }
