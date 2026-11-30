@@ -68,11 +68,11 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     "com.samsung.android.messaging"
   ));
   private static final String[] BANK_SMS_SENDER_IDS = {
-    "HDFCBK", "HDFCBANK", "SBIINB", "SBIBNK", "ICICIB", "ICIBNK", "AXISBK", "AXISBANK",
+    "HDFCBK", "HDFCBANK", "SBIINB", "SBIBNK", "SBIN", "ICICIB", "ICIBNK", "AXISBK", "AXISBANK",
     "KOTAKB", "KOTAK", "IDFCFB", "YESBNK", "FEDBNK", "UNIONB", "CANBNK", "PNBSMS",
-    "BOIIND", "BOB", "INDUSB", "BANDHN", "CNRBNK", "IDBIBK", "RBLBNK", "AUBLBNK",
-    "MAHABNK", "UCOBANK", "IOB", "INDIANB", "PUNB", "JKBANK", "DCBBANK", "CSBANK", "SIB",
-    "KVB", "TMB", "KARUR", "DBS", "IDBIBANK"
+    "BOIIND", "BOBSMS", "BOBIND", "INDUSB", "BANDHN", "CNRBNK", "IDBIBK", "RBLBNK", "AUBLBNK",
+    "MAHABNK", "UCOBANK", "INDIANB", "PUNB", "JKBANK", "DCBBANK", "CSBANK",
+    "SIBANK", "KVBANK", "TMBLTD", "KARUR", "DBSBANK", "IDBIBANK"
   };
   private static final Pattern AMOUNT = Pattern.compile("(?:₹|INR\\s*|Rs\\.?\\s*)([0-9,]+(?:\\.[0-9]{1,2})?)|([0-9,]+(?:\\.[0-9]{1,2})?)\\s*(?:INR|Rs\\.?)", Pattern.CASE_INSENSITIVE);
   private static final Pattern BALANCE = Pattern.compile("(?i)(?:(?:available|avl|current|ledger|closing|total)\\s+)?(?:bal|balance)\\s*[:=-]?\\s*(?:₹|INR\\s*|Rs\\.?\\s*)?[0-9,]+(?:\\.[0-9]{1,2})?");
@@ -107,7 +107,7 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     if (text.isEmpty() || text.length() > 4000) return;
     // Messages apps are observed only for notifications whose sender is a known bank.
     // Other personal SMS previews are discarded before parsing or persistence.
-    if (SMS_NOTIFICATION_PACKAGES.contains(packageName) && !isBankSmsSender(title, text)) return;
+    if (SMS_NOTIFICATION_PACKAGES.contains(packageName) && !isBankSmsSender(title)) return;
     ParsedCredit parsed = parseCredit(text);
     if (parsed == null) return;
     long receivedAt = posted.getPostTime() > 0L ? posted.getPostTime() : System.currentTimeMillis();
@@ -137,11 +137,10 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     return title == null ? "" : title.toString().trim();
   }
 
-  private static boolean isBankSmsSender(String title, String text) {
+  private static boolean isBankSmsSender(String title) {
     String normalizedTitle = title == null ? "" : title.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
-    String normalizedText = text == null ? "" : text.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
     for (String senderId : BANK_SMS_SENDER_IDS) {
-      if (normalizedTitle.contains(senderId) || normalizedText.contains(senderId)) return true;
+      if (normalizedTitle.contains(senderId)) return true;
     }
     return false;
   }
