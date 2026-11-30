@@ -63,11 +63,15 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     "money.jupiter",
     "net.one97.paytm",
     "com.google.android.apps.messaging",
-    "com.samsung.android.messaging"
+    "com.samsung.android.messaging",
+    "com.android.mms",
+    "com.miui.mms"
   ));
   private static final Set<String> SMS_NOTIFICATION_PACKAGES = new HashSet<>(Arrays.asList(
     "com.google.android.apps.messaging",
-    "com.samsung.android.messaging"
+    "com.samsung.android.messaging",
+    "com.android.mms",
+    "com.miui.mms"
   ));
   private static final String[] BANK_SMS_SENDER_IDS = {
     "HDFCBK", "HDFCBANK", "SBIINB", "SBIBNK", "SBIN", "ICICIB", "ICIBNK", "AXISBK", "AXISBANK",
