@@ -31,6 +31,8 @@ test('notification observer is opt-in, bank/UPI allowlisted, credit-filtered and
   assert.match(source, /isBankSmsSender/);
   assert.ok(source.includes("SMS_NOTIFICATION_PACKAGES.contains(packageName) && !isBankSmsSender(title)"));
   assert.match(source, /Pattern SENDER/);
+  assert.match(source, /requestRebind\(new ComponentName/);
+  assert.match(source, /Build\.VERSION\.SDK_INT >= 24/);
   assert.match(source, /parsed\.senderName/);
   assert.doesNotMatch(source, /com\.truecaller|com\.nextbillion\.groww|in\.amazon\.mshop\.android\.shopping/);
   assert.match(source, /"paid to"/);
@@ -111,6 +113,7 @@ test('native observer persists sender names and filters SMS previews to known ba
   assert.ok(observer.includes("parsed.senderName"));
   assert.match(observer, /SMS_NOTIFICATION_PACKAGES/);
   assert.match(observer, /BANK_SMS_SENDER_IDS/);
+  assert.match(observer, /requestRebind\(new ComponentName/);
   assert.ok(observer.includes("SMS_NOTIFICATION_PACKAGES.contains(packageName) && !isBankSmsSender(title)"));
   assert.match(repository, /sender_name TEXT/);
   assert.ok(repository.includes('row.put("senderName"'));
