@@ -7043,15 +7043,28 @@ module.exports = QRCode;
     },
     applyFolioPayment: async (session, utr) => {
       const booking = getBooking(session.bookingId);
-      const amount = Number(session.amountPaise) / 100;
       if (!booking) throw new Error("The linked guest folio no longer exists.");
+      const amountPaise = Number(session.amountPaise);
+      if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new Error("The linked folio payment amount is invalid.");
+      const amount = amountPaise / 100;
+      const reference = String(utr || "").trim().toUpperCase();
+      if (!/^[A-Z0-9]{8,30}$/.test(reference)) throw new Error("A valid bank UTR / RRN is required.");
       booking.pays = Array.isArray(booking.pays) ? booking.pays : [];
       const sessionMarker = "AURELIA-UPI:" + String(session.id);
-      if (booking.pays.some(payment => payment.sessionId === session.id || payment.r === sessionMarker)) return true;
-      if (!(amount > 0) || amount > bookingDue(booking) + 0.009) throw new Error("The folio balance changed. Refresh the collection before posting.");
+      const existing = S.bookings.flatMap(row => (row.pays || []).map(payment => ({ booking: row, payment })))
+        .find(item => String(item.payment.sessionId || "") === String(session.id) || item.payment.r === sessionMarker);
+      if (existing) {
+        if (String(existing.booking.id) !== String(booking.id) || Math.round(Number(existing.payment.a) * 100) !== amountPaise ||
+            String(existing.payment.r || "").toUpperCase() !== reference) {
+          throw new Error("This collection is already posted with a different folio, amount or UTR. Manual reconciliation is required.");
+        }
+        if (existing.payment.reversedAt) throw new Error("This collection payment was reversed and cannot be reposted.");
+        return true;
+      }
+      if (paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
+      if (amount > bookingDue(booking) + 0.009) throw new Error("The folio balance changed. Refresh the collection before posting.");
       const beforePays = booking.pays.slice(), beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
-      const reference = String(utr || session.reference || session.id).trim().slice(0, 80);
-      booking.pays.push({ a: amount, m: "Aurelia UPI", r: reference, sessionId: session.id, at: new Date().toISOString(), source: "AURELIA_UPI" });
+      booking.pays.push({ a: amount, m: "Aurelia UPI", r: reference, sessionId: session.id, at: new Date().toISOString(), source: "AURELIA_UPI", reversedAt: null });
       S.todayRevenue = beforeRevenue + amount;
       addAudit("Aurelia UPI payment posted", booking.g + " · Room " + booking.room + " · " + fmtMoney(amount) + " · " + (reference || "Bank credit verified"));
       if (!(await persistMutation())) {
@@ -7065,9 +7078,18 @@ module.exports = QRCode;
       const table = S.tables.find(row => String(row.n) === String(session.tableId));
       const amount = Number(session.amountPaise) / 100;
       S.sales = Array.isArray(S.sales) ? S.sales : [];
-      if (S.sales.some(sale => sale.aureliaUpiSessionId === session.id)) return true;
+      const existingSale = S.sales.find(sale => sale.aureliaUpiSessionId === session.id);
+      if (existingSale) {
+        if (String(existingSale.t) !== String(session.tableId) || Math.round(Number(existingSale.a) * 100) !== Number(session.amountPaise)) {
+          throw new Error("This dining collection is already posted with a different table or amount.");
+        }
+        return true;
+      }
       if (!table || !Array.isArray(table.o) || !table.o.length) throw new Error("The linked dining ticket is no longer open.");
       const current = table.o.reduce((sum, item) => sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
+      const reference = String(utr || "").trim().toUpperCase();
+      if (!/^[A-Z0-9]{8,30}$/.test(reference)) throw new Error("A valid bank UTR / RRN is required.");
+      if (paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
       if (!(amount > 0) || Math.abs(current - amount) > 0.009) throw new Error("The dining bill changed. Refresh the ticket before posting.");
       const beforeOrders = table.o.map(item => ({ ...item })), beforeSales = S.sales.slice();
       const beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
@@ -7077,7 +7099,7 @@ module.exports = QRCode;
         t: table.n, guest: table.guest || session.guestName || "Dining guest",
         phone: table.phone || session.guestPhone || "",
         items: beforeOrders.map(item => ({ ...item })), a: amount, m: "Aurelia UPI",
-        ref: String(utr || session.reference || session.id).trim().slice(0, 80),
+        ref: reference,
         aureliaUpiSessionId: session.id, at: now, status: "paid", postedToHotel: false
       };
       S.sales.push(sale); table.o = []; S.todayRevenue = beforeRevenue + amount;
