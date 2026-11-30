@@ -96,12 +96,14 @@ test('manual bank references are normalized and cannot be reused across folios, 
     bookings: [{ pays: [{ r: 'UTR12345678' }] }],
     cancelled: [{ pays: [{ r: 'UTR87654321' }] }],
     sales: [{ ref: 'UTR11223344' }],
-    financialLedger: [{ ref: 'UTR99887766' }]
+    financialLedger: [{ ref: 'UTR99887766' }],
+    upiSessions: [{ status: 'VERIFIED', utr: 'UTR55667788' }]
   });
   assert.equal(exists('utr12345678'), true);
   assert.equal(exists('UTR87654321'), true);
   assert.equal(exists('utr11223344'), true);
   assert.equal(exists('UTR99887766'), true);
+  assert.equal(exists('utr55667788'), true);
   assert.equal(exists('UTR00000000'), false);
   for (const name of ['recordManualFolioPayment', 'recordManualDiningPayment', 'recordCheckoutPayment']) {
     const sourceBlock = extractFunction(name, name === 'recordManualDiningPayment' ? 'tableId' : 'bookingId');
