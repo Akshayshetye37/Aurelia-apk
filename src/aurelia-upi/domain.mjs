@@ -512,7 +512,7 @@ export function matchEvidenceToFolios(evidence, folios, { nowMs = Date.now(), ma
   });
   if (candidates.length > 1) return { decision: "AMBIGUOUS", reason: "duplicate_active_guest_names", candidates };
   if (candidates.length === 1) return { decision: "FOLIO_MATCHED_PENDING", reason: "unique_exact_active_folio_guest_name", folio: candidates[0], candidates };
-  const sameName = (Array.isArray(folios) ? folios : []).filter(folio => normalizeGuestName(folio?.guestName) === senderName);
+  const sameName = (Array.isArray(folios) ? folios : []).filter(folio => normalizeGuestName(folio?.guestName) === senderName && Number(folio?.balancePaise) > 0);
   if (sameName.length) return { decision: "REVIEW_REQUIRED", reason: "payment_exceeds_open_folio_balance", candidates: sameName };
   return { decision: "UNMATCHED", reason: "no_exact_active_folio_guest_name", candidates: [] };
 }
