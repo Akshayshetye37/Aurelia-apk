@@ -20,7 +20,7 @@ function actionBlock(startMarker, endMarker) {
 
 test('historical folios use booked room rate snapshots instead of current room rates', () => {
   const source = extractFunction('roomSubtotalForBooking', 'booking, currentRoomRate');
-  const calculate = new Function(source + '\\nreturn roomSubtotalForBooking;')();
+  const calculate = new Function(source + String.fromCharCode(10) + 'return roomSubtotalForBooking;')();
   assert.equal(calculate({ in: 1, out: 4, roomRate: 4800 }, 5500), 14400);
   assert.equal(calculate({ in: 1, out: 4 }, 5500), 16500);
   assert.match(html, /roomRate: Math\.max\(0, Number\(getRoom\(roomNum\)\?\.r\) \|\| 0\)/);
@@ -68,7 +68,7 @@ test('folio charges and discounts persist atomically and discounts cannot exceed
 test('stock movements are reversible, append-only and cannot create negative inventory', () => {
   const source = extractFunction('applyStockAdjustment', 'item, delta, note');
   const state = { stockLedger: [] };
-  const adjust = new Function('S', source + '\\nreturn applyStockAdjustment;')(state);
+  const adjust = new Function('S', source + String.fromCharCode(10) + 'return applyStockAdjustment;')(state);
   const item = { n: 'Water', q: 1 };
   assert.equal(adjust(item, -1, 'Sold'), true);
   assert.equal(item.q, 0);
@@ -109,7 +109,7 @@ test('dashboard occupancy counts unique occupied rooms, not booking rows', () =>
 
 test('integrity health check detects duplicate rooms, overlapping bookings and invalid financial or dining data', () => {
   const source = extractFunction('collectPmsIntegrityFindings', 'state');
-  const inspect = new Function(source + '\\nreturn collectPmsIntegrityFindings;')();
+  const inspect = new Function(source + String.fromCharCode(10) + 'return collectPmsIntegrityFindings;')();
   const findings = inspect({
     rooms: [{ n: '101', r: 1000 }, { n: '101', r: 1000 }],
     bookings: [
