@@ -125,7 +125,7 @@ test('Aurelia UPI requires a bank UTR while receiving-bank confirmation remains 
   const confirm = app.slice(app.indexOf('async function confirmEvidence'), app.indexOf('async function retryPendingPosting'));
   assert.match(review, /Enter bank UTR \/ RRN \(required\)/);
   assert.match(confirm, /Confirm that you checked the credit in the receiving bank account/);
-  assert.match(confirm, /if \(!\/\[\^A-Z0-9\]/);
+  assert.match(confirm, /if \(!\/\^\[A-Z0-9\]/);
 });
 
 test('notification matching only proposes uniquely timed exact-amount named guest folios', async () => {
