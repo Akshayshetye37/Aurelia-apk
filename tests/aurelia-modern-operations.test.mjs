@@ -204,3 +204,12 @@ test('dining idempotent retry also verifies the original UTR, not only table and
   assert.match(html, /different table, amount or UTR/);
   assert.match(html, /existingSale\.ref \|\| ""\)\.toUpperCase\(\) !== reference/);
 });
+
+
+test('interrupted notification folio posting resumes only from an exact existing ledger identity', () => {
+  const confirm = upi.slice(upi.indexOf('async function confirmFolioEvidence'), upi.indexOf('async function confirmEvidence'));
+  assert.match(confirm, /hasNotificationFolioPayment/);
+  assert.match(confirm, /payment record says applied, but the matching PMS ledger entry is missing/);
+  assert.match(html, /hasNotificationFolioPayment: \(bookingId, evidenceId, amountPaise, utr\)/);
+  assert.match(html, /An existing folio row conflicts with the notification's immutable payment identity/);
+});
