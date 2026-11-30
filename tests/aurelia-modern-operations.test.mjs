@@ -174,7 +174,7 @@ test('folio undo is an audited ledger reversal and never claims to reverse the b
 });
 
 test('rejected evidence cannot discard a payment with an interrupted or completed folio posting', () => {
-  assert.match(upi, /payment posting record\. Reconcile or reverse that ledger entry/);
+  assert.match(upi, /verified or applied payment posting\. Reconcile or reverse that ledger entry/);
 });
 
 
