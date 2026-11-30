@@ -183,3 +183,18 @@ test('UPI controls explicitly disable automatic posting from notifications and b
   assert.match(upi, /will never mark a folio paid automatically from a notification or CSV/);
   assert.match(upi, /no ₹500 auto-settlement exception is enabled/);
 });
+
+
+test('session-based UPI confirmation requires a unique UTR and locks immutable retry identity', () => {
+  const confirm = upi.slice(upi.indexOf('async function confirmEvidence'), upi.indexOf('async function retryPendingPosting'));
+  assert.match(confirm, /A valid bank UTR \/ RRN is required/);
+  assert.match(confirm, /including pending or reversed records/);
+  assert.match(confirm, /different bank UTR/);
+  assert.match(confirm, /immutable folio, table or amount/);
+});
+
+test('session folio and dining retries cannot treat a conflicting payment as an idempotent success', () => {
+  assert.match(html, /different folio, amount or UTR/);
+  assert.match(html, /This bank UTR already exists in the PMS ledger/);
+  assert.match(html, /different table or amount/);
+});
