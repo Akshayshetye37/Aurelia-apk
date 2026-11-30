@@ -44,6 +44,7 @@ test('gateway companion-app templates are absent from the Aurelia PMS Android so
 
 test('payment collection excludes external gateways and retains only approved manual/direct methods', () => {
   assert.match(html, /providerGatewaysEnabled: false/);
+  assert.doesNotMatch(html, /card gateway|online card gateway|card-acquiring gateway|provider gateway/i);
   assert.match(html, /enabledMethods: Object\.freeze\(\["AURELIA_UPI", "CASH", "BANK_TRANSFER"\]\)/);
   assert.match(html, /manualConfirmationRequired: true/);
   assert.match(html, /notificationEvidenceCanSettle: false/);
