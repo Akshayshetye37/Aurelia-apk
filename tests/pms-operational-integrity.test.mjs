@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const nativeUnlock = await readFile(new URL('../android/templates/PmsUnlockManager.java', import.meta.url), 'utf8');
+const backupKeys = await readFile(new URL('../android/templates/PmsBackupKeyManager.java', import.meta.url), 'utf8');
 
 function extractFunction(name, signature) {
   const pattern = new RegExp('(?:async\\s+)?function ' + name + '\\(' + signature + '\\) \\{[\\s\\S]*?\\n  \\}');
@@ -156,6 +158,16 @@ test('restaurant identity, guest terms, automation toggles and demo reset use ve
   assert.match(toggles, /persistOrRollback\(previousState/);
   assert.match(reset, /persistOrRollback\(previousState/);
   assert.match(html, /btn-theme-toggle[\s\S]*?persistOrRollback\(previousState/);
+});
+
+test('new SQLCipher keys require Android device authentication and backup keys remain device-bound', () => {
+  assert.match(nativeUnlock, /setUserAuthenticationRequired\\(true\\)/);
+  assert.match(nativeUnlock, /AUTH_BIOMETRIC_STRONG \\| KeyProperties\.AUTH_DEVICE_CREDENTIAL/);
+  assert.match(nativeUnlock, /Build\.VERSION\.SDK_INT < Build\.VERSION_CODES\.R/);
+  assert.match(nativeUnlock, /prepareLegacyBiometricUnlockCipher/);
+  assert.match(backupKeys, /intentionally device-bound/);
+  assert.match(backupKeys, /cross-device key recovery is not available/);
+  assert.doesNotMatch(backupKeys, /recovery phrase|recovery passphrase/i);
 });
 
 test('native PMS writes use the authenticated SQLCipher workspace and do not fall back to browser storage', () => {
