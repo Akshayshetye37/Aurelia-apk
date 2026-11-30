@@ -4740,17 +4740,21 @@ module.exports = QRCode;
     openManualPaymentForm("Record Folio Payment", `${esc(b.g)} · Room ${esc(b.room)} · Balance ${fmtMoney(due)}`, due, "folio-record-manual-payment", b.id, true);
   }
 
-  function recordManualFolioPayment(bookingId) {
+  async function recordManualFolioPayment(bookingId) {
     const b = getBooking(bookingId); if (!b) return;
     const due = bookingDue(b), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
     const method = document.getElementById("manual-pay-method").value;
     const reference = document.getElementById("manual-pay-reference").value.trim();
     if (!(amount > 0) || amount > due + 0.009) { toast(`Enter an amount no more than ${fmtMoney(due)}.`); return; }
     if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
-    if (!['cash', 'bank'].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
+    if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
+    const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
-    b.pays = b.pays || []; b.pays.push({ a: amount, m: label, r: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), source: "front-desk" });
-    S.todayRevenue += amount; addAudit("Folio payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
+    b.pays = b.pays || [];
+    b.pays.push({ a: amount, m: label, r: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), source: "front-desk" });
+    S.todayRevenue += amount;
+    addAudit("Folio payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
+    if (!(await persistOrRollback(previousState, "Folio payment was not saved. The payment entry was rolled back."))) { render(); return; }
     closeModal(); render(); openFolioModal(b.id); toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
   }
 
@@ -4761,7 +4765,7 @@ module.exports = QRCode;
     openManualPaymentForm("Settle Dining Bill", `Table ${table.n} · ${esc(table.guest || "Walk-in")} · ${fmtMoney(amount)}`, amount, "dining-record-manual-payment", table.n, false);
   }
 
-  function recordManualDiningPayment(tableId) {
+  async function recordManualDiningPayment(tableId) {
     const table = S.tables.find(x => Number(x.n) === Number(tableId)); if (!table || !table.o.length) return;
     const amount = table.o.reduce((sum, item) => sum + Number(item.unit) * Number(item.qty), 0);
     const entered = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
@@ -4769,22 +4773,27 @@ module.exports = QRCode;
     const reference = document.getElementById("manual-pay-reference").value.trim();
     if (Math.abs(entered - amount) > 0.009) { toast(`Dining bill must be settled in full: ${fmtMoney(amount)}.`); return; }
     if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
-    if (!['cash', 'bank'].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
+    if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
+    const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
-    const sale = { id: "RS-" + String(Date.now()).slice(-5), t: table.n, guest: table.guest || "Walk-in", phone: table.phone || "", items: table.o.map(x => ({...x})), a: amount, m: label, ref: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), status: "paid", postedToHotel: false };
-    S.sales.push(sale); table.o = []; S.todayRevenue += amount; addAudit("Dining bill settled", `${sale.guest} · Table ${table.n} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
+    const sale = { id: "RS-" + String(Date.now()).slice(-5), t: table.n, guest: table.guest || "Walk-in", phone: table.phone || "", items: table.o.map(x => ({ ...x })), a: amount, m: label, ref: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), status: "paid", postedToHotel: false };
+    S.sales.push(sale); table.o = []; S.todayRevenue += amount;
+    addAudit("Dining bill settled", `${sale.guest} · Table ${table.n} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
+    if (!(await persistOrRollback(previousState, "Dining settlement was not saved. The open ticket and previous records were restored."))) { render(); return; }
     closeModal(); render(); toast(`${label} dining payment recorded: ${fmtMoney(amount)}.`);
   }
 
-  function completeCheckout(bookingId) {
+  async function completeCheckout(bookingId) {
     const b = getBooking(bookingId);
     if (!b || b.st !== "in") { toast("This reservation is not currently checked in."); return; }
     const due = bookingDue(b);
     if (due > 0) { openCheckoutModal(b.id); toast("Settle the remaining balance before checkout."); return; }
+    const previousState = JSON.stringify(S);
     b.st = "done";
     b.actualCheckOutAt = new Date().toISOString();
     const room = getRoom(b.room); if (room) room.s = "clean";
     addAudit("Check-out", `${b.g} · Room ${b.room} marked for cleaning`);
+    if (!(await persistOrRollback(previousState, "Checkout was not saved. Booking and room status were restored."))) { render(); return; }
     closeModal(); render();
     toast(`${b.g} checked out. Room ${b.room} sent to Housekeeping.`);
   }
@@ -4834,7 +4843,7 @@ module.exports = QRCode;
     });
   }
 
-  function recordCheckoutPayment(bookingId) {
+  async function recordCheckoutPayment(bookingId) {
     const b = getBooking(bookingId); if (!b || b.st !== "in") return;
     const due = bookingDue(b);
     const amount = Math.round((Number(document.getElementById("checkout-amount")?.value) || 0) * 100) / 100;
@@ -4851,16 +4860,15 @@ module.exports = QRCode;
       return;
     }
     if (!confirmed) { toast("Confirm that the cash or bank payment was actually received."); return; }
+    const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
     b.pays = b.pays || [];
     b.pays.push({ a: amount, m: label, r: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), source: "front-desk" });
     S.todayRevenue += amount;
     addAudit("Front-desk payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
-    persistMutation().then(saved => {
-      if (!saved) return;
-      closeModal(); render(); openCheckoutModal(b.id);
-      toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
-    });
+    if (!(await persistOrRollback(previousState, "Checkout payment was not saved. The folio balance and payment history were restored."))) { render(); return; }
+    closeModal(); render(); openCheckoutModal(b.id);
+    toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
   }
 
   function openInvoiceModal(id) {
