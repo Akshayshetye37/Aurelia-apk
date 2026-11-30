@@ -35,7 +35,10 @@ test('room edits reject duplicate room numbers and room changes are committed be
   assert.match(block, /S\.rooms\.some\(room => String\(room\.n\) === String\(n\) && String\(room\.n\) !== String\(orig \|\| ""\)\)/);
   assert.match(block, /persistOrRollback\(previousState/);
   assert.match(block, /if \(!room\) \{ toast\("The room being edited no longer exists\."/);
-  assert.match(actionBlock('if (act === "room-del")', '/* Dining Actions */'), /persistOrRollback\(previousState/);
+  assert.match(block, /Room number cannot change while booking history exists/);
+  const remove = actionBlock('if (act === "room-del")', '/* Dining Actions */');
+  assert.match(remove, /S\.bookings\.some\(b => String\(b\.room\) === String\(num\)\)/);
+  assert.match(remove, /persistOrRollback\(previousState/);
 });
 
 test('reservation, check-in, checkout and stay extension require a verified save', () => {
@@ -97,6 +100,7 @@ test('dining orders, metadata, table management and menu changes are verified be
     ['if (act === "dining-save-table")', 'if (act === "dining-add-cat")'],
     ['if (act === "dining-save-cat")', '/* Aurelia UPI Actions */']
   ]) assert.match(actionBlock(start, end), /persistOrRollback\(previousState/);
+  assert.match(actionBlock('if (act === "dining-save-table")', 'if (act === "dining-add-cat")'), /sales\.some\(sale => String\(sale\.t\) === String\(number\)\)/);
   const postRoom = actionBlock('if (act === "dining-post-room-go")', 'if (act === "dining-upi-settle")');
   assert.match(postRoom, /b\.st !== "in"/);
   assert.match(postRoom, /persistOrRollback\(previousState/);
