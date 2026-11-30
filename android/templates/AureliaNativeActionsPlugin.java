@@ -38,6 +38,10 @@ public final class AureliaNativeActionsPlugin extends Plugin {
       call.reject("Payment announcement text is invalid.", "AURELIA_UPI_ANNOUNCEMENT_INVALID");
       return;
     }
+    if (getActivity() == null) {
+      call.reject("Aurelia native host is unavailable.", "AURELIA_NATIVE_HOST_UNAVAILABLE");
+      return;
+    }
     getActivity().runOnUiThread(() -> {
       TextToSpeech engine = paymentAnnouncer;
       if (engine == null || !paymentAnnouncerReady) {
