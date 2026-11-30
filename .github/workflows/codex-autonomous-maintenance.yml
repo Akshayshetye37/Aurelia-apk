@@ -35,6 +35,15 @@ jobs:
       - name: Install project dependencies without changing manifests
         run: npm install --no-save --no-package-lock --no-audit --no-fund
 
+      - name: Require OpenAI API key
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [[ -z "$OPENAI_API_KEY" ]]; then
+            echo "::error title=Missing OPENAI_API_KEY::Add the repository Actions secret OPENAI_API_KEY before enabling Codex automation."
+            exit 1
+          fi
+
       - name: Run Codex repository audit and bounded fixes
         id: codex
         uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec # v1.14
