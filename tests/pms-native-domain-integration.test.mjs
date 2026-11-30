@@ -15,7 +15,7 @@ test("every native workspace save attempts a domain/outbox synchronization witho
   const start = html.indexOf('const result = await nativePmsPlugin.saveWorkspace');
   const end = html.indexOf('return true;', start);
   const block = html.slice(start, end);
-  assert.match(block, /await nativeDomainPersistence\.syncSnapshot\(S\)/);
+  assert.match(block, /await nativeDomainPersistence\.syncSnapshot\(JSON\.parse\(serialized\)\)/);
   assert.match(block, /nativeDomainSyncPending = true/);
   assert.match(block, /compatibility workspace remains authoritative/);
   assert.doesNotMatch(block, /localStorage|IndexedDB|setItem/);
