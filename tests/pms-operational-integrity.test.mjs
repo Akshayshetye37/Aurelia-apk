@@ -69,6 +69,13 @@ test('room edits reject duplicate room numbers and room changes are committed be
   assert.match(remove, /persistOrRollback\(previousState/);
 });
 
+test('reservation advances require a valid unused UPI bank reference before the booking is committed', () => {
+  const reservation = actionBlock('if (act === "submit-booking")', 'if (act === "checkin")');
+  assert.match(reservation, /advance > 0 && \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(advanceReference\) \|\| paymentReferenceExists\(advanceReference\)\)/);
+  assert.match(reservation, /UPI Bank UTR \/ RRN \(required when advance is paid\)/);
+  assert.doesNotMatch(reservation, /POS Approval/);
+});
+
 test('check-in only accepts a confirmed reservation and rejects duplicate check-in transitions', () => {
   const open = actionBlock('if (act === "checkin")', 'if (act === "submit-checkin")');
   const submit = actionBlock('if (act === "submit-checkin")', 'if (act === "folio-manual-payment")');
