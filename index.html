@@ -2624,9 +2624,12 @@ module.exports = QRCode;
     const validTabs = ["home", "rooms", "stays", "upi", "dining", "guests", "hk", "inv", "exp", "rep", "aud", "set", "more"];
     if (!validTabs.includes(S.tab)) S.tab = "home";
     S.financialLedger = collapseDuplicateCancellationJournals(S.financialLedger);
-    S.bookings = S.bookings.map(b => Object.assign({ oc: [], veh: [] }, b, {
+    S.bookings = S.bookings.map(b => Object.assign({ oc: [], veh: [], ch: [], pays: [], extensionHistory: [] }, b, {
       oc: Array.isArray(b.oc) ? b.oc : [],
       veh: Array.isArray(b.veh) ? b.veh : [],
+      ch: Array.isArray(b.ch) ? b.ch : [],
+      pays: Array.isArray(b.pays) ? b.pays : [],
+      extensionHistory: Array.isArray(b.extensionHistory) ? b.extensionHistory : [],
       roomRate: Number.isFinite(Number(b.roomRate)) && Number(b.roomRate) > 0
         ? Number(b.roomRate)
         : Math.max(0, Number(S.rooms.find(room => String(room.n) === String(b.room))?.r) || 0)
@@ -2634,6 +2637,9 @@ module.exports = QRCode;
     S.guests = S.guests.filter(g => g && typeof g === "object").map(g => Object.assign({ occ: [], veh: [] }, g, {
       occ: Array.isArray(g.occ) ? g.occ : [],
       veh: Array.isArray(g.veh) ? g.veh : []
+    }));
+    S.tables = S.tables.map(table => Object.assign({ s: 4, guest: "", phone: "", room: "", o: [] }, table, {
+      o: Array.isArray(table.o) ? table.o : []
     }));
     if (!S.settings.name || S.settings.name === "Hari Om Retreat") S.settings.name = "Aurelia PMS";
     if (S.settings.tag === "Peace, comfort and mindful hospitality.") S.settings.tag = "Property operations, unified.";
@@ -5860,6 +5866,7 @@ module.exports = QRCode;
       if (!b || b.st !== "in" || !table || !table.o.length) { toast("Select a checked-in guest and an open dining ticket."); return; }
       const previousState = JSON.stringify(S);
       const sum = table.o.reduce((total, item) => total + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
+      b.ch = Array.isArray(b.ch) ? b.ch : [];
       table.o.forEach(item => b.ch.push({ l: `Dining · ${item.name}${item.qty > 1 ? " (x" + item.qty + ")" : ""}`, a: item.unit * item.qty, c: "din" }));
       S.sales.push({ id: "RP-" + String(Date.now()).slice(-5), t: table.n, guest: b.g, phone: "", items: table.o.map(item => ({ ...item })), a: sum, m: "Posted to Room " + b.room, at: new Date().toISOString(), status: "paid", postedToHotel: true });
       table.o = [];
