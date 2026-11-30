@@ -143,18 +143,19 @@ test('integrity health check detects duplicate rooms, overlapping bookings and i
   const source = extractFunction('collectPmsIntegrityFindings', 'state');
   const inspect = new Function(source + String.fromCharCode(10) + 'return collectPmsIntegrityFindings;')();
   const findings = inspect({
-    rooms: [{ n: '101', r: 1000 }, { n: '101', r: 1000 }],
+    rooms: [{ n: '101', r: 1000, s: 'ready' }, { n: '101', r: 1000 }, { n: '103', r: 1000, s: 'occ' }, { n: '104', r: 1000, s: 'out' }],
     bookings: [
       { id: 1, room: '101', in: 0, out: 2, st: 'res', roomRate: 1000, dc: 0, ch: [], pays: [] },
       { id: 2, room: '101', in: 1, out: 3, st: 'in', roomRate: 1000, dc: 0, ch: [], pays: [] },
-      { id: 3, room: '999', in: 4, out: 5, st: 'res', roomRate: 1000, dc: 0, ch: [], pays: [] }
+      { id: 3, room: '999', in: 4, out: 5, st: 'res', roomRate: 1000, dc: 0, ch: [], pays: [] },
+      { id: 4, room: '104', in: 1, out: 3, st: 'in', roomRate: 1000, dc: 0, ch: [], pays: [] }
     ],
     inventory: [{ n: 'Water', q: -1 }],
     tables: [{ n: 1, o: [{ name: 'Water', qty: 0, unit: 20, stockItem: 'Missing' }] }, { n: 1, o: [] }],
     settings: { bookingApiKey: 'legacy-secret' }
   });
   const codes = new Set(findings.map(row => row.code));
-  for (const code of ['ROOM_ID_DUPLICATE', 'ROOM_BOOKING_OVERLAP', 'BOOKING_ROOM_ORPHAN', 'INVENTORY_QUANTITY_INVALID', 'DINING_TABLE_ID_INVALID', 'DINING_TICKET_LINE_INVALID', 'DINING_STOCK_REFERENCE_MISSING', 'BOOKING_API_SECRET_PERSISTED']) {
+  for (const code of ['ROOM_ID_DUPLICATE', 'ROOM_BOOKING_OVERLAP', 'ROOM_STATUS_MISMATCH', 'ROOM_OCCUPANCY_STALE', 'OUT_OF_SERVICE_BOOKED', 'BOOKING_ROOM_ORPHAN', 'INVENTORY_QUANTITY_INVALID', 'DINING_TABLE_ID_INVALID', 'DINING_TICKET_LINE_INVALID', 'DINING_STOCK_REFERENCE_MISSING', 'BOOKING_API_SECRET_PERSISTED']) {
     assert.ok(codes.has(code), 'missing integrity finding ' + code);
   }
 });
