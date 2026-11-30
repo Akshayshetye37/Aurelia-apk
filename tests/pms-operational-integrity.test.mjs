@@ -52,6 +52,14 @@ test('historical folios use booked room rate snapshots instead of current room r
   assert.equal(calculate({ in: 1, out: 4 }, 5500), 0);
 });
 
+test('modal subtitles and folio identifiers are escaped before entering HTML attributes or markup', () => {
+  const modal = extractFunction('openModal', 'title, subtitle, bodyHtml, options = {}');
+  assert.match(modal, /escModalText\(subtitle\)/);
+  const folio = extractFunction('openFolioModal', 'id');
+  assert.doesNotMatch(folio, /data-id="\$\{b\.id\}"/);
+  assert.match(folio, /data-id="\$\{esc\(b\.id\)\}"/);
+});
+
 test('Google Mode uses native Credential Manager and Firebase Auth while Local Mode remains offline-capable', () => {
   assert.match(googleIdentity, /GetGoogleIdOption/);
   assert.match(googleIdentity, /GoogleIdTokenCredential\.createFrom/);
