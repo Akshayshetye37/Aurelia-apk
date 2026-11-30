@@ -70,7 +70,7 @@ test('folio and dining UPI entry points wait for the Aurelia UPI module instead 
   assert.match(html, /window\.openAureliaUpiForFolio = async function/);
   assert.match(html, /window\.openAureliaUpiForDining = async function/);
   assert.match(html, /Aurelia UPI could not start/);
-  assert.match(html, /if \(S\.page === "upi"\) render\(\)/);
+  assert.match(html, /if \(S\.tab === "upi"\) render\(\)/);
   assert.doesNotMatch(html, /Aurelia UPI payment desk is still loading/);
 });
 
