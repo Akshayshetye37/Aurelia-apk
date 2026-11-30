@@ -6,7 +6,7 @@ const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
 test('encrypted native evidence schema stores sender VPA and migrates existing PMS databases', async () => {
   const source = await read('android/templates/LocalPmsRepository.java');
-  assert.match(source, /VERSION\s*=\s*8/);
+  assert.match(source, /VERSION\\s*=\\s*9/);
   assert.match(source, /aurelia_upi_evidence\([^"]*sender_vpa TEXT/);
   assert.match(source, /ALTER TABLE aurelia_upi_evidence ADD COLUMN sender_vpa TEXT/);
   assert.match(source, /ALTER TABLE aurelia_upi_evidence ADD COLUMN sender_name TEXT/);
