@@ -5852,11 +5852,11 @@ module.exports = QRCode;
     if (act === "dining-save-cat") {
       const name = document.getElementById("dc-name").value.trim();
       if (!name || S.menu[name]) { toast("Enter a unique category name."); return; }
+      const previousState = JSON.stringify(S);
       S.menu[name] = [];
       S.activeCat = name;
-      closeModal();
-      render();
-      toast("Category added");
+      if (!(await persistOrRollback(previousState, "Menu category was not saved. Previous menu was restored."))) { render(); return; }
+      closeModal(); render(); toast("Category added");
       return;
     }
 
@@ -5874,19 +5874,22 @@ module.exports = QRCode;
       const name = document.getElementById("dd-name").value.trim();
       const desc = document.getElementById("dd-desc").value.trim();
       const price = Number(document.getElementById("dd-price").value);
-      if (!name || !(price >= 0)) { toast("Enter dish name and valid price."); return; }
+      if (!name || !Number.isFinite(price) || price < 0 || !Array.isArray(S.menu[S.activeCat])) { toast("Enter dish name and valid price."); return; }
+      const previousState = JSON.stringify(S);
       S.menu[S.activeCat].push({ name, price, desc });
-      closeModal();
-      render();
-      toast("Dish added");
+      if (!(await persistOrRollback(previousState, "Dish was not saved. Previous menu was restored."))) { render(); return; }
+      closeModal(); render(); toast("Dish added");
       return;
     }
 
     if (act === "dining-del-dish") {
       const list = S.menu[actEl.dataset.cat];
-      if (list) list.splice(Number(actEl.dataset.idx), 1);
-      render();
-      toast("Dish removed");
+      const idx = Number(actEl.dataset.idx);
+      if (!Array.isArray(list) || !Number.isSafeInteger(idx) || idx < 0 || idx >= list.length) return;
+      const previousState = JSON.stringify(S);
+      list.splice(idx, 1);
+      if (!(await persistOrRollback(previousState, "Dish removal was not saved. Previous menu was restored."))) { render(); return; }
+      render(); toast("Dish removed");
       return;
     }
 
