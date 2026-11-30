@@ -4976,7 +4976,7 @@ module.exports = QRCode;
       <label class="fld"><span>Payment Method</span><select id="manual-pay-method"><option value="cash">Cash</option><option value="bank">Bank Transfer</option></select></label>
       <label class="fld"><span>${allowPartial ? "Amount received" : "Exact bill amount"} (${esc(cur())})</span><input id="manual-pay-amount" type="number" min="0.01" max="${Number(amount).toFixed(2)}" step="0.01" value="${Number(amount).toFixed(2)}"></label>
       
-      <label class="fld"><span>Bank reference <small>(Optional)</small></span><input id="manual-pay-reference" maxlength="80" placeholder="Enter UTR / reference if available"></label>
+      <label class="fld"><span>Bank UTR / RRN <small>(Required for bank transfer)</small></span><input id="manual-pay-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter bank UTR / RRN"></label>
       <div class="checkout-note" id="manual-pay-note">Cash: confirm the amount received at the front desk.</div>
       <label class="check-row"><input id="manual-pay-confirm" type="checkbox"><span>I confirm the payment was actually received / approved outside Aurelia PMS.</span></label>
       <div class="checkout-note"><strong>Card payment unavailable:</strong> Card/POS payments are not supported. Use Aurelia UPI or manually record cash/bank transfer.</div>
@@ -4986,8 +4986,13 @@ module.exports = QRCode;
     method.addEventListener("change", () => {
       document.getElementById("manual-pay-note").textContent = ({
         cash: "Cash: confirm the amount received at the front desk.",
-        bank: "Bank transfer: verify the credit in your bank account. UTR entry is optional."
+        bank: "Bank transfer: verify the credit in your receiving bank account and enter its unique UTR / RRN."
       })[method.value] || "Select an available payment method.";
+      const reference = document.getElementById("manual-pay-reference");
+      if (reference) {
+        reference.required = method.value === "bank";
+        reference.placeholder = method.value === "bank" ? "Required bank UTR / RRN" : "Not required for cash";
+      }
     });
   }
 
@@ -5011,7 +5016,7 @@ module.exports = QRCode;
     if (!(amount > 0) || amount > due + 0.009) { toast(`Enter an amount no more than ${fmtMoney(due)}.`); return; }
     if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
     if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
-    if (method === "bank" && reference && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+    if (method === "bank" && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
       toast("Bank reference is invalid or has already been recorded.");
       return;
     }
@@ -5048,7 +5053,7 @@ module.exports = QRCode;
     if (Math.abs(entered - amount) > 0.009) { toast(`Dining bill must be settled in full: ${fmtMoney(amount)}.`); return; }
     if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
     if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
-    if (method === "bank" && reference && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+    if (method === "bank" && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
       toast("Bank reference is invalid or has already been recorded.");
       return;
     }
@@ -5097,7 +5102,7 @@ module.exports = QRCode;
         <div class="stack" style="gap:10px">
           <label class="fld"><span>Payment Method</span><select id="checkout-method"><option value="upi">Aurelia UPI · Payment Link</option><option value="cash">Cash</option><option value="bank">Bank Transfer</option></select></label>
           <label class="fld"><span>Amount received (${esc(cur())})</span><input id="checkout-amount" type="number" min="0.01" max="${due.toFixed(2)}" step="0.01" value="${due.toFixed(2)}"></label>
-          <label class="fld"><span>Bank reference <small>(Optional)</small></span><input id="checkout-reference" maxlength="80" placeholder="Enter UTR / reference if available"></label>
+          <label class="fld"><span>Bank UTR / RRN <small>(Required for bank transfer)</small></span><input id="checkout-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter bank UTR / RRN"></label>
           <div class="checkout-note" id="checkout-method-note">Aurelia UPI: create an exact-amount request, then verify the bank credit before posting.</div>
           <label class="check-row"><input id="checkout-payment-confirm" type="checkbox"><span>I confirm this payment was actually received / approved outside Aurelia PMS.</span></label>
           <button id="checkout-record-payment" class="btn full emerald" type="button" data-action="checkout-record-payment" data-id="${b.id}">Create Aurelia UPI Request</button>
@@ -5118,9 +5123,14 @@ module.exports = QRCode;
       const note = document.getElementById("checkout-method-note");
       if (note) note.textContent = ({
         cash: "Cash: confirm the amount physically received at the front desk.",
-        bank: "Bank transfer: verify the credit in the receiving bank account. UTR entry is optional.",
+        bank: "Bank transfer: verify the credit in the receiving bank account and enter its unique UTR / RRN.",
         upi: "Aurelia UPI: create an exact-amount request, share the QR/link with the guest, then verify the bank credit before posting."
       })[method.value] || "Select an available payment method.";
+      const reference = document.getElementById("checkout-reference");
+      if (reference) {
+        reference.required = method.value === "bank";
+        reference.placeholder = method.value === "bank" ? "Required bank UTR / RRN" : "Not required for cash / UPI";
+      }
       const submit = document.getElementById("checkout-record-payment");
       if (submit) submit.textContent = method.value === "upi" ? "Create Aurelia UPI Request" : "Record Payment & Recalculate Balance";
     });
@@ -5147,7 +5157,7 @@ module.exports = QRCode;
       return;
     }
     if (!confirmed) { toast("Confirm that the cash or bank payment was actually received."); return; }
-    if (method === "bank" && reference && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+    if (method === "bank" && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
       toast("Bank reference is invalid or has already been recorded.");
       return;
     }
