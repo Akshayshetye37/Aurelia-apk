@@ -1,14 +1,13 @@
 /**
  * Global payment/accounting safety interlock.
  *
- * Offline manual folio entry remains available on-device. Only automatic,
- * live-collection and native settlement paths stay locked until release review.
+ * Offline manual folio entry and direct UPI request creation remain available.
+ * Automatic settlement and native settlement projection remain locked.
  * Environment variables cannot bypass this client-side interlock.
  */
 export const PAYMENT_SAFETY_LOCKS = Object.freeze({
   blockAllBalanceMutations: false,
   automaticSettlement: true,
-  liveCollection: true,
   nativeSettlementBridge: true,
   cloudSync: false,
   uiCutover: false,
@@ -26,14 +25,6 @@ export function assertAutomaticSettlementAllowed() {
   if (PAYMENT_SAFETY_LOCKS.automaticSettlement) {
     const error = new Error("Automatic settlement is disabled by the payment safety kill switch.");
     error.code = "AUTO_SETTLEMENT_KILL_SWITCH";
-    throw error;
-  }
-}
-
-export function assertLiveCollectionAllowed() {
-  if (PAYMENT_SAFETY_LOCKS.liveCollection) {
-    const error = new Error("Live payment collection is disabled by the payment safety kill switch.");
-    error.code = "LIVE_COLLECTION_KILL_SWITCH";
     throw error;
   }
 }
