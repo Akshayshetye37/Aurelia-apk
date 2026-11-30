@@ -69,6 +69,14 @@ test('room edits reject duplicate room numbers and room changes are committed be
   assert.match(remove, /persistOrRollback\(previousState/);
 });
 
+test('check-in only accepts a confirmed reservation and rejects duplicate check-in transitions', () => {
+  const open = actionBlock('if (act === "checkin")', 'if (act === "submit-checkin")');
+  const submit = actionBlock('if (act === "submit-checkin")', 'if (act === "folio-manual-payment")');
+  assert.match(open, /b\.st !== "res"/);
+  assert.match(submit, /b\.st !== "res"/);
+  assert.match(submit, /persistOrRollback\(previousState/);
+});
+
 test('reservation, check-in, checkout and stay extension require a verified save', () => {
   const reservation = actionBlock('if (act === "submit-booking")', 'if (act === "checkin")');
   const checkin = actionBlock('if (act === "submit-checkin")', 'if (act === "folio-manual-payment")');
