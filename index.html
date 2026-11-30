@@ -5796,47 +5796,48 @@ module.exports = QRCode;
 
     if (act === "dining-save-table") {
       const n = Number(document.getElementById("dt-n").value), seats = Number(document.getElementById("dt-s").value);
-      if (!(n > 0) || S.tables.some(t => t.n === n)) { toast("Enter a unique positive table number."); return; }
-      S.tables.push({ n, s: Math.max(1, seats || 4), guest: "", phone: "", room: "", o: [] });
+      if (!Number.isSafeInteger(n) || n < 1 || S.tables.some(table => Number(table.n) === n)) { toast("Enter a unique positive table number."); return; }
+      if (!Number.isSafeInteger(seats) || seats < 1 || seats > 30) { toast("Seats must be between 1 and 30."); return; }
+      const previousState = JSON.stringify(S);
+      S.tables.push({ n, s: seats, guest: "", phone: "", room: "", o: [] });
       S.activeTable = n;
-      closeModal();
-      render();
-      toast("Table " + n + " added");
+      if (!(await persistOrRollback(previousState, "Dining table was not saved. The previous table list was restored."))) { render(); return; }
+      closeModal(); render(); toast("Table " + n + " added");
       return;
     }
 
     if (act === "dining-edit-table") {
-      const t = S.tables.find(x => Number(x.n) === Number(actEl.dataset.table));
-      if (!t) return;
-      openModal("Edit Table " + t.n, "", `
-        <label class="fld"><span>Seats</span><input id="dt-es" type="number" min="1" max="30" value="${t.s}"></label>
-        <div class="row-wrap">
-          <button class="btn full" type="button" data-action="dining-update-table" data-table="${t.n}">Save</button>
-          <button class="btn sm danger full" type="button" data-action="dining-del-table" data-table="${t.n}">Remove Table</button>
-        </div>
-      `);
+      const table = S.tables.find(x => Number(x.n) === Number(actEl.dataset.table));
+      if (!table) return;
+      openModal("Edit Table " + table.n, "",
+        '<label class="fld"><span>Seats</span><input id="dt-es" type="number" min="1" max="30" value="' + Number(table.s) + '"></label>' +
+        '<div class="row-wrap"><button class="btn full" type="button" data-action="dining-update-table" data-table="' + Number(table.n) + '">Save</button>' +
+        '<button class="btn sm danger full" type="button" data-action="dining-del-table" data-table="' + Number(table.n) + '">Remove Table</button></div>');
       return;
     }
 
     if (act === "dining-update-table") {
-      const t = S.tables.find(x => Number(x.n) === Number(actEl.dataset.table));
-      if (t) t.s = Math.max(1, Number(document.getElementById("dt-es").value) || 2);
-      closeModal();
-      render();
-      toast("Table updated");
+      const table = S.tables.find(x => Number(x.n) === Number(actEl.dataset.table));
+      if (!table) return;
+      const seats = Number(document.getElementById("dt-es").value);
+      if (!Number.isSafeInteger(seats) || seats < 1 || seats > 30) { toast("Seats must be between 1 and 30."); return; }
+      const previousState = JSON.stringify(S);
+      table.s = seats;
+      if (!(await persistOrRollback(previousState, "Dining table update was not saved. Previous table settings were restored."))) { render(); return; }
+      closeModal(); render(); toast("Table updated");
       return;
     }
 
     if (act === "dining-del-table") {
-      const n = Number(actEl.dataset.table);
-      const t = S.tables.find(x => x.n === n);
-      if (t && t.o.length) { toast("Settle open ticket before removing table."); return; }
+      const number = Number(actEl.dataset.table);
+      const table = S.tables.find(x => Number(x.n) === number);
+      if (table && table.o.length) { toast("Settle open ticket before removing table."); return; }
       if (S.tables.length <= 1) { toast("Keep at least one table."); return; }
-      S.tables = S.tables.filter(x => x.n !== n);
+      const previousState = JSON.stringify(S);
+      S.tables = S.tables.filter(x => Number(x.n) !== number);
       S.activeTable = S.tables[0].n;
-      closeModal();
-      render();
-      toast("Table removed");
+      if (!(await persistOrRollback(previousState, "Dining table removal was not saved. Previous table configuration was restored."))) { render(); return; }
+      closeModal(); render(); toast("Table removed");
       return;
     }
 
