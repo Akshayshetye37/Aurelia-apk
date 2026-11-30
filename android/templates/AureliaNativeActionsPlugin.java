@@ -5,12 +5,64 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import android.speech.tts.TextToSpeech;
+import java.util.Locale;
 import org.json.JSONObject;
 
 /** Native actions use Capacitor's plugin bridge, never addJavascriptInterface. */
 @CapacitorPlugin(name = "AureliaNativeActions")
 public final class AureliaNativeActionsPlugin extends Plugin {
   private static final int MAX_MESSAGE_CHARS = 32 * 1024 * 1024;
+  private volatile TextToSpeech paymentAnnouncer;
+  private volatile boolean paymentAnnouncerReady;
+
+
+  @Override public void load() {
+    super.load();
+    paymentAnnouncer = new TextToSpeech(getContext(), status -> {
+      TextToSpeech engine = paymentAnnouncer;
+      if (engine == null || status != TextToSpeech.SUCCESS) return;
+      int language = engine.setLanguage(new Locale("en", "IN"));
+      if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
+        language = engine.setLanguage(Locale.getDefault());
+      }
+      paymentAnnouncerReady = language != TextToSpeech.LANG_MISSING_DATA &&
+          language != TextToSpeech.LANG_NOT_SUPPORTED;
+      engine.setSpeechRate(0.95f);
+    });
+  }
+
+  @PluginMethod public void announcePayment(PluginCall call) {
+    String message = call.getString("message");
+    if (message == null || message.trim().isEmpty() || message.length() > 320) {
+      call.reject("Payment announcement text is invalid.", "AURELIA_UPI_ANNOUNCEMENT_INVALID");
+      return;
+    }
+    getActivity().runOnUiThread(() -> {
+      TextToSpeech engine = paymentAnnouncer;
+      if (engine == null || !paymentAnnouncerReady) {
+        call.reject("Android text-to-speech is not ready on this device.", "AURELIA_UPI_ANNOUNCEMENT_UNAVAILABLE");
+        return;
+      }
+      int result = engine.speak(message, TextToSpeech.QUEUE_ADD, null,
+          "aurelia_upi_payment_" + System.currentTimeMillis());
+      if (result == TextToSpeech.ERROR) {
+        call.reject("Android could not announce the matched payment.", "AURELIA_UPI_ANNOUNCEMENT_FAILED");
+      } else {
+        JSObject response = new JSObject();
+        response.put("announced", true);
+        call.resolve(response);
+      }
+    });
+  }
+
+  @Override protected void handleOnDestroy() {
+    paymentAnnouncerReady = false;
+    TextToSpeech engine = paymentAnnouncer;
+    paymentAnnouncer = null;
+    if (engine != null) engine.shutdown();
+    super.handleOnDestroy();
+  }
 
   @PluginMethod public void postMessage(PluginCall call) {
     String raw = call.getString("message");
