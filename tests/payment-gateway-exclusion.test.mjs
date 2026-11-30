@@ -14,33 +14,41 @@ const [patch, html, upiDomain, readme, settlement, repositorySettlement, safety,
   read('../scripts/prepare-web.js')
 ]);
 
-test('Android packaging strips old gateway discovery and bind permission from existing manifests', () => {
-  assert.match(patch, /paybridge/i);
+test('Android packaging retains exact-package discovery and the PayBridge bind permission', () => {
+  assert.match(patch, /com\.aurelia\.paybridge/);
   assert.match(patch, /BIND_PAY_BRIDGE/);
-  assert.match(patch, /manifest = manifest/);
-  assert.doesNotMatch(patch, /registerPlugin\(AureliaPayBridgePlugin\.class\)/);
+  assert.match(patch, /registerPlugin\(AureliaPayBridgePlugin\.class\)/);
   const templatesStart = patch.indexOf('const nativeTemplates = [');
   const templatesEnd = patch.indexOf('];', templatesStart);
   assert.ok(templatesStart >= 0 && templatesEnd > templatesStart);
-  assert.doesNotMatch(patch.slice(templatesStart, templatesEnd), /PayBridge/);
+  assert.match(patch.slice(templatesStart, templatesEnd), /PayBridgeProtocol\.java/);
+  assert.match(patch.slice(templatesStart, templatesEnd), /PayBridgeClient\.java/);
+  assert.match(patch.slice(templatesStart, templatesEnd), /AureliaPayBridgePlugin\.java/);
 });
 
-test('Android rebuild removes stale generated gateway classes and keeps approved native plugins', () => {
-  assert.match(patch, /retiredGatewayTemplates/);
-  assert.match(patch, /fs\.unlinkSync\(generatedSource\)/);
+test('Android rebuild packages the PayBridge boundary alongside approved native plugins', () => {
   assert.match(patch, /registerPlugin\(CapacitorPmsStoragePlugin\.class\)/);
   assert.match(patch, /registerPlugin\(AureliaNativeActionsPlugin\.class\)/);
+  assert.match(patch, /registerPlugin\(AureliaPayBridgePlugin\.class\)/);
   assert.match(patch, /AureliaUPINotificationListener\.java/);
+  assert.match(patch, /PayBridgeClient/);
+  assert.match(patch, /PayBridgeProtocol/);
 });
 
-test('gateway companion-app templates are absent from the Aurelia PMS Android source', async () => {
-  for (const path of [
-    '../android/templates/AureliaPayBridgePlugin.java',
-    '../android/templates/PayBridgeClient.java',
-    '../android/templates/PayBridgeProtocol.java'
-  ]) {
-    await assert.rejects(access(new URL(path, import.meta.url)), { code: 'ENOENT' });
-  }
+test('PayBridge exposes connection lifecycle only; payment operations remain unimplemented', async () => {
+  const [plugin, client, protocol] = await Promise.all([
+    read('../android/templates/AureliaPayBridgePlugin.java'),
+    read('../android/templates/PayBridgeClient.java'),
+    read('../android/templates/PayBridgeProtocol.java')
+  ]);
+  assert.match(plugin, /getStatus/);
+  assert.match(plugin, /Approve & connect/);
+  assert.match(client, /SIGNATURE_MATCH/);
+  assert.match(client, /MSG_HANDSHAKE/);
+  assert.match(client, /pendingNonce/);
+  assert.doesNotMatch(plugin, /createPayment|requestRefund|settlePayment/i);
+  assert.doesNotMatch(client, /MSG_CREATE_PAYMENT|MSG_REQUEST_REFUND|settlePayment/i);
+  assert.match(protocol, /Protocol v1 is intentionally limited to authenticated connection handshake/);
 });
 
 test('payment collection excludes external gateways and retains only approved manual/direct methods', () => {
@@ -55,9 +63,10 @@ test('payment collection excludes external gateways and retains only approved ma
 });
 
 test('README makes gateway-provider exclusion and settlement rules explicit', () => {
-  assert.match(readme, /Third-party payment gateway\/provider integrations are excluded from Aurelia PMS/);
+  assert.match(readme, /Aurelia PMS retains the native PayBridge client, protocol and Capacitor plugin/);
+  assert.match(readme, /future Aurelia Gateway app is a separate product/);
   assert.match(readme, /A QR scan, UPI app return, customer claim, notification or device callback is not proof of settlement/);
-  assert.doesNotMatch(readme, /Aurelia PayBridge|Aurelia Gateway|PayBridgeClient|AureliaPayBridgePlugin/);
+  assert.match(readme, /gateway-provider implementations, provider selection, SDKs, credentials, onboarding, checkout, webhooks and provider-specific settlement remain outside Aurelia PMS/);
 });
 
 test('provider-signed and automatic gateway settlement paths are removed', async () => {
