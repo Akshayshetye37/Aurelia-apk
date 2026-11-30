@@ -244,7 +244,7 @@ function announceMatchedPayment(evidence) {
   announcedEvidenceIds.add(evidence.id);
   const message = "Payment alert matched. " + evidence.matchedGuestName + ", room " +
     (evidence.matchedRoom || "not specified") + ", " + formatPaise(evidence.amountPaise) +
-    (evidence.utr ? ", UTR " + String(evidence.utr).split("").join(" ") : "") +
+    (evidence.utr ? ", bank reference ending " + String(evidence.utr).slice(-4).split("").join(" ") : "") +
     ". Verify the bank credit before posting.";
   try {
     const nativeAnnouncer = window.Capacitor?.Plugins?.AureliaNativeActions;
