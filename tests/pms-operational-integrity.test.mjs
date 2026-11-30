@@ -52,7 +52,7 @@ test('historical folios use booked room rate snapshots instead of current room r
 test('Android settings identify SQLCipher as canonical and browser storage only as a non-native fallback', () => {
   assert.match(html, /Android native SQLCipher is the canonical PMS database/);
   assert.doesNotMatch(html, /IndexedDB is primary storage/);
-  assert.match(html, /unique UTR \/ RRN is required for bank transfer settlement/);
+  assert.match(html, /unique bank UTR \/ RRN is required/);
   assert.match(html, /nativeDomainPersistence\.syncSnapshot\(JSON\.parse\(serialized\)\)/);
   assert.doesNotMatch(html, /nativeDomainPersistence\.syncSnapshot\(S\)/);
 });
