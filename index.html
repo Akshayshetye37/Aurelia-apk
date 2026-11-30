@@ -3235,7 +3235,9 @@ module.exports = QRCode;
     return bookingRows.some(booking => (booking.pays || []).some(payment =>
       String(payment.r || "").trim().toUpperCase() === key)) ||
       (S.sales || []).some(sale => String(sale.ref || "").trim().toUpperCase() === key) ||
-      (S.financialLedger || []).some(entry => String(entry.ref || "").trim().toUpperCase() === key);
+      (S.financialLedger || []).some(entry => String(entry.ref || "").trim().toUpperCase() === key) ||
+      (S.upiSessions || []).some(session => session.status === "VERIFIED" &&
+        String(session.utr || "").trim().toUpperCase() === key);
   }
   const idComplete = g => !!(g && String(g.idn || "").trim());
 
@@ -5314,6 +5316,11 @@ module.exports = QRCode;
       return;
     }
 
+    const amount = Number(s.amount);
+    if (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100) {
+      toast("The saved UPI request amount is invalid. Create a new collection request.");
+      return;
+    }
     const before = JSON.stringify(S);
     const checkoutBookingId = s.kind === "folio" ? s.bookingId : null;
     const now = new Date().toISOString();
@@ -5321,7 +5328,7 @@ module.exports = QRCode;
     if (s.kind === "folio") {
       const b = s.bookingId ? getBooking(s.bookingId) : null;
       if (!b) { toast("Linked folio not found."); return; }
-      if (Number(s.amount) <= 0 || Number(s.amount) > bookingDue(b) + 0.009) {
+      if (amount > bookingDue(b) + 0.009) {
         toast("The folio balance changed or is lower than this UPI request. Refresh the collection.");
         return;
       }
@@ -5333,7 +5340,7 @@ module.exports = QRCode;
       const t = S.tables.find(x => Number(x.n) === Number(s.tableId));
       if (!t || !Array.isArray(t.o) || !t.o.length) { toast("Linked dining table has no open order."); return; }
       const currentAmount = t.o.reduce((sum, item) => sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
-      if (Number(s.amount) <= 0 || Math.abs(currentAmount - Number(s.amount)) > 0.009) {
+      if (Number(s.amount) <= 0 || Math.abs(currentAmount - amount) > 0.009) {
         toast("The dining bill changed. Refresh the ticket before posting this payment.");
         return;
       }
