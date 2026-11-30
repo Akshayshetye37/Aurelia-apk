@@ -4421,7 +4421,7 @@ module.exports = QRCode;
               <h3 style="font-size:22px;margin-bottom:8px">Operational Safeguards</h3>
               <div class="list-rows">
                 <div class="list-item"><div class="item-main"><strong>Room release</strong><small>Housekeeping staff confirms readiness before a room becomes bookable.</small></div><span class="tag amber">Manual</span></div>
-                <div class="list-item"><div class="item-main"><strong>UPI settlement</strong><small>Payment links do not confirm receipt. Staff must verify bank credit; UTR entry is optional.</small></div><span class="tag amber">Manual</span></div>
+                <div class="list-item"><div class="item-main"><strong>UPI settlement</strong><small>Payment links do not confirm receipt. Staff must verify bank credit and enter the unique UTR / RRN before posting settlement.</small></div><span class="tag amber">Manual</span></div>
                 <div class="list-item"><div class="item-main"><strong>Device records</strong><small>IndexedDB is primary storage; JSON export and validated restore are available.</small></div><span class="tag sky">Local</span></div>
               </div>
               <label class="fld" style="margin-top:12px"><span>Guest Terms (printed on invoices)</span><textarea id="set-terms">${esc(s.terms || "")}</textarea></label>
@@ -5323,7 +5323,7 @@ module.exports = QRCode;
         ${upiIntentAction(uri, s.amount, S.settings.upi)}
         <div style="font-size:11.5px;color:#5b6e63;margin-top:8px">${esc(s.note)}</div>
       </div>
-      <div class="checkout-note" style="margin:10px 0">Opening the UPI app or seeing a guest screenshot does not confirm payment. Verify the exact credit in the receiving bank account before posting to the folio; UTR entry is optional.</div>
+      <div class="checkout-note" style="margin:10px 0">Opening the UPI app or seeing a guest screenshot does not confirm payment. Verify the exact credit in the receiving bank account and enter its unique UTR / RRN before posting to the folio.</div>
       <div class="row-wrap">
         <button class="btn full emerald" type="button" data-action="upi-whatsapp-send" data-id="${esc(s.id)}">Send Payment Link on WhatsApp</button>
         <button class="btn full ghost" type="button" data-action="upi-verify-modal" data-id="${esc(s.id)}">Verify Bank Credit</button>
