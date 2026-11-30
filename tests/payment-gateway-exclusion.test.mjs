@@ -10,10 +10,22 @@ const [patch, html, upiDomain, readme] = await Promise.all([
   read('../README.md')
 ]);
 
-test('Android packaging does not discover, permission, copy or register a payment gateway app', () => {
-  assert.doesNotMatch(patch, /PayBridge|AureliaPayBridgePlugin|com\.aurelia\.paybridge|BIND_PAY_BRIDGE/);
+test('Android packaging strips old gateway discovery and bind permission from existing manifests', () => {
+  assert.match(patch, /com\.aurelia\.paybridge/);
+  assert.match(patch, /BIND_PAY_BRIDGE/);
+  assert.match(patch, /manifest = manifest/);
   assert.doesNotMatch(patch, /registerPlugin\(AureliaPayBridgePlugin\.class\)/);
+  const templatesStart = patch.indexOf('const nativeTemplates = [');
+  const templatesEnd = patch.indexOf('];', templatesStart);
+  assert.ok(templatesStart >= 0 && templatesEnd > templatesStart);
+  assert.doesNotMatch(patch.slice(templatesStart, templatesEnd), /PayBridge/);
+});
+
+test('Android rebuild removes stale generated gateway classes and keeps approved native plugins', () => {
+  assert.match(patch, /retiredGatewayTemplates/);
+  assert.match(patch, /fs\.unlinkSync\(generatedSource\)/);
   assert.match(patch, /registerPlugin\(CapacitorPmsStoragePlugin\.class\)/);
+  assert.match(patch, /registerPlugin\(AureliaNativeActionsPlugin\.class\)/);
   assert.match(patch, /AureliaUPINotificationListener\.java/);
 });
 
@@ -41,10 +53,4 @@ test('README makes gateway-provider exclusion and settlement rules explicit', ()
   assert.match(readme, /Third-party payment gateway\/provider integrations are excluded from Aurelia PMS/);
   assert.match(readme, /A QR scan, UPI app return, customer claim, notification or device callback is not proof of settlement/);
   assert.doesNotMatch(readme, /Aurelia PayBridge|Aurelia Gateway|PayBridgeClient|AureliaPayBridgePlugin/);
-});
-
-test('Android packaging preserves the native PMS and Aurelia UPI plugins', () => {
-  assert.match(patch, /registerPlugin\(CapacitorPmsStoragePlugin\.class\)/);
-  assert.match(patch, /registerPlugin\(AureliaNativeActionsPlugin\.class\)/);
-  assert.match(patch, /AureliaUPINotificationListener/);
 });
