@@ -139,6 +139,16 @@ test('stock movements are reversible, append-only and cannot create negative inv
   assert.match(html, /"stockLedger"/);
 });
 
+test('room renames preserve dining links and dining room-link changes are saved', () => {
+  const roomSave = actionBlock('if (act === "room-save")', '/* Dining Actions */');
+  assert.match(roomSave, /S\.tables\.forEach\(table => \{ if \(String\(table\.room\) === String\(orig\)\) table\.room = n; \}\)/);
+  assert.match(actionBlock('if (act === "room-del")', '/* Dining Actions */'), /S\.tables\.some\(table => String\(table\.room \|\| ""\) === String\(num\)\)/);
+  const changeHandler = html.slice(html.indexOf('document.addEventListener("change", async e =>'), html.indexOf('/* Static Header'));
+  assert.match(changeHandler, /dining-room-link/);
+  assert.match(changeHandler, /persistOrRollback\(previousState/);
+  assert.match(changeHandler, /DINING_ROOM_LINK_ORPHAN|Selected room no longer exists/);
+});
+
 test('dining sale identifiers are monotonic and stock ticket quantity arithmetic is numeric', () => {
   assert.match(html, /id: "RS-" \+ Date\.now\(\) \+ "-" \+ \(\+\+S\.nextId\)/);
   assert.match(html, /id: "RP-" \+ Date\.now\(\) \+ "-" \+ \(\+\+S\.nextId\)/);
@@ -204,11 +214,11 @@ test('integrity health check detects duplicate rooms, overlapping bookings and i
     ],
     inventory: [{ n: 'Water', q: -1 }],
     sales: [{ id: 'S1' }, { id: 'S1' }],
-    tables: [{ n: 1, o: [{ name: 'Water', qty: 0, unit: 20, stockItem: 'Missing' }] }, { n: 1, o: [] }],
+    tables: [{ n: 1, room: '999', o: [{ name: 'Water', qty: 0, unit: 20, stockItem: 'Missing' }] }, { n: 1, o: [] }],
     settings: { bookingApiKey: 'legacy-secret' }
   });
   const codes = new Set(findings.map(row => row.code));
-  for (const code of ['ROOM_ID_DUPLICATE', 'ROOM_BOOKING_OVERLAP', 'ROOM_STATUS_MISMATCH', 'ROOM_OCCUPANCY_STALE', 'OUT_OF_SERVICE_BOOKED', 'BOOKING_ROOM_ORPHAN', 'INVENTORY_QUANTITY_INVALID', 'DINING_TABLE_ID_INVALID', 'DINING_TICKET_LINE_INVALID', 'DINING_STOCK_REFERENCE_MISSING', 'DINING_SALE_ID_DUPLICATE', 'BOOKING_API_SECRET_PERSISTED']) {
+  for (const code of ['ROOM_ID_DUPLICATE', 'ROOM_BOOKING_OVERLAP', 'ROOM_STATUS_MISMATCH', 'ROOM_OCCUPANCY_STALE', 'OUT_OF_SERVICE_BOOKED', 'BOOKING_ROOM_ORPHAN', 'INVENTORY_QUANTITY_INVALID', 'DINING_TABLE_ID_INVALID', 'DINING_TICKET_LINE_INVALID', 'DINING_STOCK_REFERENCE_MISSING', 'DINING_ROOM_LINK_ORPHAN', 'DINING_SALE_ID_DUPLICATE', 'BOOKING_API_SECRET_PERSISTED']) {
     assert.ok(codes.has(code), 'missing integrity finding ' + code);
   }
 });
