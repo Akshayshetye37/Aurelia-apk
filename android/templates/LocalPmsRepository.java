@@ -681,7 +681,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     try {
       String status="OBSERVED";
       if(cleanUtr!=null) {
-        try(Cursor duplicate=db.rawQuery("SELECT amount_paise FROM aurelia_upi_evidence WHERE utr=? AND status<>'REJECTED' LIMIT 1",new String[]{cleanUtr})) {
+        try(Cursor duplicate=db.rawQuery("SELECT amount_paise FROM aurelia_upi_evidence WHERE utr=? LIMIT 1",new String[]{cleanUtr})) {
           if(duplicate.moveToFirst())status=duplicate.getLong(0)==amountPaise?"DUPLICATE":"CONFLICT";
         }
       }
