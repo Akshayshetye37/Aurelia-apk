@@ -15,16 +15,19 @@ if (!manifest.includes('android.permission.INTERNET')) {
 // Use Android Photo Picker and Storage Access Framework; remove broad permissions.
 manifest = stripForbiddenPermissions(manifest);
 manifest = disableManifestBackup(manifest);
-if (!manifest.includes('com.aurelia.paybridge')) {
+// PayBridge is the authenticated IPC boundary to the separate Aurelia Gateway app.
+// Discover only its exact package and require its signature-level bind permission.
+if (!manifest.includes('android:name="com.aurelia.paybridge"')) {
   if (!manifest.includes('<queries>')) {
     manifest = manifest.replace(/<manifest\b[^>]*>/, match => match + '\n    <queries><package android:name="com.aurelia.paybridge" /></queries>');
-  } else if (!manifest.includes('android:name="com.aurelia.paybridge"')) {
+  } else {
     manifest = manifest.replace('</queries>', '        <package android:name="com.aurelia.paybridge" />\n    </queries>');
   }
-  if (!manifest.includes('com.aurelia.paybridge.permission.BIND_PAY_BRIDGE')) {
-    manifest = manifest.replace(/<application\b/, '    <uses-permission android:name="com.aurelia.paybridge.permission.BIND_PAY_BRIDGE" />\n    <application');
-  }
 }
+if (!manifest.includes('com.aurelia.paybridge.permission.BIND_PAY_BRIDGE')) {
+  manifest = manifest.replace(/<application\b/, '    <uses-permission android:name="com.aurelia.paybridge.permission.BIND_PAY_BRIDGE" />\n    <application');
+}
+manifest = manifest.replace(/<queries>\s*<\/queries>/g, '');
 if (!manifest.includes('AureliaUPINotificationListener')) {
   const observer = '    <service android:name="com.aurelia.pms.AureliaUPINotificationListener" ' +
     'android:label="Aurelia UPI notification observer" android:exported="true" ' +
@@ -85,13 +88,18 @@ if (fs.existsSync(appGradleGroovy)) {
     gradle = gradle.replace(/dependencies\s*\{/, match =>
       match + "\n    implementation 'androidx.sqlite:sqlite:2.7.0'");
   }
+  if (!gradle.includes('com.google.crypto.tink:tink-android:')) {
+    gradle = gradle.replace(/dependencies\s*\{/, match =>
+      match + "\n    implementation 'com.google.crypto.tink:tink-android:1.24.0'");
+  }
   if (!gradle.includes('androidx.biometric:biometric:')) {
     gradle = gradle.replace(/dependencies\s*\{/, match =>
       match + "\n    implementation 'androidx.biometric:biometric:1.1.0'");
   }
   if (!gradle.includes('net.zetetic:sqlcipher-android:4.20.0@aar') ||
       !gradle.includes('androidx.sqlite:sqlite:2.7.0') ||
-      !gradle.includes('androidx.biometric:biometric:1.1.0')) {
+      !gradle.includes('androidx.biometric:biometric:1.1.0') ||
+      !gradle.includes('com.google.crypto.tink:tink-android:1.24.0')) {
     throw new Error('Required SQLCipher and biometric Android dependencies could not be installed into the generated Gradle project.');
   }
   if (!gradle.includes('com.google.mlkit:text-recognition:')) {
@@ -155,17 +163,24 @@ const proguardRules = [
   '-keep class com.aurelia.pms.LocalPmsRepository { *; }',
   '-keep class com.aurelia.pms.PmsDatabaseKeyManager { *; }',
   '-keep class com.aurelia.pms.PmsUnlockManager { *; }',
+  '-keep class com.aurelia.pms.PmsBackupKeyManager { *; }',
+  '-keep class com.aurelia.pms.PmsBackupRestoreManager { *; }',
+  '-keep class com.aurelia.pms.PmsBackupService { *; }',
   '-keep class com.aurelia.pms.AureliaNativeActionsPlugin { *; }',
-  '-keep class com.aurelia.pms.AureliaUPINotificationListener { *; }',
   '-keep class com.aurelia.pms.PayBridgeClient { *; }',
   '-keep class com.aurelia.pms.PayBridgeProtocol { *; }',
   '-keep class com.aurelia.pms.AureliaPayBridgePlugin { *; }',
+  '-keep class com.aurelia.pms.AureliaUPINotificationListener { *; }',
   '-keep class net.zetetic.database.** { *; }',
   ''
 ].join('\n');
 fs.writeFileSync(path.join(appModuleDir, 'proguard-rules.pro'), proguardRules);
 
 const nativeTemplates = [
+  'PmsBackupArchive.java',
+  'PmsBackupKeyManager.java',
+  'PmsBackupRestoreManager.java',
+  'PmsBackupService.java',
   'PmsDatabaseKeyManager.java',
   'PmsUnlockManager.java',
   'AureliaNativeActionsPlugin.java',
@@ -175,7 +190,7 @@ const nativeTemplates = [
   'AureliaUPINotificationListener.java',
   'PayBridgeProtocol.java',
   'PayBridgeClient.java',
-  'AureliaPayBridgePlugin.java'
+  'AureliaPayBridgePlugin.java',
 ];
 for (const templateName of nativeTemplates) {
   const source = path.join(androidDir, 'templates', templateName);
@@ -222,6 +237,10 @@ import java.util.concurrent.Executors;
 public class MainActivity extends BridgeActivity {
   private static final int PICK_BACKUP_FOLDER = 7101;
   private static final int CREATE_BACKUP_FILE = 7102;
+  private static final int MAX_ID_SCAN_BYTES = 12 * 1024 * 1024;
+  private static final int MAX_ID_SCAN_BASE64_CHARS = 16 * 1024 * 1024;
+  private static final long MAX_ID_SCAN_PIXELS = 16L * 1024L * 1024L;
+  private static final int MAX_ID_SCAN_DIMENSION = 8192;
   private String folderRequestId = "";
   private String pendingFileRequestId = "";
   private byte[] pendingBytes = new byte[0];
@@ -255,32 +274,26 @@ public class MainActivity extends BridgeActivity {
     js("window.aureliaNativeBackupFolderResult && window.aureliaNativeBackupFolderResult(" + q(id) + "," + ok + "," + q(message) + ")");
   }
   private void backupResult(String id, boolean ok, String error) {
-    js("window.aureliaNativeDeviceBackupResult && window.aureliaNativeDeviceBackupResult(" + q(id) + "," + ok + "," + q(error) + ")");
+    backupResult(id, ok, error, "");
   }
-  private void recoveryResult(String id, boolean ok, String payload, String fileName) {
-    js("window.aureliaNativeRecoveryBackupResult && window.aureliaNativeRecoveryBackupResult(" + q(id) + "," + ok + "," + q(payload) + "," + q(fileName) + ")");
+  private void backupResult(String id, boolean ok, String error, String fileName) {
+    if (ok) prefs.edit().putBoolean("drive_storage_full", false).apply();
+    else if (error != null && error.startsWith("DRIVE_STORAGE_FULL:")) prefs.edit().putBoolean("drive_storage_full", true).apply();
+    js("window.aureliaNativeDeviceBackupResult && window.aureliaNativeDeviceBackupResult(" + q(id) + "," + ok + "," + q(error) + "," + q(fileName) + ")");
   }
-  private boolean hasBackupForHash(String dataHash) throws Exception {
+  private void recoveryResult(String id, boolean ok, String message, String fileName) {
+    js("window.aureliaNativeEncryptedRestoreResult && window.aureliaNativeEncryptedRestoreResult(" + q(id) + "," + ok + "," + q(message) + "," + q(fileName) + ")");
+  }
+  private boolean hasBackupForHash(String ignoredDataHash) {
     String saved = prefs.getString("backup_tree_uri", "");
     if (saved.isEmpty()) return false;
-    Uri tree = Uri.parse(saved);
-    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-    String[] projection = { DocumentsContract.Document.COLUMN_DISPLAY_NAME };
-    try (Cursor cursor = getContentResolver().query(children, projection, null, null, null)) {
-      if (cursor == null) throw new IllegalStateException("The selected backup folder cannot be read.");
-      int nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
-      while (cursor.moveToNext()) {
-        String name = cursor.getString(nameCol);
-        if (name != null && name.startsWith("aurelia-backup-") && name.endsWith("-" + dataHash + ".json")) return true;
-      }
-    }
-    return false;
+    return PmsBackupService.hasBackup(this, Uri.parse(saved));
   }
   private JSONObject readLatestBackupFromSelectedFolder(String excludedJson) throws Exception {
     String saved = prefs.getString("backup_tree_uri", "");
     if (saved.isEmpty()) throw new IllegalStateException("No backup folder is selected.");
     java.util.HashSet<String> excluded = new java.util.HashSet<>();
-    try { org.json.JSONArray values = new org.json.JSONArray(excludedJson == null ? "[]" : excludedJson); for (int i = 0; i < values.length(); i++) excluded.add(values.optString(i)); } catch (Exception ignored) { }
+    org.json.JSONArray values = new org.json.JSONArray(excludedJson == null ? "[]" : excludedJson); for (int i = 0; i < values.length(); i++) { String excludedName = values.getString(i); if (excludedName == null || excludedName.isEmpty() || excludedName.contains("/") || excludedName.contains("\\")) throw new IllegalArgumentException("Invalid excluded backup filename."); excluded.add(excludedName); }
     Uri tree = Uri.parse(saved);
     Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
     String[] projection = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_LAST_MODIFIED };
@@ -438,7 +451,7 @@ public class MainActivity extends BridgeActivity {
       if (published == null) throw new IllegalStateException("Could not publish the verified backup.");
       writeDocument(published, bytes);
       if (!sha256(bytes).equals(sha256(readDocument(published)))) throw new IllegalStateException("Published backup failed SHA-256 read-back verification.");
-      try { DocumentsContract.deleteDocument(getContentResolver(), stage); } catch (Exception ignored) { }
+      try { if (!DocumentsContract.deleteDocument(getContentResolver(), stage)) android.util.Log.w("AureliaBackup", "Could not remove staging backup file."); } catch (Exception cleanupError) { android.util.Log.w("AureliaBackup", "Could not remove staging backup file.", cleanupError); }
       try {
         pruneBackupFilesToRetention(root, published, 3);
         return null;
@@ -447,8 +460,8 @@ public class MainActivity extends BridgeActivity {
         return "WARN:Backup saved and verified, but retention cleanup was incomplete. Check the folder; older backup files may remain.";
       }
     } catch (Exception e) {
-      if (published != null) try { DocumentsContract.deleteDocument(getContentResolver(), published); } catch (Exception ignored) { }
-      if (stage != null) try { DocumentsContract.deleteDocument(getContentResolver(), stage); } catch (Exception ignored) { }
+      if (published != null) try { if (!DocumentsContract.deleteDocument(getContentResolver(), published)) android.util.Log.w("AureliaBackup", "Could not remove failed published backup."); } catch (Exception cleanupError) { android.util.Log.w("AureliaBackup", "Could not remove failed published backup.", cleanupError); }
+      if (stage != null) try { if (!DocumentsContract.deleteDocument(getContentResolver(), stage)) android.util.Log.w("AureliaBackup", "Could not remove failed backup staging file."); } catch (Exception cleanupError) { android.util.Log.w("AureliaBackup", "Could not remove failed backup staging file.", cleanupError); }
       return e.getMessage() == null ? "Backup write or verification failed." : e.getMessage();
     }
   }
@@ -472,6 +485,79 @@ public class MainActivity extends BridgeActivity {
     if (key == null || !key.matches("[A-Za-z0-9_-]{1,120}")) throw new IllegalArgumentException("Invalid photo key");
     return new java.io.File(photoDir(), key + ".txt");
   }
+  private boolean isDriveStorageFull(Throwable error) {
+    for (Throwable current = error; current != null; current = current.getCause()) {
+      String message = current.getMessage();
+      if (message == null) continue;
+      String value = message.toLowerCase(java.util.Locale.ROOT);
+      if (value.contains("quota exceeded") || value.contains("storage quota") ||
+          value.contains("user storage limit") || value.contains("insufficient storage") ||
+          value.contains("storage is full") || value.contains("drive is full") ||
+          value.contains("no space left") || value.contains("enospc") ||
+          value.contains("not enough space") || value.contains("out of storage")) return true;
+    }
+    return false;
+  }
+
+  private byte[] readPrivatePhotoBytes(java.io.File file) throws Exception {
+    try (java.io.FileInputStream input = new java.io.FileInputStream(file);
+         java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+      byte[] buffer = new byte[8192];
+      int count;
+      while ((count = input.read(buffer)) != -1) {
+        if (output.size() + count > PHOTO_MAX_CHARS + 64) throw new SecurityException("Encrypted photo exceeds its upload size limit.");
+        output.write(buffer, 0, count);
+      }
+      return output.toByteArray();
+    }
+  }
+
+  private void uploadPhotoToDrive(String key) throws Exception {
+    String saved = prefs.getString("backup_tree_uri", "");
+    if (saved == null || saved.isEmpty()) throw new IllegalStateException("Select your Google Drive backup folder before uploading guest photos.");
+    Uri tree = Uri.parse(saved);
+    if (!DocumentsContract.isTreeUri(tree)) throw new SecurityException("The selected Drive folder permission is invalid.");
+    boolean granted = false;
+    for (android.content.UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
+      if (tree.equals(permission.getUri()) && permission.isReadPermission() && permission.isWritePermission()) {
+        granted = true; break;
+      }
+    }
+    if (!granted) throw new SecurityException("The selected Drive folder permission was revoked. Select it again.");
+    java.io.File source = photoFile(key);
+    if (!source.isFile()) throw new IllegalStateException("The encrypted guest photo is not available on this device.");
+    byte[] bytes = readPrivatePhotoBytes(source);
+    Uri stage = null, published = null;
+    String name = "aurelia-photo-" + key + ".bin";
+    Uri root = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+    try {
+      stage = DocumentsContract.createDocument(getContentResolver(), root, "application/octet-stream",
+          "." + name + ".staging-" + java.util.UUID.randomUUID().toString());
+      if (stage == null) throw new IllegalStateException("The Drive provider refused to create a guest photo upload.");
+      writeDocument(stage, bytes);
+      if (!sha256(bytes).equals(sha256(readDocument(stage)))) throw new IllegalStateException("Guest photo upload failed encrypted read-back verification.");
+      try { published = DocumentsContract.renameDocument(getContentResolver(), stage, name); }
+      catch (Exception renameUnsupported) { published = null; }
+      if (published == null) {
+        published = DocumentsContract.createDocument(getContentResolver(), root, "application/octet-stream", name);
+        if (published == null) throw new IllegalStateException("The Drive provider refused to publish the verified guest photo.");
+        writeDocument(published, bytes);
+        if (!sha256(bytes).equals(sha256(readDocument(published)))) throw new IllegalStateException("Published guest photo failed encrypted read-back verification.");
+      }
+      if (!published.equals(stage)) {
+        try { DocumentsContract.deleteDocument(getContentResolver(), stage); } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove photo staging document.", cleanupError); }
+      }
+      prefs.edit().putBoolean("drive_storage_full", false).apply();
+    } catch (Exception error) {
+      if (published != null) try { DocumentsContract.deleteDocument(getContentResolver(), published); } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove incomplete Drive photo.", cleanupError); }
+      if (stage != null) try { DocumentsContract.deleteDocument(getContentResolver(), stage); } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove incomplete photo staging document.", cleanupError); }
+      if (isDriveStorageFull(error)) prefs.edit().putBoolean("drive_storage_full", true).apply();
+      throw error;
+    } finally {
+      java.util.Arrays.fill(bytes, (byte) 0);
+    }
+  }
+
   private void photoResult(String id, boolean ok, String payload) {
     js("window.aureliaNativePhotoResult && window.aureliaNativePhotoResult(" + q(id) + "," + ok + "," + q(payload) + ")");
   }
@@ -597,17 +683,27 @@ public class MainActivity extends BridgeActivity {
       printSettings.setAllowFileAccess(false);
       printSettings.setAllowContentAccess(false);
       printSettings.setBlockNetworkLoads(true);
+      java.util.concurrent.atomic.AtomicBoolean printDispatched = new java.util.concurrent.atomic.AtomicBoolean(false);
       printView.setWebViewClient(new android.webkit.WebViewClient() {
         @Override public void onPageFinished(android.webkit.WebView view, String url) {
+          if (!printDispatched.compareAndSet(false, true)) return;
           try {
             android.print.PrintManager manager = (android.print.PrintManager) getSystemService(PRINT_SERVICE);
+            if (manager == null) throw new IllegalStateException("Android print service is unavailable.");
             android.print.PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(title);
-            manager.print(title, adapter, new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).setResolution(new android.print.PrintAttributes.Resolution("aurelia", "Aurelia", 300, 300)).setMinMargins(android.print.PrintAttributes.Margins.NO_MARGINS).build());
-          } catch (Exception ignored) { }
+            android.print.PrintJob job = manager.print(title, adapter, new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).setResolution(new android.print.PrintAttributes.Resolution("aurelia", "Aurelia", 300, 300)).setMinMargins(android.print.PrintAttributes.Margins.NO_MARGINS).build());
+            if (job == null) throw new IllegalStateException("Android did not create the invoice print job.");
+          } catch (Exception error) {
+            android.util.Log.e("AureliaPrint", "Unable to create invoice print job", error);
+            android.widget.Toast.makeText(MainActivity.this, "Could not open the invoice print dialog.", android.widget.Toast.LENGTH_LONG).show();
+          }
         }
       });
       printView.loadDataWithBaseURL(null, "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{font-family:Arial,sans-serif;color:#222;margin:18px}img{max-width:100%;height:auto}table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px solid #ddd;text-align:left} .noprint,button{display:none!important}</style></head><body>" + html + "</body></html>", "text/html", "UTF-8", null);
-    } catch (Exception ignored) { }
+    } catch (Exception error) {
+      android.util.Log.e("AureliaPrint", "Unable to prepare invoice print view", error);
+      android.widget.Toast.makeText(MainActivity.this, "Could not prepare the invoice for printing.", android.widget.Toast.LENGTH_LONG).show();
+    }
   }
 
   private void shareImageFile(String name, String mime, byte[] bytes, String phone) {
@@ -625,7 +721,7 @@ public class MainActivity extends BridgeActivity {
       if (phone != null && !phone.isEmpty()) send.putExtra("jid", phone.replaceAll("\\D", "") + "@s.whatsapp.net");
       startActivity(Intent.createChooser(send, "Share invoice"));
     } catch (Exception e) {
-      try { saveDocument("share-fallback", name, mime, bytes, false); } catch (Exception ignored) { }
+      try { saveDocument("share-fallback", name, mime, bytes, false); } catch (Exception fallbackError) { android.util.Log.e("AureliaShare", "Image sharing and save fallback both failed.", fallbackError); android.widget.Toast.makeText(MainActivity.this, "Could not share or save the invoice image.", android.widget.Toast.LENGTH_LONG).show(); }
     }
   }
 
@@ -642,6 +738,16 @@ public class MainActivity extends BridgeActivity {
           validatePhotoData(data);
           writePhoto(photoFile(key), key, data);
           photoResult(requestId, true, "stored");
+        } else if ("photoUploadToDrive".equals(type)) {
+          String key = obj.optString("key", "");
+          if (key.isEmpty()) throw new IllegalArgumentException("Guest photo key is required.");
+          uploadPhotoToDrive(key);
+          photoResult(requestId, true, "uploaded");
+        } else if ("photoDelete".equals(type)) {
+          String key = obj.optString("key", "");
+          java.io.File file = photoFile(key);
+          if (file.exists() && !file.delete()) throw new IllegalStateException("Could not remove the unuploaded guest photo from device storage.");
+          photoResult(requestId, true, "deleted");
         } else if ("photoLoad".equals(type)) {
           String key = obj.optString("key", "");
           java.io.File file = photoFile(key);
@@ -706,8 +812,8 @@ public class MainActivity extends BridgeActivity {
             throw restoreError;
           } finally {
             java.io.File[] stagedFiles = stageDir.listFiles();
-            if (stagedFiles != null) for (java.io.File stagedFile : stagedFiles) try { stagedFile.delete(); } catch (Exception ignored) { }
-            try { stageDir.delete(); } catch (Exception ignored) { }
+            if (stagedFiles != null) for (java.io.File stagedFile : stagedFiles) try { if (!stagedFile.delete() && stagedFile.exists()) android.util.Log.w("AureliaPhoto", "Could not remove staged photo restore file."); } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove staged photo restore file.", cleanupError); }
+            try { if (!stageDir.delete() && stageDir.exists()) android.util.Log.w("AureliaPhoto", "Could not remove photo restore staging directory."); } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove photo restore staging directory.", cleanupError); }
           }
         } else if ("chooseDeviceBackupFolder".equals(type)) {
           runOnUiThread(() -> {
@@ -718,22 +824,44 @@ public class MainActivity extends BridgeActivity {
           });
         } else if ("recognizeId".equals(type)) {
           String imageData = obj.optString("data", "");
+          if (imageData.isEmpty() || imageData.length() > MAX_ID_SCAN_BASE64_CHARS) throw new IllegalArgumentException("ID scan image exceeds the encoded input limit.");
           byte[] imageBytes = Base64.decode(imageData, Base64.DEFAULT);
-          Bitmap bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
-          if (bitmap == null) throw new IllegalArgumentException("Could not decode ID image");
+          if (imageBytes.length == 0 || imageBytes.length > MAX_ID_SCAN_BYTES) {
+            java.util.Arrays.fill(imageBytes, (byte) 0);
+            throw new IllegalArgumentException("ID scan image exceeds the decoded input limit.");
+          }
+          Bitmap decodedBitmap = null;
+          try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
+                bounds.outWidth > MAX_ID_SCAN_DIMENSION || bounds.outHeight > MAX_ID_SCAN_DIMENSION) {
+              throw new IllegalArgumentException("ID scan image dimensions are invalid or too large.");
+            }
+            int sampleSize = 1;
+            while (((long) bounds.outWidth / sampleSize) * ((long) bounds.outHeight / sampleSize) > MAX_ID_SCAN_PIXELS) sampleSize *= 2;
+            BitmapFactory.Options decodeOptions = new BitmapFactory.Options();
+            decodeOptions.inSampleSize = sampleSize;
+            decodedBitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length, decodeOptions);
+          } finally {
+            java.util.Arrays.fill(imageBytes, (byte) 0);
+          }
+          if (decodedBitmap == null) throw new IllegalArgumentException("Could not decode ID image.");
+          final Bitmap bitmap = decodedBitmap;
           InputImage image = InputImage.fromBitmap(bitmap, 0);
           TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
           recognizer.process(image)
             .addOnSuccessListener(result -> {
               JSONObject payload = new JSONObject();
-              try { payload.put("status", "OK"); payload.put("text", result.getText()); payload.put("imageWidth", bitmap.getWidth()); payload.put("imageHeight", bitmap.getHeight()); org.json.JSONArray lineItems = new org.json.JSONArray(); for (com.google.mlkit.vision.text.Text.TextBlock block : result.getTextBlocks()) { for (com.google.mlkit.vision.text.Text.Line line : block.getLines()) { android.graphics.Rect box = line.getBoundingBox(); JSONObject item = new JSONObject(); item.put("text", line.getText()); if (box != null) { item.put("left", box.left); item.put("top", box.top); item.put("right", box.right); item.put("bottom", box.bottom); } item.put("confidence", line.getConfidence()); item.put("rotation", line.getAngle()); lineItems.put(item); } } payload.put("lines", lineItems); } catch (Exception ignored) { }
+              try { payload.put("status", "OK"); payload.put("text", result.getText()); payload.put("imageWidth", bitmap.getWidth()); payload.put("imageHeight", bitmap.getHeight()); org.json.JSONArray lineItems = new org.json.JSONArray(); for (com.google.mlkit.vision.text.Text.TextBlock block : result.getTextBlocks()) { for (com.google.mlkit.vision.text.Text.Line line : block.getLines()) { android.graphics.Rect box = line.getBoundingBox(); JSONObject item = new JSONObject(); item.put("text", line.getText()); if (box != null) { item.put("left", box.left); item.put("top", box.top); item.put("right", box.right); item.put("bottom", box.bottom); } item.put("confidence", line.getConfidence()); item.put("rotation", line.getAngle()); lineItems.put(item); } } payload.put("lines", lineItems); } catch (Exception serializationError) { android.util.Log.e("AureliaOCR", "Could not serialize OCR result.", serializationError); payload = new JSONObject(); try { payload.put("status", "ERROR"); payload.put("message", "Could not serialize OCR result."); } catch (Exception fallbackError) { android.util.Log.e("AureliaOCR", "Could not serialize OCR error result.", fallbackError); } }
               js("window.aureliaNativeOcrResult && window.aureliaNativeOcrResult(" + q(requestId) + "," + q(payload.toString()) + ")");
               bitmap.recycle();
               recognizer.close();
             })
             .addOnFailureListener(error -> {
               JSONObject payload = new JSONObject();
-              try { payload.put("status", "ERROR"); payload.put("message", error == null ? "Text recognition failed" : String.valueOf(error.getMessage())); } catch (Exception ignored) { }
+              try { payload.put("status", "ERROR"); payload.put("message", error == null ? "Text recognition failed" : String.valueOf(error.getMessage())); } catch (Exception serializationError) { android.util.Log.e("AureliaOCR", "Could not serialize OCR failure.", serializationError); payload = new JSONObject(); try { payload.put("status", "ERROR"); payload.put("message", "OCR result serialization failed."); } catch (Exception fallbackError) { android.util.Log.e("AureliaOCR", "Could not serialize OCR fallback error.", fallbackError); } }
               js("window.aureliaNativeOcrResult && window.aureliaNativeOcrResult(" + q(requestId) + "," + q(payload.toString()) + ")");
               bitmap.recycle();
               recognizer.close();
@@ -745,28 +873,16 @@ public class MainActivity extends BridgeActivity {
             if (selected) backupExists = hasBackupForHash(obj.optString("hash", ""));
           } catch (Exception folderError) { selected = false; backupExists = false; }
           final boolean folderSelected = selected, matchingBackupExists = backupExists;
-          js("window.aureliaNativeDeviceBackupStatusResult && window.aureliaNativeDeviceBackupStatusResult(" + q(requestId) + "," + folderSelected + "," + matchingBackupExists + ")");
+          final boolean driveFull = prefs.getBoolean("drive_storage_full", false);
+          js("window.aureliaNativeDeviceBackupStatusResult && window.aureliaNativeDeviceBackupStatusResult(" + q(requestId) + "," + folderSelected + "," + matchingBackupExists + "," + driveFull + ")");
         } else if ("recoverLatestBackup".equals(type)) {
-          final String excluded = obj.optJSONArray("exclude") == null ? "[]" : obj.optJSONArray("exclude").toString();
-          backupExecutor.execute(() -> {
-            try {
-              JSONObject result = readLatestBackupFromSelectedFolder(excluded);
-              recoveryResult(requestId, true, result.optString("payload", ""), result.optString("name", ""));
-            } catch (Exception e) { recoveryResult(requestId, false, e.getMessage() == null ? "Could not read a backup from the selected folder." : e.getMessage(), ""); }
-          });
-        } else if ("backupDeviceNow".equals(type)) {
-          final String name = obj.optString("name", "aurelia-backup.json");
-          final String payload = obj.optString("payload", "");
           final String folderUri = prefs.getString("backup_tree_uri", "");
-          if (folderUri.isEmpty()) {
-            runOnUiThread(() -> saveDocument(requestId, name, "application/json", payload.getBytes(StandardCharsets.UTF_8), true));
-          } else {
-            backupExecutor.execute(() -> {
-              String error = writeToSelectedFolder(name, payload, requestId);
-              boolean saved = error == null || error.startsWith("WARN:");
-              backupResult(requestId, saved, error == null ? "" : error);
-            });
-          }
+          CapacitorPmsStoragePlugin.restoreLatestNativeBackup(folderUri,
+              (ok, fileName, error) -> recoveryResult(requestId, ok, error, fileName));
+        } else if ("backupDeviceNow".equals(type)) {
+          final String folderUri = prefs.getString("backup_tree_uri", "");
+          CapacitorPmsStoragePlugin.createNativeBackup(folderUri,
+              (ok, fileName, error) -> backupResult(requestId, ok, error, fileName));
         } else if ("openUrl".equals(type)) {
           String url = obj.optString("url", "");
           Uri target = Uri.parse(url);
@@ -809,7 +925,11 @@ public class MainActivity extends BridgeActivity {
         }
       } catch (Exception error) {
         String message = error.getMessage() == null ? "Native backup operation failed." : error.getMessage();
-        if ("photoStore".equals(operationType) || "photoLoad".equals(operationType) || "photoArchive".equals(operationType) || "photoRestore".equals(operationType)) photoResult(operationRequestId, false, message);
+        if ("photoUploadToDrive".equals(operationType) && isDriveStorageFull(error)) {
+          prefs.edit().putBoolean("drive_storage_full", true).apply();
+          message = "DRIVE_STORAGE_FULL:Google Drive storage is full. Aurelia is continuing to save PMS text records on this device; guest photo uploads are paused.";
+        }
+        if ("photoStore".equals(operationType) || "photoUploadToDrive".equals(operationType) || "photoDelete".equals(operationType) || "photoLoad".equals(operationType) || "photoArchive".equals(operationType) || "photoRestore".equals(operationType)) photoResult(operationRequestId, false, message);
         else if ("backupDeviceNow".equals(operationType)) backupResult(operationRequestId, false, message);
         else if ("recoverLatestBackup".equals(operationType)) recoveryResult(operationRequestId, false, message, "");
         else if ("deviceBackupStatus".equals(operationType)) js("window.aureliaNativeDeviceBackupStatusResult && window.aureliaNativeDeviceBackupStatusResult(" + q(operationRequestId) + ",false)");
