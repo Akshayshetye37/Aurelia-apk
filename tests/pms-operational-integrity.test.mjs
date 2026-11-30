@@ -248,9 +248,11 @@ test('stock-linked dining quantity reductions restore inventory and increases co
   const stockSale = actionBlock('if (act === "dining-sell-stock")', 'if (act === "dining-qty")');
   const quantity = actionBlock('if (act === "dining-qty")', 'if (act === "dining-save-meta")');
   assert.match(stockSale, /stockItem: item\.n/);
+  assert.match(stockSale, /stockTrackedQty: 1/);
   assert.match(stockSale, /persistOrRollback\(previousState/);
-  assert.match(quantity, /const stockDelta = delta > 0 \? -1 : 1/);
-  assert.match(quantity, /applyStockAdjustment\(stockItem, stockDelta/);
+  assert.match(quantity, /diningStockDeltaForQuantityChange\(line, delta\)/);
+  assert.match(quantity, /stockChange\.stockDelta/);
+  assert.match(quantity, /applyStockAdjustment\(stockItem, stockChange\.stockDelta/);
   assert.match(quantity, /persistOrRollback\(previousState/);
 });
 
