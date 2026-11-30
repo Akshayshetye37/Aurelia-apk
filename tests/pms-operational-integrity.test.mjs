@@ -110,6 +110,24 @@ test('manual bank references are normalized and cannot be reused across folios, 
   }
 });
 
+test('legacy Aurelia UPI settlement requires a unique UTR, rejects stale balances and prevents duplicate session posting', () => {
+  const commit = extractFunction('commitUpiVerification', 'sessId, utr');
+  assert.match(commit, /\^\[A-Z0-9\]\{8,30\}\$/);
+  assert.match(commit, /paymentReferenceExists\(reference\)/);
+  assert.match(commit, /upiVerificationInFlight\.has\(sessionId\)/);
+  assert.match(commit, /upiVerificationInFlight\.add\(sessionId\)/);
+  assert.match(commit, /bookingDue\(b\)/);
+  assert.match(commit, /currentAmount - Number\(s\.amount\)/);
+  assert.match(commit, /RS-UPI-/);
+  assert.match(commit, /aureliaUpiSessionId: s\.id/);
+  const modal = extractFunction('openUpiVerifyModal', 'sessId, prefillUtr');
+  assert.match(modal, /UPI UTR \/ Bank Reference Number <small>\(Required\)<\/small>/);
+  assert.match(modal, /A payment cannot be posted without a valid, unused reference/);
+  assert.doesNotMatch(modal, /UTR entry is optional/);
+  const handler = actionBlock('if (act === "upi-commit-verify")', 'if (act === "upi-cancel-session")');
+  assert.match(handler, /if \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(utr\)\)/);
+});
+
 test('cash and bank folio and dining payments roll back when SQLCipher save fails', () => {
   for (const name of ['recordManualFolioPayment', 'recordManualDiningPayment', 'recordCheckoutPayment']) {
     const source = extractFunction(name, name === 'recordManualFolioPayment' ? 'bookingId' : name === 'recordManualDiningPayment' ? 'tableId' : 'bookingId');
