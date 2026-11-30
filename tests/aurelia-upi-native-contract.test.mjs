@@ -49,6 +49,8 @@ test('native plugin exposes evidence review and the notification settings bridge
   const repository = await read('android/templates/LocalPmsRepository.java');
   assert.match(repository, /if\(status\.equals\(current\)\)/);
   assert.match(actions, /openNotificationAccessSettings/);
+  assert.match(actions, /announcePayment/);
+  assert.match(actions, /TextToSpeech/);
   assert.match(patcher, /AureliaUPINotificationListener/);
   assert.match(patcher, /BIND_NOTIFICATION_LISTENER_SERVICE/);
   assert.match(patcher, /androidx\.biometric:biometric:1\.1\.0/);
@@ -108,4 +110,10 @@ test('native observer persists sender names and excludes all messaging/SMS appli
   assert.doesNotMatch(observer, /com\\.google\\.android\\.gm|com\\.google\\.android\\.apps\\.messaging|com\\.samsung\\.android\\.messaging/);
   assert.match(repository, /sender_name TEXT/);
   assert.ok(repository.includes('row.put("senderName"'));
+});
+
+test('native evidence cursor reads the sender-name migration column consistently', async () => {
+  const repository = await read('android/templates/LocalPmsRepository.java');
+  assert.equal((repository.match(/updated_at,sender_name FROM aurelia_upi_evidence/g) || []).length, 2);
+  assert.match(repository, /row.put\("senderName"/);
 });
