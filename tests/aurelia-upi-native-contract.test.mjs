@@ -104,7 +104,7 @@ test('native observer persists sender names and excludes all messaging/SMS appli
   const observer = await read('android/templates/AureliaUPINotificationListener.java');
   const repository = await read('android/templates/LocalPmsRepository.java');
   assert.match(observer, /Pattern SENDER/);
-  assert.match(observer, /parsed\\.senderName/);
+  assert.ok(observer.includes("parsed.senderName"));
   assert.doesNotMatch(observer, /com\\.google\\.android\\.gm|com\\.google\\.android\\.apps\\.messaging|com\\.samsung\\.android\\.messaging/);
   assert.match(repository, /sender_name TEXT/);
   assert.ok(repository.includes('row.put("senderName"'));
