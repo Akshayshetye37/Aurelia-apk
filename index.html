@@ -4595,6 +4595,15 @@ module.exports = QRCode;
       if (paid > Math.max(0, gross - discount) + 0.009) add("P2", "FOLIO_OVERPAID", "Booking " + id + " has recorded payments greater than its calculated folio total.", id);
     }
 
+    for (const room of rooms) {
+      const roomId = String(room?.n ?? "");
+      const inHouse = bookings.filter(booking => booking && booking.st === "in" && String(booking.room) === roomId);
+      const activeForRoom = bookings.filter(booking => booking && ["res", "in"].includes(booking.st) && String(booking.room) === roomId);
+      if (room.s === "occ" && inHouse.length === 0) add("P2", "ROOM_OCCUPANCY_STALE", "Room " + roomId + " is marked occupied but has no in-house booking.", roomId);
+      if (inHouse.length > 0 && room.s !== "occ") add("P1", "ROOM_STATUS_MISMATCH", "Room " + roomId + " has an in-house booking but is not marked occupied.", roomId);
+      if (room.s === "out" && activeForRoom.length > 0) add("P1", "OUT_OF_SERVICE_BOOKED", "Out-of-service room " + roomId + " has an active booking.", roomId);
+    }
+
     const active = bookings.filter(booking => booking && ["res", "in"].includes(booking.st));
     for (let i = 0; i < active.length; i++) {
       for (let j = i + 1; j < active.length; j++) {
