@@ -11,7 +11,7 @@ Aurelia PMS is the property-management application maintained in this repository
 
 ## Payment scope and settlement controls
 
-**Third-party payment gateway/provider integrations are excluded from Aurelia PMS.** Aurelia will not include a payment-gateway companion app, provider discovery, provider onboarding, provider SDKs, gateway checkout, provider credentials, payment webhooks, provider routing, aggregator APIs or automatic gateway settlement.
+**Gateway-provider implementations remain outside Aurelia PMS.** Aurelia retains PayBridge: a narrowly scoped, user-consented and signature-verified IPC client for a separate future Aurelia Gateway app. That companion app will own provider discovery/selection, onboarding, provider SDKs and credentials, routing, checkout, webhooks and gateway processing.
 
 Aurelia UPI is the only electronic payment-request rail: locally generated exact-amount UPI QR codes and payment links. A QR scan, UPI app return, customer claim, notification or device callback is not proof of settlement. A payment is posted only after the operator verifies the credit in the receiving bank/UPI account through the Aurelia UPI review flow.
 
@@ -71,9 +71,11 @@ A branch inventory identified 73 branches. Many feature, integration, backup and
 - **Encrypted backup and recovery:** `fix/backup-consolidated-integration`, `feature/owner-google-drive-backup-v2`, and related branches contain backup/restore and recovery work. They remain unqualified for production until native build, encryption negative cases, owner authorization, restore, and physical-device tests pass.
 - **Authentication, Gate 3/5 and SaaS work:** these branches have open/draft reviews and staging/emulator/physical-device gates. They are not considered fully implemented merely because source code exists.
 
-### Payment gateway exclusion
+### PayBridge boundary and gateway-provider separation
 
-Payment gateway/provider features are out of scope for Aurelia PMS. Do not import gateway companion-app integrations, multi-provider adapters, gateway SDKs, provider onboarding, gateway checkout, webhook handlers, provider capability catalogues or automatic settlement from historical payment-integration branches. Those branches are not product dependencies and must not be merged into Aurelia. Keep the native app focused on PMS operations, direct Aurelia UPI, and explicitly supported manual receipt records.
+Aurelia PMS retains the native PayBridge client, protocol and Capacitor plugin. Its current protocol is limited to an explicit-consent, package/signature-verified IPC handshake and connection status with the separate `com.aurelia.paybridge` companion app. It must fail closed when the companion app is absent, untrusted, incompatible or disconnected. No payment operation is enabled by the handshake.
+
+The future Aurelia Gateway app is a separate product and owns the multi-provider catalogue, provider selection, onboarding, SDKs, credentials, routing, checkout, webhooks, refunds and provider-specific processing. Do not embed those provider implementations or secrets in Aurelia PMS. Extend IPC payment operations only through a separately reviewed, versioned contract implemented and tested by both apps; do not treat reserved protocol message IDs as implemented functionality. Existing PMS folio posting remains governed by the manual/direct-UPI verification rules.
 
 ### APK workflow and verification boundary
 
@@ -102,7 +104,7 @@ The application must satisfy these checks before release:
 
 1. Aurelia UPI is the only electronic payment-request rail and uses local QR/UPI-intent generation.
 2. Cash and bank-transfer receipts, where exposed in folio/dining workflows, are manual records and require explicit operator confirmation.
-3. Payment gateway/provider integrations, SDKs, companion apps, onboarding, checkout, webhooks and automatic settlement are excluded from Aurelia.
+3. PayBridge IPC to the separate Gateway companion app is retained; gateway-provider implementations, provider selection, SDKs, credentials, onboarding, checkout, webhooks and provider-specific settlement remain outside Aurelia PMS.
 4. QR scans, UPI app returns, customer claims and notifications cannot settle a payment.
 5. Existing folio and accounting records remain intact.
 
