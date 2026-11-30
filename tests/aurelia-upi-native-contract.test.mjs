@@ -28,6 +28,8 @@ test('notification observer is opt-in, bank/UPI allowlisted, credit-filtered and
   assert.doesNotMatch(source, /READ_SMS|SmsManager|HttpURLConnection|OkHttpClient/);
   assert.doesNotMatch(source, /Log\.[idv]\([^\n]*(?:text|rawText)/i);
   assert.match(source, /SMS_NOTIFICATION_PACKAGES/);
+  assert.match(source, /com\\.android\\.mms/);
+  assert.match(source, /com\\.miui\\.mms/);
   assert.match(source, /isBankSmsSender/);
   assert.ok(source.includes("SMS_NOTIFICATION_PACKAGES.contains(packageName) && !isBankSmsSender(title)"));
   assert.match(source, /Pattern SENDER/);
