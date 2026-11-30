@@ -6223,16 +6223,21 @@ module.exports = QRCode;
 
     if (act === "inv-save") {
       const n = document.getElementById("in-n").value.trim();
-      const q = Math.max(0, Number(document.getElementById("in-q").value) || 0);
-      const ro = Math.max(0, Number(document.getElementById("in-ro").value) || 0);
-      const u = Math.max(0, Number(document.getElementById("in-u").value) || 0);
-      const p = Math.max(0, Number(document.getElementById("in-p").value) || 0);
-      if (!n) { toast("Enter an item name."); return; }
+      const q = Number(document.getElementById("in-q").value);
+      const ro = Number(document.getElementById("in-ro").value);
+      const u = Number(document.getElementById("in-u").value);
+      const p = Number(document.getElementById("in-p").value);
+      if (!n || S.inventory.some(item => String(item.n).trim().toLowerCase() === n.toLowerCase())) { toast("Enter a unique stock item name."); return; }
+      if (![q, ro].every(Number.isSafeInteger) || q < 0 || ro < 0 || ![u, p].every(value => Number.isFinite(value) && value >= 0)) {
+        toast("Enter valid non-negative quantities and prices.");
+        return;
+      }
+      const previousState = JSON.stringify(S);
       S.inventory.unshift({ n, q, ro, u, price: p, sellable: p > 0 });
-      S.stockLedger.unshift({ item: n, delta: q, note: "Opening stock", at: new Date().toISOString() });
-      closeModal();
-      render();
-      toast("Stock item added");
+      if (q > 0) S.stockLedger.unshift({ item: n, delta: q, note: "Opening stock", at: new Date().toISOString() });
+      addAudit("Inventory item added", n + " · Opening quantity " + q);
+      if (!(await persistOrRollback(previousState, "Inventory item was not saved. Previous stock records were restored."))) { render(); return; }
+      closeModal(); render(); toast("Stock item added");
       return;
     }
 
@@ -6249,21 +6254,35 @@ module.exports = QRCode;
 
     if (act === "inv-adjust-go") {
       const idx = Number(actEl.dataset.idx), dir = Number(actEl.dataset.dir);
-      const x = S.inventory[idx], q = Math.floor(Number(document.getElementById("ia-q").value));
-      if (!x || !(q > 0)) { toast("Enter a valid quantity."); return; }
-      if (dir < 0 && q > x.q) { toast(`Only ${x.q} in stock.`); return; }
-      x.q += dir * q;
-      S.stockLedger.unshift({ item: x.n, delta: dir * q, note: dir > 0 ? "Purchase" : "Issued", at: new Date().toISOString() });
-      closeModal();
-      render();
-      toast(`Updated ${x.n} (${x.q} remaining)`);
+      const item = S.inventory[idx], quantity = Number(document.getElementById("ia-q").value);
+      if (!item || ![-1, 1].includes(dir) || !Number.isSafeInteger(quantity) || quantity <= 0) { toast("Enter a valid stock quantity and movement."); return; }
+      const previousState = JSON.stringify(S);
+      if (!applyStockAdjustment(item, dir * quantity, dir > 0 ? "Purchase" : "Issued")) {
+        toast(dir < 0 ? "Only " + item.q + " in stock." : "Stock movement could not be applied.");
+        return;
+      }
+      addAudit("Inventory adjusted", item.n + " · " + (dir > 0 ? "Purchase " : "Issue ") + quantity);
+      if (!(await persistOrRollback(previousState, "Inventory adjustment was not saved. The previous stock quantity was restored."))) { render(); return; }
+      closeModal(); render(); toast("Updated " + item.n + " (" + item.q + " remaining)");
       return;
     }
 
     if (act === "inv-del") {
-      S.inventory.splice(Number(actEl.dataset.idx), 1);
-      render();
-      toast("Stock item removed");
+      const idx = Number(actEl.dataset.idx);
+      const item = S.inventory[idx];
+      if (!item) return;
+      const referencedByTicket = S.tables.some(table => (table.o || []).some(line => line.stockItem === item.n));
+      const referencedBySale = S.sales.some(sale => (sale.items || []).some(line => line.stockItem === item.n));
+      const hasMovementHistory = S.stockLedger.some(row => row.item === item.n && Number(row.delta) !== 0);
+      if (Number(item.q) > 0 || referencedByTicket || referencedBySale || hasMovementHistory) {
+        toast("This stock item has quantity or transaction history. Keep it in inventory so dining and stock records remain auditable.");
+        return;
+      }
+      const previousState = JSON.stringify(S);
+      S.inventory.splice(idx, 1);
+      S.stockLedger = S.stockLedger.filter(row => row.item !== item.n);
+      if (!(await persistOrRollback(previousState, "Inventory item removal was not saved. Previous stock records were restored."))) { render(); return; }
+      render(); toast("Stock item removed");
       return;
     }
 
