@@ -98,12 +98,13 @@ This repository is a source project, not a declaration of production readiness. 
 
 ## Payment policy verification
 
-The main application must satisfy these checks before release:
+The application must satisfy these checks before release:
 
-1. Only the Aurelia UPI payment choice is visible in collection flows.
-2. Non-UPI method submissions are rejected by application logic.
+1. Aurelia UPI is the only electronic payment-request rail and uses local QR/UPI-intent generation.
+2. Cash and bank-transfer receipts, where exposed in folio/dining workflows, are manual records and require explicit operator confirmation.
 3. Payment gateway/provider integrations, SDKs, companion apps, onboarding, checkout, webhooks and automatic settlement are excluded from Aurelia.
-4. Existing folio and accounting records remain intact.
+4. QR scans, UPI app returns, customer claims and notifications cannot settle a payment.
+5. Existing folio and accounting records remain intact.
 
 
 ## Uploaded PMS workspace alignment
