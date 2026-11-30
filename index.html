@@ -5785,6 +5785,7 @@ module.exports = QRCode;
       } else {
         const room = getRoom(orig);
         if (!room) { toast("The room being edited no longer exists."); return; }
+        S.tables.forEach(table => { if (String(table.room) === String(orig)) table.room = n; });
         room.n = n; room.t = t; room.r = rate;
         const status = document.getElementById("rm-status");
         if (status) room.s = status.value;
@@ -5800,6 +5801,7 @@ module.exports = QRCode;
     if (act === "room-del") {
       const num = actEl.dataset.room;
       if (S.bookings.some(b => String(b.room) === String(num))) { toast("Room has booking history. Keep it and mark it out of service instead of deleting it."); return; }
+      if (S.tables.some(table => String(table.room || "") === String(num))) { toast("Room is linked to a dining table. Clear that link before removing the room."); return; }
       const previousState = JSON.stringify(S);
       S.rooms = S.rooms.filter(r => String(r.n) !== String(num));
       addAudit("Room removed", `Room ${num}`);
@@ -6555,7 +6557,7 @@ module.exports = QRCode;
   });
 
   /* Change Handlers (Room Link, Guest Photo Capture and JSON Restore) */
-  document.addEventListener("change", e => {
+  document.addEventListener("change", async e => {
     if (e.target.id === "gp-photo-input") {
       const input = e.target;
       const file = input.files && input.files[0];
@@ -6595,6 +6597,8 @@ module.exports = QRCode;
       const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
       if (!t) return;
       const roomNum = e.target.value;
+      if (roomNum && !getRoom(roomNum)) { toast("Selected room no longer exists."); return; }
+      const previousState = JSON.stringify(S);
       t.room = roomNum;
       const b = S.bookings.find(x => String(x.room) === String(roomNum) && x.st === "in");
       if (b) {
@@ -6605,6 +6609,8 @@ module.exports = QRCode;
         t.guest = "";
         t.phone = "";
       }
+      if (!(await persistOrRollback(previousState, "Dining room link was not saved. Previous table details were restored."))) { render(); return; }
+      addAudit("Dining room link updated", "Table " + t.n + " · Room " + (roomNum || "Unlinked"));
       render();
       return;
     }
