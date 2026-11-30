@@ -45,7 +45,7 @@ test('historical folios use booked room rate snapshots instead of current room r
   assert.equal(calculate({ in: 1, out: 4 }, 5500), 0);
 });
 
-test('legacy bookings with unknown historic rates are flagged instead of inheriting today's room rate', () => {
+test("legacy bookings with unknown historic rates are flagged instead of inheriting today's room rate", () => {
   const normalize = extractFunction('normalizeLoadedState', 'value');
   assert.match(normalize, /legacyRateReviewRequired: b\.legacyRateReviewRequired === true \|\| !hasBookedRate/);
   assert.match(normalize, /roomRate: hasBookedRate \? Number\(b\.roomRate\) : null/);
