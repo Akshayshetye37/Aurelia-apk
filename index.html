@@ -5762,6 +5762,7 @@ module.exports = QRCode;
     if (act === "submit-extend") {
       const b = getBooking(actEl.dataset.id);
       if (!b || b.st !== "in") { toast("Only an in-house booking can be extended."); return; }
+      if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before extending this stay."); return; }
       const newDate = document.getElementById("ext-date").value;
       const newTime = document.getElementById("ext-time").value || b.checkOutTime;
       const newOut = offsetFromYmd(newDate);
