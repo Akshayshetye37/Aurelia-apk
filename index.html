@@ -3186,6 +3186,15 @@ module.exports = QRCode;
     S.stockLedger.unshift({ item: item.n, delta, note: String(note || "Dining ticket adjustment"), at: new Date().toISOString() });
     return true;
   }
+  function paymentReferenceExists(reference) {
+    const key = String(reference || "").trim().toUpperCase();
+    if (!key) return false;
+    const bookingRows = [...(S.bookings || []), ...(S.cancelled || [])];
+    return bookingRows.some(booking => (booking.pays || []).some(payment =>
+      String(payment.r || "").trim().toUpperCase() === key)) ||
+      (S.sales || []).some(sale => String(sale.ref || "").trim().toUpperCase() === key) ||
+      (S.financialLedger || []).some(entry => String(entry.ref || "").trim().toUpperCase() === key);
+  }
   const idComplete = g => !!(g && String(g.idn || "").trim());
 
   /* Toast & Modal */
