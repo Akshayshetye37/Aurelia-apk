@@ -6410,7 +6410,10 @@ module.exports = QRCode;
 
     if (act === "toggle-auto") {
       const k = actEl.dataset.key;
+      if (!Object.prototype.hasOwnProperty.call(S.autopilot, k)) return;
+      const previousState = JSON.stringify(S);
       S.autopilot[k] = !S.autopilot[k];
+      if (!(await persistOrRollback(previousState, "Automation preference was not saved. The previous setting was restored."))) { render(); return; }
       render();
       return;
     }
@@ -6461,7 +6464,9 @@ module.exports = QRCode;
     }
 
     if (act === "confirm-reset-demo") {
-      S = createDefaultState();
+      const previousState = JSON.stringify(S);
+      normalizeLoadedState(createDefaultState());
+      if (!(await persistOrRollback(previousState, "Demo reset was not saved. The previous workspace was restored."))) { render(); return; }
       closeModal();
       render();
       toast("Workspace restored to fresh sample data");
@@ -6535,8 +6540,10 @@ module.exports = QRCode;
   document.getElementById("sb-new-booking").addEventListener("click", () => openNewBookingModal());
   document.getElementById("mobile-new-booking").addEventListener("click", () => openNewBookingModal());
   document.getElementById("btn-global-search").addEventListener("click", openGlobalSearch);
-  document.getElementById("btn-theme-toggle").addEventListener("click", () => {
+  document.getElementById("btn-theme-toggle").addEventListener("click", async () => {
+    const previousState = JSON.stringify(S);
     S.settings.theme = S.settings.theme === "light" ? "dark" : "light";
+    if (!(await persistOrRollback(previousState, "Theme preference was not saved. The previous theme was restored."))) { render(); return; }
     render();
   });
   document.addEventListener("keydown", e => {
