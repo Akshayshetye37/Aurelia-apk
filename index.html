@@ -3239,6 +3239,8 @@ module.exports = QRCode;
       (S.upiSessions || []).some(session => session.status === "VERIFIED" &&
         String(session.utr || "").trim().toUpperCase() === key);
   }
+  const businessMutationLocks = new Set();
+
   const idComplete = g => !!(g && String(g.idn || "").trim());
 
   /* Toast & Modal */
@@ -4941,6 +4943,10 @@ module.exports = QRCode;
   }
 
   async function recordManualFolioPayment(bookingId) {
+    const lockKey = "folio-payment:" + String(bookingId);
+    if (businessMutationLocks.has(lockKey)) { toast("This folio payment is already being saved."); return; }
+    businessMutationLocks.add(lockKey);
+    try {
     const b = getBooking(bookingId); if (!b) return;
     const due = bookingDue(b), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
     const method = document.getElementById("manual-pay-method").value;
@@ -4960,6 +4966,9 @@ module.exports = QRCode;
     addAudit("Folio payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
     if (!(await persistOrRollback(previousState, "Folio payment was not saved. The payment entry was rolled back."))) { render(); return; }
     closeModal(); render(); openFolioModal(b.id); toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
+    } finally {
+      businessMutationLocks.delete(lockKey);
+    }
   }
 
   function openManualDiningPaymentModal() {
@@ -4970,6 +4979,10 @@ module.exports = QRCode;
   }
 
   async function recordManualDiningPayment(tableId) {
+    const lockKey = "dining-payment:" + String(tableId);
+    if (businessMutationLocks.has(lockKey)) { toast("This dining payment is already being saved."); return; }
+    businessMutationLocks.add(lockKey);
+    try {
     const table = S.tables.find(x => Number(x.n) === Number(tableId)); if (!table || !table.o.length) return;
     const amount = table.o.reduce((sum, item) => sum + Number(item.unit) * Number(item.qty), 0);
     const entered = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
@@ -4989,6 +5002,9 @@ module.exports = QRCode;
     addAudit("Dining bill settled", `${sale.guest} · Table ${table.n} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
     if (!(await persistOrRollback(previousState, "Dining settlement was not saved. The open ticket and previous records were restored."))) { render(); return; }
     closeModal(); render(); toast(`${label} dining payment recorded: ${fmtMoney(amount)}.`);
+    } finally {
+      businessMutationLocks.delete(lockKey);
+    }
   }
 
   async function completeCheckout(bookingId) {
@@ -5052,6 +5068,10 @@ module.exports = QRCode;
   }
 
   async function recordCheckoutPayment(bookingId) {
+    const lockKey = "checkout-payment:" + String(bookingId);
+    if (businessMutationLocks.has(lockKey)) { toast("This checkout payment is already being saved."); return; }
+    businessMutationLocks.add(lockKey);
+    try {
     const b = getBooking(bookingId); if (!b || b.st !== "in") return;
     const due = bookingDue(b);
     const amount = Math.round((Number(document.getElementById("checkout-amount")?.value) || 0) * 100) / 100;
@@ -5080,6 +5100,9 @@ module.exports = QRCode;
     if (!(await persistOrRollback(previousState, "Checkout payment was not saved. The folio balance and payment history were restored."))) { render(); return; }
     closeModal(); render(); openCheckoutModal(b.id);
     toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
+    } finally {
+      businessMutationLocks.delete(lockKey);
+    }
   }
 
   function openInvoiceModal(id) {
