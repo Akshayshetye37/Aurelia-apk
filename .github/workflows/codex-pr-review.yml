@@ -38,6 +38,15 @@ jobs:
           git diff --no-ext-diff --no-renames --unified=80 "${BASE_SHA}...refs/remotes/origin/pr/${PR_NUMBER}" > .codex-review-input.patch
           test -s .codex-review-input.patch
 
+      - name: Require OpenAI API key
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [[ -z "$OPENAI_API_KEY" ]]; then
+            echo "::error title=Missing OPENAI_API_KEY::Add the repository Actions secret OPENAI_API_KEY before enabling Codex automation."
+            exit 1
+          fi
+
       - name: Run Codex read-only review
         id: codex
         uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec # v1.14
