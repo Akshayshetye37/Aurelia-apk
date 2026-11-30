@@ -3106,7 +3106,7 @@ module.exports = QRCode;
           markDeviceSaved();
           if (nativeDomainPersistence && typeof nativeDomainPersistence.syncSnapshot === "function") {
             try {
-              await nativeDomainPersistence.syncSnapshot(S);
+              await nativeDomainPersistence.syncSnapshot(JSON.parse(serialized));
               nativeDomainSyncPending = false;
               markDeviceSaved();
             } catch (domainError) {
@@ -4413,9 +4413,9 @@ module.exports = QRCode;
             <div class="card">
               <h3 style="font-size:22px;margin-bottom:8px">Guest Payment Methods</h3>
               <div class="list-rows">
-                <div class="list-item"><div class="item-main"><strong>Aurelia UPI · QR &amp; guest payment request</strong><small>Exact INR amount, folio-linked session, WhatsApp share and manual receiving-bank verification.</small></div><span class="tag ready">Available</span></div>
+                <div class="list-item"><div class="item-main"><strong>Aurelia UPI · QR &amp; guest payment request</strong><small>Exact INR amount, folio-linked session, WhatsApp share and manual receiving-bank verification with mandatory UTR / RRN.</small></div><span class="tag ready">Available</span></div>
                 <div class="list-item"><div class="item-main"><strong>Cash</strong><small>Available for every room folio and dining ticket. Staff confirmation is required before posting.</small></div><span class="tag ready">Available</span></div>
-                <div class="list-item"><div class="item-main"><strong>Bank transfer</strong><small>Record after verifying the credit in the receiving bank account. UTR/reference is optional.</small></div><span class="tag ready">Available</span></div>
+                <div class="list-item"><div class="item-main"><strong>Bank transfer</strong><small>Record only after verifying the receiving-bank credit; a unique bank UTR / RRN is required.</small></div><span class="tag ready">Available</span></div>
                 <div class="list-item"><div class="item-main"><strong>Debit / credit card</strong><small>Aurelia does not support card/POS acceptance. Card details are never collected.</small></div><span class="tag out">Unavailable</span></div>
               </div>
               <div class="checkout-note" style="margin-top:10px">Never enter or store card number, expiry date, CVV, or PIN in Aurelia. Card/POS acceptance is outside Aurelia's supported payment scope.</div>
@@ -4436,7 +4436,7 @@ module.exports = QRCode;
               <div class="list-rows">
                 <div class="list-item"><div class="item-main"><strong>Room release</strong><small>Housekeeping staff confirms readiness before a room becomes bookable.</small></div><span class="tag amber">Manual</span></div>
                 <div class="list-item"><div class="item-main"><strong>UPI settlement</strong><small>Payment links do not confirm receipt. Staff must verify bank credit and enter the unique UTR / RRN before posting settlement.</small></div><span class="tag amber">Manual</span></div>
-                <div class="list-item"><div class="item-main"><strong>Device records</strong><small>IndexedDB is primary storage; JSON export and validated restore are available.</small></div><span class="tag sky">Local</span></div>
+                <div class="list-item"><div class="item-main"><strong>Device records</strong><small>Android native SQLCipher is the canonical PMS database. Browser preview uses IndexedDB only; legacy browser records are migration sources, not Android primary storage.</small></div><span class="tag sky">Local</span></div>
               </div>
               <label class="fld" style="margin-top:12px"><span>Guest Terms (printed on invoices)</span><textarea id="set-terms">${esc(s.terms || "")}</textarea></label>
               <button class="btn sm ghost" type="button" data-action="save-terms">Save Terms</button>
