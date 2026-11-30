@@ -690,7 +690,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
       if(cleanUtr==null)row.putNull("utr");else row.put("utr",cleanUtr);
       if(cleanSenderVpa==null)row.putNull("sender_vpa");else row.put("sender_vpa",cleanSenderVpa);
       String cleanSenderName=senderName==null?null:senderName.trim().replaceAll("\\s+"," ");
-      if(cleanSenderName==null||cleanSenderName.isEmpty()||cleanSenderName.length()>80||cleanSenderName.matches("(?i)your|bank|account|customer|merchant|upi|upi id|upi payment|payment received"))cleanSenderName=null;
+      if(cleanSenderName==null||cleanSenderName.isEmpty()||cleanSenderName.length()>80||cleanSenderName.matches("(?i)your|your bank|your account|bank|account|customer|merchant|upi|upi id|upi payment|upi transaction|payment|payment received"))cleanSenderName=null;
       if(cleanSenderName==null)row.putNull("sender_name");else row.put("sender_name",cleanSenderName);
       row.put("raw_text",rawText);row.put("received_at",receivedAt);row.put("fingerprint",fingerprint);
       row.put("status",status);row.put("created_at",now);row.put("updated_at",now);
