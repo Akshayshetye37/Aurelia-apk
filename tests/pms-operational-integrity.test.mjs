@@ -66,6 +66,8 @@ test('Google Mode uses native Credential Manager and Firebase Auth while Local M
   assert.match(googleIdentity, /GoogleAuthProvider\.getCredential/);
   assert.match(googleIdentity, /signInWithCredential/);
   assert.match(googleIdentity, /clearCredentialStateAsync/);
+  assert.match(googleIdentity, /new Handler\\(Looper\\.getMainLooper\\(\\)\\)/);
+  assert.doesNotMatch(googleIdentity, /getMainExecutor\\(\\)/);
   assert.doesNotMatch(googleIdentity, /PhoneAuthProvider|EmailAuthProvider|sendPasswordResetEmail|put\(\"idToken\"|put\(\"accessToken\"/);
   assert.match(androidPatchScript, /firebase-bom:34\.19\.0/);
   assert.match(androidPatchScript, /credentials:1\.5\.0/);
