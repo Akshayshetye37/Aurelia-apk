@@ -76,9 +76,9 @@ test('provider-signed and automatic gateway settlement paths are removed', async
 });
 
 test('web bundle packages only the remaining local payment modules', () => {
-  assert.match(prepareWeb, /'canonical\\.mjs'/);
-  assert.match(prepareWeb, /'payment-safety-gate\\.mjs'/);
-  assert.match(prepareWeb, /'settlement-service\\.mjs'/);
-  assert.match(prepareWeb, /'repository-settlement-service\\.mjs'/);
-  assert.doesNotMatch(prepareWeb, /settlement-gate\\.mjs|settlement-authorization\\.mjs|settlement-trust\\.mjs|indexeddb-settlement-journal\\.mjs/);
+  assert.ok(prepareWeb.includes("'canonical.mjs'"));
+  assert.ok(prepareWeb.includes("'payment-safety-gate.mjs'"));
+  assert.ok(prepareWeb.includes("'settlement-service.mjs'"));
+  assert.ok(prepareWeb.includes("'repository-settlement-service.mjs'"));
+  assert.doesNotMatch(prepareWeb, /settlement-gate[.]mjs|settlement-authorization[.]mjs|settlement-trust[.]mjs|indexeddb-settlement-journal[.]mjs/);
 });
