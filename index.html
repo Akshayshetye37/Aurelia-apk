@@ -956,24 +956,66 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
 }
 
 @media print {
-  @page { margin: 12mm; }
+  @page { size: A4 portrait; margin: 10mm; }
+  html, body { width: 100% !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
   body.printing-document * { visibility: hidden !important; }
   body.printing-document #modal-root {
     display: block !important; position: static !important; inset: auto !important;
-    padding: 0 !important; background: transparent !important; overflow: visible !important;
+    width: 100% !important; height: auto !important; padding: 0 !important;
+    margin: 0 !important; background: #fff !important; overflow: visible !important;
   }
   body.printing-document #modal-panel {
     display: block !important; position: static !important; inset: auto !important;
-    width: auto !important; max-width: none !important; max-height: none !important;
+    width: 100% !important; max-width: none !important; max-height: none !important;
     padding: 0 !important; margin: 0 !important; overflow: visible !important;
     transform: none !important; box-shadow: none !important; border: 0 !important;
   }
   body.printing-document .print-area.print-target,
   body.printing-document .print-area.print-target * { visibility: visible !important; }
   body.printing-document .print-area.print-target {
-    position: static !important; inset: auto !important; width: 100% !important;
-    max-height: none !important; overflow: visible !important; margin: 0 !important;
+    display: block !important; position: static !important; inset: auto !important;
+    max-height: none !important; overflow: visible !important; margin: 0 auto !important;
     box-shadow: none !important; border: 0 !important; transform: none !important;
+    break-inside: auto !important; page-break-inside: auto !important;
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  }
+  body.printing-document .invoice-paper.print-target {
+    box-sizing: border-box !important; width: 100% !important; max-width: 190mm !important;
+    padding: 8mm !important; border-radius: 0 !important; background: #fff !important;
+  }
+  body.printing-document .invoice-paper.print-target::before {
+    margin: -8mm -8mm 6mm !important;
+  }
+  body.printing-document .invoice-paper.print-target > .row {
+    display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(32mm, auto) !important;
+    align-items: start !important; gap: 8mm !important;
+  }
+  body.printing-document .invoice-paper.print-target > .row > * { min-width: 0 !important; }
+  body.printing-document .invoice-paper.print-target .invoice-table {
+    width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important;
+  }
+  body.printing-document .invoice-paper.print-target .invoice-table th:first-child,
+  body.printing-document .invoice-paper.print-target .invoice-table td:first-child {
+    width: 60% !important; overflow-wrap: anywhere !important; text-align: left !important;
+  }
+  body.printing-document .invoice-paper.print-target .invoice-table th:nth-child(2),
+  body.printing-document .invoice-paper.print-target .invoice-table td:nth-child(2) {
+    width: 14% !important; text-align: center !important;
+  }
+  body.printing-document .invoice-paper.print-target .invoice-table th:last-child,
+  body.printing-document .invoice-paper.print-target .invoice-table td:last-child {
+    width: 26% !important; text-align: right !important; white-space: normal !important;
+  }
+  body.printing-document .invoice-paper.print-target .invoice-table tr {
+    break-inside: avoid !important; page-break-inside: avoid !important;
+  }
+  body.printing-document .thermal-paper.print-target {
+    box-sizing: border-box !important; width: 80mm !important; max-width: 80mm !important;
+    margin: 0 auto !important; padding: 4mm !important; border: 0 !important;
+    border-radius: 0 !important; background: #fff !important;
+  }
+  body.printing-document .thermal-paper.print-target.w58 {
+    width: 58mm !important; max-width: 58mm !important;
   }
   .no-print { display: none !important; }
 }
@@ -7130,33 +7172,54 @@ module.exports = QRCode;
     }
   };
 
-  window.openAureliaUpiForFolio = function (id, requestedAmount) {
+  let aureliaUpiImportPromise = null;
+  async function requireAureliaUpi() {
+    if (window.AureliaUPI && typeof window.AureliaUPI.openCollection === "function") return window.AureliaUPI;
+    if (!aureliaUpiImportPromise) {
+      aureliaUpiImportPromise = import("./src/aurelia-upi/app.mjs").catch(error => {
+        aureliaUpiImportPromise = null;
+        console.error("Aurelia UPI module failed to initialize:", error);
+        throw new Error("Aurelia UPI could not start. Check the installed app update and local UPI module files.");
+      });
+    }
+    await aureliaUpiImportPromise;
+    if (!window.AureliaUPI || typeof window.AureliaUPI.openCollection !== "function") {
+      throw new Error("Aurelia UPI loaded without exposing its payment desk. Reopen Aurelia after updating the app.");
+    }
+    return window.AureliaUPI;
+  }
+
+  window.openAureliaUpiForFolio = async function (id, requestedAmount) {
     const booking = getBooking(id);
     if (!booking) { toast("Guest folio not found."); return; }
     const due = bookingDue(booking);
     const amount = requestedAmount == null ? due : Number(requestedAmount);
     if (!(amount > 0) || amount > due + 0.009) { toast("Enter an amount within the current folio balance."); return; }
-    if (!window.AureliaUPI) { toast("Aurelia UPI payment desk is still loading."); return; }
-    closeModal();
-    window.AureliaUPI.openCollection({
-      kind: "folio", bookingId: booking.id, guestName: booking.g,
-      guestPhone: getGuest(booking.g)?.ph || booking.ph || booking.phone || "",
-      room: booking.room, amountPaise: Math.round(amount * 100),
-      note: "Folio " + (booking.iv || ("Room " + booking.room))
-    });
+    try {
+      const upi = await requireAureliaUpi();
+      closeModal();
+      upi.openCollection({
+        kind: "folio", bookingId: booking.id, guestName: booking.g,
+        guestPhone: getGuest(booking.g)?.ph || booking.ph || booking.phone || "",
+        room: booking.room, amountPaise: Math.round(amount * 100),
+        note: "Folio " + (booking.iv || ("Room " + booking.room))
+      });
+    } catch (error) { toast(error?.message || "Aurelia UPI is unavailable. Please retry."); }
   };
 
-  window.openAureliaUpiForDining = function (tableId) {
+  window.openAureliaUpiForDining = async function (tableId) {
     const table = S.tables.find(row => String(row.n) === String(tableId));
     if (!table || !Array.isArray(table.o) || !table.o.length) { toast("Dining ticket has no open items."); return; }
-    if (!window.AureliaUPI) { toast("Aurelia UPI payment desk is still loading."); return; }
     const amount = table.o.reduce((sum, item) => sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
-    closeModal();
-    window.AureliaUPI.openCollection({
-      kind: "restaurant", tableId: String(table.n),
-      guestName: table.guest || "Dining guest", guestPhone: table.phone || "",
-      amountPaise: Math.round(amount * 100), note: "Dining table " + table.n
-    });
+    try {
+      const upi = await requireAureliaUpi();
+      closeModal();
+      upi.openCollection({
+        kind: "restaurant", tableId: String(table.n),
+        guestName: table.guest || "Dining guest", guestPhone: table.phone || "",
+        amountPaise: Math.round(amount * 100), note: "Dining table " + table.n
+      });
+    } catch (error) { toast(error?.message || "Aurelia UPI is unavailable. Please retry."); }
   };
 
   window.AureliaPaymentPolicy = Object.freeze({
