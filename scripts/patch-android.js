@@ -19,15 +19,15 @@ manifest = disableManifestBackup(manifest);
 // Discover only its exact package and require its signature-level bind permission.
 if (!manifest.includes('android:name="com.aurelia.paybridge"')) {
   if (!manifest.includes('<queries>')) {
-    manifest = manifest.replace(/<manifest\\b[^>]*>/, match => match + '\\n    <queries><package android:name="com.aurelia.paybridge" /></queries>');
+    manifest = manifest.replace(/<manifest\b[^>]*>/, match => match + '\n    <queries><package android:name="com.aurelia.paybridge" /></queries>');
   } else {
-    manifest = manifest.replace('</queries>', '        <package android:name="com.aurelia.paybridge" />\\n    </queries>');
+    manifest = manifest.replace('</queries>', '        <package android:name="com.aurelia.paybridge" />\n    </queries>');
   }
 }
 if (!manifest.includes('com.aurelia.paybridge.permission.BIND_PAY_BRIDGE')) {
-  manifest = manifest.replace(/<application\\b/, '    <uses-permission android:name="com.aurelia.paybridge.permission.BIND_PAY_BRIDGE" />\\n    <application');
+  manifest = manifest.replace(/<application\b/, '    <uses-permission android:name="com.aurelia.paybridge.permission.BIND_PAY_BRIDGE" />\n    <application');
 }
-manifest = manifest.replace(/<queries>\\s*<\\/queries>/g, '');
+manifest = manifest.replace(/<queries>\s*<\/queries>/g, '');
 if (!manifest.includes('AureliaUPINotificationListener')) {
   const observer = '    <service android:name="com.aurelia.pms.AureliaUPINotificationListener" ' +
     'android:label="Aurelia UPI notification observer" android:exported="true" ' +
