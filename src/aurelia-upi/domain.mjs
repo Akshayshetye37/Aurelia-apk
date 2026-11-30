@@ -487,6 +487,36 @@ export function matchEvidenceToSessions(evidence, sessions, {
   return { decision: "UNMATCHED", reason: "no_exact_amount_time_candidate", candidates: [] };
 }
 
+
+export function normalizeGuestName(value) {
+  return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("en-IN").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+}
+
+export function matchEvidenceToFolios(evidence, folios, { nowMs = Date.now(), maxAgeMs = 24 * 60 * 60 * 1000 } = {}) {
+  const amountPaise = Number(evidence?.amountPaise);
+  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
+    return { decision: "UNMATCHED", reason: "invalid_payment_amount", candidates: [] };
+  }
+  const senderName = normalizeGuestName(evidence?.senderName);
+  if (!senderName) return { decision: "UNMATCHED", reason: "sender_name_not_detected", candidates: [] };
+  const receivedAt = Date.parse(evidence?.receivedAt || "");
+  if (!Number.isFinite(receivedAt) || receivedAt > nowMs + 5 * 60 * 1000 || nowMs - receivedAt > maxAgeMs) {
+    return { decision: "UNMATCHED", reason: "notification_outside_match_window", candidates: [] };
+  }
+  const candidates = (Array.isArray(folios) ? folios : []).filter(folio => {
+    const name = normalizeGuestName(folio?.guestName);
+    const balance = Number(folio?.balancePaise);
+    return !!folio?.id && !!name && name === senderName &&
+      Number.isSafeInteger(balance) && balance > 0 && amountPaise <= balance;
+  });
+  if (candidates.length > 1) return { decision: "AMBIGUOUS", reason: "duplicate_active_guest_names", candidates };
+  if (candidates.length === 1) return { decision: "FOLIO_MATCHED_PENDING", reason: "unique_exact_active_folio_guest_name", folio: candidates[0], candidates };
+  const sameName = (Array.isArray(folios) ? folios : []).filter(folio => normalizeGuestName(folio?.guestName) === senderName);
+  if (sameName.length) return { decision: "REVIEW_REQUIRED", reason: "payment_exceeds_open_folio_balance", candidates: sameName };
+  return { decision: "UNMATCHED", reason: "no_exact_active_folio_guest_name", candidates: [] };
+}
+
 export function createRefundRecord({
   paymentId, amountPaise, capturedPaise, alreadyRefundedPaise = 0, reason = ""
 } = {}, nowMs = Date.now()) {
