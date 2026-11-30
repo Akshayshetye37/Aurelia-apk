@@ -228,3 +228,12 @@ test('matched notifications without a parsed UTR allow the operator to enter it 
   assert.match(confirm, /existing\.transactionReference && String\(existing\.transactionReference\)/);
   assert.match(confirm, /transactionReference: utr/);
 });
+
+
+test('operator can reject an unverified pending notification match but cannot reject a verified or applied posting', () => {
+  const reject = upi.slice(upi.indexOf('async function rejectEvidence'), upi.indexOf('async function markCustomerReportedPaid'));
+  assert.match(reject, /linkedPayment\.manualVerified !== true/);
+  assert.match(reject, /AURELIA_UPI_NOTIFICATION_PAYMENT_REJECTED/);
+  assert.match(reject, /verified or applied payment posting/);
+  assert.match(reject, /status: "REJECTED"/);
+});
