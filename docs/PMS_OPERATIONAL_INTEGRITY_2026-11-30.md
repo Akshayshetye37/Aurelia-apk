@@ -12,6 +12,7 @@ The branch is based on the native SQLCipher/device-credential foundation in `fea
 - Room nightly rates are snapshotted onto new bookings. Legacy bookings without a snapshot receive the current room rate during first normalization; the original historic negotiated rate cannot be reconstructed if it was never stored.
 - Room identifiers are unique on create and edit.
 - Reservation, room, check-in, checkout, stay extension, folio payment, folio charge/discount, dining settlement, dining-to-room posting, dining ticket, table, menu and settings mutations wait for persistence and restore the previous in-memory state if the save fails.
+- Guest profile changes and linked booking-name updates, housekeeping status changes, inventory opening stock/purchases/issues/removal, and expense record/void actions also wait for persistence and roll back on failure.
 - Stock-linked dining lines record their inventory item identity. Quantity increases consume stock; quantity decreases return stock; negative inventory is rejected and compensating movements are recorded.
 - Dashboard occupancy counts distinct occupied rooms.
 - Health Check validates room and booking identities, overlapping active reservations, orphan room references, room rates, folio values, inventory quantities, dining ticket lines and persisted legacy API secrets.
