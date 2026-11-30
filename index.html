@@ -6298,21 +6298,26 @@ module.exports = QRCode;
     }
 
     if (act === "exp-save") {
-      const t = document.getElementById("ex-t").value.trim();
-      const c = document.getElementById("ex-c").value;
-      const a = Number(document.getElementById("ex-a").value);
-      if (!t || !(a > 0)) { toast("Enter a description and positive amount."); return; }
-      S.expenses.unshift({ id: Date.now(), t, c, a, v: false, at: new Date().toISOString() });
-      addAudit("Expense recorded", `${t} · ${fmtMoney(a)}`);
-      closeModal();
-      render();
-      toast("Expense saved");
+      const description = document.getElementById("ex-t").value.trim();
+      const category = document.getElementById("ex-c").value;
+      const amount = Number(document.getElementById("ex-a").value);
+      if (!description || !Number.isFinite(amount) || amount <= 0) { toast("Enter a description and positive amount."); return; }
+      const previousState = JSON.stringify(S);
+      S.expenses.unshift({ id: Date.now(), t: description, c: category, a: amount, v: false, at: new Date().toISOString() });
+      addAudit("Expense recorded", description + " · " + fmtMoney(amount));
+      if (!(await persistOrRollback(previousState, "Expense was not saved. Previous financial records were restored."))) { render(); return; }
+      closeModal(); render(); toast("Expense saved");
       return;
     }
 
     if (act === "exp-void") {
-      const ex = S.expenses.find(e => Number(e.id) === Number(actEl.dataset.id));
-      if (ex) { ex.v = true; addAudit("Expense voided", ex.t); render(); toast("Expense voided"); }
+      const expense = S.expenses.find(row => Number(row.id) === Number(actEl.dataset.id));
+      if (!expense || expense.v) return;
+      const previousState = JSON.stringify(S);
+      expense.v = true;
+      addAudit("Expense voided", expense.t);
+      if (!(await persistOrRollback(previousState, "Expense void was not saved. The expense remains active."))) { render(); return; }
+      render(); toast("Expense voided");
       return;
     }
 
