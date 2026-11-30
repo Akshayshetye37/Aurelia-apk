@@ -147,3 +147,32 @@ test('active folio notification matching receives the guest display name rather 
   assert.match(html, /guestName: guest\.n \|\| booking\.g/);
   assert.match(html, /getBookings: \(\) => S\.bookings\.filter\(booking => bookingDue\(booking\) > 0\)/);
 });
+
+
+test('notification folio posting writes a durable pending record before mutating the PMS ledger', () => {
+  const confirm = upi.slice(upi.indexOf('async function confirmFolioEvidence'), upi.indexOf('async function confirmEvidence'));
+  assert.ok(confirm.indexOf('repository.savePayment(payment, "AURELIA_UPI_NOTIFICATION_FOLIO_PAYMENT_PENDING")') < confirm.indexOf('context.applyNotificationFolioPayment'));
+  assert.ok(confirm.indexOf('context.applyNotificationFolioPayment') < confirm.indexOf('payment.status = "APPLIED_TO_PMS"'));
+  assert.match(confirm, /matchEvidenceToFolios\(evidence, activeFolios\)/);
+  assert.match(confirm, /A valid bank UTR \/ RRN is required/);
+});
+
+test('notification folio posting validates immutable idempotency identity and rejects duplicate bank references', () => {
+  assert.match(html, /This notification is already attached to a different folio or amount/);
+  assert.match(html, /paymentReferenceExists\(reference\)/);
+  assert.match(html, /A valid bank UTR \/ RRN is required/);
+  assert.match(html, /reversedAt \? 0 : \(Number\(x\.a\) \|\| 0\)/);
+});
+
+test('folio undo is an audited ledger reversal and never claims to reverse the bank transaction', () => {
+  assert.match(html, /undoNotificationFolioPayment/);
+  assert.match(html, /UPI notification folio posting reversed/);
+  assert.match(html, /bank transaction unchanged/);
+  assert.match(upi, /Undo folio ledger posting/);
+  assert.match(upi, /Undo restores the folio balance only/);
+  assert.match(upi, /status = "REVERSED"/);
+});
+
+test('rejected evidence cannot discard a payment with an interrupted or completed folio posting', () => {
+  assert.match(upi, /payment posting record\. Reconcile or reverse that ledger entry/);
+});
