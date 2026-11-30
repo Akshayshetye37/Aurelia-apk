@@ -11,6 +11,7 @@ import {
   parseIncomingUpiNotification,
   parseBankStatementCsv,
   matchEvidenceToSessions,
+  matchEvidenceToFolios,
   createRefundRecord,
   completeRefundRecord,
   markCustomerPaid
@@ -22,6 +23,7 @@ const state = {
   view: "overview",
   sessions: [],
   evidence: [],
+  folios: [],
   payments: [],
   refunds: [],
   audit: [],
@@ -94,6 +96,7 @@ async function refreshData() {
       repository.getUpiObserverStatus().catch(() => ({ available: false, notificationAccessEnabled: false, listenerConnected: false, lastConnectedAt: 0 }))
     ]);
     state.sessions = sessions.map(row => row.data || row);
+    state.folios = (context?.getBookings?.() || []).filter(row => row?.id && String(row.guestName || "").trim() && Number.isSafeInteger(Number(row.balancePaise)) && Number(row.balancePaise) > 0);
     state.payments = payments.map(row => row.data || row);
     // A manually verified payment awaiting PMS posting keeps its VPA queue slot
     // reserved. Do not promote another request until the posting saga is complete.
@@ -132,11 +135,41 @@ async function refreshData() {
         native: true
       };
       if (normalized.id && !state.evidence.some(row => row.id === normalized.id)) {
-        const match = matchEvidenceToSessions(normalized, state.sessions);
+        const folioMatch = matchEvidenceToFolios(normalized, state.folios);
         const terminalEvidenceStatus = ["DUPLICATE", "CONFLICT", "REJECTED", "CONFIRMED"].includes(normalized.status);
-        normalized.matchDecision = terminalEvidenceStatus ? normalized.status : match.decision;
-        normalized.matchReason = terminalEvidenceStatus ? "native_evidence_status_" + normalized.status.toLowerCase() : match.reason;
-        normalized.suggestedSessionId = normalized.matchDecision === "REVIEW_REQUIRED" ? (match.suggestedSessionId || null) : null;
+        normalized.matchDecision = terminalEvidenceStatus ? normalized.status :
+          (folioMatch.decision === "FOLIO_MATCHED_PENDING" ? "REVIEW_REQUIRED" : folioMatch.decision);
+        normalized.matchReason = terminalEvidenceStatus ? "native_evidence_status_" + normalized.status.toLowerCase() : folioMatch.reason;
+        normalized.suggestedSessionId = null;
+        if (!terminalEvidenceStatus && folioMatch.decision === "FOLIO_MATCHED_PENDING") {
+          const folio = folioMatch.folio;
+          normalized.bookingId = String(folio.id);
+          normalized.matchedGuestName = folio.guestName;
+          normalized.matchedRoom = folio.room || "";
+          normalized.matchedBalancePaise = Number(folio.balancePaise);
+          normalized.status = "REVIEW_REQUIRED";
+          const pendingPayment = {
+            id: "notification_payment_" + normalized.id,
+            evidenceId: normalized.id,
+            bookingId: String(folio.id),
+            guestName: folio.guestName,
+            room: folio.room || "",
+            amountPaise: normalized.amountPaise,
+            currency: "INR",
+            rail: "AURELIA_UPI",
+            status: "PENDING_VERIFICATION",
+            transactionReference: normalized.utr || null,
+            senderVpa: normalized.senderVpa || null,
+            createdAt: normalized.receivedAt,
+            manualVerified: false
+          };
+          if (!state.payments.some(row => row.id === pendingPayment.id)) {
+            await repository.savePayment(pendingPayment, "AURELIA_UPI_NOTIFICATION_FOLIO_MATCHED");
+            state.payments.unshift(pendingPayment);
+          }
+          announceMatchedPayment(normalized);
+        }
+        await repository.saveEvidence(normalized, "AURELIA_UPI_NOTIFICATION_EVIDENCE_MATCHED");
         state.evidence.unshift(normalized);
       }
     }
@@ -150,6 +183,27 @@ async function refreshData() {
     state.mode = repository.isNative ? "NATIVE" : "PREVIEW";
   }
 }
+
+
+const announcedEvidenceIds = new Set();
+function announceMatchedPayment(evidence) {
+  if (!evidence?.id || announcedEvidenceIds.has(evidence.id)) return;
+  announcedEvidenceIds.add(evidence.id);
+  const message = "Payment alert matched. " + evidence.matchedGuestName + ", room " +
+    (evidence.matchedRoom || "not specified") + ", " + formatPaise(evidence.amountPaise) +
+    (evidence.utr ? ", UTR " + String(evidence.utr).split("").join(" ") : "") +
+    ". Verify the bank credit before posting.";
+  try {
+    if (typeof window !== "undefined" && window.speechSynthesis &&
+        typeof window.SpeechSynthesisUtterance === "function") {
+      const utterance = new window.SpeechSynthesisUtterance(message);
+      utterance.lang = "en-IN";
+      utterance.rate = 0.95;
+      window.speechSynthesis.speak(utterance);
+    } else notify(message);
+  } catch (_) { notify(message); }
+}
+
 
 async function ensureLoaded() {
   if (!state.loaded && !state.loading) {
@@ -338,16 +392,21 @@ function renderReviewCard(evidence) {
   );
   const decision = terminalDecision || evidence.matchDecision || evidence.status || "UNMATCHED";
   const session = state.sessions.find(row => row.id === evidence.suggestedSessionId);
+  const folio = evidence.bookingId ? (state.folios.find(row => String(row.id) === String(evidence.bookingId)) || {
+    id: evidence.bookingId, guestName: evidence.matchedGuestName, room: evidence.matchedRoom
+  }) : null;
   const isNative = !!evidence.native;
   const canReview = decision === "REVIEW_REQUIRED" || decision === "AMBIGUOUS" || decision === "UNMATCHED";
-  const candidateLabel = session ? (session.guestName || session.reference) + " · " + session.reference : "No unique session selected";
+  const candidateLabel = folio ? folio.guestName + " · Room " + (folio.room || "—") + " · Active folio " + folio.id :
+    session ? (session.guestName || session.reference) + " · " + session.reference : "No unique guest / folio match";
   return '<article class="au-evidence-card"><div class="au-row-title"><strong>' + esc(formatPaise(Number(evidence.amountPaise || 0))) + '</strong>' + badge(decision) + '</div>' +
     '<div class="au-row-meta">' + esc(evidence.source || "MANUAL_IMPORT") + (evidence.sourcePackage ? " · " + esc(evidence.sourcePackage) : "") + ' · ' + esc(iso(evidence.receivedAt)) + '</div>' +
     '<div class="au-evidence-grid"><div><small>UTR / RRN</small><strong>' + esc(evidence.utr || "Not detected") + '</strong></div><div><small>Sender name</small><strong>' + esc(evidence.senderName || "Not detected") + '</strong></div><div><small>Sender VPA</small><strong>' + esc(evidence.senderVpa || "Not detected") + '</strong></div><div><small>Suggested session</small><strong>' + esc(candidateLabel) + '</strong></div></div>' +
     (evidence.matchReason ? '<p class="au-hint">Match result: ' + esc(evidence.matchReason) + '. Matching is a suggestion only.</p>' : '') +
     (canReview ? '<label class="au-review-check"><input type="checkbox" id="au-verify-' + esc(evidence.id) + '"><span>I checked the credit in the receiving bank account and verified this transaction.</span></label>' +
       '<label class="au-review-utr"><span>Verified UTR / bank reference</span><input id="au-utr-' + esc(evidence.id) + '" value="' + esc(evidence.utr || "") + '" maxlength="30" placeholder="Enter UTR if available"></label>' +
-      (session ? '<button class="au-primary au-wide" type="button" data-upi-action="confirm" data-id="' + esc(evidence.id) + '">Verify and apply payment</button>' :
+      (folio ? '<button class="au-primary au-wide" type="button" data-upi-action="confirm-folio" data-id="' + esc(evidence.id) + '">Verify bank credit and post to matched folio</button>' :
+      session ? '<button class="au-primary au-wide" type="button" data-upi-action="confirm" data-id="' + esc(evidence.id) + '">Verify and apply payment</button>' :
       '<label><span>Assign exact-amount collection</span><select id="au-assign-' + esc(evidence.id) + '"><option value="">Select request</option>' +
       matchEvidenceToSessions(evidence, state.sessions).candidates.filter(row => ["ACTIVE", "EXPIRED", "CANCELLED", "REVIEW_REQUIRED"].includes(row.status)).map(row => '<option value="' + esc(row.id) + '">' + esc(row.reference + " · " + row.guestName) + '</option>').join("") +
       '</select></label><button class="au-secondary au-wide" type="button" data-upi-action="assign" data-id="' + esc(evidence.id) + '">Assign for manual review</button>') +
@@ -625,6 +684,51 @@ async function importSignal(signal = {}) {
   rerender();
   return evidence;
 }
+
+
+async function confirmFolioEvidence(id) {
+  const evidence = state.evidence.find(row => row.id === id);
+  if (!evidence?.bookingId) throw new Error("This notification has no unique active-folio match.");
+  if ([evidence.status, evidence.matchDecision].some(value => ["CONFIRMED", "REJECTED", "DUPLICATE", "CONFLICT"].includes(value))) {
+    throw new Error("This payment notification has already been reviewed.");
+  }
+  if (document.getElementById("au-verify-" + id)?.checked !== true) {
+    throw new Error("Confirm that you checked the credit in the receiving bank account.");
+  }
+  if (!repository.isNative) throw new Error("Unlock native encrypted PMS storage before posting a payment.");
+  const folio = (context?.getBookings?.() || []).find(row => String(row.id) === String(evidence.bookingId));
+  if (!folio) throw new Error("The matched folio is no longer active or has no outstanding balance.");
+  if (Number(evidence.amountPaise) > Number(folio.balancePaise)) throw new Error("The detected payment exceeds the current folio balance.");
+  const utr = String(document.getElementById("au-utr-" + id)?.value || evidence.utr || "").trim().toUpperCase();
+  if (utr && !/^[A-Z0-9]{8,30}$/.test(utr)) throw new Error("Enter a valid 8–30 character bank UTR / reference.");
+  if (utr && state.payments.some(row => row.evidenceId !== id && String(row.transactionReference || "").toUpperCase() === utr &&
+      ["PENDING_VERIFICATION", "CONFIRMED_PENDING_PMS", "CONFIRMED", "APPLIED_TO_PMS"].includes(row.status))) {
+    throw new Error("This UTR is already linked to another payment.");
+  }
+  const paymentId = "notification_payment_" + id;
+  const existing = state.payments.find(row => row.id === paymentId);
+  const payment = {
+    ...(existing || {}), id: paymentId, evidenceId: id, bookingId: String(folio.id),
+    guestName: folio.guestName, room: folio.room || "", amountPaise: Number(evidence.amountPaise),
+    currency: "INR", rail: "AURELIA_UPI", status: "PENDING_VERIFICATION",
+    transactionReference: utr || null, senderVpa: evidence.senderVpa || null,
+    manualVerified: true, confirmedAt: new Date().toISOString()
+  };
+  await context.applyNotificationFolioPayment(String(folio.id), payment.amountPaise, utr, id);
+  payment.status = "APPLIED_TO_PMS";
+  await repository.savePayment(payment, "AURELIA_UPI_NOTIFICATION_FOLIO_PAYMENT_APPLIED");
+  state.payments = existing ? state.payments.map(row => row.id === paymentId ? payment : row) : [payment, ...state.payments];
+  evidence.status = "CONFIRMED";
+  evidence.matchDecision = "CONFIRMED";
+  evidence.reviewedAt = new Date().toISOString();
+  evidence.reviewedBy = "LOCAL_OPERATOR";
+  evidence.transactionReference = utr || null;
+  if (evidence.native) await repository.updateNativeNotificationEvidence(evidence.id, "CONFIRMED", "Bank credit verified and posted to active folio");
+  await repository.saveEvidence(evidence, "AURELIA_UPI_NOTIFICATION_FOLIO_VERIFIED");
+  audit("Incoming notification payment posted to folio", folio.guestName + " · Room " + folio.room + " · " + formatPaise(payment.amountPaise));
+  rerender();
+}
+
 
 async function confirmEvidence(id) {
   const evidence = state.evidence.find(row => row.id === id);
@@ -1092,6 +1196,7 @@ function onActionClick(event) {
     if (action === "import-evidence") { await importEvidence(); return; }
     if (action === "assign") { await assignEvidence(id); return; }
     if (action === "confirm") { await confirmEvidence(id); return; }
+    if (action === "confirm-folio") { await confirmFolioEvidence(id); return; }
     if (action === "reject") { await rejectEvidence(id); return; }
     if (action === "refund") {
       const paymentId = document.getElementById("au-refund-payment")?.value;
@@ -1175,6 +1280,7 @@ function onTableChange(event) {
 function startTicker() {
   if (ticker) return;
   ticker = globalThis.setInterval(async () => {
+    if (!document.hidden && Date.now() - dateMs(state.lastRefresh) >= 15000) await refreshData();
     const active = activeSession();
     const countdown = document.getElementById("au-countdown");
     if (!active) return;
