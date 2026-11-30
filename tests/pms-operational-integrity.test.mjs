@@ -144,6 +144,19 @@ test('manual bank references are normalized and cannot be reused across folios, 
   }
 });
 
+test('legacy dining ticket inventory mapping tracks only future quantity changes without retroactive stock movement', () => {
+  const helper = extractFunction('diningStockDeltaForQuantityChange', 'line, delta');
+  const calculate = new Function(helper + String.fromCharCode(10) + 'return diningStockDeltaForQuantityChange;')();
+  assert.deepEqual(calculate({ name: 'Milk', stockItem: 'Milk', qty: 3, stockTrackedQty: 0 }, -1), { stockDelta: 0, nextTrackedQty: 0 });
+  assert.deepEqual(calculate({ name: 'Milk', stockItem: 'Milk', qty: 3, stockTrackedQty: 0 }, 1), { stockDelta: -1, nextTrackedQty: 1 });
+  assert.deepEqual(calculate({ name: 'Milk', stockItem: 'Milk', qty: 3 }, -1), { stockDelta: 1, nextTrackedQty: 2 });
+  const mapping = actionBlock('if (act === "dining-map-stock-save")', 'if (act === "dining-qty")');
+  assert.match(mapping, /stockTrackedQty = 0/);
+  assert.match(mapping, /persistOrRollback\(previousState/);
+  assert.match(html, /data-action="dining-map-stock"/);
+  assert.match(html, /Existing ticket quantity will not change inventory/);
+});
+
 test('manual bank-transfer folio and dining payments require a valid unused UTR or RRN', () => {
   for (const [name, signature] of [['recordManualFolioPayment','bookingId'],['recordManualDiningPayment','tableId'],['recordCheckoutPayment','bookingId']]) {
     const source = extractFunction(name, signature);
