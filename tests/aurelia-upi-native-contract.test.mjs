@@ -127,3 +127,10 @@ test('native evidence cursor reads the sender-name migration column consistently
   assert.equal((repository.match(/updated_at,sender_name FROM aurelia_upi_evidence/g) || []).length, 2);
   assert.match(repository, /row.put\("senderName"/);
 });
+
+
+test('native UTR deduplication reserves a bank reference even after an operator rejects the evidence', async () => {
+  const source = await read('android/templates/LocalPmsRepository.java');
+  assert.match(source, /SELECT amount_paise FROM aurelia_upi_evidence WHERE utr=\? LIMIT 1/);
+  assert.doesNotMatch(source, /SELECT amount_paise FROM aurelia_upi_evidence WHERE utr=\? AND status<>/);
+});
