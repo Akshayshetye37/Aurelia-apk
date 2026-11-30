@@ -805,22 +805,28 @@ async function confirmEvidence(id) {
   if (!verified) throw new Error("Confirm that you checked the credit in the receiving bank account.");
   if (!repository.isNative) throw new Error("Preview mode cannot confirm or post payments. Unlock the Android PMS storage first.");
   const utr = String(document.getElementById("au-utr-" + id)?.value || evidence.utr || "").trim().toUpperCase();
-  if (utr && !/^[A-Z0-9]{8,30}$/.test(utr)) throw new Error("Enter a valid 8–30 character bank UTR / reference.");
-  if (utr && state.payments.some(row => row.sessionId !== session.id &&
-      String(row.transactionReference || "").toUpperCase() === utr &&
-      ["CONFIRMED_PENDING_PMS", "CONFIRMED", "APPLIED_TO_PMS"].includes(row.status))) {
-    throw new Error("This UTR is already linked to another Aurelia UPI payment.");
+  if (!/^[A-Z0-9]{8,30}$/.test(utr)) throw new Error("A valid bank UTR / RRN is required to prevent duplicate settlement.");
+  if (state.payments.some(row => row.sessionId !== session.id && String(row.transactionReference || "").toUpperCase() === utr)) {
+    throw new Error("This UTR is already linked to another Aurelia UPI payment, including pending or reversed records.");
   }
-  if (utr && state.evidence.some(row => row.id !== evidence.id &&
-      String(row.utr || "").toUpperCase() === utr &&
-      [row.status, row.matchDecision].some(value => ["CONFIRMED", "DUPLICATE", "CONFLICT"].includes(value)))) {
-    throw new Error("This UTR is already present in reviewed payment evidence.");
+  if (state.evidence.some(row => row.id !== evidence.id && String(row.utr || "").toUpperCase() === utr &&
+      ![row.status, row.matchDecision].includes("DUPLICATE"))) {
+    throw new Error("This UTR is already linked to another non-duplicate evidence record.");
   }
   if (!["ACTIVE", "PROCESSING", "OBSERVED", "REVIEW_REQUIRED", "EXPIRED", "CANCELLED", "CONFIRMED"].includes(session.status)) {
     throw new Error("This collection is not eligible for payment reconciliation.");
   }
 
   const existingPayment = state.payments.find(row => row.sessionId === session.id);
+  if (existingPayment && (String(existingPayment.bookingId || "") !== String(session.bookingId || "") ||
+      String(existingPayment.tableId || "") !== String(session.tableId || "") ||
+      Number(existingPayment.amountPaise) !== Number(session.amountPaise))) {
+    throw new Error("The existing payment record conflicts with this collection's immutable folio, table or amount.");
+  }
+  if (existingPayment?.transactionReference && String(existingPayment.transactionReference).toUpperCase() !== utr) {
+    throw new Error("This collection already has a different bank UTR. Reconcile the existing payment; do not replace its reference.");
+  }
+  if (existingPayment?.status === "REVERSED") throw new Error("This collection payment was reversed and cannot be posted again.");
   const alreadyApplied = ["CONFIRMED", "APPLIED_TO_PMS"].includes(existingPayment?.status);
   const now = new Date().toISOString();
   const alreadyConfirmed = session.status === SESSION_STATUS.CONFIRMED;
