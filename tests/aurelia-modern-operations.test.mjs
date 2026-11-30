@@ -142,3 +142,8 @@ test('matched folio notifications appear in overview and announce the guest, roo
   assert.match(upi, /announceMatchedPayment/);
   assert.match(upi, /String\(evidence\.utr\)\.split/);
 });
+
+test('active folio notification matching receives the guest display name rather than the internal guest key', () => {
+  assert.match(html, /guestName: guest\.n \|\| booking\.g/);
+  assert.match(html, /getBookings: \(\) => S\.bookings\.filter\(booking => bookingDue\(booking\) > 0\)/);
+});
