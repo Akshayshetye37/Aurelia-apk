@@ -6952,7 +6952,7 @@ module.exports = QRCode;
     getBookings: () => S.bookings.filter(booking => bookingDue(booking) > 0).map(booking => {
       const guest = getGuest(booking.g) || {};
       return {
-        id: booking.id, guestName: booking.g, room: booking.room,
+        id: booking.id, guestName: guest.n || booking.g, room: booking.room,
         balancePaise: Math.round(bookingDue(booking) * 100),
         guestPhone: guest.ph || booking.ph || booking.phone || ""
       };
