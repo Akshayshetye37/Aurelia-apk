@@ -10,7 +10,7 @@
 
 Add a GitHub Actions repository secret named `OPENAI_API_KEY`. The official `openai/codex-action` requires a provider API key. ChatGPT plan access is not automatically an API key, and API usage is billed separately under the OpenAI Platform account.
 
-The GitHub Actions token is not passed to Codex. It is used only by the later workflow step that pushes a verified branch and opens a PR. Checkout does not persist Git credentials.
+The scheduled workflow separates the Codex audit job (repository contents read-only) from the PR-publishing job (write permissions). A verified patch and report cross that boundary as an Actions artifact. The GitHub write token is available only in the publishing job, after Codex has finished; checkout does not persist Git credentials.
 
 ## Permission boundaries
 
