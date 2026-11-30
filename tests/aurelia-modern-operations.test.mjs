@@ -176,3 +176,10 @@ test('folio undo is an audited ledger reversal and never claims to reverse the b
 test('rejected evidence cannot discard a payment with an interrupted or completed folio posting', () => {
   assert.match(upi, /payment posting record\. Reconcile or reverse that ledger entry/);
 });
+
+
+test('UPI controls explicitly disable automatic posting from notifications and bank CSV evidence', () => {
+  assert.match(upi, /AUTOMATIC SETTLEMENT: DISABLED BY DESIGN/);
+  assert.match(upi, /will never mark a folio paid automatically from a notification or CSV/);
+  assert.match(upi, /no ₹500 auto-settlement exception is enabled/);
+});
