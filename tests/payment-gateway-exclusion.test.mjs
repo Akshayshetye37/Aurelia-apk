@@ -61,13 +61,14 @@ test('README makes gateway-provider exclusion and settlement rules explicit', ()
 
 test('provider-signed and automatic gateway settlement paths are removed', async () => {
   assert.match(settlement, /new Set\(\["manual", "staff_review", "reservation_advance"\]\)/);
-  assert.doesNotMatch(settlement, /verified_gateway|gatewayActive|providerAccountId|providerTransactionId|isVerifiedBinding|source === "auto"/);
+  assert.doesNotMatch(settlement, /gateway|providerAccountId|providerTransactionId|isVerifiedBinding|source === "auto"/i);
   assert.doesNotMatch(repositorySettlement, /verified_gateway|Provider gateway settlement|trusted settlement projector/);
   assert.doesNotMatch(safety, /onlineGatewayPayments|payBridge|ccavenue|enabledProviders|assertOnlineGatewayAllowed|assertPayBridgeAllowed/);
   for (const path of [
     '../src/payments/settlement-authorization.mjs',
     '../src/payments/settlement-gate.mjs',
-    '../src/payments/settlement-trust.mjs'
+    '../src/payments/settlement-trust.mjs',
+    '../src/storage/indexeddb-settlement-journal.mjs'
   ]) {
     await assert.rejects(access(new URL(path, import.meta.url)), { code: 'ENOENT' });
   }
