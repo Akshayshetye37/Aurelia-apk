@@ -144,6 +144,15 @@ test('manual bank references are normalized and cannot be reused across folios, 
   }
 });
 
+test('manual bank-transfer folio and dining payments require a valid unused UTR or RRN', () => {
+  for (const [name, signature] of [['recordManualFolioPayment','bookingId'],['recordManualDiningPayment','tableId'],['recordCheckoutPayment','bookingId']]) {
+    const source = extractFunction(name, signature);
+    assert.match(source, /method === "bank" && \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(reference\) \|\| paymentReferenceExists\(reference\)\)/);
+  }
+  assert.match(html, /Bank UTR \/ RRN <small>\(Required for bank transfer\)<\/small>/);
+  assert.doesNotMatch(html, /UTR entry is optional/);
+});
+
 test('legacy Aurelia UPI settlement requires a unique UTR, rejects stale balances and prevents duplicate session posting', () => {
   const commit = extractFunction('commitUpiVerification', 'sessId, utr');
   assert.match(commit, /\^\[A-Z0-9\]\{8,30\}\$/);
