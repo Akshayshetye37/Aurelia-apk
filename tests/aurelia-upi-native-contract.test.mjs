@@ -33,7 +33,8 @@ test('notification observer is opt-in, bank/UPI allowlisted, credit-filtered and
   assert.match(source, /isBankSmsSender/);
   assert.ok(source.includes("SMS_NOTIFICATION_PACKAGES.contains(packageName) && !isBankSmsSender(title)"));
   assert.match(source, /extractSenderName/);
-  assert.match(source, /while \(senderMatcher\.find\(\)\)/);
+  assert.match(source, /readSenderCandidate\(text, lower, start\)/);
+  assert.doesNotMatch(source, /Pattern SENDER|senderMatcher/);
   assert.match(source, /requestRebind\(new ComponentName/);
   assert.match(source, /Build\.VERSION\.SDK_INT >= 24/);
   assert.match(source, /parsed\.senderName/);
