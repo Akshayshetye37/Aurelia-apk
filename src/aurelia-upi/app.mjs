@@ -709,7 +709,7 @@ async function undoFolioSettlement(paymentId) {
     throw new Error("Only a notification folio posting can be reversed.");
   }
   if (!repository.isNative) throw new Error("Unlock encrypted PMS storage before reversing a folio posting.");
-  if (payment.status !== "REVERSED" && !window.confirm("Undo this folio ledger posting? This restores the guest balance only; it does not refund or reverse the actual bank transaction.")) return;
+  if (payment.status !== "REVERSED" && !window.confirm("Undo restores the folio balance only; it does not refund or reverse the actual bank transaction.")) return;
   await context.undoNotificationFolioPayment(String(payment.bookingId), String(payment.evidenceId));
   payment.status = "REVERSED";
   payment.reversedAt = payment.reversedAt || new Date().toISOString();
