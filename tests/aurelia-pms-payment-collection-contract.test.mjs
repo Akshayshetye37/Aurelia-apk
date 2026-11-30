@@ -37,7 +37,9 @@ test('cash and bank payments require explicit receipt confirmation and are bound
   assert.match(html, /Confirm that the cash or bank payment was actually received/);
   assert.match(html, /amount > due \+ 0\.009/);
   assert.match(html, /I confirm the payment was actually received/);
-  assert.match(html, /Bank reference <small>\(Optional\)<\/small>/);
+  assert.match(html, /Bank UTR \/ RRN <small>\(Required for bank transfer\)<\/small>/);
+  assert.match(html, /reference\.required = method\.value === "bank"/);
+  assert.match(html, /paymentReferenceExists\(reference\)/);
 });
 
 test('UPI reconciliation requires UTR and mandatory bank-credit verification', async () => {
