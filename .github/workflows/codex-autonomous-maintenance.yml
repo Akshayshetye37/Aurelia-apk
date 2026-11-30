@@ -1,0 +1,109 @@
+name: Codex autonomous maintenance
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codex-autonomous-maintenance-main
+  cancel-in-progress: false
+
+jobs:
+  audit-and-fix:
+    if: github.repository == 'Akshayshetye37/Aurelia-apk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout main without persisting credentials
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install project dependencies without changing manifests
+        run: npm install --no-save --no-package-lock --no-audit --no-fund
+
+      - name: Run Codex repository audit and bounded fixes
+        id: codex
+        uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec # v1.14
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          permission-profile: ":workspace"
+          safety-strategy: drop-sudo
+          prompt-file: .github/codex/prompts/maintenance.md
+          output-file: ${{ runner.temp }}/codex-maintenance-report.md
+
+      - name: Verify any proposed changes
+        id: verify
+        run: |
+          set -Eeuo pipefail
+          npm test
+          npm run build
+          git diff --check
+
+          # Autonomous changes are deliberately restricted to isolated,
+          # low-risk source modules and their tests in this first release.
+          changed_files="$(git diff --name-only; git ls-files --others --exclude-standard)"
+          if [[ -z "${changed_files//[$'\n\r\t ']/}" ]]; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            case "$path" in
+              src/*|tests/*) ;;
+              *)
+                printf 'Rejected out-of-scope autonomous change: %s\n' "$path" >&2
+                exit 1
+                ;;
+            esac
+          done <<< "$changed_files"
+
+          echo "has_changes=true" >> "$GITHUB_OUTPUT"
+
+      - name: Create isolated fix branch and pull request
+        if: steps.verify.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          branch="codex/maintenance-${GITHUB_RUN_ID}"
+          git switch -c "$branch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- src tests
+          git diff --cached --check
+          git commit -m "fix: apply verified low-risk maintenance"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$branch"
+          if [[ -s "$RUNNER_TEMP/codex-maintenance-report.md" ]]; then
+            gh pr create --base main --head "$branch" \
+              --title "Codex maintenance: verified low-risk fixes" \
+              --body-file "$RUNNER_TEMP/codex-maintenance-report.md"
+          else
+            gh pr create --base main --head "$branch" \
+              --title "Codex maintenance: verified low-risk fixes" \
+              --body "Automated low-risk maintenance changes. See the commit and CI results for verification evidence."
+          fi
+
+      - name: Upload maintenance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codex-maintenance-report-${{ github.run_id }}
+          path: ${{ runner.temp }}/codex-maintenance-report.md
+          if-no-files-found: warn
+          retention-days: 30
