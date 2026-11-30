@@ -44,7 +44,7 @@ test('UPI reconciliation requires UTR and mandatory bank-credit verification', a
   const app = await readFile(new URL('../src/aurelia-upi/app.mjs', import.meta.url), 'utf8');
   assert.match(app, /Enter bank UTR \/ RRN \(required\)/);
   assert.match(app, /Confirm that you checked the credit in the receiving bank account/);
-  assert.match(app, /if \(!\/\[\^A-Z0-9\]/);
+  assert.match(app, /if \(!\/\^\[A-Z0-9\]/);
 });
 
 test('WhatsApp sharing is provided by Aurelia UPI for both WhatsApp Personal and Business handlers', async () => {
