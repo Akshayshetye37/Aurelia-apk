@@ -67,8 +67,8 @@ export function settlePayment({
   now = () => new Date().toISOString()
 } = {}) {
   // Local cash/manual, staff-reviewed and reservation-advance postings remain
-  // available offline after explicit staff confirmation. Gateway and automatic
-  // settlement are separately gated below and cannot use this local trust path.
+  // available offline after explicit staff confirmation. Other sources are
+  // rejected by the closed ALLOWED_SOURCES set.
   assertBalanceMutationAllowed();
   if (!ALLOWED_SOURCES.has(source)) throw new TypeError("Unsupported payment source");
   if (verificationConfirmed !== true) {
@@ -165,7 +165,7 @@ export function settlePayment({
   const duePaise = moneyToPaise(balanceDue, "Balance due", { allowZero: true });
   if (amountPaise > duePaise) throw new RangeError("Payment exceeds the balance due");
 
-  // Recheck all volatile authorization controls immediately before mutation.
+  // Recheck the global balance-mutation interlock immediately before mutation.
   assertBalanceMutationAllowed();
   // Last fail-closed checks immediately before any folio mutation.
   assertBalanceMutationAllowed();
