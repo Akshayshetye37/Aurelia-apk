@@ -1,0 +1,153 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+
+function extractFunction(name, signature) {
+  const pattern = new RegExp('function ' + name + '\\(' + signature + '\\) \\{[\\s\\S]*?\\n  \\}');
+  const match = html.match(pattern);
+  assert.ok(match, name + ' implementation must exist');
+  return match[0];
+}
+
+function actionBlock(startMarker, endMarker) {
+  const start = html.indexOf(startMarker);
+  const end = html.indexOf(endMarker, start + 1);
+  assert.ok(start >= 0 && end > start, startMarker + ' block must exist');
+  return html.slice(start, end);
+}
+
+test('historical folios use booked room rate snapshots instead of current room rates', () => {
+  const source = extractFunction('roomSubtotalForBooking', 'booking, currentRoomRate');
+  const calculate = new Function(source + '\\nreturn roomSubtotalForBooking;')();
+  assert.equal(calculate({ in: 1, out: 4, roomRate: 4800 }, 5500), 14400);
+  assert.equal(calculate({ in: 1, out: 4 }, 5500), 16500);
+  assert.match(html, /roomRate: Math\.max\(0, Number\(getRoom\(roomNum\)\?\.r\) \|\| 0\)/);
+});
+
+test('legacy bookings receive a one-time rate snapshot during normalization', () => {
+  assert.match(html, /roomRate: Number\.isFinite\(Number\(b\.roomRate\)\)[\s\S]*?S\.rooms\.find\(room => String\(room\.n\) === String\(b\.room\)\)/);
+});
+
+test('room edits reject duplicate room numbers and room changes are committed before success', () => {
+  const block = actionBlock('if (act === "room-save")', '/* Dining Actions */');
+  assert.match(block, /S\.rooms\.some\(room => String\(room\.n\) === String\(n\) && String\(room\.n\) !== String\(orig \|\| ""\)\)/);
+  assert.match(block, /persistOrRollback\(previousState/);
+  assert.match(block, /if \(!room\) \{ toast\("The room being edited no longer exists\."/);
+  assert.match(actionBlock('if (act === "room-del")', '/* Dining Actions */'), /persistOrRollback\(previousState/);
+});
+
+test('reservation, check-in, checkout and stay extension require a verified save', () => {
+  const reservation = actionBlock('if (act === "submit-booking")', 'if (act === "checkin")');
+  const checkin = actionBlock('if (act === "submit-checkin")', 'if (act === "folio-manual-payment")');
+  const extension = actionBlock('if (act === "submit-extend")', 'if (act === "cancel-booking")');
+  const checkout = extractFunction('completeCheckout', 'bookingId');
+  assert.match(reservation, /roomRate:/);
+  assert.match(reservation, /persistOrRollback\(previousState/);
+  assert.match(checkin, /persistOrRollback\(previousState/);
+  assert.match(extension, /persistOrRollback\(previousState/);
+  assert.match(checkout, /persistOrRollback\(previousState/);
+  assert.match(extension, /Number\(b\.roomRate\) \|\| Number\(room\?\.r\)/);
+});
+
+test('cash and bank folio and dining payments roll back when SQLCipher save fails', () => {
+  for (const name of ['recordManualFolioPayment', 'recordManualDiningPayment', 'recordCheckoutPayment']) {
+    const source = extractFunction(name, name === 'recordManualFolioPayment' ? 'bookingId' : name === 'recordManualDiningPayment' ? 'tableId' : 'bookingId');
+    assert.match(source, /async function/);
+    assert.match(source, /persistOrRollback\(previousState/);
+  }
+});
+
+test('folio charges and discounts persist atomically and discounts cannot exceed gross charges', () => {
+  const charges = actionBlock('if (act === "folio-add-charge")', 'if (act === "extend-stay")');
+  assert.match(charges, /persistOrRollback\(previousState/);
+  assert.match(charges, /Discount cannot exceed the room and charge subtotal/);
+});
+
+test('stock movements are reversible, append-only and cannot create negative inventory', () => {
+  const source = extractFunction('applyStockAdjustment', 'item, delta, note');
+  const state = { stockLedger: [] };
+  const adjust = new Function('S', source + '\\nreturn applyStockAdjustment;')(state);
+  const item = { n: 'Water', q: 1 };
+  assert.equal(adjust(item, -1, 'Sold'), true);
+  assert.equal(item.q, 0);
+  assert.equal(adjust(item, -1, 'Oversell'), false);
+  assert.equal(item.q, 0);
+  assert.equal(adjust(item, 1, 'Returned'), true);
+  assert.equal(item.q, 1);
+  assert.deepEqual(state.stockLedger.map(row => row.delta), [1, -1]);
+  assert.match(html, /"stockLedger"/);
+});
+
+test('stock-linked dining quantity reductions restore inventory and increases consume it', () => {
+  const stockSale = actionBlock('if (act === "dining-sell-stock")', 'if (act === "dining-qty")');
+  const quantity = actionBlock('if (act === "dining-qty")', 'if (act === "dining-save-meta")');
+  assert.match(stockSale, /stockItem: item\.n/);
+  assert.match(stockSale, /persistOrRollback\(previousState/);
+  assert.match(quantity, /const stockDelta = delta > 0 \? -1 : 1/);
+  assert.match(quantity, /applyStockAdjustment\(stockItem, stockDelta/);
+  assert.match(quantity, /persistOrRollback\(previousState/);
+});
+
+test('dining orders, metadata, table management and menu changes are verified before success', () => {
+  for (const [start, end] of [
+    ['if (act === "dining-add-item")', 'if (act === "dining-save-meta")'],
+    ['if (act === "dining-save-meta")', 'if (act === "dining-to-room")'],
+    ['if (act === "dining-save-table")', 'if (act === "dining-add-cat")'],
+    ['if (act === "dining-save-cat")', '/* Aurelia UPI Actions */']
+  ]) assert.match(actionBlock(start, end), /persistOrRollback\(previousState/);
+  const postRoom = actionBlock('if (act === "dining-post-room-go")', 'if (act === "dining-upi-settle")');
+  assert.match(postRoom, /b\.st !== "in"/);
+  assert.match(postRoom, /persistOrRollback\(previousState/);
+});
+
+test('dashboard occupancy counts unique occupied rooms, not booking rows', () => {
+  assert.match(html, /const occupiedRoomNumbers = new Set\(inHouse\.map\(booking => String\(booking\.room\)\)/);
+  assert.match(html, /occupiedRoomNumbers\.size \/ activeRooms\.length/);
+});
+
+test('integrity health check detects duplicate rooms, overlapping bookings and invalid financial or dining data', () => {
+  const source = extractFunction('collectPmsIntegrityFindings', 'state');
+  const inspect = new Function(source + '\\nreturn collectPmsIntegrityFindings;')();
+  const findings = inspect({
+    rooms: [{ n: '101', r: 1000 }, { n: '101', r: 1000 }],
+    bookings: [
+      { id: 1, room: '101', in: 0, out: 2, st: 'res', roomRate: 1000, dc: 0, ch: [], pays: [] },
+      { id: 2, room: '101', in: 1, out: 3, st: 'in', roomRate: 1000, dc: 0, ch: [], pays: [] },
+      { id: 3, room: '999', in: 4, out: 5, st: 'res', roomRate: 1000, dc: 0, ch: [], pays: [] }
+    ],
+    inventory: [{ n: 'Water', q: -1 }],
+    tables: [{ n: 1, o: [{ name: 'Water', qty: 0, unit: 20, stockItem: 'Missing' }] }, { n: 1, o: [] }],
+    settings: { bookingApiKey: 'legacy-secret' }
+  });
+  const codes = new Set(findings.map(row => row.code));
+  for (const code of ['ROOM_ID_DUPLICATE', 'ROOM_BOOKING_OVERLAP', 'BOOKING_ROOM_ORPHAN', 'INVENTORY_QUANTITY_INVALID', 'DINING_TABLE_ID_INVALID', 'DINING_TICKET_LINE_INVALID', 'DINING_STOCK_REFERENCE_MISSING', 'BOOKING_API_SECRET_PERSISTED']) {
+    assert.ok(codes.has(code), 'missing integrity finding ' + code);
+  }
+});
+
+test('restaurant identity, guest terms, automation toggles and demo reset use verified persistence', () => {
+  const settings = actionBlock('if (act === "save-rest-settings")', 'if (act === "toggle-auto")');
+  const toggles = actionBlock('if (act === "toggle-auto")', 'if (act === "backup-download")');
+  const reset = actionBlock('if (act === "confirm-reset-demo")', '});');
+  assert.match(settings, /persistOrRollback\(previousState/);
+  assert.match(toggles, /persistOrRollback\(previousState/);
+  assert.match(reset, /persistOrRollback\(previousState/);
+  assert.match(html, /btn-theme-toggle[\s\S]*?persistOrRollback\(previousState/);
+});
+
+test('native PMS writes use the authenticated SQLCipher workspace and do not fall back to browser storage', () => {
+  const start = html.indexOf('function saveState(');
+  const end = html.indexOf('async function persistMutation', start);
+  const save = html.slice(start, end);
+  assert.match(save, /nativePmsPlugin\.saveWorkspace\(\{ raw: serialized, expectedVersion: nativeWorkspaceVersion \}\)/);
+  assert.match(save, /Browser storage fallback is disabled to prevent split-brain PMS data/);
+  assert.match(save, /nativeStorageRequired && !nativeStorageActive/);
+});
+
+test('legacy booking API bearer tokens are removed from persisted settings and never sent as browser Authorization headers', () => {
+  assert.match(html, /delete S\.settings\.bookingApiKey/);
+  assert.doesNotMatch(html, /S\.settings\.bookingApiKey\s*=/);
+  assert.doesNotMatch(html, /headers\.Authorization\s*=/);
+});
