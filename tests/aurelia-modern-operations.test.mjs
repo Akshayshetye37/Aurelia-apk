@@ -135,3 +135,10 @@ test('notification payments match active folios, require explicit verification a
   assert.match(html, /applyNotificationFolioPayment/);
   assert.match(html, /AURELIA-NOTIFICATION:/);
 });
+
+test('matched folio notifications appear in overview and announce the guest, room, amount and UTR', () => {
+  assert.match(upi, /row\.bookingId/);
+  assert.match(upi, /Payment announcement: Enabled/);
+  assert.match(upi, /announceMatchedPayment/);
+  assert.match(upi, /String\(evidence\.utr\)\.split/);
+});
