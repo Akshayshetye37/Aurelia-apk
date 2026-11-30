@@ -65,6 +65,8 @@ test('legacy rate review requires an evidence note and a verified save before fo
     assert.match(extractFunction(name, signature), /bookingRateIsVerified\(b\)/);
   }
   assert.match(html, /data-action="legacy-rate-review"/);
+  const extension = actionBlock('if (act === "submit-extend")', 'if (act === "cancel-booking")');
+  assert.match(extension, /bookingRateIsVerified\(b\)/);
 });
 
 test('legacy booking and dining collections are normalized before folio and ticket operations', () => {
