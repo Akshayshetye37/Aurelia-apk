@@ -38,8 +38,6 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     "com.fedmobile",
     "com.fisglobal.bandhanupi.app",
     "com.freecharge.android",
-    "com.google.android.apps.messaging",
-    "com.google.android.gm",
     "com.google.android.apps.nbu.paisa.user",
     "com.hdfcbank.payzapp",
     "com.icicibank.pockets",
@@ -51,7 +49,6 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     "com.msf.kbank.mobile",
     "com.myairtelapp",
     "com.phonepe.app",
-    "com.samsung.android.messaging",
     "com.samsung.android.spay",
     "com.sbi.lotusintouch",
     "com.sbi.upi",
@@ -67,6 +64,7 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
   private static final Pattern AMOUNT = Pattern.compile("(?:₹|INR\\s*|Rs\\.?\\s*)([0-9,]+(?:\\.[0-9]{1,2})?)|([0-9,]+(?:\\.[0-9]{1,2})?)\\s*(?:INR|Rs\\.?)", Pattern.CASE_INSENSITIVE);
   private static final Pattern BALANCE = Pattern.compile("(?i)(?:(?:available|avl|current|ledger|closing|total)\\s+)?(?:bal|balance)\\s*[:=-]?\\s*(?:₹|INR\\s*|Rs\\.?\\s*)?[0-9,]+(?:\\.[0-9]{1,2})?");
   private static final Pattern UTR = Pattern.compile("\\b(?:UTR|UPI\\s*(?:Ref(?:erence)?|ID|Txn)|RRN|Ref(?:erence)?\\s*(?:No\\.?|Number)?)\\s*[:#-]?\\s*([A-Z0-9_-]{8,30})\\b", Pattern.CASE_INSENSITIVE);
+  private static final Pattern SENDER = Pattern.compile("(?i)(?:from|by)\\s+([\\p{L}][\\p{L}\\p{M} .-]{1,60}?)(?=\\s+(?:via|on|at|upi|vpa|utr|rrn|ref|txn|transaction|a/c|account)\\b|[,;|.]|$)");
   private static final Pattern VPA = Pattern.compile("([A-Za-z0-9._-]{2,64}@[A-Za-z0-9-]{2,64}(?:[.][A-Za-z0-9-]{2,64})*)");
   private static final String[] CREDIT = {"credited", "received", "received from", "paid you", "money received", "payment received", "deposit", "transferred to your", "added to account"};
   private static final String[] EXCLUDE = {"debited", "withdrawn", "deducted", "spent", "paid to", "you paid", "sent to", "money sent", "payment failed", "declined", "reversed", "refund", "otp"};
@@ -106,7 +104,7 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     worker.execute(() -> {
       try (LocalPmsRepository repository = new LocalPmsRepository(this)) {
         repository.enqueueUpiEvidence(evidenceId, packageName, parsed.amountPaise,
-          parsed.utr, parsed.senderVpa, text, receivedAt, fingerprint);
+          parsed.utr, parsed.senderVpa, parsed.senderName, text, receivedAt, fingerprint);
       } catch (Exception error) {
         // The database is intentionally not unlocked by the observer. If PMS is locked,
         // evidence is not persisted and no plaintext fallback is created.
@@ -149,7 +147,10 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
       String utr = utrMatcher.find() ? utrMatcher.group(1).toUpperCase(Locale.ROOT) : null;
       Matcher vpaMatcher = VPA.matcher(text);
       String senderVpa = vpaMatcher.find() ? vpaMatcher.group(1) : null;
-      return new ParsedCredit(paise, utr, senderVpa);
+      Matcher senderMatcher = SENDER.matcher(text);
+      String senderName = senderMatcher.find() ? senderMatcher.group(1).trim().replaceAll("\\s+", " ") : null;
+      if (senderName != null && (senderName.length() > 80 || senderName.matches("(?i)your|bank|account|customer|merchant|upi"))) senderName = null;
+      return new ParsedCredit(paise, utr, senderVpa, senderName);
     } catch (Exception ignored) {
       return null;
     }
@@ -173,10 +174,12 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     final long amountPaise;
     final String utr;
     final String senderVpa;
-    ParsedCredit(long amountPaise, String utr, String senderVpa) {
+    final String senderName;
+    ParsedCredit(long amountPaise, String utr, String senderVpa, String senderName) {
       this.amountPaise = amountPaise;
       this.utr = utr;
       this.senderVpa = senderVpa;
+      this.senderName = senderName;
     }
   }
 }
