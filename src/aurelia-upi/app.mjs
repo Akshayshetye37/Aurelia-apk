@@ -799,7 +799,7 @@ async function confirmFolioEvidence(id) {
   const paymentId = "notification_payment_" + id;
   const existing = state.payments.find(row => row.id === paymentId);
   if (existing && (String(existing.bookingId) !== String(evidence.bookingId) || Number(existing.amountPaise) !== amountPaise ||
-      String(existing.transactionReference || "").toUpperCase() !== utr)) {
+      (existing.transactionReference && String(existing.transactionReference).toUpperCase() !== utr))) {
     throw new Error("A prior interrupted payment attempt has different immutable details. Stop and reconcile it; do not overwrite it.");
   }
   if (existing?.status === "REVERSED") throw new Error("This notification payment was reversed in the PMS ledger and cannot be posted again.");
