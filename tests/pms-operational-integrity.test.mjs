@@ -119,7 +119,7 @@ test('legacy Aurelia UPI settlement requires a unique UTR, rejects stale balance
   assert.match(commit, /upiVerificationInFlight\.has\(sessionId\)/);
   assert.match(commit, /upiVerificationInFlight\.add\(sessionId\)/);
   assert.match(commit, /bookingDue\(b\)/);
-  assert.match(commit, /currentAmount - Number\(s\.amount\)/);
+  assert.match(commit, /Math\.abs\(currentAmount - amount\)/);
   assert.match(commit, /RS-UPI-/);
   assert.match(commit, /aureliaUpiSessionId: s\.id/);
   const modal = extractFunction('openUpiVerifyModal', 'sessId, prefillUtr');
