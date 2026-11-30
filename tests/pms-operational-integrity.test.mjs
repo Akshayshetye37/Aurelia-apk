@@ -137,6 +137,21 @@ test('legacy Aurelia UPI settlement requires a unique UTR, rejects stale balance
   assert.match(handler, /if \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(utr\)\)/);
 });
 
+test('manual folio, dining and checkout payments serialize duplicate submissions per business record', () => {
+  for (const [name, signature, key] of [
+    ['recordManualFolioPayment', 'bookingId', 'folio-payment:'],
+    ['recordManualDiningPayment', 'tableId', 'dining-payment:'],
+    ['recordCheckoutPayment', 'bookingId', 'checkout-payment:']
+  ]) {
+    const source = extractFunction(name, signature);
+    assert.match(source, /businessMutationLocks\.has\(lockKey\)/);
+    assert.match(source, /businessMutationLocks\.add\(lockKey\)/);
+    assert.match(source, /businessMutationLocks\.delete\(lockKey\)/);
+    assert.ok(source.includes(key), name + ' must use a record-scoped lock');
+    assert.match(source, /finally/);
+  }
+});
+
 test('cash and bank folio and dining payments roll back when SQLCipher save fails', () => {
   for (const name of ['recordManualFolioPayment', 'recordManualDiningPayment', 'recordCheckoutPayment']) {
     const source = extractFunction(name, name === 'recordManualFolioPayment' ? 'bookingId' : name === 'recordManualDiningPayment' ? 'tableId' : 'bookingId');
