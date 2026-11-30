@@ -5329,16 +5329,18 @@ module.exports = QRCode;
       if (!b) return;
       const idn = document.getElementById("ci-idn").value.trim();
       if (!idn) { toast("Government ID number is mandatory for check-in."); return; }
+      const room = getRoom(b.room);
+      if (room && room.s !== "ready") { toast(`Room ${b.room} is currently ${room.s}. Release it in Housekeeping first.`); return; }
+      const previousState = JSON.stringify(S);
       let g = getGuest(b.g);
       if (g) g.idn = idn; else S.guests.push({ n: b.g, ph: "", em: "", idt: ID_TYPES[0], idn, occ: [], veh: [] });
       b.checkInTime = document.getElementById("ci-time").value || b.checkInTime;
       b.actualCheckInAt = new Date().toISOString();
       b.st = "in";
-      const r = getRoom(b.room);
-      if (r) r.s = "occ";
+      if (room) room.s = "occ";
       addAudit("Check-in", `${b.g} · Room ${b.room} at ${b.checkInTime}`);
-      closeModal();
-      render();
+      if (!(await persistOrRollback(previousState, "Check-in was not saved. Guest, booking and room status were restored."))) { render(); return; }
+      closeModal(); render();
       toast(`${b.g} checked into Room ${b.room}`);
       return;
     }
@@ -5386,43 +5388,47 @@ module.exports = QRCode;
       const l = document.getElementById("fol-ch-lbl").value.trim();
       const a = Number(document.getElementById("fol-ch-amt").value);
       if (!b || !l || !(a > 0)) { toast("Enter a charge description and valid amount."); return; }
+      const previousState = JSON.stringify(S);
+      b.ch = Array.isArray(b.ch) ? b.ch : [];
       b.ch.push({ l, a, c: "ext" });
       addAudit("Folio charge", `${l} · ${fmtMoney(a)} · Room ${b.room}`);
-      render();
-      openFolioModal(b.id);
-      toast("Charge added to folio");
+      if (!(await persistOrRollback(previousState, "Folio charge was not saved. The previous folio was restored."))) { render(); return; }
+      render(); openFolioModal(b.id); toast("Charge added to folio");
       return;
     }
 
     if (act === "folio-discount") {
       const b = getBooking(actEl.dataset.id);
       const dc = Math.max(0, Number(document.getElementById("fol-dc-amt").value) || 0);
-      if (!b) return;
+      if (!b || dc > bookingTotal(b) + bookingPaid(b)) { toast("Enter a valid discount amount."); return; }
+      const previousState = JSON.stringify(S);
       b.dc = dc;
       addAudit("Folio discount", `${fmtMoney(dc)} · Room ${b.room}`);
-      render();
-      openFolioModal(b.id);
-      toast("Discount updated");
+      if (!(await persistOrRollback(previousState, "Folio discount was not saved. The previous folio was restored."))) { render(); return; }
+      render(); openFolioModal(b.id); toast("Discount updated");
       return;
     }
 
     if (act === "extend-stay") { openExtendStayModal(actEl.dataset.id); return; }
     if (act === "submit-extend") {
       const b = getBooking(actEl.dataset.id);
+      if (!b || b.st !== "in") { toast("Only an in-house booking can be extended."); return; }
       const newDate = document.getElementById("ext-date").value;
       const newTime = document.getElementById("ext-time").value || b.checkOutTime;
       const newOut = offsetFromYmd(newDate);
       const extra = newOut - Number(b.out);
-      if (!b || extra < 1) return;
-      const r = getRoom(b.room);
-      const added = extra * (Number(r?.r) || 0);
+      if (extra < 1) { toast("The new departure must be after the current departure."); return; }
+      if (!isRoomFree(b.room, Number(b.out), newOut, b.id)) { toast("The room is already reserved during the requested extension."); return; }
+      const previousState = JSON.stringify(S);
+      const room = getRoom(b.room);
+      const added = extra * (Number(room?.r) || Number(b.roomRate) || 0);
       b.extensionHistory = b.extensionHistory || [];
       b.extensionHistory.push({ from: fmtDate(b.out), to: fmtDate(newOut), nights: extra, added });
       b.out = newOut;
       b.checkOutTime = newTime;
       addAudit("Stay extended", `${b.g} · Room ${b.room} · +${extra} night(s) · ${fmtMoney(added)}`);
-      closeModal();
-      render();
+      if (!(await persistOrRollback(previousState, "Stay extension was not saved. The original departure date was restored."))) { render(); return; }
+      closeModal(); render();
       toast(`Stay extended by ${extra} night(s)`);
       return;
     }
@@ -5721,15 +5727,16 @@ module.exports = QRCode;
 
     if (act === "dining-post-room-go") {
       const b = getBooking(actEl.dataset.id);
-      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
-      if (!b || !t || !t.o.length) return;
-      const sum = t.o.reduce((s, x) => s + x.unit * x.qty, 0);
-      t.o.forEach(x => b.ch.push({ l: `Dining · ${x.name}${x.qty > 1 ? " (x" + x.qty + ")" : ""}`, a: x.unit * x.qty, c: "din" }));
-      S.sales.push({ id: "RP-" + String(Date.now()).slice(-5), t: t.n, guest: b.g, phone: "", items: t.o.map(x => ({ ...x })), a: sum, m: "Posted to Room " + b.room, at: new Date().toISOString(), status: "paid", postedToHotel: true });
-      t.o = [];
+      const table = S.tables.find(x => Number(x.n) === Number(S.activeTable));
+      if (!b || b.st !== "in" || !table || !table.o.length) { toast("Select a checked-in guest and an open dining ticket."); return; }
+      const previousState = JSON.stringify(S);
+      const sum = table.o.reduce((total, item) => total + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
+      table.o.forEach(item => b.ch.push({ l: `Dining · ${item.name}${item.qty > 1 ? " (x" + item.qty + ")" : ""}`, a: item.unit * item.qty, c: "din" }));
+      S.sales.push({ id: "RP-" + String(Date.now()).slice(-5), t: table.n, guest: b.g, phone: "", items: table.o.map(item => ({ ...item })), a: sum, m: "Posted to Room " + b.room, at: new Date().toISOString(), status: "paid", postedToHotel: true });
+      table.o = [];
       addAudit("Dining charged to room", `Room ${b.room} · ${fmtMoney(sum)}`);
-      closeModal();
-      render();
+      if (!(await persistOrRollback(previousState, "Dining charge was not saved. The guest folio and open table ticket were restored."))) { render(); return; }
+      closeModal(); render();
       toast(`Posted ${fmtMoney(sum)} to Room ${b.room}`);
       return;
     }
@@ -6253,18 +6260,20 @@ module.exports = QRCode;
     }
 
     if (act === "save-rest-settings") {
+      const previousState = JSON.stringify(S);
       S.restaurant.name = document.getElementById("rset-name").value.trim() || "The Dining Room";
       S.restaurant.phone = document.getElementById("rset-phone").value.trim();
       S.restaurant.addr = document.getElementById("rset-addr").value.trim();
       addAudit("Settings updated", "Restaurant identity saved");
-      render();
-      toast("Restaurant identity saved");
+      if (!(await persistOrRollback(previousState, "Restaurant settings were not saved. Previous settings were restored."))) { render(); return; }
+      render(); toast("Restaurant identity saved");
       return;
     }
 
     if (act === "save-terms") {
+      const previousState = JSON.stringify(S);
       S.settings.terms = document.getElementById("set-terms").value.trim();
-      saveState();
+      if (!(await persistOrRollback(previousState, "Guest terms were not saved. Previous terms were restored."))) { render(); return; }
       toast("Guest terms saved");
       return;
     }
