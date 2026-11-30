@@ -194,8 +194,19 @@ function announceMatchedPayment(evidence) {
     (evidence.utr ? ", UTR " + String(evidence.utr).split("").join(" ") : "") +
     ". Verify the bank credit before posting.";
   try {
-    if (typeof window !== "undefined" && window.speechSynthesis &&
-        typeof window.SpeechSynthesisUtterance === "function") {
+    const nativeAnnouncer = window.Capacitor?.Plugins?.AureliaNativeActions;
+    if (nativeAnnouncer && typeof nativeAnnouncer.announcePayment === "function") {
+      nativeAnnouncer.announcePayment({ message }).catch(() => {
+        if (window.speechSynthesis && typeof window.SpeechSynthesisUtterance === "function") {
+          const utterance = new window.SpeechSynthesisUtterance(message);
+          utterance.lang = "en-IN";
+          utterance.rate = 0.95;
+          window.speechSynthesis.speak(utterance);
+        } else notify(message);
+      });
+      return;
+    }
+    if (window.speechSynthesis && typeof window.SpeechSynthesisUtterance === "function") {
       const utterance = new window.SpeechSynthesisUtterance(message);
       utterance.lang = "en-IN";
       utterance.rate = 0.95;
@@ -451,7 +462,7 @@ function renderControls() {
     '<section class="au-panel"><span class="au-kicker">ANDROID OBSERVER</span><h3>Incoming notification evidence</h3>' +
     '<p class="au-copy">' + esc(observerState) + '</p><p class="au-muted">' + esc(observerTime) + '</p>' +
     '<button class="au-secondary au-wide" type="button" data-upi-action="notification-settings">Enable / manage notification access</button>' +
-    '<div class="au-warning">Observer access is optional and sensitive. It may inspect allowlisted payment and message-notification previews. No SMS-read permission is requested. Evidence is persisted only while the encrypted PMS store is unlocked.</div>' +
+    '<div class="au-warning">Observer access is optional and sensitive. Aurelia reads only allowlisted bank and UPI app payment notifications; messaging apps and SMS inbox access are excluded. Matched folio alerts are announced aloud when Android text-to-speech is available. Evidence is persisted only while the encrypted PMS store is unlocked.</div>' +
     '</section></div>' +
     '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">STORAGE</span><h3>' + (repository.isNative ? "Encrypted local repository" : "Preview storage") + '</h3></div>' +
     badge(repository.isNative ? "NATIVE" : "PREVIEW") + '</div>' +
