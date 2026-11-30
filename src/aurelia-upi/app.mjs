@@ -17,6 +17,7 @@ import {
   markCustomerPaid
 } from "./domain.mjs";
 import { createAureliaUPIRepository } from "./repository.mjs";
+import { persistSessionChanges as persistSessionChangesTransaction } from "./session-persistence.mjs";
 
 const repository = createAureliaUPIRepository();
 const state = {
@@ -68,6 +69,22 @@ const statusLabel = status => ({
   CONFIRMED: "Confirmed", EXPIRED: "Expired", CANCELLED: "Cancelled", REJECTED: "Rejected"
 }[status] || status);
 const badge = status => '<span class="au-badge au-' + esc(String(status || "").toLowerCase()) + '">' + esc(statusLabel(status)) + '</span>';
+
+async function persistSessionChanges(previousSessions, nextSessions, eventType) {
+  try {
+    const changed = await persistSessionChangesTransaction(
+      previousSessions,
+      nextSessions,
+      (session, changeType) => repository.saveSession(session, changeType),
+      eventType
+    );
+    state.storageError = "";
+    return changed;
+  } catch (error) {
+    state.storageError = error?.message || "Aurelia UPI queue persistence failed.";
+    throw error;
+  }
+}
 
 function audit(action, detail) {
   const entry = {
