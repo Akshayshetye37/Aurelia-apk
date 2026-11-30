@@ -49,6 +49,15 @@ test('legacy bookings receive a one-time rate snapshot during normalization', ()
   assert.match(html, /roomRate: Number\.isFinite\(Number\(b\.roomRate\)\)[\s\S]*?S\.rooms\.find\(room => String\(room\.n\) === String\(b\.room\)\)/);
 });
 
+test('legacy booking and dining collections are normalized before folio and ticket operations', () => {
+  assert.match(html, /ch: Array\.isArray\(b\.ch\) \? b\.ch : \[\]/);
+  assert.match(html, /pays: Array\.isArray\(b\.pays\) \? b\.pays : \[\]/);
+  assert.match(html, /extensionHistory: Array\.isArray\(b\.extensionHistory\) \? b\.extensionHistory : \[\]/);
+  assert.match(html, /S\.tables = S\.tables\.map\(table => Object\.assign\([\s\S]*?o: Array\.isArray\(table\.o\) \? table\.o : \[\]/);
+  const postRoom = actionBlock('if (act === "dining-post-room-go")', 'if (act === "dining-upi-settle")');
+  assert.match(postRoom, /b\.ch = Array\.isArray\(b\.ch\) \? b\.ch : \[\]/);
+});
+
 test('room edits reject duplicate room numbers and room changes are committed before success', () => {
   const block = actionBlock('if (act === "room-save")', '/* Dining Actions */');
   assert.match(block, /S\.rooms\.some\(room => String\(room\.n\) === String\(n\) && String\(room\.n\) !== String\(orig \|\| ""\)\)/);
