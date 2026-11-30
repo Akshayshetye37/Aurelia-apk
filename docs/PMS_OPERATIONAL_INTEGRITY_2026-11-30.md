@@ -10,12 +10,13 @@ The branch is based on the native SQLCipher/device-credential foundation in `fea
 
 - Native Android PMS workspace reads and writes use the authenticated SQLCipher plugin and versioned workspace writes. Native persistence failures do not fall back to browser storage.
 - Room nightly rates are snapshotted onto new bookings. Legacy bookings without a snapshot receive the current room rate during first normalization; the original historic negotiated rate cannot be reconstructed if it was never stored.
-- Room identifiers are unique on create and edit.
-- Reservation, room, check-in, checkout, stay extension, folio payment, folio charge/discount, dining settlement, dining-to-room posting, dining ticket, table, menu and settings mutations wait for persistence and restore the previous in-memory state if the save fails.
+- Room identifiers are unique on create and edit. Rooms with booking history cannot be renamed or deleted; room renames preserve dining table links, and linked rooms cannot be deleted.
+- Reservation, room, check-in, checkout, stay extension, folio payment, folio charge/discount, dining settlement, dining-to-room posting, dining ticket, table, menu, dining room-link and settings mutations wait for persistence and restore the previous in-memory state if the save fails. Check-in only accepts a confirmed reservation; dining tables with sales history cannot be deleted.
 - Guest profile changes and linked booking-name updates, housekeeping status changes, inventory opening stock/purchases/issues/removal, and expense record/void actions also wait for persistence and roll back on failure.
+- Manual bank references are validated and duplicate UTRs are rejected across active/cancelled folios, dining sales and the financial ledger. Dining sale IDs use the workspace sequence rather than a short timestamp suffix.
 - Stock-linked dining lines record their inventory item identity. Quantity increases consume stock; quantity decreases return stock; negative inventory is rejected and compensating movements are recorded.
 - Dashboard occupancy counts distinct occupied rooms.
-- Health Check validates room and booking identities, overlapping active reservations, orphan room references, room rates, folio values, inventory quantities, dining ticket lines and persisted legacy API secrets.
+- Health Check validates room and booking identities, overlapping active reservations, orphan room references, housekeeping/occupancy status, room rates, folio values, duplicate dining sale IDs, orphan dining room links, inventory quantities, dining ticket lines and persisted legacy API secrets.
 - Legacy booking API bearer credentials are removed from the PMS settings object and are not sent as browser Authorization headers.
 
 ## Migration and compatibility limits
@@ -27,6 +28,13 @@ The branch is based on the native SQLCipher/device-credential foundation in `fea
 - The booking API integration is an HTTPS data-export endpoint without a browser-stored bearer token. Private endpoints must enforce authorization at a trusted server boundary.
 - Browser preview continues to use browser persistence and is not equivalent to native SQLCipher storage.
 
-## Verification still required
+## CI verification
 
-CI must pass for this follow-up, including repository contract tests, web bundle preparation, dependency audit and Java-only Android compilation. A physical Android device must still qualify device-credential unlock, fresh installation, legacy migration, app restart, room/booking/folio/dining workflows, backup restore and failure rollback before production release. Java compilation does not prove device runtime behavior.
+- Node contract tests: 219 passed, 0 failed — run 46402170522.
+- Web bundle preparation: passed in the Node workflow.
+- Android project generation, native template application, Capacitor sync and Gradle Java compilation: passed — run 46402170518. No APK was assembled.
+- Dependency security audit: passed — run 46402170577.
+
+## Device qualification still required
+
+A physical Android device must still qualify device-credential unlock, fresh installation, legacy migration, app restart, room/booking/folio/dining workflows, backup restore and failure rollback before production release. CI Java compilation does not prove device runtime behavior.
