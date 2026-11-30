@@ -20,6 +20,7 @@ The branch is based on the native SQLCipher/device-credential foundation in `fea
 ## Migration and compatibility limits
 
 - Existing encrypted SQLCipher data is never overwritten by a new key or empty database. If the previous PIN/recovery-key envelope cannot be opened through an already-configured legacy biometric migration path, startup must remain blocked and the original database must be preserved. The new unlock flow does not reintroduce the rejected Aurelia PIN/recovery-key UX.
+- The current backup keyset and SQLCipher DEK are device-bound. SAF backup/restore is same-device only; loss of the original device does not currently have a qualified cross-device decryption/recovery path. Do not represent these backups as recoverable on a replacement phone.
 - Legacy bookings that never stored their negotiated rate are snapshotted using the room's current rate at migration time. That prevents future repricing, but cannot restore an unknown historic rate.
 - Existing dining ticket rows that predate the stock-item identity marker cannot be safely treated as inventory-linked without an operator reconciliation; only newly stock-linked ticket lines receive automatic stock reversal.
 - The booking API integration is an HTTPS data-export endpoint without a browser-stored bearer token. Private endpoints must enforce authorization at a trusted server boundary.
