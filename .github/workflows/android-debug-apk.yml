@@ -86,12 +86,12 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
           CERT_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK" 2>&1 || true)"
-          printf '%s\\n' "$CERT_OUTPUT"
-          SHA1="$(printf '%s\\n' "$CERT_OUTPUT" | sed -nE 's/.*SHA-1 digest:[[:space:]]*//p' | head -n 1)"
+          printf '%s\n' "$CERT_OUTPUT"
+          SHA1="$(printf '%s\n' "$CERT_OUTPUT" | sed -nE 's/.*SHA-1 digest:[[:space:]]*//p' | head -n 1)"
           if [[ -z "$SHA1" ]]; then
             CERT_OUTPUT="$(keytool -printcert -jarfile "$APK" 2>&1)"
-            printf '%s\\n' "$CERT_OUTPUT"
-            SHA1="$(printf '%s\\n' "$CERT_OUTPUT" | sed -nE 's/.*SHA1:[[:space:]]*//p' | head -n 1)"
+            printf '%s\n' "$CERT_OUTPUT"
+            SHA1="$(printf '%s\n' "$CERT_OUTPUT" | sed -nE 's/.*SHA1:[[:space:]]*//p' | head -n 1)"
           fi
           test -n "$SHA1"
           echo "APK signer SHA-1: $SHA1"
