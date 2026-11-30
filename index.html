@@ -6162,6 +6162,7 @@ module.exports = QRCode;
       const idx = Number(actEl.dataset.idx);
       const n = document.getElementById("gp-n").value.trim();
       if (!n) { toast("Guest name is required."); return; }
+      if (idx >= 0 && !S.guests[idx]) { toast("This guest profile no longer exists."); return; }
       const previousState = JSON.stringify(S);
       const rec = {
         n,
@@ -6174,7 +6175,6 @@ module.exports = QRCode;
         imgKey: idx >= 0 ? (S.guests[idx].imgKey || "") : ""
       };
       if (idx >= 0) {
-        if (!S.guests[idx]) return;
         const oldName = S.guests[idx].n;
         S.guests[idx] = rec;
         if (oldName !== n) S.bookings.forEach(booking => { if (booking.g === oldName) booking.g = n; });
@@ -6271,8 +6271,8 @@ module.exports = QRCode;
       const idx = Number(actEl.dataset.idx);
       const item = S.inventory[idx];
       if (!item) return;
-      const referencedByTicket = S.tables.some(table => (table.o || []).some(line => line.stockItem === item.n));
-      const referencedBySale = S.sales.some(sale => (sale.items || []).some(line => line.stockItem === item.n));
+      const referencedByTicket = S.tables.some(table => (table.o || []).some(line => line.stockItem === item.n || line.name === item.n));
+      const referencedBySale = S.sales.some(sale => (sale.items || []).some(line => line.stockItem === item.n || line.name === item.n));
       const hasMovementHistory = S.stockLedger.some(row => row.item === item.n && Number(row.delta) !== 0);
       if (Number(item.q) > 0 || referencedByTicket || referencedBySale || hasMovementHistory) {
         toast("This stock item has quantity or transaction history. Keep it in inventory so dining and stock records remain auditable.");
