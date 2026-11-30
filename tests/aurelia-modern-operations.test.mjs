@@ -125,3 +125,13 @@ test('property logo is validated, persisted in property settings and rendered in
   assert.match(html, /image\/png.*image\/jpeg.*image\/webp/);
 });
 
+
+test('notification payments match active folios, require explicit verification and announce the matched guest', async () => {
+  assert.match(upi, /matchEvidenceToFolios/);
+  assert.match(upi, /FOLIO_MATCHED_PENDING/);
+  assert.match(upi, /confirmFolioEvidence/);
+  assert.match(upi, /announceMatchedPayment/);
+  assert.match(upi, /Verify bank credit and post to matched folio/);
+  assert.match(html, /applyNotificationFolioPayment/);
+  assert.match(html, /AURELIA-NOTIFICATION:/);
+});
