@@ -2614,7 +2614,10 @@ module.exports = QRCode;
     S.financialLedger = collapseDuplicateCancellationJournals(S.financialLedger);
     S.bookings = S.bookings.map(b => Object.assign({ oc: [], veh: [] }, b, {
       oc: Array.isArray(b.oc) ? b.oc : [],
-      veh: Array.isArray(b.veh) ? b.veh : []
+      veh: Array.isArray(b.veh) ? b.veh : [],
+      roomRate: Number.isFinite(Number(b.roomRate)) && Number(b.roomRate) > 0
+        ? Number(b.roomRate)
+        : Math.max(0, Number(S.rooms.find(room => String(room.n) === String(b.room))?.r) || 0)
     }));
     S.guests = S.guests.filter(g => g && typeof g === "object").map(g => Object.assign({ occ: [], veh: [] }, g, {
       occ: Array.isArray(g.occ) ? g.occ : [],
@@ -2966,6 +2969,19 @@ module.exports = QRCode;
     return true;
   }
 
+  async function persistOrRollback(previousState, failureMessage) {
+    if (await saveState()) return true;
+    try {
+      normalizeLoadedState(JSON.parse(previousState));
+    } catch (rollbackError) {
+      persistenceLoadBlocked = true;
+      setPersistenceState("unavailable", "SAVE FAILED — the previous in-memory state could not be restored safely. Stop editing and restore a verified backup.");
+      console.error("PMS mutation rollback failed", rollbackError);
+    }
+    toast(failureMessage || "NOT SAVED — the change was rolled back in memory. Existing saved records were preserved.");
+    return false;
+  }
+
   /* Core Calculations */
   const cur = () => (S.settings && S.settings.cur) || "₹";
   const fmtMoney = n => cur() + Math.round(Number(n) || 0).toLocaleString("en-IN");
@@ -2985,7 +3001,14 @@ module.exports = QRCode;
   }
   const getGuest = name => S.guests.find(g => String(g.n || "").toLowerCase() === String(name || "").toLowerCase());
   const nightsOf = b => Math.max(1, Number(b.out) - Number(b.in));
-  const roomSubtotal = b => nightsOf(b) * (Number((getRoom(b.room) || {}).r) || 0);
+  function roomSubtotalForBooking(booking, currentRoomRate) {
+    const snapshotRate = Number(booking && booking.roomRate);
+    const rate = Number.isFinite(snapshotRate) && snapshotRate > 0
+      ? snapshotRate
+      : Math.max(0, Number(currentRoomRate) || 0);
+    return Math.max(1, Number(booking.out) - Number(booking.in)) * rate;
+  }
+  const roomSubtotal = b => roomSubtotalForBooking(b, (getRoom(b.room) || {}).r);
   const chargesSubtotal = b => (b.ch || []).reduce((s, x) => s + (Number(x.a) || 0), 0);
   const bookingTotal = b => Math.max(0, roomSubtotal(b) + chargesSubtotal(b) - (Number(b.dc) || 0));
   const bookingPaid = b => (b.pays || []).reduce((s, x) => s + (Number(x.a) || 0), 0);
@@ -5092,6 +5115,7 @@ module.exports = QRCode;
       if (advance > 0 && !advanceReference) { toast("Enter the UPI UTR / bank reference for this advance."); return; }
       if (occupants.some(x => !x.n || !x.idn)) { toast("Each additional occupant needs a name and government ID number."); return; }
       if (vehicles.some(x => !x.ty || !x.reg)) { toast("Each vehicle needs a type and registration number."); return; }
+      const previousState = JSON.stringify(S);
       let g = getGuest(name);
       if (!g) { S.guests.push({ n: name, ph: phone, em: "", idt, idn, occ: occupants, veh: vehicles }); }
       else {
@@ -5110,11 +5134,12 @@ module.exports = QRCode;
         advanceRemaining = Math.round((advanceRemaining - share) * 100) / 100;
         const pays = share > 0 ? [{ a: share, m: "Aurelia UPI Advance", r: advanceReference || ("ADV-" + groupId), at: new Date().toISOString() }] : [];
         const createdAt = new Date().toISOString();
-        const nb = { id: ++S.nextId, groupId, groupLead: index === 0, createdAt, g: name, room: roomNum, in: a, out: z, st: "res", checkInTime: tin, checkOutTime: tout, dc: 0, ch: [], pays, oc: occupants, veh: vehicles, extensionHistory: [] };
+        const nb = { id: ++S.nextId, groupId, groupLead: index === 0, createdAt, g: name, room: roomNum, roomRate: Math.max(0, Number(getRoom(roomNum)?.r) || 0), in: a, out: z, st: "res", checkInTime: tin, checkOutTime: tout, dc: 0, ch: [], pays, oc: occupants, veh: vehicles, extensionHistory: [] };
         S.bookings.unshift(nb);
       });
       if (advance > 0) S.todayRevenue += advance;
       addAudit("Reservation group confirmed", `${name} · ${selectedRooms.length} room(s): ${selectedRooms.join(", ")} · Advance ${fmtMoney(advance)} · ${fmtDate(a)} – ${fmtDate(z)}`);
+      if (!(await persistOrRollback(previousState, "Reservation was not saved. The previous PMS records were restored."))) { render(); return; }
       closeModal();
       S.tab = "stays";
       S.stayFilter = "res";
@@ -5427,8 +5452,12 @@ module.exports = QRCode;
       const t = document.getElementById("rm-type").value.trim();
       const rate = Number(document.getElementById("rm-rate").value);
       if (!n || !t || !(rate > 0)) { toast("Enter room number, type, and nightly rate."); return; }
+      if (S.rooms.some(room => String(room.n) === String(n) && String(room.n) !== String(orig || ""))) {
+        toast("Room " + n + " already exists. Room numbers must be unique.");
+        return;
+      }
+      const previousState = JSON.stringify(S);
       if (!orig) {
-        if (getRoom(n)) { toast("Room " + n + " already exists."); return; }
         S.rooms.push({ n, t, r: rate, s: "ready" });
         addAudit("Room added", `Room ${n} · ${t}`);
       } else {
@@ -5441,6 +5470,7 @@ module.exports = QRCode;
           addAudit("Room updated", `Room ${n}`);
         }
       }
+      if (!(await persistOrRollback(previousState, "Room changes were not saved. The previous room and booking records were restored."))) { render(); return; }
       closeModal();
       render();
       toast("Chamber saved");
@@ -5450,8 +5480,10 @@ module.exports = QRCode;
     if (act === "room-del") {
       const num = actEl.dataset.room;
       if (S.bookings.some(b => String(b.room) === String(num) && b.st !== "done")) { toast("Room has active bookings."); return; }
+      const previousState = JSON.stringify(S);
       S.rooms = S.rooms.filter(r => String(r.n) !== String(num));
       addAudit("Room removed", `Room ${num}`);
+      if (!(await persistOrRollback(previousState, "Room removal was not saved. The previous records were restored."))) { render(); return; }
       closeModal();
       render();
       toast("Chamber removed");
