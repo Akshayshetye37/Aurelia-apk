@@ -3555,7 +3555,8 @@ module.exports = QRCode;
     home() {
       const inHouse = S.bookings.filter(b => b.st === "in");
       const activeRooms = S.rooms.filter(r => r.s !== "out");
-      const occPct = activeRooms.length ? Math.round((inHouse.length / activeRooms.length) * 100) : 0;
+      const occupiedRoomNumbers = new Set(inHouse.map(booking => String(booking.room)).filter(roomNum => activeRooms.some(room => String(room.n) === roomNum)));
+      const occPct = activeRooms.length ? Math.round((occupiedRoomNumbers.size / activeRooms.length) * 100) : 0;
       const arriving = S.bookings.filter(b => b.st === "res" && Number(b.in) <= 0);
       const departing = S.bookings.filter(b => b.st === "in" && Number(b.out) <= 0);
       const lowStock = S.inventory.filter(x => Number(x.q) <= Number(x.ro));
@@ -5409,7 +5410,7 @@ module.exports = QRCode;
     if (act === "folio-discount") {
       const b = getBooking(actEl.dataset.id);
       const dc = Math.max(0, Number(document.getElementById("fol-dc-amt").value) || 0);
-      if (!b || dc > bookingTotal(b) + bookingPaid(b)) { toast("Enter a valid discount amount."); return; }
+      if (!b || dc > bookingTotal(b) + (Number(b.dc) || 0) + 0.009) { toast("Discount cannot exceed the room and charge subtotal."); return; }
       const previousState = JSON.stringify(S);
       b.dc = dc;
       addAudit("Folio discount", `${fmtMoney(dc)} · Room ${b.room}`);
@@ -5430,7 +5431,7 @@ module.exports = QRCode;
       if (!isRoomFree(b.room, Number(b.out), newOut, b.id)) { toast("The room is already reserved during the requested extension."); return; }
       const previousState = JSON.stringify(S);
       const room = getRoom(b.room);
-      const added = extra * (Number(room?.r) || Number(b.roomRate) || 0);
+      const added = extra * (Number(b.roomRate) || Number(room?.r) || 0);
       b.extensionHistory = b.extensionHistory || [];
       b.extensionHistory.push({ from: fmtDate(b.out), to: fmtDate(newOut), nights: extra, added });
       b.out = newOut;
