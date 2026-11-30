@@ -1,0 +1,189 @@
+package com.aurelia.pms;
+
+import android.app.Activity;
+import android.content.Context;
+
+import androidx.credentials.ClearCredentialStateRequest;
+import androidx.credentials.Credential;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.ClearCredentialException;
+import androidx.credentials.exceptions.GetCredentialException;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException;
+import com.google.firebase.auth.AuthCredential;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.auth.GoogleAuthProvider;
+
+/**
+ * Google-only identity bridge for Google Mode.
+ *
+ * Local Mode never requires this plugin. Google ID tokens are exchanged
+ * directly with Firebase Auth and are never returned to the WebView or stored
+ * in browser state. No phone/email OTP or Aurelia password flow exists here.
+ */
+@CapacitorPlugin(name = "AureliaGoogleIdentity")
+public final class AureliaGoogleIdentityPlugin extends Plugin {
+  private static JSObject userPayload(FirebaseUser user) {
+    JSObject result = new JSObject();
+    result.put("available", true);
+    result.put("signedIn", user != null);
+    if (user != null) {
+      result.put("email", user.getEmail() == null ? "" : user.getEmail());
+      result.put("displayName", user.getDisplayName() == null ? "" : user.getDisplayName());
+    }
+    return result;
+  }
+
+  @PluginMethod
+  public void getCurrentUser(PluginCall call) {
+    try {
+      call.resolve(userPayload(FirebaseAuth.getInstance().getCurrentUser()));
+    } catch (Exception error) {
+      JSObject result = new JSObject();
+      result.put("available", false);
+      result.put("signedIn", false);
+      call.resolve(result);
+    }
+  }
+
+  @PluginMethod
+  public void signIn(PluginCall call) {
+    final Activity activity = getActivity();
+    final Context context = getContext();
+    if (activity == null || context == null) {
+      call.reject("Google sign-in is unavailable in the current Android activity.");
+      return;
+    }
+
+    final CredentialManager credentialManager;
+    final GetCredentialRequest request;
+    try {
+      credentialManager = CredentialManager.create(context);
+      String webClientId = context.getString(R.string.default_web_client_id);
+      if (webClientId == null || webClientId.trim().isEmpty()) {
+        call.reject("Google sign-in is not configured for this Android build.");
+        return;
+      }
+      GetGoogleIdOption googleOption = new GetGoogleIdOption.Builder()
+          .setServerClientId(webClientId)
+          .setFilterByAuthorizedAccounts(false)
+          .setAutoSelectEnabled(false)
+          .build();
+      request = new GetCredentialRequest.Builder()
+          .addCredentialOption(googleOption)
+          .build();
+    } catch (Exception configurationError) {
+      call.reject("Google sign-in is not configured for this Android build.");
+      return;
+    }
+
+    credentialManager.getCredentialAsync(
+        activity,
+        request,
+        null,
+        activity.getMainExecutor(),
+        new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+          @Override
+          public void onResult(GetCredentialResponse response) {
+            try {
+              Credential credential = response.getCredential();
+              if (!(credential instanceof CustomCredential)
+                  || !GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
+                call.reject("Google did not return a supported sign-in credential.");
+                return;
+              }
+
+              GoogleIdTokenCredential googleToken =
+                  GoogleIdTokenCredential.createFrom(((CustomCredential) credential).getData());
+              String idToken = googleToken.getIdToken();
+              if (idToken == null || idToken.isEmpty()) {
+                call.reject("Google returned an empty identity token.");
+                return;
+              }
+
+              AuthCredential firebaseCredential = GoogleAuthProvider.getCredential(idToken, null);
+              FirebaseAuth.getInstance().signInWithCredential(firebaseCredential)
+                  .addOnCompleteListener(activity, task -> {
+                    if (!task.isSuccessful()) {
+                      // Never log or return the Google ID token or Firebase credential.
+                      call.reject("Google account verification failed. Check that Google sign-in is enabled for the Aurelia Firebase project.");
+                      return;
+                    }
+                    FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+                    if (user == null || user.getUid() == null || user.getUid().isEmpty()) {
+                      FirebaseAuth.getInstance().signOut();
+                      call.reject("Firebase did not return a verified Google account.");
+                      return;
+                    }
+                    call.resolve(userPayload(user));
+                  });
+            } catch (GoogleIdTokenParsingException | IllegalStateException error) {
+              call.reject("Google returned an invalid sign-in credential.");
+            } catch (Exception error) {
+              call.reject("Google sign-in could not be completed.");
+            }
+          }
+
+          @Override
+          public void onError(GetCredentialException error) {
+            // Credential cancellation and provider failures are intentionally
+            // represented as a generic non-sensitive message.
+            call.reject("Google sign-in was cancelled or no Google account is available.");
+          }
+        });
+  }
+
+  @PluginMethod
+  public void signOut(PluginCall call) {
+    try {
+      FirebaseAuth.getInstance().signOut();
+    } catch (Exception error) {
+      call.reject("Could not sign out of the Google account.");
+      return;
+    }
+
+    Activity activity = getActivity();
+    if (activity == null) {
+      call.resolve(userPayload(null));
+      return;
+    }
+
+    try {
+      CredentialManager.create(getContext()).clearCredentialStateAsync(
+          new ClearCredentialStateRequest(),
+          null,
+          activity.getMainExecutor(),
+          new CredentialManagerCallback<Void, ClearCredentialException>() {
+            @Override
+            public void onResult(Void result) {
+              call.resolve(userPayload(null));
+            }
+
+            @Override
+            public void onError(ClearCredentialException error) {
+              // Firebase Auth is already signed out. A provider cache clear
+              // failure must not restore the authenticated Firebase session.
+              JSObject result = userPayload(null);
+              result.put("credentialStateCleared", false);
+              call.resolve(result);
+            }
+          });
+    } catch (Exception error) {
+      JSObject result = userPayload(null);
+      result.put("credentialStateCleared", false);
+      call.resolve(result);
+    }
+  }
+}
