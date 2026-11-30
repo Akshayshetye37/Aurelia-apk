@@ -740,7 +740,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   }
 
   private static JSONObject readUpiEvidence(SQLiteDatabase db,String id) throws Exception {
-    try(Cursor c=db.rawQuery("SELECT evidence_id,source_package,amount_paise,utr,sender_vpa,raw_text,received_at,fingerprint,status,review_note,reviewed_by,reviewed_at,created_at,updated_at FROM aurelia_upi_evidence WHERE evidence_id=?",new String[]{id})) {
+    try(Cursor c=db.rawQuery("SELECT evidence_id,source_package,amount_paise,utr,sender_vpa,raw_text,received_at,fingerprint,status,review_note,reviewed_by,reviewed_at,created_at,updated_at,sender_name FROM aurelia_upi_evidence WHERE evidence_id=?",new String[]{id})) {
       if(!c.moveToFirst())return null;return upiEvidenceRow(c);
     }
   }
