@@ -731,36 +731,54 @@ async function confirmFolioEvidence(id) {
     throw new Error("Confirm that you checked the credit in the receiving bank account.");
   }
   if (!repository.isNative) throw new Error("Unlock native encrypted PMS storage before posting a payment.");
-  const activeFolios = (context?.getBookings?.() || []).filter(row => row?.id && Number.isSafeInteger(Number(row.balancePaise)) && Number(row.balancePaise) > 0);
-  const liveMatch = matchEvidenceToFolios(evidence, activeFolios);
-  if (liveMatch.decision !== "FOLIO_MATCHED_PENDING" || String(liveMatch.folio?.id) !== String(evidence.bookingId)) {
-    throw new Error("The sender does not resolve to exactly one current active folio. Refresh and allocate manually; no payment was posted.");
-  }
-  const folio = liveMatch.folio;
   const amountPaise = Number(evidence.amountPaise);
-  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0 || amountPaise > Number(folio.balancePaise)) {
-    throw new Error("The detected payment amount is invalid or exceeds the current folio balance.");
-  }
   const utr = String(document.getElementById("au-utr-" + id)?.value || evidence.utr || "").trim().toUpperCase();
+  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new Error("The detected payment amount is invalid.");
   if (!/^[A-Z0-9]{8,30}$/.test(utr)) throw new Error("A valid bank UTR / RRN is required to prevent duplicate settlement.");
   if (state.payments.some(row => row.evidenceId !== id && String(row.transactionReference || "").toUpperCase() === utr)) {
     throw new Error("This UTR is already linked to another payment, including reversed or pending records.");
   }
-  if (state.evidence.some(row => row.id !== id && String(row.utr || "").toUpperCase() === utr)) {
-    throw new Error("This UTR already exists in another evidence record.");
+  if (state.evidence.some(row => row.id !== id && String(row.utr || "").toUpperCase() === utr &&
+      ![row.status, row.matchDecision].includes("DUPLICATE"))) {
+    throw new Error("This UTR already exists in another non-duplicate evidence record.");
   }
 
   const paymentId = "notification_payment_" + id;
   const existing = state.payments.find(row => row.id === paymentId);
-  if (existing && (String(existing.bookingId) !== String(folio.id) || Number(existing.amountPaise) !== amountPaise ||
+  if (existing && (String(existing.bookingId) !== String(evidence.bookingId) || Number(existing.amountPaise) !== amountPaise ||
       String(existing.transactionReference || "").toUpperCase() !== utr)) {
     throw new Error("A prior interrupted payment attempt has different immutable details. Stop and reconcile it; do not overwrite it.");
   }
   if (existing?.status === "REVERSED") throw new Error("This notification payment was reversed in the PMS ledger and cannot be posted again.");
+
+  const alreadyInFolio = context?.hasNotificationFolioPayment?.(String(evidence.bookingId), id, amountPaise, utr) === true;
+  if (alreadyInFolio && !existing) throw new Error("A folio payment exists without its durable pending record. Stop for manual reconciliation.");
+  if (existing?.status === "APPLIED_TO_PMS" && !alreadyInFolio) {
+    throw new Error("The payment record says applied, but the matching PMS ledger entry is missing. Stop for manual reconciliation.");
+  }
+  let folio;
+  if (alreadyInFolio) {
+    folio = { id: evidence.bookingId, guestName: existing.guestName, room: existing.room || "" };
+  } else {
+    const activeFolios = (context?.getBookings?.() || []).filter(row => row?.id && Number.isSafeInteger(Number(row.balancePaise)) && Number(row.balancePaise) > 0);
+    const liveMatch = matchEvidenceToFolios(evidence, activeFolios);
+    if (liveMatch.decision !== "FOLIO_MATCHED_PENDING" || String(liveMatch.folio?.id) !== String(evidence.bookingId)) {
+      throw new Error("The sender does not resolve to exactly one current active folio. Refresh and allocate manually; no payment was posted.");
+    }
+    folio = liveMatch.folio;
+    if (existing && (String(existing.guestName || "") !== String(folio.guestName || "") || String(existing.room || "") !== String(folio.room || ""))) {
+      throw new Error("The active folio identity changed since this payment was prepared. Manual reconciliation is required.");
+    }
+    if (amountPaise > Number(folio.balancePaise)) throw new Error("The detected payment exceeds the current folio balance.");
+  }
+  if (existing && !["PENDING_VERIFICATION", "APPLIED_TO_PMS"].includes(existing.status)) {
+    throw new Error("This notification payment is in an unsupported state and requires manual reconciliation.");
+  }
   const payment = {
     ...(existing || {}), id: paymentId, evidenceId: id, bookingId: String(folio.id),
     guestName: folio.guestName, room: folio.room || "", amountPaise,
-    currency: "INR", rail: "AURELIA_UPI", status: "PENDING_VERIFICATION",
+    currency: "INR", rail: "AURELIA_UPI",
+    status: alreadyInFolio && existing?.status === "APPLIED_TO_PMS" ? "APPLIED_TO_PMS" : "PENDING_VERIFICATION",
     transactionReference: utr, senderVpa: evidence.senderVpa || null,
     manualVerified: true, confirmedAt: existing?.confirmedAt || new Date().toISOString(),
     postingStartedAt: existing?.postingStartedAt || new Date().toISOString()
@@ -768,7 +786,9 @@ async function confirmFolioEvidence(id) {
 
   // Durable saga: write the idempotency key and immutable transaction details first.
   // If the app stops after the PMS write, the same evidence can safely resume this exact posting.
-  await repository.savePayment(payment, "AURELIA_UPI_NOTIFICATION_FOLIO_PAYMENT_PENDING");
+  if (!alreadyInFolio || existing?.status !== "APPLIED_TO_PMS") {
+    await repository.savePayment(payment, "AURELIA_UPI_NOTIFICATION_FOLIO_PAYMENT_PENDING");
+  }
   state.payments = existing ? state.payments.map(row => row.id === paymentId ? payment : row) : [payment, ...state.payments];
   await context.applyNotificationFolioPayment(String(folio.id), amountPaise, utr, id);
 
