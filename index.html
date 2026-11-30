@@ -2420,6 +2420,28 @@ module.exports = QRCode;
 
   /* Helpers */
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function escModalText(value) {
+    const input = String(value == null ? "" : value);
+    let output = "";
+    for (let i = 0; i < input.length; i++) {
+      const character = input[i];
+      if (character === "&") {
+        const end = input.indexOf(";", i + 1);
+        const token = end > i && end - i <= 12 ? input.slice(i + 1, end) : "";
+        if (token && /^(?:amp|lt|gt|quot|apos|#39|#\d{1,7}|#x[0-9a-f]{1,6})$/i.test(token)) {
+          output += input.slice(i, end + 1);
+          i = end;
+          continue;
+        }
+        output += "&amp;";
+      } else if (character === "<") output += "&lt;";
+      else if (character === ">") output += "&gt;";
+      else if (character === '"') output += "&quot;";
+      else if (character === "'") output += "&#39;";
+      else output += character;
+    }
+    return output;
+  }
   const jsArg=value=>esc(JSON.stringify(String(value==null?"":value)));
   const IST_TZ = "Asia/Kolkata";
   const istDateParts = (date = new Date()) => {
@@ -3374,7 +3396,7 @@ module.exports = QRCode;
     panel.classList.toggle("cancellation-modal", options.modalClass === "cancellation-modal");
     panel.innerHTML =
       '<div class="modal-head no-print">' +
-        '<div><h2>' + esc(title) + '</h2>' + (subtitle ? '<div class="muted" style="margin-top:3px">' + subtitle + '</div>' : '') + '</div>' +
+        '<div><h2>' + esc(title) + '</h2>' + (subtitle ? '<div class="muted" style="margin-top:3px">' + escModalText(subtitle) + '</div>' : '') + '</div>' +
         '<button class="modal-close" type="button" data-action="close-modal" aria-label="Close">✕</button>' +
       '</div>' +
       bodyHtml;
@@ -4950,9 +4972,9 @@ module.exports = QRCode;
       </div>
 
       ${!rateVerified
-        ? `<div class="card card-tight" style="margin-bottom:12px;border:1px solid var(--gold)"><strong>Historical room rate needs verification</strong><p class="muted">The original negotiated nightly rate is missing. Today's room rate will not be substituted. Payment posting, invoices and checkout remain blocked until you verify the original booking rate.</p><button class="btn full emerald" type="button" data-action="legacy-rate-review" data-id="${b.id}">Verify Historical Rate</button></div>`
+        ? `<div class="card card-tight" style="margin-bottom:12px;border:1px solid var(--gold)"><strong>Historical room rate needs verification</strong><p class="muted">The original negotiated nightly rate is missing. Today's room rate will not be substituted. Payment posting, invoices and checkout remain blocked until you verify the original booking rate.</p><button class="btn full emerald" type="button" data-action="legacy-rate-review" data-id="${esc(b.id)}">Verify Historical Rate</button></div>`
         : due > 0
-          ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${b.id}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${b.id}">Cash / Bank transfer</button></div>`
+          ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${esc(b.id)}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${esc(b.id)}">Cash / Bank transfer</button></div>`
           : `<div class="tag ready" style="margin-bottom:12px">PAID IN FULL</div>`}
 
       <div class="grid g2" style="margin-bottom:12px">
@@ -4960,14 +4982,14 @@ module.exports = QRCode;
           <div class="dim" style="margin-bottom:6px">Add Extra Charge</div>
           <div class="stack" style="gap:8px">
             <input id="fol-ch-lbl" placeholder="e.g. Spa, Laundry" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)">
-            <div class="row"><input id="fol-ch-amt" type="number" min="1" placeholder="Amount" style="flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)"><button class="btn sm ghost" type="button" data-action="folio-add-charge" data-id="${b.id}">Add</button></div>
+            <div class="row"><input id="fol-ch-amt" type="number" min="1" placeholder="Amount" style="flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)"><button class="btn sm ghost" type="button" data-action="folio-add-charge" data-id="${esc(b.id)}">Add</button></div>
           </div>
         </div>
         <div class="card card-tight">
           <div class="dim" style="margin-bottom:6px">Apply Discount</div>
           <div class="row" style="margin-top:26px">
             <input id="fol-dc-amt" type="number" min="0" value="${Number(b.dc) || 0}" style="flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)">
-            <button class="btn sm ghost" type="button" data-action="folio-discount" data-id="${b.id}">Apply</button>
+            <button class="btn sm ghost" type="button" data-action="folio-discount" data-id="${esc(b.id)}">Apply</button>
           </div>
         </div>
       </div>
@@ -4980,10 +5002,10 @@ module.exports = QRCode;
       ` : ""}
 
       <div class="row-wrap">
-        <button class="btn sm ghost" type="button" data-action="invoice" data-id="${b.id}">A4 Invoice</button>
-        <button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="${b.id}">Thermal Receipt</button>
-        ${b.st === "in" ? `<button class="btn sm ghost" type="button" data-action="extend-stay" data-id="${b.id}">Extend Stay</button>` : ""}
-        ${b.st === "in" ? `<button class="btn sm emerald" type="button" data-action="checkout" data-id="${b.id}">Check Out</button>` : ""}
+        <button class="btn sm ghost" type="button" data-action="invoice" data-id="${esc(b.id)}">A4 Invoice</button>
+        <button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="${esc(b.id)}">Thermal Receipt</button>
+        ${b.st === "in" ? `<button class="btn sm ghost" type="button" data-action="extend-stay" data-id="${esc(b.id)}">Extend Stay</button>` : ""}
+        ${b.st === "in" ? `<button class="btn sm emerald" type="button" data-action="checkout" data-id="${esc(b.id)}">Check Out</button>` : ""}
       </div>
     `);
   }
