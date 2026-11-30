@@ -171,8 +171,8 @@ test('restaurant identity, guest terms, automation toggles and demo reset use ve
 });
 
 test('new SQLCipher keys require Android device authentication and backup keys remain device-bound', () => {
-  assert.match(nativeUnlock, /setUserAuthenticationRequired\\(true\\)/);
-  assert.match(nativeUnlock, /AUTH_BIOMETRIC_STRONG \\| KeyProperties\.AUTH_DEVICE_CREDENTIAL/);
+  assert.match(nativeUnlock, /setUserAuthenticationRequired\(true\)/);
+  assert.match(nativeUnlock, /AUTH_BIOMETRIC_STRONG \| KeyProperties\.AUTH_DEVICE_CREDENTIAL/);
   assert.match(nativeUnlock, /Build\.VERSION\.SDK_INT < Build\.VERSION_CODES\.R/);
   assert.match(nativeUnlock, /prepareLegacyBiometricUnlockCipher/);
   assert.match(backupKeys, /intentionally device-bound/);
