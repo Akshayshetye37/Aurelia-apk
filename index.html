@@ -3942,7 +3942,7 @@ module.exports = QRCode;
                 <div class="grid g2" style="margin-top:16px">
                   <button class="btn ghost full" type="button" data-action="dining-to-room">Charge to Room</button>
                   <button class="btn full" type="button" data-action="dining-upi-settle">Collect via Aurelia UPI</button>
-                  <button class="btn full" style="grid-column:1/-1" type="button" data-action="dining-manual-settle">Cash / Bank (card gateway not configured) Transfer</button>
+                  <button class="btn full" style="grid-column:1/-1" type="button" data-action="dining-manual-settle">Cash / Bank transfer Transfer</button>
                 </div>
               ` : ""}
             </div>
@@ -4288,9 +4288,9 @@ module.exports = QRCode;
                 <div class="list-item"><div class="item-main"><strong>Aurelia UPI · QR &amp; guest payment request</strong><small>Exact INR amount, folio-linked session, WhatsApp share and manual receiving-bank verification.</small></div><span class="tag ready">Available</span></div>
                 <div class="list-item"><div class="item-main"><strong>Cash</strong><small>Available for every room folio and dining ticket. Staff confirmation is required before posting.</small></div><span class="tag ready">Available</span></div>
                 <div class="list-item"><div class="item-main"><strong>Bank transfer</strong><small>Record after verifying the credit in the receiving bank account. UTR/reference is optional.</small></div><span class="tag ready">Available</span></div>
-                <div class="list-item"><div class="item-main"><strong>Debit / credit card</strong><small>No POS terminal or online card-acquiring gateway is configured. Card details are never collected by Aurelia.</small></div><span class="tag out">Unavailable</span></div>
+                <div class="list-item"><div class="item-main"><strong>Debit / credit card</strong><small>Aurelia does not support card/POS acceptance. Card details are never collected.</small></div><span class="tag out">Unavailable</span></div>
               </div>
-              <div class="checkout-note" style="margin-top:10px">Never enter or store card number, expiry date, CVV, or PIN in Aurelia. Card payments can be enabled only after a compliant online gateway is selected and integrated.</div>
+              <div class="checkout-note" style="margin-top:10px">Never enter or store card number, expiry date, CVV, or PIN in Aurelia. Card/POS acceptance is outside Aurelia's supported payment scope.</div>
             </div>
 
             <div class="card">
@@ -4655,7 +4655,7 @@ module.exports = QRCode;
       </div>
 
       ${due > 0
-        ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${b.id}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${b.id}">Cash / Bank (card gateway not configured)</button></div>`
+        ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${b.id}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${b.id}">Cash / Bank transfer</button></div>`
         : `<div class="tag ready" style="margin-bottom:12px">PAID IN FULL</div>`}
 
       <div class="grid g2" style="margin-bottom:12px">
@@ -4699,7 +4699,7 @@ module.exports = QRCode;
       <label class="fld"><span>Bank reference <small>(Optional)</small></span><input id="manual-pay-reference" maxlength="80" placeholder="Enter UTR / reference if available"></label>
       <div class="checkout-note" id="manual-pay-note">Cash: confirm the amount received at the front desk.</div>
       <label class="check-row"><input id="manual-pay-confirm" type="checkbox"><span>I confirm the payment was actually received / approved outside Aurelia PMS.</span></label>
-      <div class="checkout-note"><strong>Card payment unavailable:</strong> Aurelia PMS has no POS terminal or online card gateway. Use Aurelia UPI or cash / bank transfer instead.</div>
+      <div class="checkout-note"><strong>Card payment unavailable:</strong> Card/POS payments are not supported. Use Aurelia UPI or manually record cash/bank transfer.</div>
       <button class="btn full emerald" type="button" data-action="${action}" data-id="${esc(id)}">Record Payment</button>
     `);
     const method = document.getElementById("manual-pay-method");
@@ -4786,7 +4786,7 @@ module.exports = QRCode;
           <div class="checkout-note" id="checkout-method-note">Aurelia UPI: create an exact-amount request, then verify the bank credit before posting.</div>
           <label class="check-row"><input id="checkout-payment-confirm" type="checkbox"><span>I confirm this payment was actually received / approved outside Aurelia PMS.</span></label>
           <button id="checkout-record-payment" class="btn full emerald" type="button" data-action="checkout-record-payment" data-id="${b.id}">Create Aurelia UPI Request</button>
-          <div class="checkout-note"><strong>Card payment unavailable:</strong> Aurelia PMS has no POS terminal or online card gateway. Use Aurelia UPI, cash or bank transfer.</div>
+          <div class="checkout-note"><strong>Card payment unavailable:</strong> Card/POS payments are not supported. Use Aurelia UPI or manually record cash/bank transfer.</div>
         </div>
       ` : `
         <div class="tag ready" style="display:inline-flex;margin-bottom:12px">FOLIO PAID IN FULL</div>
@@ -4993,7 +4993,7 @@ module.exports = QRCode;
         <button class="btn full ghost" type="button" data-action="upi-verify-modal" data-id="${esc(s.id)}">Verify Bank Credit</button>
       </div>
       <div class="dim" style="margin-top:6px">Recipient: ${esc(s.guestPhone || "No phone number saved in guest profile")}</div>
-      <div class="checkout-note" style="margin-top:10px"><strong>Card payment unavailable.</strong> The supplied external card option is a physical POS-counter workflow. Aurelia has no POS terminal and no online card-acquiring gateway configured, so debit/credit card payments are not offered here.</div>
+      <div class="checkout-note" style="margin-top:10px"><strong>Card payment unavailable.</strong> Card/POS payments are not supported in Aurelia. Debit/credit card details are never collected.</div>
     `);
   }
 
@@ -5461,7 +5461,7 @@ module.exports = QRCode;
         <div id="rf-completed-fields" class="stack" style="gap:8px">
           <label class="fld"><span>Completed refund transfer UTR / Reference</span><input id="rf-refund-reference" maxlength="80" autocomplete="off" value="${esc(c.refundTransferReference || "")}" placeholder="Enter UTR from your UPI/bank app"></label>
           <label class="check-row"><input id="rf-refund-verified" type="checkbox" ${c.refundTransferVerified === true ? "checked" : ""}><span>I completed this refund through Aurelia UPI / my UPI app and verified the debit in the bank account.</span></label>
-          <div class="checkout-note">Aurelia does not send the refund. Complete the transfer yourself, then record its UTR and verify the bank debit. No provider gateway is used.</div>
+          <div class="checkout-note">Aurelia does not send the refund. Complete the transfer yourself, then record its UTR and verify the bank debit.</div>
         </div>
         <button class="btn full" type="button" data-action="commit-refund" data-idx="${idx}">${existingJournal ? "Update Cancellation Journal" : "Commit Cancellation Journal"}</button>
       `, { modalClass: "cancellation-modal", focusId: "rf-amt" });
