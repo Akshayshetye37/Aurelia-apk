@@ -134,6 +134,24 @@ test('dining orders, metadata, table management and menu changes are verified be
   assert.match(postRoom, /persistOrRollback\(previousState/);
 });
 
+test('guest profiles, housekeeping, inventory and expenses persist before success', () => {
+  const guest = actionBlock('if (act === "guest-save")', '/* Housekeeping */');
+  const housekeeping = actionBlock('if (act === "hk-status")', '/* Inventory */');
+  const inventoryAdd = actionBlock('if (act === "inv-save")', 'if (act === "inv-adjust")');
+  const inventoryAdjust = actionBlock('if (act === "inv-adjust-go")', 'if (act === "inv-del")');
+  const inventoryDelete = actionBlock('if (act === "inv-del")', '/* Expenses */');
+  const expenseSave = actionBlock('if (act === "exp-save")', 'if (act === "exp-void")');
+  const expenseVoid = actionBlock('if (act === "exp-void")', '/* Exports */');
+  for (const block of [guest, housekeeping, inventoryAdd, inventoryAdjust, inventoryDelete, expenseSave, expenseVoid]) {
+    assert.match(block, /persistOrRollback\(previousState/);
+  }
+  assert.match(housekeeping, /activeBookings\.length/);
+  assert.match(inventoryAdd, /toLowerCase\(\)/);
+  assert.match(inventoryAdjust, /applyStockAdjustment\(item, dir \* quantity/);
+  assert.match(inventoryDelete, /hasMovementHistory/);
+  assert.match(inventoryDelete, /referencedByTicket \|\| referencedBySale/);
+});
+
 test('dashboard occupancy counts unique occupied rooms, not booking rows', () => {
   assert.match(html, /const occupiedRoomNumbers = new Set\(inHouse\.map\(booking => String\(booking\.room\)\)/);
   assert.match(html, /occupiedRoomNumbers\.size \/ activeRooms\.length/);
