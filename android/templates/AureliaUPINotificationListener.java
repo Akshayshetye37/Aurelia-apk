@@ -193,8 +193,13 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
         if (!vpaMatcher.find()) senderVpa = candidateVpa;
       }
       Matcher senderMatcher = SENDER.matcher(text);
-      String senderName = senderMatcher.find() ? senderMatcher.group(1).trim().replaceAll("\\s+", " ") : null;
-      if (senderName != null && (senderName.length() > 80 || senderName.matches("(?i)your|bank|account|customer|merchant|upi|upi id|upi payment|payment received"))) senderName = null;
+      String senderName = null;
+      while (senderMatcher.find()) {
+        String candidateName = senderMatcher.group(1).trim().replaceAll("\\s+", " ");
+        if (candidateName.length() > 80 || candidateName.matches("(?i)your|your bank|your account|bank|account|customer|merchant|upi|upi id|upi payment|upi transaction|payment|payment received")) continue;
+        senderName = candidateName;
+        break;
+      }
       return new ParsedCredit(paise, utr, senderVpa, senderName);
     } catch (Exception ignored) {
       return null;
