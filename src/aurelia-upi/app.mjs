@@ -403,6 +403,7 @@ function renderReviewCard(evidence) {
   const terminalDecision = [evidence.status, evidence.matchDecision].find(value =>
     ["CONFIRMED", "REJECTED", "DUPLICATE", "CONFLICT"].includes(value)
   );
+  const postedPayment = state.payments.find(row => row.evidenceId === evidence.id && row.status === "APPLIED_TO_PMS");
   const decision = terminalDecision || evidence.matchDecision || evidence.status || "UNMATCHED";
   const session = state.sessions.find(row => row.id === evidence.suggestedSessionId);
   const folio = evidence.bookingId ? (state.folios.find(row => String(row.id) === String(evidence.bookingId)) || {
@@ -425,6 +426,7 @@ function renderReviewCard(evidence) {
       '</select></label><button class="au-secondary au-wide" type="button" data-upi-action="assign" data-id="' + esc(evidence.id) + '">Assign for manual review</button>') +
       '<button class="au-link au-danger" type="button" data-upi-action="reject" data-id="' + esc(evidence.id) + '">Reject / not a credit</button>'
       : '<div class="au-hint">This evidence has already been reviewed. It cannot trigger a second settlement.</div>') +
+    (postedPayment ? '<button class="au-link au-danger" type="button" data-upi-action="undo-folio-settlement" data-id="' + esc(postedPayment.id) + '">Undo folio ledger posting</button><small class="au-hint">Undo restores the folio balance. It does not refund or reverse the bank transaction.</small>' : '') +
     (isNative ? '<small class="au-native-source">Captured by Aurelia Android notification observer · encrypted local queue</small>' : '') +
     '</article>';
 }
@@ -700,9 +702,27 @@ async function importSignal(signal = {}) {
 }
 
 
+async function undoFolioSettlement(paymentId) {
+  const payment = state.payments.find(row => row.id === paymentId);
+  if (!payment || !["APPLIED_TO_PMS", "REVERSED"].includes(payment.status) || !payment.evidenceId) {
+    throw new Error("Only a notification folio posting can be reversed.");
+  }
+  if (!repository.isNative) throw new Error("Unlock encrypted PMS storage before reversing a folio posting.");
+  if (payment.status !== "REVERSED" && !window.confirm("Undo this folio ledger posting? This restores the guest balance only; it does not refund or reverse the actual bank transaction.")) return;
+  await context.undoNotificationFolioPayment(String(payment.bookingId), String(payment.evidenceId));
+  payment.status = "REVERSED";
+  payment.reversedAt = payment.reversedAt || new Date().toISOString();
+  payment.reversedBy = "LOCAL_OPERATOR";
+  await repository.savePayment(payment, "AURELIA_UPI_NOTIFICATION_FOLIO_SETTLEMENT_REVERSED");
+  state.payments = state.payments.map(row => row.id === paymentId ? payment : row);
+  audit("UPI folio ledger posting reversed", payment.guestName + " · " + formatPaise(payment.amountPaise) + " · bank transaction unchanged");
+  await refreshData();
+  rerender();
+}
+
 async function confirmFolioEvidence(id) {
   const evidence = state.evidence.find(row => row.id === id);
-  if (!evidence?.bookingId) throw new Error("This notification has no unique active-folio match.");
+  if (!evidence?.bookingId || !evidence.senderName) throw new Error("This alert has no verified sender name and unique active-folio match.");
   if ([evidence.status, evidence.matchDecision].some(value => ["CONFIRMED", "REJECTED", "DUPLICATE", "CONFLICT"].includes(value))) {
     throw new Error("This payment notification has already been reviewed.");
   }
@@ -710,36 +730,59 @@ async function confirmFolioEvidence(id) {
     throw new Error("Confirm that you checked the credit in the receiving bank account.");
   }
   if (!repository.isNative) throw new Error("Unlock native encrypted PMS storage before posting a payment.");
-  const folio = (context?.getBookings?.() || []).find(row => String(row.id) === String(evidence.bookingId));
-  if (!folio) throw new Error("The matched folio is no longer active or has no outstanding balance.");
-  if (Number(evidence.amountPaise) > Number(folio.balancePaise)) throw new Error("The detected payment exceeds the current folio balance.");
-  const utr = String(document.getElementById("au-utr-" + id)?.value || evidence.utr || "").trim().toUpperCase();
-  if (utr && !/^[A-Z0-9]{8,30}$/.test(utr)) throw new Error("Enter a valid 8–30 character bank UTR / reference.");
-  if (utr && state.payments.some(row => row.evidenceId !== id && String(row.transactionReference || "").toUpperCase() === utr &&
-      ["PENDING_VERIFICATION", "CONFIRMED_PENDING_PMS", "CONFIRMED", "APPLIED_TO_PMS"].includes(row.status))) {
-    throw new Error("This UTR is already linked to another payment.");
+  const activeFolios = (context?.getBookings?.() || []).filter(row => row?.id && Number.isSafeInteger(Number(row.balancePaise)) && Number(row.balancePaise) > 0);
+  const liveMatch = matchEvidenceToFolios(evidence, activeFolios);
+  if (liveMatch.decision !== "FOLIO_MATCHED_PENDING" || String(liveMatch.folio?.id) !== String(evidence.bookingId)) {
+    throw new Error("The sender does not resolve to exactly one current active folio. Refresh and allocate manually; no payment was posted.");
   }
+  const folio = liveMatch.folio;
+  const amountPaise = Number(evidence.amountPaise);
+  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0 || amountPaise > Number(folio.balancePaise)) {
+    throw new Error("The detected payment amount is invalid or exceeds the current folio balance.");
+  }
+  const utr = String(document.getElementById("au-utr-" + id)?.value || evidence.utr || "").trim().toUpperCase();
+  if (!/^[A-Z0-9]{8,30}$/.test(utr)) throw new Error("A valid bank UTR / RRN is required to prevent duplicate settlement.");
+  if (state.payments.some(row => row.evidenceId !== id && String(row.transactionReference || "").toUpperCase() === utr)) {
+    throw new Error("This UTR is already linked to another payment, including reversed or pending records.");
+  }
+  if (state.evidence.some(row => row.id !== id && String(row.utr || "").toUpperCase() === utr)) {
+    throw new Error("This UTR already exists in another evidence record.");
+  }
+
   const paymentId = "notification_payment_" + id;
   const existing = state.payments.find(row => row.id === paymentId);
+  if (existing && (String(existing.bookingId) !== String(folio.id) || Number(existing.amountPaise) !== amountPaise ||
+      String(existing.transactionReference || "").toUpperCase() !== utr)) {
+    throw new Error("A prior interrupted payment attempt has different immutable details. Stop and reconcile it; do not overwrite it.");
+  }
+  if (existing?.status === "REVERSED") throw new Error("This notification payment was reversed in the PMS ledger and cannot be posted again.");
   const payment = {
     ...(existing || {}), id: paymentId, evidenceId: id, bookingId: String(folio.id),
-    guestName: folio.guestName, room: folio.room || "", amountPaise: Number(evidence.amountPaise),
+    guestName: folio.guestName, room: folio.room || "", amountPaise,
     currency: "INR", rail: "AURELIA_UPI", status: "PENDING_VERIFICATION",
-    transactionReference: utr || null, senderVpa: evidence.senderVpa || null,
-    manualVerified: true, confirmedAt: new Date().toISOString()
+    transactionReference: utr, senderVpa: evidence.senderVpa || null,
+    manualVerified: true, confirmedAt: existing?.confirmedAt || new Date().toISOString(),
+    postingStartedAt: existing?.postingStartedAt || new Date().toISOString()
   };
-  await context.applyNotificationFolioPayment(String(folio.id), payment.amountPaise, utr, id);
-  payment.status = "APPLIED_TO_PMS";
-  await repository.savePayment(payment, "AURELIA_UPI_NOTIFICATION_FOLIO_PAYMENT_APPLIED");
+
+  // Durable saga: write the idempotency key and immutable transaction details first.
+  // If the app stops after the PMS write, the same evidence can safely resume this exact posting.
+  await repository.savePayment(payment, "AURELIA_UPI_NOTIFICATION_FOLIO_PAYMENT_PENDING");
   state.payments = existing ? state.payments.map(row => row.id === paymentId ? payment : row) : [payment, ...state.payments];
+  await context.applyNotificationFolioPayment(String(folio.id), amountPaise, utr, id);
+
+  payment.status = "APPLIED_TO_PMS";
+  payment.postedAt = new Date().toISOString();
+  await repository.savePayment(payment, "AURELIA_UPI_NOTIFICATION_FOLIO_PAYMENT_APPLIED");
+  state.payments = state.payments.map(row => row.id === paymentId ? payment : row);
   evidence.status = "CONFIRMED";
   evidence.matchDecision = "CONFIRMED";
   evidence.reviewedAt = new Date().toISOString();
   evidence.reviewedBy = "LOCAL_OPERATOR";
-  evidence.transactionReference = utr || null;
-  if (evidence.native) await repository.updateNativeNotificationEvidence(evidence.id, "CONFIRMED", "Bank credit verified and posted to active folio");
+  evidence.transactionReference = utr;
+  if (evidence.native) await repository.updateNativeNotificationEvidence(evidence.id, "CONFIRMED", "Operator-verified bank credit posted to active folio");
   await repository.saveEvidence(evidence, "AURELIA_UPI_NOTIFICATION_FOLIO_VERIFIED");
-  audit("Incoming notification payment posted to folio", folio.guestName + " · Room " + folio.room + " · " + formatPaise(payment.amountPaise));
+  audit("Incoming notification payment posted to folio", folio.guestName + " · Room " + folio.room + " · " + formatPaise(amountPaise));
   rerender();
 }
 
@@ -934,6 +977,9 @@ async function retryPendingPosting(sessionId) {
 async function rejectEvidence(id) {
   const evidence = state.evidence.find(row => row.id === id);
   if (!evidence) return;
+  if (state.payments.some(row => row.evidenceId === id && ["PENDING_VERIFICATION", "APPLIED_TO_PMS"].includes(row.status))) {
+    throw new Error("This evidence has a payment posting record. Reconcile or reverse that ledger entry before rejecting the evidence.");
+  }
   evidence.status = "REJECTED";
   evidence.matchDecision = "REJECTED";
   if (evidence.native) await repository.updateNativeNotificationEvidence(id, "REJECTED", "Rejected by local operator");
@@ -1211,6 +1257,7 @@ function onActionClick(event) {
     if (action === "assign") { await assignEvidence(id); return; }
     if (action === "confirm") { await confirmEvidence(id); return; }
     if (action === "confirm-folio") { await confirmFolioEvidence(id); return; }
+    if (action === "undo-folio-settlement") { await undoFolioSettlement(id); return; }
     if (action === "reject") { await rejectEvidence(id); return; }
     if (action === "refund") {
       const paymentId = document.getElementById("au-refund-payment")?.value;
