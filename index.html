@@ -2666,16 +2666,18 @@ module.exports = QRCode;
     const validTabs = ["home", "rooms", "stays", "upi", "dining", "guests", "hk", "inv", "exp", "rep", "aud", "set", "more"];
     if (!validTabs.includes(S.tab)) S.tab = "home";
     S.financialLedger = collapseDuplicateCancellationJournals(S.financialLedger);
-    S.bookings = S.bookings.map(b => Object.assign({ oc: [], veh: [], ch: [], pays: [], extensionHistory: [] }, b, {
-      oc: Array.isArray(b.oc) ? b.oc : [],
-      veh: Array.isArray(b.veh) ? b.veh : [],
-      ch: Array.isArray(b.ch) ? b.ch : [],
-      pays: Array.isArray(b.pays) ? b.pays : [],
-      extensionHistory: Array.isArray(b.extensionHistory) ? b.extensionHistory : [],
-      roomRate: Number.isFinite(Number(b.roomRate)) && Number(b.roomRate) > 0
-        ? Number(b.roomRate)
-        : Math.max(0, Number(S.rooms.find(room => String(room.n) === String(b.room))?.r) || 0)
-    }));
+    S.bookings = S.bookings.map(b => {
+      const hasBookedRate = b.roomRate != null && Number.isFinite(Number(b.roomRate)) && Number(b.roomRate) > 0;
+      return Object.assign({ oc: [], veh: [], ch: [], pays: [], extensionHistory: [] }, b, {
+        oc: Array.isArray(b.oc) ? b.oc : [],
+        veh: Array.isArray(b.veh) ? b.veh : [],
+        ch: Array.isArray(b.ch) ? b.ch : [],
+        pays: Array.isArray(b.pays) ? b.pays : [],
+        extensionHistory: Array.isArray(b.extensionHistory) ? b.extensionHistory : [],
+        roomRate: hasBookedRate ? Number(b.roomRate) : null,
+        legacyRateReviewRequired: b.legacyRateReviewRequired === true || !hasBookedRate
+      });
+    });
     S.guests = S.guests.filter(g => g && typeof g === "object").map(g => Object.assign({ occ: [], veh: [] }, g, {
       occ: Array.isArray(g.occ) ? g.occ : [],
       veh: Array.isArray(g.veh) ? g.veh : []
@@ -3196,12 +3198,16 @@ module.exports = QRCode;
   }
   const getGuest = name => S.guests.find(g => String(g.n || "").toLowerCase() === String(name || "").toLowerCase());
   const nightsOf = b => Math.max(1, Number(b.out) - Number(b.in));
+  const bookingRateIsVerified = booking => !!booking &&
+    booking.legacyRateReviewRequired !== true &&
+    booking.roomRate != null &&
+    Number.isFinite(Number(booking.roomRate)) &&
+    Number(booking.roomRate) > 0;
+
   function roomSubtotalForBooking(booking, currentRoomRate) {
-    const snapshotRate = Number(booking && booking.roomRate);
-    const rate = Number.isFinite(snapshotRate) && snapshotRate > 0
-      ? snapshotRate
-      : Math.max(0, Number(currentRoomRate) || 0);
-    return Math.max(1, Number(booking.out) - Number(booking.in)) * rate;
+    if (!bookingRateIsVerified(booking)) return 0;
+    const snapshotRate = Number(booking.roomRate);
+    return Math.max(1, Number(booking.out) - Number(booking.in)) * snapshotRate;
   }
   const roomSubtotal = b => roomSubtotalForBooking(b, (getRoom(b.room) || {}).r);
   const chargesSubtotal = b => (b.ch || []).reduce((s, x) => s + (Number(x.a) || 0), 0);
@@ -4643,6 +4649,12 @@ module.exports = QRCode;
       if (booking?.roomRate != null && (!Number.isFinite(roomRate) || roomRate <= 0)) {
         add("P1", "BOOKING_RATE_INVALID", "Booking " + id + " has an invalid booked nightly rate.", id);
       }
+      const rateVerified = booking?.legacyRateReviewRequired !== true &&
+        booking?.roomRate != null && Number.isFinite(roomRate) && roomRate > 0;
+      if (!rateVerified) {
+        add("P1", "BOOKING_HISTORICAL_RATE_UNVERIFIED",
+          "Booking " + id + " has no verified historical nightly rate. Folio collection, invoicing and checkout are blocked until the original rate is verified.", id);
+      }
       if (booking?.iv) {
         const invoice = String(booking.iv);
         if (seenInvoices.has(invoice)) add("P1", "INVOICE_ID_DUPLICATE", "Invoice " + invoice + " is assigned to multiple bookings.", invoice);
@@ -4656,8 +4668,9 @@ module.exports = QRCode;
       for (const payment of payments) if (!Number.isFinite(Number(payment?.a)) || Number(payment.a) <= 0) {
         add("P1", "FOLIO_PAYMENT_INVALID", "Booking " + id + " contains an invalid payment entry.", id);
       }
+      if (!rateVerified) continue;
       const nights = Math.max(0, Number(booking.out) - Number(booking.in));
-      const baseRate = Number.isFinite(roomRate) && roomRate > 0 ? roomRate : Number(room?.r) || 0;
+      const baseRate = roomRate;
       const gross = nights * baseRate + charges.reduce((sum, row) => sum + (Number(row?.a) || 0), 0);
       const discount = Number(booking.dc) || 0;
       const paid = payments.reduce((sum, row) => sum + (Number(row?.a) || 0), 0);
@@ -4860,6 +4873,7 @@ module.exports = QRCode;
   function openFolioModal(id) {
     const b = getBooking(id);
     if (!b) return;
+    const rateVerified = bookingRateIsVerified(b);
     const due = bookingDue(b);
     const total = bookingTotal(b);
     const paid = bookingPaid(b);
@@ -4867,7 +4881,7 @@ module.exports = QRCode;
     openModal(b.g, `Folio · Room ${esc(b.room)} · ${fmtDate(b.in)} → ${fmtDate(b.out)}`, `
       ${linkedRooms.length > 1 ? `<div class="card card-tight" style="margin-bottom:12px"><strong>Shared reservation · ${esc(b.groupId)}</strong><div class="dim">Lead guest: ${esc(b.g)} · Rooms ${linkedRooms.map(x => esc(x.room)).join(", ")}</div><div class="row" style="margin-top:6px"><span>Group advance paid</span><strong style="color:var(--emerald)">${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingPaid(x), 0))}</strong></div><div class="row"><span>Group balance due</span><strong>${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingDue(x), 0))}</strong></div></div>` : ""}
       <div class="list-rows" style="margin-bottom:12px">
-        <div class="list-item"><div class="item-main"><strong>Room ${esc(b.room)} · ${nightsOf(b)} night(s)</strong></div><strong>${fmtMoney(roomSubtotal(b))}</strong></div>
+        <div class="list-item"><div class="item-main"><strong>Room ${esc(b.room)} · ${nightsOf(b)} night(s)</strong></div><strong>${rateVerified ? fmtMoney(roomSubtotal(b)) : "Rate unverified"}</strong></div>
         ${(b.ch || []).map(c => `<div class="list-item"><div class="item-main"><strong>${esc(c.l)}</strong></div><strong>${fmtMoney(c.a)}</strong></div>`).join("")}
         ${b.dc ? `<div class="list-item"><div class="item-main"><strong>Discount</strong></div><strong style="color:var(--emerald)">−${fmtMoney(b.dc)}</strong></div>` : ""}
         <div class="list-item"><div class="item-main"><strong>Payments Received</strong></div><strong style="color:var(--emerald)">−${fmtMoney(paid)}</strong></div>
@@ -4876,12 +4890,14 @@ module.exports = QRCode;
 
       <div class="row" style="padding:12px 14px;border-radius:12px;background:var(--bg-card-2);margin-bottom:14px">
         <span class="muted">Balance Due</span>
-        <span style="font:600 28px var(--serif);color:${due > 0 ? "var(--gold)" : "var(--emerald)"}">${fmtMoney(due)}</span>
+        <span style="font:600 20px var(--serif);color:${!rateVerified ? "var(--gold)" : due > 0 ? "var(--gold)" : "var(--emerald)"}">${rateVerified ? fmtMoney(due) : "Rate review required"}</span>
       </div>
 
-      ${due > 0
-        ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${b.id}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${b.id}">Cash / Bank transfer</button></div>`
-        : `<div class="tag ready" style="margin-bottom:12px">PAID IN FULL</div>`}
+      ${!rateVerified
+        ? `<div class="card card-tight" style="margin-bottom:12px;border:1px solid var(--gold)"><strong>Historical room rate needs verification</strong><p class="muted">The original negotiated nightly rate is missing. Today's room rate will not be substituted. Payment posting, invoices and checkout remain blocked until you verify the original booking rate.</p><button class="btn full emerald" type="button" data-action="legacy-rate-review" data-id="${b.id}">Verify Historical Rate</button></div>`
+        : due > 0
+          ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${b.id}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${b.id}">Cash / Bank transfer</button></div>`
+          : `<div class="tag ready" style="margin-bottom:12px">PAID IN FULL</div>`}
 
       <div class="grid g2" style="margin-bottom:12px">
         <div class="card card-tight">
@@ -4916,6 +4932,45 @@ module.exports = QRCode;
     `);
   }
 
+  function openLegacyRateReviewModal(bookingId) {
+    const b = getBooking(bookingId);
+    if (!b) return;
+    openModal("Verify Historical Room Rate", `${esc(b.g)} · Room ${esc(b.room)} · ${nightsOf(b)} night(s)`, `
+      <div class="checkout-note" style="margin-bottom:12px">The saved booking has no trustworthy historical nightly rate. Do not use today's room rate unless the original booking record confirms it.</div>
+      <label class="fld"><span>Verified original nightly rate (${esc(cur())})</span><input id="legacy-rate-value" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="Enter the original agreed rate"></label>
+      <label class="fld"><span>Verification source / reference</span><input id="legacy-rate-source" maxlength="240" placeholder="Booking confirmation, signed register or receipt reference"></label>
+      <div class="checkout-note">A source note is required. This correction is audit-logged and persisted before folio collection is re-enabled.</div>
+      <button class="btn full emerald" type="button" data-action="legacy-rate-review-save" data-id="${esc(b.id)}">Save Verified Rate</button>
+    `);
+  }
+
+  async function saveLegacyRateReview(bookingId) {
+    const b = getBooking(bookingId);
+    if (!b) return;
+    const amount = Math.round((Number(document.getElementById("legacy-rate-value")?.value) || 0) * 100) / 100;
+    const sourceNote = String(document.getElementById("legacy-rate-source")?.value || "").trim();
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
+      toast("Enter a valid original nightly rate greater than zero.");
+      return;
+    }
+    if (sourceNote.length < 8 || sourceNote.length > 240) {
+      toast("Enter an 8–240 character source note identifying the booking evidence.");
+      return;
+    }
+    const previousState = JSON.stringify(S);
+    b.roomRate = amount;
+    b.legacyRateReviewRequired = false;
+    b.legacyRateVerifiedAt = new Date().toISOString();
+    b.legacyRateVerifiedBy = "LOCAL_OPERATOR";
+    b.legacyRateSourceNote = sourceNote;
+    addAudit("Legacy booking rate verified", `${b.g} · Room ${b.room} · ${fmtMoney(amount)} per night · ${sourceNote}`);
+    if (!(await persistOrRollback(previousState, "Historical room rate was not saved. The booking remains blocked for payment and checkout."))) { render(); return; }
+    closeModal();
+    render();
+    openFolioModal(b.id);
+    toast("Verified historical nightly rate saved.");
+  }
+
   function openManualPaymentForm(title, subtitle, amount, action, id, allowPartial) {
     openModal(title, subtitle, `
       <label class="fld"><span>Payment Method</span><select id="manual-pay-method"><option value="cash">Cash</option><option value="bank">Bank Transfer</option></select></label>
@@ -4938,6 +4993,7 @@ module.exports = QRCode;
 
   function openManualFolioPaymentModal(bookingId) {
     const b = getBooking(bookingId); if (!b) return;
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before collecting this folio."); return; }
     const due = bookingDue(b); if (!(due > 0)) { toast("This folio has no balance due."); return; }
     openManualPaymentForm("Record Folio Payment", `${esc(b.g)} · Room ${esc(b.room)} · Balance ${fmtMoney(due)}`, due, "folio-record-manual-payment", b.id, true);
   }
@@ -4948,6 +5004,7 @@ module.exports = QRCode;
     businessMutationLocks.add(lockKey);
     try {
     const b = getBooking(bookingId); if (!b) return;
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before posting a folio payment."); return; }
     const due = bookingDue(b), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
     const method = document.getElementById("manual-pay-method").value;
     const reference = document.getElementById("manual-pay-reference").value.trim();
@@ -5010,6 +5067,7 @@ module.exports = QRCode;
   async function completeCheckout(bookingId) {
     const b = getBooking(bookingId);
     if (!b || b.st !== "in") { toast("This reservation is not currently checked in."); return; }
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before checkout."); return; }
     const due = bookingDue(b);
     if (due > 0) { openCheckoutModal(b.id); toast("Settle the remaining balance before checkout."); return; }
     const previousState = JSON.stringify(S);
@@ -5025,6 +5083,7 @@ module.exports = QRCode;
   function openCheckoutModal(bookingId) {
     const b = getBooking(bookingId);
     if (!b || b.st !== "in") { toast("Only an in-house reservation can be checked out."); return; }
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before opening checkout."); return; }
     const due = bookingDue(b);
     const total = bookingTotal(b), paid = bookingPaid(b);
     if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
@@ -5073,6 +5132,7 @@ module.exports = QRCode;
     businessMutationLocks.add(lockKey);
     try {
     const b = getBooking(bookingId); if (!b || b.st !== "in") return;
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before recording checkout payment."); return; }
     const due = bookingDue(b);
     const amount = Math.round((Number(document.getElementById("checkout-amount")?.value) || 0) * 100) / 100;
     const method = document.getElementById("checkout-method")?.value || "cash";
@@ -5108,6 +5168,7 @@ module.exports = QRCode;
   function openInvoiceModal(id) {
     const b = getBooking(id);
     if (!b) return;
+    if (!bookingRateIsVerified(b)) { toast("Invoice blocked: verify the original historical room rate first."); return; }
     if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
     const s = S.settings;
     const g = getGuest(b.g) || {};
@@ -5351,6 +5412,7 @@ module.exports = QRCode;
     if (s.kind === "folio") {
       const b = s.bookingId ? getBooking(s.bookingId) : null;
       if (!b) { toast("Linked folio not found."); return; }
+      if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before posting this UPI payment."); return; }
       if (amount > bookingDue(b) + 0.009) {
         toast("The folio balance changed or is lower than this UPI request. Refresh the collection.");
         return;
@@ -5628,6 +5690,8 @@ module.exports = QRCode;
       return;
     }
 
+    if (act === "legacy-rate-review") { openLegacyRateReviewModal(actEl.dataset.id); return; }
+    if (act === "legacy-rate-review-save") { saveLegacyRateReview(actEl.dataset.id); return; }
     if (act === "folio-manual-payment") { openManualFolioPaymentModal(actEl.dataset.id); return; }
     if (act === "folio-record-manual-payment") { recordManualFolioPayment(actEl.dataset.id); return; }
     if (act === "dining-manual-settle") { openManualDiningPaymentModal(); return; }
@@ -5644,6 +5708,7 @@ module.exports = QRCode;
     if (act === "copy-invoice") {
       const b = getBooking(actEl.dataset.id);
       if (!b) return;
+      if (!bookingRateIsVerified(b)) { toast("Invoice summary blocked until the original historical room rate is verified."); return; }
       copyText(`${S.settings.name} Invoice ${b.iv || ""} · ${b.g} (Room ${b.room}) · Total ${fmtMoney(bookingTotal(b))}, Paid ${fmtMoney(bookingPaid(b))}, Balance ${fmtMoney(bookingDue(b))}.`, "Invoice summary copied");
       return;
     }
@@ -5651,6 +5716,7 @@ module.exports = QRCode;
     if (act === "thermal-folio") {
       const b = getBooking(actEl.dataset.id);
       if (!b) return;
+      if (!bookingRateIsVerified(b)) { toast("Thermal folio blocked until the original historical room rate is verified."); return; }
       const items = [[`Room ${b.room} (${nightsOf(b)}n)`, roomSubtotal(b)], ...(b.ch || []).map(c => [c.l, c.a])];
       openThermalModal("GUEST FOLIO", b.g, b.room, b.iv || ("BK-" + b.id), items, bookingTotal(b), bookingPaid(b), bookingDue(b));
       return;
@@ -7134,6 +7200,7 @@ module.exports = QRCode;
     applyNotificationFolioPayment: async (bookingId, amountPaise, utr, evidenceId) => {
       const booking = getBooking(bookingId);
       if (!booking) throw new Error("The matched guest folio no longer exists.");
+      if (!bookingRateIsVerified(booking)) throw new Error("This legacy folio requires historical rate verification before payment posting.");
       if (!Number.isSafeInteger(Number(amountPaise)) || Number(amountPaise) <= 0 || !/^[A-Za-z0-9_-]{8,128}$/.test(String(evidenceId || ""))) {
         throw new Error("The notification payment identity or amount is invalid.");
       }
@@ -7188,6 +7255,7 @@ module.exports = QRCode;
     applyFolioPayment: async (session, utr) => {
       const booking = getBooking(session.bookingId);
       if (!booking) throw new Error("The linked guest folio no longer exists.");
+      if (!bookingRateIsVerified(booking)) throw new Error("This legacy folio requires historical rate verification before payment posting.");
       const amountPaise = Number(session.amountPaise);
       if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new Error("The linked folio payment amount is invalid.");
       const amount = amountPaise / 100;
@@ -7280,6 +7348,7 @@ module.exports = QRCode;
   window.openAureliaUpiForFolio = async function (id, requestedAmount) {
     const booking = getBooking(id);
     if (!booking) { toast("Guest folio not found."); return; }
+    if (!bookingRateIsVerified(booking)) { toast("Verify the original historical room rate before creating a UPI collection request."); return; }
     const due = bookingDue(booking);
     const amount = requestedAmount == null ? due : Number(requestedAmount);
     if (!(amount > 0) || amount > due + 0.009) { toast("Enter an amount within the current folio balance."); return; }
