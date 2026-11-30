@@ -5,6 +5,9 @@ import { readFile } from 'node:fs/promises';
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const nativeUnlock = await readFile(new URL('../android/templates/PmsUnlockManager.java', import.meta.url), 'utf8');
 const backupKeys = await readFile(new URL('../android/templates/PmsBackupKeyManager.java', import.meta.url), 'utf8');
+const googleIdentity = await readFile(new URL('../android/templates/AureliaGoogleIdentityPlugin.java', import.meta.url), 'utf8');
+const androidPatchScript = await readFile(new URL('../scripts/patch-android.js', import.meta.url), 'utf8');
+const googleServices = JSON.parse(await readFile(new URL('../google-services.json', import.meta.url), 'utf8'));
 
 function extractFunction(name, signature) {
   const pattern = new RegExp('(?:async\\s+)?function ' + name + '\\(' + signature + '\\) \\{[\\s\\S]*?\\n  \\}');
@@ -47,6 +50,24 @@ test('historical folios use booked room rate snapshots instead of current room r
   assert.equal(calculate({ in: 1, out: 4, roomRate: 4800 }, 5500), 14400);
   assert.equal(calculate({ in: 1, out: 4, roomRate: null, legacyRateReviewRequired: true }, 5500), 0);
   assert.equal(calculate({ in: 1, out: 4 }, 5500), 0);
+});
+
+test('Google Mode uses native Credential Manager and Firebase Auth while Local Mode remains offline-capable', () => {
+  assert.match(googleIdentity, /GetGoogleIdOption/);
+  assert.match(googleIdentity, /GoogleIdTokenCredential\.createFrom/);
+  assert.match(googleIdentity, /GoogleAuthProvider\.getCredential/);
+  assert.match(googleIdentity, /signInWithCredential/);
+  assert.match(googleIdentity, /clearCredentialStateAsync/);
+  assert.doesNotMatch(googleIdentity, /PhoneAuthProvider|EmailAuthProvider|sendPasswordResetEmail|getIdToken\(/);
+  assert.match(androidPatchScript, /firebase-bom:35\.2\.0/);
+  assert.match(androidPatchScript, /credentials:1\.5\.0/);
+  assert.match(androidPatchScript, /play-services-auth-blockstore:16\.4\.0/);
+  assert.match(androidPatchScript, /registerPlugin\(AureliaGoogleIdentityPlugin\.class\)/);
+  assert.equal(googleServices.client[0].client_info.android_client_info.package_name, 'com.aurelia.pms');
+  assert.ok(googleServices.client[0].oauth_client.some(client => client.client_type === 3));
+  assert.match(html, /data-action="google-sign-in"/);
+  assert.match(html, /data-action="google-sign-out"/);
+  assert.match(html, /Local Mode remains available offline without an account/);
 });
 
 test('Android settings identify SQLCipher as canonical and browser storage only as a non-native fallback', () => {
