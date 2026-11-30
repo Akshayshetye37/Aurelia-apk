@@ -29,7 +29,7 @@ test('notification observer is opt-in, bank/UPI allowlisted, credit-filtered and
   assert.doesNotMatch(source, /Log\.[idv]\([^\n]*(?:text|rawText)/i);
   assert.match(source, /SMS_NOTIFICATION_PACKAGES/);
   assert.match(source, /isBankSmsSender/);
-  assert.match(source, /SMS_NOTIFICATION_PACKAGES\.contains\(packageName\) && !isBankSmsSender\(title, text\)/);
+  assert.ok(source.includes("SMS_NOTIFICATION_PACKAGES.contains(packageName) && !isBankSmsSender(title)"));
   assert.match(source, /Pattern SENDER/);
   assert.match(source, /parsed\.senderName/);
   assert.doesNotMatch(source, /com\.truecaller|com\.nextbillion\.groww|in\.amazon\.mshop\.android\.shopping/);
