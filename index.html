@@ -3234,6 +3234,19 @@ module.exports = QRCode;
     S.stockLedger.unshift({ item: item.n, delta, note: String(note || "Dining ticket adjustment"), at: new Date().toISOString() });
     return true;
   }
+  function diningStockDeltaForQuantityChange(line, delta) {
+    if (!line || ![-1, 1].includes(delta)) throw new Error("Invalid dining quantity change.");
+    const quantity = Number(line.qty);
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new Error("Dining ticket quantity is invalid.");
+    if (!line.stockItem) return { stockDelta: 0, nextTrackedQty: 0 };
+    const tracked = line.stockTrackedQty == null ? quantity : Number(line.stockTrackedQty);
+    if (!Number.isSafeInteger(tracked) || tracked < 0 || tracked > quantity) {
+      throw new Error("Tracked stock quantity is inconsistent with the dining ticket.");
+    }
+    if (delta > 0) return { stockDelta: -1, nextTrackedQty: tracked + 1 };
+    return { stockDelta: tracked > 0 ? 1 : 0, nextTrackedQty: Math.max(0, tracked - 1) };
+  }
+
   function paymentReferenceExists(reference) {
     const key = String(reference || "").trim().toUpperCase();
     if (!key) return false;
@@ -4029,6 +4042,7 @@ module.exports = QRCode;
                     <div class="item-main">
                       <strong>${esc(line.name)}</strong>
                       <small>${fmtMoney(line.unit)} × ${line.qty} = ${fmtMoney(line.unit * line.qty)}</small>
+                      ${line.stockItem ? `<small>Inventory tracked: ${esc(line.stockItem)} · ${Number(line.stockTrackedQty ?? line.qty)} unit(s)</small>` : `<button class="btn xs ghost" type="button" data-action="dining-map-stock" data-table="${table.n}" data-idx="${i}">Link inventory for future changes</button>`}
                     </div>
                     <div class="row-wrap">
                       <button class="btn xs subtle" type="button" data-action="dining-qty" data-idx="${i}" data-delta="-1">−</button>
@@ -4721,6 +4735,10 @@ module.exports = QRCode;
         }
         if (line?.stockItem && !inventoryByName.has(String(line.stockItem))) {
           add("P1", "DINING_STOCK_REFERENCE_MISSING", "Table " + table.n + " references missing stock item " + line.stockItem + ".", table.n);
+        }
+        if (line?.stockItem && line.stockTrackedQty != null &&
+            (!Number.isSafeInteger(Number(line.stockTrackedQty)) || Number(line.stockTrackedQty) < 0 || Number(line.stockTrackedQty) > Number(line.qty))) {
+          add("P1", "DINING_STOCK_TRACKED_QUANTITY_INVALID", "Table " + table.n + " has an invalid tracked inventory quantity for " + line.name + ".", table.n);
         }
       }
     }
@@ -6046,10 +6064,45 @@ module.exports = QRCode;
       const previousState = JSON.stringify(S);
       if (!applyStockAdjustment(item, -1, "Sold at Table " + table.n)) { toast("Out of stock"); return; }
       const existing = table.o.find(row => row.stockItem === item.n);
-      if (existing) existing.qty++;
-      else table.o.push({ name: item.n, unit: Number(item.price) || 0, qty: 1, stockItem: item.n });
+      if (existing) {
+        const trackedBefore = existing.stockTrackedQty == null ? Number(existing.qty) || 0 : Number(existing.stockTrackedQty);
+        existing.qty++;
+        existing.stockTrackedQty = trackedBefore + 1;
+      } else table.o.push({ name: item.n, unit: Number(item.price) || 0, qty: 1, stockItem: item.n, stockTrackedQty: 1 });
       if (!(await persistOrRollback(previousState, "Stock sale was not saved. Inventory and the dining ticket were restored."))) { render(); return; }
       render(); toast(`${item.n} added (${item.q} left in stock)`);
+      return;
+    }
+
+    if (act === "dining-map-stock") {
+      const tableId = Number(actEl.dataset.table);
+      const idx = Number(actEl.dataset.idx);
+      const table = S.tables.find(x => Number(x.n) === tableId);
+      const line = table && table.o[idx];
+      if (!table || !line || line.stockItem) { toast("This ticket line can no longer be mapped."); return; }
+      openModal("Link Ticket to Inventory", `${esc(line.name)} · Table ${table.n}`, `
+        <div class="checkout-note" style="margin-bottom:12px">Existing ticket quantity will not change inventory. Only future quantity increases/decreases will be tracked against the selected stock item.</div>
+        <label class="fld"><span>Inventory item</span><select id="dining-stock-map">${S.inventory.slice().sort((a,b)=>String(a.n).localeCompare(String(b.n))).map(item=>`<option value="${esc(item.n)}">${esc(item.n)} · ${Number(item.q)||0} in stock</option>`).join("")}</select></label>
+        <button class="btn full emerald" type="button" data-action="dining-map-stock-save" data-table="${table.n}" data-idx="${idx}">Link for Future Stock Tracking</button>
+      `);
+      return;
+    }
+
+    if (act === "dining-map-stock-save") {
+      const tableId = Number(actEl.dataset.table);
+      const idx = Number(actEl.dataset.idx);
+      const table = S.tables.find(x => Number(x.n) === tableId);
+      const line = table && table.o[idx];
+      const itemName = String(document.getElementById("dining-stock-map")?.value || "");
+      const item = S.inventory.find(x => x.n === itemName);
+      if (!table || !line || line.stockItem || !item) { toast("Select a valid unmapped ticket line and inventory item."); return; }
+      const previousState = JSON.stringify(S);
+      line.stockItem = item.n;
+      line.stockTrackedQty = 0;
+      line.stockMappedAt = new Date().toISOString();
+      addAudit("Legacy dining ticket linked to inventory", `Table ${table.n} · ${line.name} → ${item.n} · Existing quantity unchanged`);
+      if (!(await persistOrRollback(previousState, "Inventory mapping was not saved. The original ticket and stock records were restored."))) { render(); return; }
+      closeModal(); render(); toast("Inventory linked for future ticket quantity changes.");
       return;
     }
 
@@ -6059,15 +6112,18 @@ module.exports = QRCode;
       if (!table || !table.o[idx] || ![-1, 1].includes(delta)) return;
       const line = table.o[idx];
       const previousState = JSON.stringify(S);
-      if (line.stockItem) {
+      let stockChange;
+      try { stockChange = diningStockDeltaForQuantityChange(line, delta); }
+      catch (error) { toast(error.message || "Dining stock tracking is inconsistent. Quantity was not changed."); return; }
+      if (stockChange.stockDelta !== 0) {
         const stockItem = S.inventory.find(item => item.n === line.stockItem);
         if (!stockItem) { toast("This ticket references a missing inventory item. The quantity was not changed."); return; }
-        const stockDelta = delta > 0 ? -1 : 1;
-        if (!applyStockAdjustment(stockItem, stockDelta, (delta > 0 ? "Additional sale at Table " : "Returned from Table ") + table.n)) {
+        if (!applyStockAdjustment(stockItem, stockChange.stockDelta, (delta > 0 ? "Additional sale at Table " : "Returned from Table ") + table.n)) {
           toast("Insufficient stock. The dining quantity was not changed.");
           return;
         }
       }
+      line.stockTrackedQty = stockChange.nextTrackedQty;
       line.qty = (Number(line.qty) || 0) + delta;
       if (line.qty <= 0) table.o.splice(idx, 1);
       if (!(await persistOrRollback(previousState, "Dining quantity was not saved. Inventory and the open ticket were restored."))) { render(); return; }
