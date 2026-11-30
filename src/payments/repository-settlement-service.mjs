@@ -75,9 +75,9 @@ export async function settlePaymentToRepository({
   if (typeof balanceDueFor !== "function") {
     throw new TypeError("A canonical folio balance calculator is required");
   }
-  if (source === "verified_gateway" || source === "auto") {
-    throw fail("TRUSTED_SETTLEMENT_PATH_REQUIRED",
-      "Provider gateway settlement requires the separately authorized trusted settlement projector.");
+  if (!["manual", "staff_review", "reservation_advance"].includes(source)) {
+    throw fail("UNSUPPORTED_PAYMENT_SOURCE",
+      "Aurelia PMS accepts only manual, staff-reviewed or reservation-advance receipt records.");
   }
 
   const bookingId = bookingKey(booking);
