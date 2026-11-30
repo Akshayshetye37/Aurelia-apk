@@ -2918,6 +2918,7 @@ module.exports = QRCode;
   }
 
   function saveState(forceAfterValidatedRestore = false) {
+    const nativeApp = !!window.Capacitor?.isNativePlatform?.();
     if (persistenceLoadBlocked && !forceAfterValidatedRestore) {
       // Preserve the original load/migration failure so render() cannot hide the
       // actionable storage diagnostic behind a generic save-blocked message.
@@ -2941,6 +2942,10 @@ module.exports = QRCode;
           markDeviceSaved();
           return true;
         } catch (error) {
+          if (nativeApp) {
+            setPersistenceState("unavailable", "NOT SAVED — the native device database write failed. Browser storage fallback is disabled in the installed app; existing records were preserved.");
+            return false;
+          }
           if (!legacyMirrorError) {
             persistenceLoadBlocked = false;
             setPersistenceState("fallback", "IndexedDB write failed. Latest records are mirrored to browser storage only; export a JSON backup and check app storage permissions.");
@@ -2949,6 +2954,10 @@ module.exports = QRCode;
           setPersistenceState("unavailable", "NOT SAVED — both IndexedDB and browser storage writes failed. Changes currently exist only in memory.");
           return false;
         }
+      }
+      if (nativeApp) {
+        setPersistenceState("unavailable", "NOT SAVED — native IndexedDB is unavailable. Browser storage fallback is disabled in the installed app.");
+        return false;
       }
       if (!legacyMirrorError) {
         persistenceLoadBlocked = false;
@@ -6114,18 +6123,21 @@ module.exports = QRCode;
     }
 
     if (act === "save-rest-settings") {
+      const previousState = JSON.stringify(S);
       S.restaurant.name = document.getElementById("rset-name").value.trim() || "The Dining Room";
       S.restaurant.phone = document.getElementById("rset-phone").value.trim();
       S.restaurant.addr = document.getElementById("rset-addr").value.trim();
       addAudit("Settings updated", "Restaurant identity saved");
+      if (!(await persistOrRollback(previousState, "Restaurant settings were not saved. Previous settings were restored."))) { render(); return; }
       render();
       toast("Restaurant identity saved");
       return;
     }
 
     if (act === "save-terms") {
+      const previousState = JSON.stringify(S);
       S.settings.terms = document.getElementById("set-terms").value.trim();
-      saveState();
+      if (!(await persistOrRollback(previousState, "Guest terms were not saved. Previous terms were restored."))) { render(); return; }
       toast("Guest terms saved");
       return;
     }
