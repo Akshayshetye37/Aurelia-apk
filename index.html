@@ -4541,6 +4541,7 @@ module.exports = QRCode;
     const inventoryByName = new Map();
     const seenBookingIds = new Set();
     const seenInvoices = new Set();
+    const seenSaleIds = new Set();
 
     for (const room of rooms) {
       const id = String(room?.n ?? "").trim();
@@ -4616,6 +4617,12 @@ module.exports = QRCode;
     }
 
     const tableNumbers = new Set();
+    for (const sale of (Array.isArray(state?.sales) ? state.sales : [])) {
+      const saleId = String(sale?.id ?? "");
+      if (!saleId || seenSaleIds.has(saleId)) add("P1", "DINING_SALE_ID_DUPLICATE", "A dining sale has a missing or duplicate ID.", saleId);
+      seenSaleIds.add(saleId);
+    }
+
     for (const table of tables) {
       const id = Number(table?.n);
       if (!Number.isSafeInteger(id) || id < 1 || tableNumbers.has(id)) {
@@ -4899,7 +4906,7 @@ module.exports = QRCode;
     if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
     const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
-    const sale = { id: "RS-" + String(Date.now()).slice(-5), t: table.n, guest: table.guest || "Walk-in", phone: table.phone || "", items: table.o.map(x => ({ ...x })), a: amount, m: label, ref: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), status: "paid", postedToHotel: false };
+    const sale = { id: "RS-" + Date.now() + "-" + (++S.nextId), t: table.n, guest: table.guest || "Walk-in", phone: table.phone || "", items: table.o.map(x => ({ ...x })), a: amount, m: label, ref: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), status: "paid", postedToHotel: false };
     S.sales.push(sale); table.o = []; S.todayRevenue += amount;
     addAudit("Dining bill settled", `${sale.guest} · Table ${table.n} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
     if (!(await persistOrRollback(previousState, "Dining settlement was not saved. The open ticket and previous records were restored."))) { render(); return; }
@@ -5829,7 +5836,7 @@ module.exports = QRCode;
           return;
         }
       }
-      line.qty += delta;
+      line.qty = (Number(line.qty) || 0) + delta;
       if (line.qty <= 0) table.o.splice(idx, 1);
       if (!(await persistOrRollback(previousState, "Dining quantity was not saved. Inventory and the open ticket were restored."))) { render(); return; }
       render();
@@ -5877,7 +5884,7 @@ module.exports = QRCode;
       const sum = table.o.reduce((total, item) => total + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
       b.ch = Array.isArray(b.ch) ? b.ch : [];
       table.o.forEach(item => b.ch.push({ l: `Dining · ${item.name}${item.qty > 1 ? " (x" + item.qty + ")" : ""}`, a: item.unit * item.qty, c: "din" }));
-      S.sales.push({ id: "RP-" + String(Date.now()).slice(-5), t: table.n, guest: b.g, phone: "", items: table.o.map(item => ({ ...item })), a: sum, m: "Posted to Room " + b.room, at: new Date().toISOString(), status: "paid", postedToHotel: true });
+      S.sales.push({ id: "RP-" + Date.now() + "-" + (++S.nextId), t: table.n, guest: b.g, phone: "", items: table.o.map(item => ({ ...item })), a: sum, m: "Posted to Room " + b.room, at: new Date().toISOString(), status: "paid", postedToHotel: true });
       table.o = [];
       addAudit("Dining charged to room", `Room ${b.room} · ${fmtMoney(sum)}`);
       if (!(await persistOrRollback(previousState, "Dining charge was not saved. The guest folio and open table ticket were restored."))) { render(); return; }
