@@ -61,3 +61,24 @@ test('payment rails exclude card/POS and external gateways', async () => {
   assert.match(html, /enabledMethods: Object\.freeze\(\["AURELIA_UPI", "CASH", "BANK_TRANSFER"\]\)/);
   assert.doesNotMatch(html, /value="card"|data-method="CARD"|POS terminal integration/);
 });
+
+
+test('folio and dining UPI entry points wait for the Aurelia UPI module instead of failing on a startup race', async () => {
+  const html = await readIndex();
+  assert.match(html, /async function requireAureliaUpi\(\)/);
+  assert.match(html, /import\("\.\/src\/aurelia-upi\/app\.mjs"\)/);
+  assert.match(html, /window\.openAureliaUpiForFolio = async function/);
+  assert.match(html, /window\.openAureliaUpiForDining = async function/);
+  assert.match(html, /Aurelia UPI could not start/);
+  assert.doesNotMatch(html, /Aurelia UPI payment desk is still loading/);
+});
+
+test('invoice printing uses a bounded A4 layout with stable column widths and thermal receipt sizing', async () => {
+  const html = await readIndex();
+  assert.match(html, /@page \{ size: A4 portrait; margin: 10mm; \}/);
+  assert.match(html, /\.invoice-paper\.print-target/);
+  assert.match(html, /grid-template-columns: minmax\(0, 1fr\) minmax\(32mm, auto\)/);
+  assert.match(html, /\.invoice-table \{[\s\S]*?table-layout: fixed !important/);
+  assert.match(html, /width: 80mm !important/);
+  assert.match(html, /\.thermal-paper\.print-target\.w58/);
+});
