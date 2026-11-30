@@ -22,7 +22,6 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
-import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException;
 import com.google.firebase.auth.AuthCredential;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
@@ -133,10 +132,8 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
                     }
                     call.resolve(userPayload(user));
                   });
-            } catch (GoogleIdTokenParsingException | IllegalStateException error) {
-              call.reject("Google returned an invalid sign-in credential.");
             } catch (Exception error) {
-              call.reject("Google sign-in could not be completed.");
+              call.reject("Google returned an invalid sign-in credential or could not be processed.");
             }
           }
 
