@@ -49,6 +49,14 @@ test('historical folios use booked room rate snapshots instead of current room r
   assert.equal(calculate({ in: 1, out: 4 }, 5500), 0);
 });
 
+test('Android settings identify SQLCipher as canonical and browser storage only as a non-native fallback', () => {
+  assert.match(html, /Android native SQLCipher is the canonical PMS database/);
+  assert.doesNotMatch(html, /IndexedDB is primary storage/);
+  assert.match(html, /unique UTR \/ RRN is required for bank transfer settlement/);
+  assert.match(html, /nativeDomainPersistence\.syncSnapshot\(JSON\.parse\(serialized\)\)/);
+  assert.doesNotMatch(html, /nativeDomainPersistence\.syncSnapshot\(S\)/);
+});
+
 test("legacy bookings with unknown historic rates are flagged instead of inheriting today's room rate", () => {
   const normalize = extractFunction('normalizeLoadedState', 'value');
   assert.match(normalize, /legacyRateReviewRequired: b\.legacyRateReviewRequired === true \|\| !hasBookedRate/);
