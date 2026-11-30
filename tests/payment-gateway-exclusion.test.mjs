@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { access, readFile } from 'node:fs/promises';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
-const [patch, html, upiDomain, readme, settlement, repositorySettlement, safety] = await Promise.all([
+const [patch, html, upiDomain, readme, settlement, repositorySettlement, safety, prepareWeb] = await Promise.all([
   read('../scripts/patch-android.js'),
   read('../index.html'),
   read('../src/aurelia-upi/domain.mjs'),
   read('../README.md'),
   read('../src/payments/settlement-service.mjs'),
   read('../src/payments/repository-settlement-service.mjs'),
-  read('../src/payments/payment-safety-gate.mjs')
+  read('../src/payments/payment-safety-gate.mjs'),
+  read('../scripts/prepare-web.js')
 ]);
 
 test('Android packaging strips old gateway discovery and bind permission from existing manifests', () => {
@@ -72,4 +73,12 @@ test('provider-signed and automatic gateway settlement paths are removed', async
   ]) {
     await assert.rejects(access(new URL(path, import.meta.url)), { code: 'ENOENT' });
   }
+});
+
+test('web bundle packages only the remaining local payment modules', () => {
+  assert.match(prepareWeb, /'canonical\\.mjs'/);
+  assert.match(prepareWeb, /'payment-safety-gate\\.mjs'/);
+  assert.match(prepareWeb, /'settlement-service\\.mjs'/);
+  assert.match(prepareWeb, /'repository-settlement-service\\.mjs'/);
+  assert.doesNotMatch(prepareWeb, /settlement-gate\\.mjs|settlement-authorization\\.mjs|settlement-trust\\.mjs|indexeddb-settlement-journal\\.mjs/);
 });
