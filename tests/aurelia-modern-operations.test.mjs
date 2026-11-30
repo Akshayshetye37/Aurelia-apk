@@ -213,3 +213,11 @@ test('interrupted notification folio posting resumes only from an exact existing
   assert.match(html, /hasNotificationFolioPayment: \(bookingId, evidenceId, amountPaise, utr\)/);
   assert.match(html, /An existing folio row conflicts with the notification's immutable payment identity/);
 });
+
+
+test('previously unmatched native evidence is rematched when a unique active guest folio appears later', () => {
+  assert.match(upi, /Revisit only previously unmatched native evidence/);
+  assert.match(upi, /!existingEvidence\.bookingId/);
+  assert.match(upi, /AURELIA_UPI_NOTIFICATION_MATCH_AMBIGUOUS/);
+  assert.match(upi, /state\.evidence = state\.evidence\.map\(row => row\.id === normalized\.id \? matchedEvidence : row\)/);
+});
