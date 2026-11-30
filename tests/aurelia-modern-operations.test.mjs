@@ -136,11 +136,11 @@ test('notification payments match active folios, require explicit verification a
   assert.match(html, /AURELIA-NOTIFICATION:/);
 });
 
-test('matched folio notifications appear in overview and announce the guest, room, amount and UTR', () => {
+test('matched folio announcements limit spoken bank reference to its last four digits', () => {
   assert.match(upi, /row\.bookingId/);
   assert.match(upi, /Payment announcement: Enabled/);
   assert.match(upi, /announceMatchedPayment/);
-  assert.match(upi, /String\(evidence\.utr\)\.split/);
+  assert.match(upi, /String\(evidence\.utr\)\.slice\(-4\)\.split/);
 });
 
 test('active folio notification matching receives the guest display name rather than the internal guest key', () => {
