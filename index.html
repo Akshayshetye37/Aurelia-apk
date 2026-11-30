@@ -4072,13 +4072,27 @@ module.exports = QRCode;
 
     upi() {
       window.AureliaPmsContext?.importLegacyAlerts?.();
-      // The payment module owns its open-balance list. Do not render a second,
-      // differently styled copy in the PMS shell.
+      // The payment module owns its open-balance list. Load it on demand so
+      // the navigation page cannot remain stuck on the pre-module placeholder.
+      if (!window.AureliaUPI) {
+        requireAureliaUpi()
+          .then(() => { if (S.page === "upi") render(); })
+          .catch(error => {
+            console.error("Aurelia UPI page initialization failed:", error);
+            toast(error?.message || "Aurelia UPI could not be initialized.");
+          });
+        return `
+          <div id="aurelia-upi-root" class="pms-upi-content">
+            <section class="card" role="status" aria-live="polite">
+              <h3>Starting Aurelia UPI</h3>
+              <p class="dim">Loading the local payment workspace. No payment will be created until the desk is ready.</p>
+            </section>
+          </div>
+        `;
+      }
       return `
         <div id="aurelia-upi-root" class="pms-upi-content">
-          ${window.AureliaUPI
-            ? window.AureliaUPI.render(window.AureliaPmsContext)
-            : '<section class="card"><h3>Aurelia UPI is loading</h3><p class="dim">Encrypted payment storage and the notification observer are initializing.</p></section>'}
+          ${window.AureliaUPI.render(window.AureliaPmsContext)}
         </div>
       `;
     },
@@ -5046,8 +5060,7 @@ module.exports = QRCode;
     if (!["cash", "bank", "upi"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
     if (method === "upi") {
       if (!/^[^\\s@]+@[^\\s@]+$/.test(String(S.settings.upi || "").trim())) { toast("Configure a valid Aurelia UPI ID in Settings before creating a payment request."); return; }
-      if (typeof window.openAureliaUpiForFolio !== "function") { toast("Aurelia UPI payment desk is still loading."); return; }
-      closeModal();
+      if (typeof window.openAureliaUpiForFolio !== "function") { toast("The Aurelia UPI checkout action is unavailable. Reopen this folio and retry."); return; }
       window.openAureliaUpiForFolio(b.id, amount);
       return;
     }
@@ -6110,8 +6123,9 @@ module.exports = QRCode;
     }
 
     if (act === "upi-new-session") {
-      if (window.AureliaUPI) window.AureliaUPI.openCollection({ kind: "general", guestName: "Walk-in payer", note: "Aurelia PMS collection" });
-      else toast("Aurelia UPI payment desk is still loading.");
+      requireAureliaUpi()
+        .then(upi => upi.openCollection({ kind: "general", guestName: "Walk-in payer", note: "Aurelia PMS collection" }))
+        .catch(error => toast(error?.message || "Aurelia UPI is unavailable. Please retry."));
       return;
     }
 
