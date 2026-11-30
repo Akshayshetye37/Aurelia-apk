@@ -59,7 +59,7 @@ test('Google Mode uses native Credential Manager and Firebase Auth while Local M
   assert.match(googleIdentity, /signInWithCredential/);
   assert.match(googleIdentity, /clearCredentialStateAsync/);
   assert.doesNotMatch(googleIdentity, /PhoneAuthProvider|EmailAuthProvider|sendPasswordResetEmail|put\(\"idToken\"|put\(\"accessToken\"/);
-  assert.match(androidPatchScript, /firebase-bom:34\\.19\\.0/);
+  assert.match(androidPatchScript, /firebase-bom:34\.19\.0/);
   assert.match(androidPatchScript, /credentials:1\.5\.0/);
   assert.match(androidPatchScript, /registerPlugin\(AureliaGoogleIdentityPlugin\.class\)/);
   assert.equal(googleServices.client[0].client_info.android_client_info.package_name, 'com.aurelia.pms');
