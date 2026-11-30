@@ -1,7 +1,9 @@
 package com.aurelia.pms;
 
 import android.app.Notification;
+import android.content.ComponentName;
 import android.os.Bundle;
+import android.os.Build;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
@@ -77,7 +79,7 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
   private static final Pattern AMOUNT = Pattern.compile("(?:₹|INR\\s*|Rs\\.?\\s*)([0-9,]+(?:\\.[0-9]{1,2})?)|([0-9,]+(?:\\.[0-9]{1,2})?)\\s*(?:INR|Rs\\.?)", Pattern.CASE_INSENSITIVE);
   private static final Pattern BALANCE = Pattern.compile("(?i)(?:(?:available|avl|current|ledger|closing|total)\\s+)?(?:bal|balance)\\s*[:=-]?\\s*(?:₹|INR\\s*|Rs\\.?\\s*)?[0-9,]+(?:\\.[0-9]{1,2})?");
   private static final Pattern UTR = Pattern.compile("\\b(?:UTR|UPI\\s*(?:Ref(?:erence)?|ID|Txn)|RRN|Ref(?:erence)?\\s*(?:No\\.?|Number)?)\\s*[:#-]?\\s*([A-Z0-9_-]{8,30})\\b", Pattern.CASE_INSENSITIVE);
-  private static final Pattern SENDER = Pattern.compile("(?i)(?:from|by)\\s+([\\p{L}][\\p{L}\\p{M} .-]{1,60}?)(?=\\s+(?:via|on|at|upi|vpa|utr|rrn|ref|txn|transaction|a/c|account)\\b|[,;|.]|$)");
+  private static final Pattern SENDER = Pattern.compile("(?i)(?:from|by)\\s+([\\p{L}][\\p{L}\\p{M} .-]{1,60}?)(?=\\s*(?:\\(|<)|\\s+(?:via|on|at|upi|vpa|utr|rrn|ref|txn|transaction|a/c|account)\\b|[,;|.]|$)");
   private static final Pattern VPA = Pattern.compile("([A-Za-z0-9._-]{2,64}@[A-Za-z0-9-]{2,64}(?:[.][A-Za-z0-9-]{2,64})*)");
   private static final String[] CREDIT = {"credited", "received", "received from", "paid you", "money received", "payment received", "deposit", "transferred to your", "added to account"};
   private static final String[] EXCLUDE = {"debited", "withdrawn", "deducted", "spent", "paid to", "you paid", "sent to", "money sent", "payment failed", "declined", "reversed", "refund", "otp"};
@@ -95,6 +97,9 @@ public final class AureliaUPINotificationListener extends NotificationListenerSe
     connected = false;
     getSharedPreferences("aurelia_upi_observer", MODE_PRIVATE).edit().putBoolean("connected", false).apply();
     super.onListenerDisconnected();
+    if (Build.VERSION.SDK_INT >= 24) {
+      requestRebind(new ComponentName(this, AureliaUPINotificationListener.class));
+    }
   }
 
   @Override public void onNotificationPosted(StatusBarNotification posted) {
