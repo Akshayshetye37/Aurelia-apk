@@ -504,16 +504,22 @@ export function matchEvidenceToFolios(evidence, folios, { nowMs = Date.now(), ma
   if (!Number.isFinite(receivedAt) || receivedAt > nowMs + 5 * 60 * 1000 || nowMs - receivedAt > maxAgeMs) {
     return { decision: "UNMATCHED", reason: "notification_outside_match_window", candidates: [] };
   }
-  const candidates = (Array.isArray(folios) ? folios : []).filter(folio => {
+  const sameName = (Array.isArray(folios) ? folios : []).filter(folio => {
     const name = normalizeGuestName(folio?.guestName);
     const balance = Number(folio?.balancePaise);
     return !!folio?.id && !!name && name === senderName &&
-      Number.isSafeInteger(balance) && balance > 0 && amountPaise <= balance;
+      Number.isSafeInteger(balance) && balance > 0;
   });
-  if (candidates.length > 1) return { decision: "AMBIGUOUS", reason: "duplicate_active_guest_names", candidates };
-  if (candidates.length === 1) return { decision: "FOLIO_MATCHED_PENDING", reason: "unique_exact_active_folio_guest_name", folio: candidates[0], candidates };
-  const sameName = (Array.isArray(folios) ? folios : []).filter(folio => normalizeGuestName(folio?.guestName) === senderName && Number(folio?.balancePaise) > 0);
-  if (sameName.length) return { decision: "REVIEW_REQUIRED", reason: "payment_exceeds_open_folio_balance", candidates: sameName };
+  if (sameName.length > 1) {
+    return { decision: "AMBIGUOUS", reason: "duplicate_active_guest_names", candidates: sameName };
+  }
+  if (sameName.length === 1) {
+    const folio = sameName[0];
+    if (amountPaise > Number(folio.balancePaise)) {
+      return { decision: "REVIEW_REQUIRED", reason: "payment_exceeds_open_folio_balance", candidates: sameName };
+    }
+    return { decision: "FOLIO_MATCHED_PENDING", reason: "unique_exact_active_folio_guest_name", folio, candidates: sameName };
+  }
   return { decision: "UNMATCHED", reason: "no_exact_active_folio_guest_name", candidates: [] };
 }
 
