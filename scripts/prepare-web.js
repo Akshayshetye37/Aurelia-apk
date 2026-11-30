@@ -77,10 +77,7 @@ async function main() {
   fs.mkdirSync(paymentModules, { recursive: true });
   for (const name of [
     'canonical.mjs',
-    'settlement-gate.mjs',
     'payment-safety-gate.mjs',
-    'settlement-authorization.mjs',
-    'settlement-trust.mjs',
     'settlement-service.mjs',
     'repository-settlement-service.mjs'
   ]) {
