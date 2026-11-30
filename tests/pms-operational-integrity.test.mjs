@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 
 function extractFunction(name, signature) {
-  const pattern = new RegExp('function ' + name + '\\(' + signature + '\\) \\{[\\s\\S]*?\\n  \\}');
+  const pattern = new RegExp('(?:async\\s+)?function ' + name + '\\(' + signature + '\\) \\{[\\s\\S]*?\\n  \\}');
   const match = html.match(pattern);
   assert.ok(match, name + ' implementation must exist');
   return match[0];
