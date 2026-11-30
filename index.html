@@ -6187,13 +6187,20 @@ module.exports = QRCode;
 
     /* Housekeeping */
     if (act === "hk-status") {
-      const r = getRoom(actEl.dataset.room);
-      if (r) {
-        r.s = actEl.dataset.status;
-        addAudit("Housekeeping", `Room ${r.n} → ${r.s}`);
-        render();
-        toast(`Room ${r.n} marked ${r.s}`);
+      const room = getRoom(actEl.dataset.room);
+      const status = actEl.dataset.status;
+      if (!room || !["ready", "clean", "out"].includes(status)) { toast("Invalid room housekeeping status."); return; }
+      const activeBookings = S.bookings.filter(booking => String(booking.room) === String(room.n) && ["res", "in"].includes(booking.st));
+      if (status === "out" && activeBookings.length) { toast("A room with an active reservation cannot be taken out of service."); return; }
+      if (status !== "out" && S.bookings.some(booking => String(booking.room) === String(room.n) && booking.st === "in")) {
+        toast("An occupied room cannot be changed by Housekeeping. Complete checkout first.");
+        return;
       }
+      const previousState = JSON.stringify(S);
+      room.s = status;
+      addAudit("Housekeeping", "Room " + room.n + " → " + room.s);
+      if (!(await persistOrRollback(previousState, "Housekeeping status was not saved. The previous room status was restored."))) { render(); return; }
+      render(); toast("Room " + room.n + " marked " + room.s);
       return;
     }
 
