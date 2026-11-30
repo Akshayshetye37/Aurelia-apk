@@ -15,6 +15,11 @@ if (!manifest.includes('android.permission.INTERNET')) {
 // Use Android Photo Picker and Storage Access Framework; remove broad permissions.
 manifest = stripForbiddenPermissions(manifest);
 manifest = disableManifestBackup(manifest);
+// Remove stale gateway-app discovery/permission entries from previously patched manifests.
+manifest = manifest
+  .replace(/<package\s+android:name=["']com\.aurelia\.paybridge["']\s*\/>\s*/g, '')
+  .replace(/<uses-permission\s+android:name=["']com\.aurelia\.paybridge\.permission\.BIND_PAY_BRIDGE["']\s*\/>\s*/g, '');
+manifest = manifest.replace(/<queries>\s*<\/queries>/g, '');
 if (!manifest.includes('AureliaUPINotificationListener')) {
   const observer = '    <service android:name="com.aurelia.pms.AureliaUPINotificationListener" ' +
     'android:label="Aurelia UPI notification observer" android:exported="true" ' +
@@ -61,6 +66,16 @@ if (fs.existsSync(iconSvg)) {
 
 const javaDir = path.join(appDir, 'java', 'com', 'aurelia', 'pms');
 fs.mkdirSync(javaDir, { recursive: true });
+// Remove generated gateway client sources left by earlier Aurelia PMS builds.
+const retiredGatewayTemplates = [
+  'AureliaPayBridgePlugin.java',
+  'PayBridgeClient.java',
+  'PayBridgeProtocol.java'
+];
+for (const templateName of retiredGatewayTemplates) {
+  const generatedSource = path.join(javaDir, templateName);
+  if (fs.existsSync(generatedSource)) fs.unlinkSync(generatedSource);
+}
 
 const appModuleDir = path.join(androidDir, 'app');
 const appGradleGroovy = path.join(appModuleDir, 'build.gradle');
