@@ -111,6 +111,12 @@ test('stock movements are reversible, append-only and cannot create negative inv
   assert.match(html, /"stockLedger"/);
 });
 
+test('dining sale identifiers are monotonic and stock ticket quantity arithmetic is numeric', () => {
+  assert.match(html, /id: "RS-" \+ Date\.now\(\) \+ "-" \+ \(\+\+S\.nextId\)/);
+  assert.match(html, /id: "RP-" \+ Date\.now\(\) \+ "-" \+ \(\+\+S\.nextId\)/);
+  assert.match(actionBlock('if (act === "dining-qty")', 'if (act === "dining-save-meta")'), /line\.qty = \(Number\(line\.qty\) \|\| 0\) \+ delta/);
+});
+
 test('stock-linked dining quantity reductions restore inventory and increases consume it', () => {
   const stockSale = actionBlock('if (act === "dining-sell-stock")', 'if (act === "dining-qty")');
   const quantity = actionBlock('if (act === "dining-qty")', 'if (act === "dining-save-meta")');
@@ -169,11 +175,12 @@ test('integrity health check detects duplicate rooms, overlapping bookings and i
       { id: 4, room: '104', in: 1, out: 3, st: 'in', roomRate: 1000, dc: 0, ch: [], pays: [] }
     ],
     inventory: [{ n: 'Water', q: -1 }],
+    sales: [{ id: 'S1' }, { id: 'S1' }],
     tables: [{ n: 1, o: [{ name: 'Water', qty: 0, unit: 20, stockItem: 'Missing' }] }, { n: 1, o: [] }],
     settings: { bookingApiKey: 'legacy-secret' }
   });
   const codes = new Set(findings.map(row => row.code));
-  for (const code of ['ROOM_ID_DUPLICATE', 'ROOM_BOOKING_OVERLAP', 'ROOM_STATUS_MISMATCH', 'ROOM_OCCUPANCY_STALE', 'OUT_OF_SERVICE_BOOKED', 'BOOKING_ROOM_ORPHAN', 'INVENTORY_QUANTITY_INVALID', 'DINING_TABLE_ID_INVALID', 'DINING_TICKET_LINE_INVALID', 'DINING_STOCK_REFERENCE_MISSING', 'BOOKING_API_SECRET_PERSISTED']) {
+  for (const code of ['ROOM_ID_DUPLICATE', 'ROOM_BOOKING_OVERLAP', 'ROOM_STATUS_MISMATCH', 'ROOM_OCCUPANCY_STALE', 'OUT_OF_SERVICE_BOOKED', 'BOOKING_ROOM_ORPHAN', 'INVENTORY_QUANTITY_INVALID', 'DINING_TABLE_ID_INVALID', 'DINING_TICKET_LINE_INVALID', 'DINING_STOCK_REFERENCE_MISSING', 'DINING_SALE_ID_DUPLICATE', 'BOOKING_API_SECRET_PERSISTED']) {
     assert.ok(codes.has(code), 'missing integrity finding ' + code);
   }
 });
