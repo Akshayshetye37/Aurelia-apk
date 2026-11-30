@@ -9,6 +9,8 @@ test('encrypted native evidence schema stores sender VPA and migrates existing P
   assert.match(source, /VERSION\s*=\s*8/);
   assert.match(source, /aurelia_upi_evidence\([^"]*sender_vpa TEXT/);
   assert.match(source, /ALTER TABLE aurelia_upi_evidence ADD COLUMN sender_vpa TEXT/);
+  assert.match(source, /ALTER TABLE aurelia_upi_evidence ADD COLUMN sender_name TEXT/);
+  assert.match(source, /enqueueUpiEvidence\\([^)]*String senderName/);
   assert.match(source, /enqueueUpiEvidence\([^)]*String senderVpa/);
   assert.match(source, /fingerprint TEXT NOT NULL UNIQUE/);
   assert.match(source, /DUPLICATE.*CONFLICT/s);
@@ -96,4 +98,14 @@ test('Aurelia UPI domain includes customer-claim and manual refund transitions',
   assert.match(app, /completeRefund/);
   assert.match(app, /notificationAccessEnabled/);
   assert.match(app, /manualVerified/);
+});
+
+test('native observer persists sender names and excludes all messaging/SMS applications', async () => {
+  const observer = await read('android/templates/AureliaUPINotificationListener.java');
+  const repository = await read('android/templates/LocalPmsRepository.java');
+  assert.match(observer, /Pattern SENDER/);
+  assert.match(observer, /parsed\\.senderName/);
+  assert.doesNotMatch(observer, /com\\.google\\.android\\.gm|com\\.google\\.android\\.apps\\.messaging|com\\.samsung\\.android\\.messaging/);
+  assert.match(repository, /sender_name TEXT/);
+  assert.match(repository, /row\\.put\\("senderName"/);
 });
