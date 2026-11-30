@@ -276,12 +276,14 @@ function renderOpenBalances() {
 }
 
 function renderIncomingAlerts() {
-  const rows = state.evidence.filter(row => row.matchDecision === "REVIEW_REQUIRED" && row.suggestedSessionId)
+  const rows = state.evidence.filter(row => row.matchDecision === "REVIEW_REQUIRED" && (row.suggestedSessionId || row.bookingId))
     .sort((a, b) => dateMs(b.receivedAt) - dateMs(a.receivedAt)).slice(0, 5);
   return '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">EXACT GUEST MATCHES ONLY</span><h3>Incoming UPI Alerts</h3></div><button class="au-link" type="button" data-upi-view="review">Review all</button></div>' +
     (rows.length ? '<div class="au-list">' + rows.map(row => {
       const session = state.sessions.find(item => item.id === row.suggestedSessionId);
-      return '<article class="au-row"><div class="au-row-main"><strong>' + esc(formatPaise(row.amountPaise)) + ' · Aurelia UPI Notification</strong><div class="au-row-meta">' + esc(row.senderName || session?.guestName || "Guest identity matched from alert") + (row.utr ? ' · UTR ' + esc(row.utr) : '') + '</div><div class="au-row-meta">Exact folio match: ' + esc(session?.guestName || "—") + (session?.room ? ' · Room ' + esc(session.room) : '') + '</div></div><div class="au-row-end"><button class="au-link" type="button" data-upi-view="review">Reconcile</button></div></article>';
+      const guestName = row.matchedGuestName || session?.guestName || row.senderName || "Guest identity matched from alert";
+      const room = row.matchedRoom || session?.room || "";
+      return '<article class="au-row"><div class="au-row-main"><strong>' + esc(formatPaise(row.amountPaise)) + ' · Aurelia UPI Notification</strong><div class="au-row-meta">' + esc(guestName) + (row.utr ? ' · UTR ' + esc(row.utr) : '') + '</div><div class="au-row-meta">' + (row.bookingId ? 'Matched active folio: ' : 'Suggested collection: ') + esc(guestName) + (room ? ' · Room ' + esc(room) : '') + '</div></div><div class="au-row-end"><button class="au-link" type="button" data-upi-view="review">Reconcile</button></div></article>';
     }).join("") + '</div>' : '<div class="au-empty"><strong>No exact guest-folio alert matches</strong><p>Alerts appear here only when the guest identity, amount and time match a named open folio. Other alerts remain in manual review.</p></div>') + '</section>';
 }
 
@@ -462,7 +464,8 @@ function renderControls() {
     '<section class="au-panel"><span class="au-kicker">ANDROID OBSERVER</span><h3>Incoming notification evidence</h3>' +
     '<p class="au-copy">' + esc(observerState) + '</p><p class="au-muted">' + esc(observerTime) + '</p>' +
     '<button class="au-secondary au-wide" type="button" data-upi-action="notification-settings">Enable / manage notification access</button>' +
-    '<div class="au-warning">Observer access is optional and sensitive. Aurelia reads only allowlisted bank and UPI app payment notifications; messaging apps and SMS inbox access are excluded. Matched folio alerts are announced aloud when Android text-to-speech is available. Evidence is persisted only while the encrypted PMS store is unlocked.</div>' +
+    '<p class="au-muted">Payment announcement: Enabled · Android voice with in-app fallback.</p>' +
+    '<div class="au-warning">Observer access is optional and sensitive. Aurelia reads only allowlisted bank and UPI app payment notifications; messaging apps and SMS inbox access are excluded. Matched folio alerts are announced aloud. Evidence is persisted only while the encrypted PMS store is unlocked.</div>' +
     '</section></div>' +
     '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">STORAGE</span><h3>' + (repository.isNative ? "Encrypted local repository" : "Preview storage") + '</h3></div>' +
     badge(repository.isNative ? "NATIVE" : "PREVIEW") + '</div>' +
@@ -1383,6 +1386,6 @@ globalThis.AureliaUPI = Object.freeze({
   refresh: refreshData,
   renderQrNodes,
   getPolicy: () => AURELIA_UPI_POLICY,
-  getState: () => ({ ...state, sessions: [...state.sessions], evidence: [...state.evidence] }),
+  getState: () => ({ ...state, sessions: [...state.sessions], folios: [...state.folios], evidence: [...state.evidence], payments: [...state.payments] }),
   isNativeStorageAvailable: () => repository.isNative
 });
