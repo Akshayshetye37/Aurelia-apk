@@ -82,6 +82,26 @@ test('reservation, check-in, checkout and stay extension require a verified save
   assert.match(extension, /Number\(b\.roomRate\) \|\| Number\(room\?\.r\)/);
 });
 
+test('manual bank references are normalized and cannot be reused across folios, cancellations or dining', () => {
+  const source = extractFunction('paymentReferenceExists', 'reference');
+  const exists = new Function('S', source + String.fromCharCode(10) + 'return paymentReferenceExists;')({
+    bookings: [{ pays: [{ r: 'UTR12345678' }] }],
+    cancelled: [{ pays: [{ r: 'UTR87654321' }] }],
+    sales: [{ ref: 'UTR11223344' }],
+    financialLedger: [{ ref: 'UTR99887766' }]
+  });
+  assert.equal(exists('utr12345678'), true);
+  assert.equal(exists('UTR87654321'), true);
+  assert.equal(exists('utr11223344'), true);
+  assert.equal(exists('UTR99887766'), true);
+  assert.equal(exists('UTR00000000'), false);
+  for (const name of ['recordManualFolioPayment', 'recordManualDiningPayment', 'recordCheckoutPayment']) {
+    const sourceBlock = extractFunction(name, name === 'recordManualDiningPayment' ? 'tableId' : 'bookingId');
+    assert.match(sourceBlock, /paymentReferenceExists\(reference\)/);
+    assert.match(sourceBlock, /\[A-Z0-9\]\{8,30\}/);
+  }
+});
+
 test('cash and bank folio and dining payments roll back when SQLCipher save fails', () => {
   for (const name of ['recordManualFolioPayment', 'recordManualDiningPayment', 'recordCheckoutPayment']) {
     const source = extractFunction(name, name === 'recordManualFolioPayment' ? 'bookingId' : name === 'recordManualDiningPayment' ? 'tableId' : 'bookingId');
