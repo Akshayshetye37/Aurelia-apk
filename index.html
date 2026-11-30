@@ -4833,7 +4833,7 @@ module.exports = QRCode;
           <label class="fld"><span>Advance Amount (${esc(cur())})</span><input id="nb-advance" type="number" min="0" step="1" value="0" placeholder="0"></label>
           <label class="fld"><span>Payment Method</span><select id="nb-advance-method"><option value="upi">Aurelia UPI · Bank credit verified</option></select></label>
         </div>
-        <label class="fld"><span>Payment Reference / UTR / POS Approval (if applicable)</span><input id="nb-advance-reference" maxlength="80" placeholder="UTR, receipt number or POS approval"></label>
+        <label class="fld"><span>UPI Bank UTR / RRN (required when advance is paid)</span><input id="nb-advance-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter bank UTR / RRN"></label>
         <label class="check-row"><input id="nb-advance-confirm" type="checkbox"><span>I confirm this advance has actually been received and verified.</span></label>
       </section>
       <section class="nb-repeat-section">
@@ -5530,7 +5530,10 @@ module.exports = QRCode;
       const reservationValue = selectedRooms.reduce((sum, roomNum) => sum + (Number(getRoom(roomNum)?.r) || 0) * (z - a), 0);
       if (advance < 0 || advance > reservationValue) { toast(`Advance must be between 0 and the reservation total (${fmtMoney(reservationValue)}).`); return; }
       if (advance > 0 && !advanceConfirmed) { toast("Confirm that the advance was actually received and verified."); return; }
-      if (advance > 0 && !advanceReference) { toast("Enter the UPI UTR / bank reference for this advance."); return; }
+      if (advance > 0 && (!/^[A-Z0-9]{8,30}$/i.test(advanceReference) || paymentReferenceExists(advanceReference))) {
+        toast("Enter a valid, unused bank UTR / RRN (8–30 letters or digits) for this advance.");
+        return;
+      }
       if (occupants.some(x => !x.n || !x.idn)) { toast("Each additional occupant needs a name and government ID number."); return; }
       if (vehicles.some(x => !x.ty || !x.reg)) { toast("Each vehicle needs a type and registration number."); return; }
       const previousState = JSON.stringify(S);
