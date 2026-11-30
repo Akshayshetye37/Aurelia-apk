@@ -5724,10 +5724,11 @@ module.exports = QRCode;
     if (act === "dining-save-meta") {
       const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
       if (!t) return;
+      const previousState = JSON.stringify(S);
       t.guest = document.getElementById("dining-guest-name").value.trim();
       t.phone = document.getElementById("dining-guest-phone").value.trim();
       t.room = document.getElementById("dining-room-link").value;
-      saveState();
+      if (!(await persistOrRollback(previousState, "Ticket details were not saved. Previous table details were restored."))) { render(); return; }
       toast("Ticket details saved");
       return;
     }
