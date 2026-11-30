@@ -3024,6 +3024,15 @@ module.exports = QRCode;
     S.audit.unshift({ a, d, at: new Date().toISOString() });
     if (S.audit.length > 120) S.audit.length = 120;
   };
+  function applyStockAdjustment(item, delta, note) {
+    if (!item || !Number.isInteger(delta) || delta === 0) return false;
+    const current = Math.max(0, Number(item.q) || 0);
+    if (current + delta < 0) return false;
+    item.q = current + delta;
+    S.stockLedger = Array.isArray(S.stockLedger) ? S.stockLedger : [];
+    S.stockLedger.unshift({ item: item.n, delta, note: String(note || "Dining ticket adjustment"), at: new Date().toISOString() });
+    return true;
+  }
   const idComplete = g => !!(g && String(g.idn || "").trim());
 
   /* Toast & Modal */
@@ -5520,11 +5529,13 @@ module.exports = QRCode;
     if (act === "dining-sell-stock") {
       const item = S.inventory.find(x => x.n === actEl.dataset.name);
       const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
-      if (!item || !t || item.q < 1) { toast("Out of stock"); return; }
-      item.q--;
-      S.stockLedger.unshift({ item: item.n, delta: -1, note: "Sold at Table " + t.n, at: new Date().toISOString() });
-      const ex = t.o.find(x => x.name === item.n);
-      if (ex) ex.qty++; else t.o.push({ name: item.n, unit: item.price, qty: 1 });
+      if (!item || !t) { toast("Select a valid stock item and dining table."); return; }
+      const previousState = JSON.stringify(S);
+      if (!applyStockAdjustment(item, -1, "Sold at Table " + t.n)) { toast("Out of stock"); return; }
+      const ex = t.o.find(x => x.stockItem === item.n);
+      if (ex) ex.qty++;
+      else t.o.push({ name: item.n, unit: Number(item.price) || 0, qty: 1, stockItem: item.n });
+      if (!(await persistOrRollback(previousState, "Stock sale was not saved. Inventory and the dining ticket were restored."))) { render(); return; }
       render();
       toast(`${item.n} added (${item.q} left in stock)`);
       return;
@@ -5533,9 +5544,21 @@ module.exports = QRCode;
     if (act === "dining-qty") {
       const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
       const idx = Number(actEl.dataset.idx), delta = Number(actEl.dataset.delta);
-      if (!t || !t.o[idx]) return;
-      t.o[idx].qty += delta;
-      if (t.o[idx].qty <= 0) t.o.splice(idx, 1);
+      if (!t || !t.o[idx] || ![-1, 1].includes(delta)) return;
+      const line = t.o[idx];
+      const previousState = JSON.stringify(S);
+      if (line.stockItem) {
+        const stockItem = S.inventory.find(item => item.n === line.stockItem);
+        if (!stockItem) { toast("This ticket references a missing inventory item. The quantity was not changed."); return; }
+        const stockDelta = delta > 0 ? -1 : 1;
+        if (!applyStockAdjustment(stockItem, stockDelta, (delta > 0 ? "Additional sale at Table " : "Returned from Table ") + t.n)) {
+          toast("Insufficient stock. The dining quantity was not changed.");
+          return;
+        }
+      }
+      line.qty += delta;
+      if (line.qty <= 0) t.o.splice(idx, 1);
+      if (!(await persistOrRollback(previousState, "Dining quantity was not saved. Inventory and the open ticket were restored."))) { render(); return; }
       render();
       return;
     }
