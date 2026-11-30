@@ -465,7 +465,7 @@ function renderControls() {
     '<p class="au-copy">' + esc(observerState) + '</p><p class="au-muted">' + esc(observerTime) + '</p>' +
     '<button class="au-secondary au-wide" type="button" data-upi-action="notification-settings">Enable / manage notification access</button>' +
     '<p class="au-muted">Payment announcement: Enabled · Android voice with in-app fallback.</p>' +
-    '<div class="au-warning">Observer access is optional and sensitive. Aurelia reads only allowlisted bank and UPI app payment notifications; messaging apps and SMS inbox access are excluded. Matched folio alerts are announced aloud. Evidence is persisted only while the encrypted PMS store is unlocked.</div>' +
+    '<div class="au-warning">Observer access is optional and sensitive. Aurelia reads bank and UPI app payment notifications plus bank SMS previews from known bank sender IDs; personal SMS previews are discarded and no SMS inbox permission is requested. Matched folio alerts are announced aloud. Evidence is persisted only while the encrypted PMS store is unlocked.</div>' +
     '</section></div>' +
     '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">STORAGE</span><h3>' + (repository.isNative ? "Encrypted local repository" : "Preview storage") + '</h3></div>' +
     badge(repository.isNative ? "NATIVE" : "PREVIEW") + '</div>' +
