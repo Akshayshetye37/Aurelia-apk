@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { access, readFile } from 'node:fs/promises';
+
+const read = path => readFile(new URL(path, import.meta.url), 'utf8');
+const [patch, html, upiDomain, readme] = await Promise.all([
+  read('../scripts/patch-android.js'),
+  read('../index.html'),
+  read('../src/aurelia-upi/domain.mjs'),
+  read('../README.md')
+]);
+
+test('Android packaging does not discover, permission, copy or register a payment gateway app', () => {
+  assert.doesNotMatch(patch, /PayBridge|AureliaPayBridgePlugin|com\\.aurelia\\.paybridge|BIND_PAY_BRIDGE/);
+  assert.doesNotMatch(patch, /registerPlugin\\(AureliaPayBridgePlugin\\.class\\)/);
+  assert.match(patch, /registerPlugin\\(CapacitorPmsStoragePlugin\\.class\\)/);
+  assert.match(patch, /AureliaUPINotificationListener\\.java/);
+});
+
+test('gateway companion-app templates are absent from the Aurelia PMS Android source', async () => {
+  for (const path of [
+    '../android/templates/AureliaPayBridgePlugin.java',
+    '../android/templates/PayBridgeClient.java',
+    '../android/templates/PayBridgeProtocol.java'
+  ]) {
+    await assert.rejects(access(new URL(path, import.meta.url)), { code: 'ENOENT' });
+  }
+});
+
+test('payment collection excludes external gateways and retains only approved manual/direct methods', () => {
+  assert.match(html, /providerGatewaysEnabled: false/);
+  assert.match(html, /enabledMethods: Object\\.freeze\\(\\["AURELIA_UPI", "CASH", "BANK_TRANSFER"\\]\\)/);
+  assert.match(html, /manualConfirmationRequired: true/);
+  assert.match(html, /notificationEvidenceCanSettle: false/);
+  assert.match(upiDomain, /enabledRails: Object\\.freeze\\(\\["AURELIA_UPI"\\]\\)/);
+  assert.match(upiDomain, /externalPaymentGateways: false/);
+  assert.match(upiDomain, /manualVerified !== true/);
+});
+
+test('README makes gateway-provider exclusion and settlement rules explicit', () => {
+  assert.match(readme, /Third-party payment gateway\\/provider integrations are excluded from Aurelia PMS/);
+  assert.match(readme, /A QR scan, UPI app return, customer claim, notification or device callback is not proof of settlement/);
+  assert.doesNotMatch(readme, /Aurelia PayBridge|Aurelia Gateway|PayBridgeClient|AureliaPayBridgePlugin/);
+});
+
+test('Android packaging preserves the native PMS and Aurelia UPI plugins', () => {
+  assert.match(patch, /registerPlugin\\(CapacitorPmsStoragePlugin\\.class\\)/);
+  assert.match(patch, /registerPlugin\\(AureliaNativeActionsPlugin\\.class\\)/);
+  assert.match(patch, /AureliaUPINotificationListener/);
+});
