@@ -4887,10 +4887,14 @@ module.exports = QRCode;
     if (!(amount > 0) || amount > due + 0.009) { toast(`Enter an amount no more than ${fmtMoney(due)}.`); return; }
     if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
     if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
+    if (method === "bank" && reference && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+      toast("Bank reference is invalid or has already been recorded.");
+      return;
+    }
     const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
     b.pays = b.pays || [];
-    b.pays.push({ a: amount, m: label, r: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), source: "front-desk" });
+    b.pays.push({ a: amount, m: label, r: method === "bank" ? reference.toUpperCase() : "CASH-" + Date.now(), at: new Date().toISOString(), source: "front-desk" });
     S.todayRevenue += amount;
     addAudit("Folio payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
     if (!(await persistOrRollback(previousState, "Folio payment was not saved. The payment entry was rolled back."))) { render(); return; }
@@ -4913,9 +4917,13 @@ module.exports = QRCode;
     if (Math.abs(entered - amount) > 0.009) { toast(`Dining bill must be settled in full: ${fmtMoney(amount)}.`); return; }
     if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
     if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
+    if (method === "bank" && reference && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+      toast("Bank reference is invalid or has already been recorded.");
+      return;
+    }
     const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
-    const sale = { id: "RS-" + Date.now() + "-" + (++S.nextId), t: table.n, guest: table.guest || "Walk-in", phone: table.phone || "", items: table.o.map(x => ({ ...x })), a: amount, m: label, ref: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), status: "paid", postedToHotel: false };
+    const sale = { id: "RS-" + Date.now() + "-" + (++S.nextId), t: table.n, guest: table.guest || "Walk-in", phone: table.phone || "", items: table.o.map(x => ({ ...x })), a: amount, m: label, ref: method === "bank" ? reference.toUpperCase() : "CASH-" + Date.now(), at: new Date().toISOString(), status: "paid", postedToHotel: false };
     S.sales.push(sale); table.o = []; S.todayRevenue += amount;
     addAudit("Dining bill settled", `${sale.guest} · Table ${table.n} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
     if (!(await persistOrRollback(previousState, "Dining settlement was not saved. The open ticket and previous records were restored."))) { render(); return; }
@@ -4999,10 +5007,14 @@ module.exports = QRCode;
       return;
     }
     if (!confirmed) { toast("Confirm that the cash or bank payment was actually received."); return; }
+    if (method === "bank" && reference && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+      toast("Bank reference is invalid or has already been recorded.");
+      return;
+    }
     const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
     b.pays = b.pays || [];
-    b.pays.push({ a: amount, m: label, r: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), source: "front-desk" });
+    b.pays.push({ a: amount, m: label, r: method === "bank" ? reference.toUpperCase() : "CASH-" + Date.now(), at: new Date().toISOString(), source: "front-desk" });
     S.todayRevenue += amount;
     addAudit("Front-desk payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
     if (!(await persistOrRollback(previousState, "Checkout payment was not saved. The folio balance and payment history were restored."))) { render(); return; }
