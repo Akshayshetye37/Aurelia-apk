@@ -39,7 +39,9 @@ test('persistOrRollback keeps successful commits and restores the previous state
 
 test('historical folios use booked room rate snapshots instead of current room rates', () => {
   const source = extractFunction('roomSubtotalForBooking', 'booking, currentRoomRate');
-  const guard = html.match(/const bookingRateIsVerified = booking =>[\\s\\S]*?Number\\(booking\\.roomRate\\) > 0;/)?.[0];
+  const guardStart = html.indexOf('const bookingRateIsVerified = booking =>');
+  const guardEnd = html.indexOf(';', guardStart) + 1;
+  const guard = guardStart >= 0 && guardEnd > guardStart ? html.slice(guardStart, guardEnd) : '';
   assert.ok(guard, 'bookingRateIsVerified guard must exist');
   const calculate = new Function(guard + String.fromCharCode(10) + source + String.fromCharCode(10) + 'return roomSubtotalForBooking;')();
   assert.equal(calculate({ in: 1, out: 4, roomRate: 4800 }, 5500), 14400);
