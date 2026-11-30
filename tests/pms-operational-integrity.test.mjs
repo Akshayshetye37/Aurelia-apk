@@ -54,7 +54,8 @@ test("legacy bookings with unknown historic rates are flagged instead of inherit
   assert.match(normalize, /legacyRateReviewRequired: b\.legacyRateReviewRequired === true \|\| !hasBookedRate/);
   assert.match(normalize, /roomRate: hasBookedRate \? Number\(b\.roomRate\) : null/);
   const subtotal = extractFunction('roomSubtotalForBooking', 'booking, currentRoomRate');
-  assert.match(subtotal, /booking\?\.legacyRateReviewRequired === true/);
+  assert.match(subtotal, /bookingRateIsVerified\(booking\)/);
+  assert.match(html, /booking\.legacyRateReviewRequired !== true/);
   assert.match(subtotal, /return 0/);
   assert.match(html, /BOOKING_HISTORICAL_RATE_UNVERIFIED/);
 });
