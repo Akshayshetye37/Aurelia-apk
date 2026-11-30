@@ -32,7 +32,7 @@ test('notification observer is opt-in, bank/UPI allowlisted, credit-filtered and
   assert.ok(source.includes("com.miui.mms"));
   assert.match(source, /isBankSmsSender/);
   assert.ok(source.includes("SMS_NOTIFICATION_PACKAGES.contains(packageName) && !isBankSmsSender(title)"));
-  assert.match(source, /Pattern SENDER/);
+  assert.match(source, /extractSenderName/);
   assert.match(source, /while \(senderMatcher\.find\(\)\)/);
   assert.match(source, /requestRebind\(new ComponentName/);
   assert.match(source, /Build\.VERSION\.SDK_INT >= 24/);
@@ -40,6 +40,19 @@ test('notification observer is opt-in, bank/UPI allowlisted, credit-filtered and
   assert.doesNotMatch(source, /com\.truecaller|com\.nextbillion\.groww|in\.amazon\.mshop\.android\.shopping/);
   assert.match(source, /"paid to"/);
   assert.doesNotMatch(source, /private static final String\[\] CREDIT = \{[^}]*payment successful/);
+});
+
+test('notification parsing is bounded and bank SMS sender matching is exact', async () => {
+  const source = await readFile(new URL('../android/templates/AureliaUPINotificationListener.java', import.meta.url), 'utf8');
+  assert.match(source, /MAX_NOTIFICATION_CHARS = 2048/);
+  assert.match(source, /new ArrayBlockingQueue<>\(128\)/);
+  assert.match(source, /PAYMENT_MARKER/);
+  assert.match(source, /extractSenderName\(text\)/);
+  assert.match(source, /normalizedTitle\.equals\(senderId\)/);
+  assert.match(source, /regionMatches\(3, senderId/);
+  assert.doesNotMatch(source, /normalizedTitle\.contains\(senderId\)/);
+  assert.doesNotMatch(source, /Pattern SENDER|newSingleThreadExecutor/);
+  assert.match(source, /target\.append\(value, 0, Math\.min\(value\.length\(\), remaining\)\)/);
 });
 
 test('native plugin exposes evidence review and the notification settings bridge', async () => {
@@ -112,7 +125,7 @@ test('Aurelia UPI domain includes customer-claim and manual refund transitions',
 test('native observer persists sender names and filters SMS previews to known bank senders', async () => {
   const observer = await read('android/templates/AureliaUPINotificationListener.java');
   const repository = await read('android/templates/LocalPmsRepository.java');
-  assert.match(observer, /Pattern SENDER/);
+  assert.match(observer, /extractSenderName/);
   assert.ok(observer.includes("parsed.senderName"));
   assert.match(observer, /SMS_NOTIFICATION_PACKAGES/);
   assert.match(observer, /BANK_SMS_SENDER_IDS/);
