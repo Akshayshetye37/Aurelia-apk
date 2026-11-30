@@ -189,7 +189,10 @@ test('booking API bearer token is disabled unless the configured endpoint is HTT
   assert.ok(html.includes('parsed.protocol !== "https:"'));
   assert.ok(html.includes('parsed.username || parsed.password'));
   assert.ok(html.includes('enabled: !!settings.bookingApiEnabled && !!baseUrl'));
-  assert.ok(html.includes('apiKey: baseUrl ? (settings.bookingApiKey || "") : ""'));
+  assert.ok(html.includes('apiKey: baseUrl ? bookingApiSessionToken : ""'));
+  assert.ok(html.includes('delete S.settings.bookingApiKey'));
+  assert.ok(html.includes('Session-only; re-enter after app restart'));
+  assert.ok(!html.includes('S.settings.bookingApiKey ='));
 });
 test('uploaded workspace escapes user data and uses delegated action attributes instead of inline handler strings', () => {
   const html = read('index.html');
