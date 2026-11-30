@@ -4076,7 +4076,7 @@ module.exports = QRCode;
       // the navigation page cannot remain stuck on the pre-module placeholder.
       if (!window.AureliaUPI) {
         requireAureliaUpi()
-          .then(() => { if (S.page === "upi") render(); })
+          .then(() => { if (S.tab === "upi") render(); })
           .catch(error => {
             console.error("Aurelia UPI page initialization failed:", error);
             toast(error?.message || "Aurelia UPI could not be initialized.");
