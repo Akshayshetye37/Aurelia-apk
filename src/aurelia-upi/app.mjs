@@ -1057,8 +1057,21 @@ async function retryPendingPosting(sessionId) {
 async function rejectEvidence(id) {
   const evidence = state.evidence.find(row => row.id === id);
   if (!evidence) return;
-  if (state.payments.some(row => row.evidenceId === id && ["PENDING_VERIFICATION", "APPLIED_TO_PMS"].includes(row.status))) {
-    throw new Error("This evidence has a payment posting record. Reconcile or reverse that ledger entry before rejecting the evidence.");
+  const linkedPayment = state.payments.find(row => row.evidenceId === id);
+  if (linkedPayment && ["PENDING_VERIFICATION", "CONFIRMED_PENDING_PMS", "APPLIED_TO_PMS"].includes(linkedPayment.status)) {
+    const hasLedgerEntry = linkedPayment.status === "PENDING_VERIFICATION" && linkedPayment.manualVerified !== true &&
+      linkedPayment.transactionReference &&
+      context?.hasNotificationFolioPayment?.(String(linkedPayment.bookingId), id, Number(linkedPayment.amountPaise), String(linkedPayment.transactionReference)) === true;
+    if (linkedPayment.status !== "PENDING_VERIFICATION" || linkedPayment.manualVerified === true || hasLedgerEntry) {
+      throw new Error("This evidence has a verified or applied payment posting. Reconcile or reverse that ledger entry before rejecting the evidence.");
+    }
+    const rejectedPayment = {
+      ...linkedPayment, status: "REJECTED", rejectedAt: new Date().toISOString(),
+      rejectionReason: "Operator rejected unmatched or incorrectly matched notification evidence",
+      rejectedBy: "LOCAL_OPERATOR"
+    };
+    await repository.savePayment(rejectedPayment, "AURELIA_UPI_NOTIFICATION_PAYMENT_REJECTED");
+    state.payments = state.payments.map(row => row.id === linkedPayment.id ? rejectedPayment : row);
   }
   evidence.status = "REJECTED";
   evidence.matchDecision = "REJECTED";
