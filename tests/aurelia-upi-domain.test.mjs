@@ -364,6 +364,7 @@ test('active folio matching refuses duplicate guest names and never guesses by a
   const a = { id: 'B-1', guestName: 'Same Guest', balancePaise: 80000 };
   const b = { id: 'B-2', guestName: 'Same Guest', balancePaise: 80000 };
   assert.equal(matchEvidenceToFolios(evidence, [a, b], { nowMs }).decision, 'AMBIGUOUS');
+  assert.equal(matchEvidenceToFolios(evidence, [{ ...a, balancePaise: 20000 }, b], { nowMs }).decision, 'AMBIGUOUS');
   assert.equal(matchEvidenceToFolios({ ...evidence, senderName: '' }, [a], { nowMs }).reason, 'sender_name_not_detected');
 });
 
