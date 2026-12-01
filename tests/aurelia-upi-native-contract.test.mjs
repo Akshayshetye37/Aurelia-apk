@@ -44,7 +44,7 @@ test('legacy SQLCipher evidence rows are preserved without destructive migration
 test('UPI native reads wait for the main SQLCipher migration and domain projection to finish', async () => {
   const html = await read('index.html');
   const app = await read('src/aurelia-upi/app.mjs');
-  assert.match(html, /const pmsStorageReady = loadState\(\)\.then/);
+  assert.match(html, /const pmsStorageReady = prepareAccessMode\(\)\.then\(\(\) => loadState\(\)\)\.then/);
   assert.match(html, /Object\.defineProperty\(window, "AureliaPmsStorageReady"/);
   assert.match(html, /writable: false/);
   assert.match(html, /configurable: false/);
