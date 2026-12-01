@@ -62,3 +62,10 @@ test('native SQLCipher DEK unwrap failure logs exception type without logging ke
   assert.match(plugin, /root\.getClass\(\)\.getSimpleName\(\)/);
   assert.match(plugin, /PMS_DEVICE_AUTH_CRYPTO_FAILED/);
 });
+
+test('Android debug APK workflow warns when its signing SHA-1 is not registered for Firebase Google Sign-In', async () => {
+  const workflow = await read('../.github/workflows/android-debug-apk.yml');
+  assert.match(workflow, /Verify: this APK signer is registered for Firebase Android Google Sign-In/);
+  assert.match(workflow, /not registered in google-services\.json/);
+  assert.match(workflow, /certificate_hash/);
+});
