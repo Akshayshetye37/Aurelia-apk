@@ -61,6 +61,14 @@ test('reversed payments and mismatched transaction selections cannot produce a r
   }), /does not match/);
 });
 
+test('receipt model rejects a reversed source row even if caller passes a non-reversed copy', () => {
+  assert.throws(() => buildPaymentReceiptSnapshot({
+    booking: { id: 11 }, payment: { a: 100, m: 'Cash' }, paymentIndex: 0,
+    payments: [{ a: 100, m: 'Cash', reversedAt: '2026-12-02T11:00:00Z' }],
+    folioTotal: 100
+  }), /reversed/);
+});
+
 test('payment receipt remains printable when room-rate recovery is unavailable without inventing a folio balance', () => {
   const snapshot = buildPaymentReceiptSnapshot({
     booking: { id: 10, g: 'Guest', room: 'A1' },
