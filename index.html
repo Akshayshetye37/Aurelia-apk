@@ -5666,23 +5666,22 @@ module.exports = QRCode;
     s.utr = reference;
     s.verifiedAt = now;
     upiVerificationInFlight.add(sessionId);
-    Promise.resolve().then(() => persistMutation()).then(saved => {
-      if (!saved) {
-        try { normalizeLoadedState(JSON.parse(before)); render(); openUpiIntentModal(sessionId); }
-        catch (_) { setPersistenceState("unavailable", "NOT SAVED — verification could not be committed. Restore a verified backup before further changes."); }
-        return;
-      }
-      closeModal();
-      render();
-      toast(`${fmtMoney(s.amount)} bank credit verified and posted.`);
-      if (checkoutBookingId) openCheckoutModal(checkoutBookingId);
-    }).catch(error => {
-      try { normalizeLoadedState(JSON.parse(before)); render(); }
-      catch (_) { setPersistenceState("unavailable", "NOT SAVED — verification could not be committed. Restore a verified backup before further changes."); }
-      toast(error?.message || "Payment could not be saved. No settlement was committed.");
-    }).finally(() => {
-      upiVerificationInFlight.delete(sessionId);
-    });
+    persistOrRollback(before, "UPI payment was not saved. The last committed records were restored.")
+      .then(saved => {
+        if (!saved) {
+          render();
+          openUpiIntentModal(sessionId);
+          return;
+        }
+        closeModal();
+        render();
+        toast(`${fmtMoney(s.amount)} bank credit verified and posted.`);
+        if (checkoutBookingId) openCheckoutModal(checkoutBookingId);
+      })
+      .catch(error => toast(error?.message || "Payment could not be saved. No settlement was committed."))
+      .finally(() => {
+        upiVerificationInFlight.delete(sessionId);
+      });
   }
   function downloadCsv(filename, rows) {
     const csv = "\uFEFF" + rows.map(r => r.map(v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"').join(",")).join("\r\n");
