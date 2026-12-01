@@ -48,11 +48,12 @@ test('thermal receipts and A4 invoices remain separate document workflows', () =
   assert.match(html, /data-action="print-now"/);
 });
 
-test('incoming alerts are routed into review evidence and never posted automatically', () => {
-  assert.match(upi, /async function importSignal/);
+test('manual bank evidence remains review-only and native notification capture is absent', () => {
+  assert.match(upi, /async function importEvidence/);
   assert.match(upi, /async function confirmEvidence/);
-  assert.match(domain, /notificationEvidenceCanSettle: false/);
-  assert.match(html, /importLegacyUpiAlerts/);
+  assert.match(upi, /Import bank statement CSV/);
+  assert.doesNotMatch(upi, /importSignal|nativeEvidence|observerStatus|announceMatchedPayment|matchEvidenceToFolios/);
+  assert.doesNotMatch(html, /importLegacyUpiAlerts|openNotificationAccessSettings|applyNotificationFolioPayment/);
 });
 
 test('VPA changes fail closed until encrypted payment history is loaded and open sessions are resolved', () => {
@@ -128,64 +129,11 @@ test('property logo is validated, persisted in property settings and rendered in
 });
 
 
-test('notification payments match active folios, require explicit verification and announce the matched guest', async () => {
-  assert.match(upi, /matchEvidenceToFolios/);
-  assert.match(upi, /FOLIO_MATCHED_PENDING/);
-  assert.match(upi, /confirmFolioEvidence/);
-  assert.match(upi, /announceMatchedPayment/);
-  assert.match(upi, /Verify bank credit and post to matched folio/);
-  assert.match(html, /applyNotificationFolioPayment/);
-  assert.match(html, /AURELIA-NOTIFICATION:/);
+test('notification capture, automatic folio matching and spoken payment announcements are removed', () => {
+  assert.doesNotMatch(upi, /matchEvidenceToFolios|confirmFolioEvidence|undoFolioSettlement|announceMatchedPayment|nativeEvidence|observerStatus/);
+  assert.doesNotMatch(html, /AureliaUPINotificationListener|openNotificationAccessSettings|applyNotificationFolioPayment|hasNotificationFolioPayment|undoNotificationFolioPayment|upiAlerts/);
+  assert.doesNotMatch(domain, /matchEvidenceToFolios/);
 });
-
-test('matched folio announcements limit spoken bank reference to its last four digits', () => {
-  assert.match(upi, /row\.bookingId/);
-  assert.match(upi, /Payment announcement: Enabled/);
-  assert.match(upi, /announceMatchedPayment/);
-  assert.match(upi, /String\(evidence\.utr\)\.slice\(-4\)\.split/);
-});
-
-test('active folio notification matching receives the guest display name rather than the internal guest key', () => {
-  assert.match(html, /guestName: guest\.n \|\| booking\.g/);
-  assert.match(html, /getBookings: \(\) => S\.bookings\.filter\(booking => bookingDue\(booking\) > 0\)/);
-});
-
-
-test('notification folio posting writes a durable pending record before mutating the PMS ledger', () => {
-  const confirm = upi.slice(upi.indexOf('async function confirmFolioEvidence'), upi.indexOf('async function confirmEvidence'));
-  assert.ok(confirm.indexOf('repository.savePayment(payment, "AURELIA_UPI_NOTIFICATION_FOLIO_PAYMENT_PENDING")') < confirm.indexOf('context.applyNotificationFolioPayment'));
-  assert.ok(confirm.indexOf('context.applyNotificationFolioPayment') < confirm.indexOf('payment.status = "APPLIED_TO_PMS"'));
-  assert.match(confirm, /matchEvidenceToFolios\(evidence, activeFolios\)/);
-  assert.match(confirm, /A valid bank UTR \/ RRN is required/);
-});
-
-test('notification folio posting validates immutable idempotency identity and rejects duplicate bank references', () => {
-  assert.match(html, /This notification is already attached to a different folio, amount or UTR/);
-  assert.match(html, /paymentReferenceExists\(reference\)/);
-  assert.match(html, /A valid bank UTR \/ RRN is required/);
-  assert.match(html, /reversedAt \? 0 : \(Number\(x\.a\) \|\| 0\)/);
-});
-
-test('folio undo is an audited ledger reversal and never claims to reverse the bank transaction', () => {
-  assert.match(html, /undoNotificationFolioPayment/);
-  assert.match(html, /UPI notification folio posting reversed/);
-  assert.match(html, /bank transaction unchanged/);
-  assert.match(upi, /Undo folio ledger posting/);
-  assert.match(upi, /Undo restores the folio balance only/);
-  assert.match(upi, /status = "REVERSED"/);
-});
-
-test('rejected evidence cannot discard a payment with an interrupted or completed folio posting', () => {
-  assert.match(upi, /verified or applied payment posting\. Reconcile or reverse that ledger entry/);
-});
-
-
-test('UPI controls explicitly disable automatic posting from notifications and bank CSV evidence', () => {
-  assert.match(upi, /AUTOMATIC SETTLEMENT: DISABLED BY DESIGN/);
-  assert.match(upi, /will never mark a folio paid automatically from a notification or CSV/);
-  assert.match(upi, /no ₹500 auto-settlement exception is enabled/);
-});
-
 
 test('session-based UPI confirmation requires a unique UTR and locks immutable retry identity', () => {
   const confirm = upi.slice(upi.indexOf('async function confirmEvidence'), upi.indexOf('async function retryPendingPosting'));

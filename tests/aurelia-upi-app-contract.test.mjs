@@ -29,7 +29,7 @@ test('reconciliation recovery is idempotent when native review or PMS posting pa
   assert.match(app, /alreadyApplied/);
   assert.match(app, /alreadyConfirmed/);
   assert.match(app, /Retry PMS posting/);
-  assert.match(repository, /if\(status\.equals\(current\)\)/);
+  assert.doesNotMatch(repository, /updateUpiEvidence|enqueueUpiEvidence/);
 });
 
 test('uploaded checkout and dining payment entry points route to the project Aurelia UPI module', async () => {
