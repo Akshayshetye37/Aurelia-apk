@@ -3432,8 +3432,18 @@ module.exports = QRCode;
     }
   }
 
+  const pendingNativePrints = new Map();
+  let nativePrintSequence = 0;
+  window.aureliaNativePrintResult = (requestId, ok, message) => {
+    const pending = pendingNativePrints.get(String(requestId));
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingNativePrints.delete(String(requestId));
+    toast(ok ? (message || "Android print dialog opened.") :
+      ("Printing failed: " + String(message || "Android could not prepare the document.")));
+  };
+
   function printActiveDocument(button) {
-    if (document.body.classList.contains("printing-document")) return;
     const panel = button?.closest(".modal-panel") || document.getElementById("modal-panel");
     const documents = panel ? [...panel.querySelectorAll(".print-area")] : [];
     if (documents.length !== 1) {
@@ -3441,12 +3451,48 @@ module.exports = QRCode;
       return;
     }
     const target = documents[0];
+    const thermal = target.classList.contains("thermal-paper");
+    const paperWidthMm = thermal ? (target.classList.contains("w58") ? 58 : 80) : 0;
+    const plugin = window.Capacitor?.Plugins?.AureliaNativeActions;
+    if (plugin && typeof plugin.postMessage === "function") {
+      const clone = target.cloneNode(true);
+      clone.classList.add("print-target");
+      const styles = [...document.styleSheets].map(sheet => {
+        try { return [...sheet.cssRules].map(rule => rule.cssText).join("\\n"); }
+        catch (_) { return ""; }
+      }).filter(Boolean).join("\\n");
+      const pageRule = paperWidthMm
+        ? "@page{size:" + paperWidthMm + "mm 600mm;margin:0}html,body{width:" + paperWidthMm +
+          "mm;margin:0;padding:0;background:#fff}.thermal-paper{width:" + paperWidthMm +
+          "mm!important;max-width:" + paperWidthMm + "mm!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:3mm!important}"
+        : "@page{size:A4;margin:10mm}html,body{width:100%;margin:0;padding:0;background:#fff}";
+      const printHtml = "<!doctype html><html><head><meta charset='utf-8'>" +
+        "<meta name='viewport' content='width=device-width,initial-scale=1'><style>" +
+        styles + "\\n" + pageRule +
+        "</style></head><body class='printing-document'>" + clone.outerHTML + "</body></html>";
+      const requestId = "aurelia-print-" + Date.now() + "-" + (++nativePrintSequence);
+      const timer = setTimeout(() => {
+        if (!pendingNativePrints.has(requestId)) return;
+        pendingNativePrints.delete(requestId);
+        toast("Android did not respond to the print request. Check the installed print service.");
+      }, 30000);
+      pendingNativePrints.set(requestId, { timer });
+      plugin.postMessage({ message: JSON.stringify({
+        type: "printInvoice", requestId,
+        title: thermal ? "Aurelia Thermal Payment Receipt" : "Aurelia Tax Invoice",
+        paperWidthMm, html: printHtml
+      }) }).catch(error => {
+        const pending = pendingNativePrints.get(requestId);
+        if (pending) clearTimeout(pending.timer);
+        pendingNativePrints.delete(requestId);
+        toast("Could not send the document to Android printing: " + String(error?.message || error));
+      });
+      return;
+    }
+    if (document.body.classList.contains("printing-document")) return;
     target.classList.add("print-target");
     document.body.classList.add("printing-document");
-    let cleaned = false;
     const cleanup = () => {
-      if (cleaned) return;
-      cleaned = true;
       target.classList.remove("print-target");
       document.body.classList.remove("printing-document");
       window.removeEventListener("afterprint", cleanup);
@@ -3455,7 +3501,7 @@ module.exports = QRCode;
     window.addEventListener("afterprint", cleanup, { once: true });
     window.addEventListener("focus", cleanup, { once: true });
     try { window.print(); }
-    catch (error) { cleanup(); toast("The print dialog could not be opened."); }
+    catch (_) { cleanup(); toast("The print dialog could not be opened."); }
   }
 
   function openModal(title, subtitle, bodyHtml, options = {}) {
