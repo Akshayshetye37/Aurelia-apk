@@ -732,10 +732,13 @@ public class MainActivity extends BridgeActivity {
             android.print.PrintManager manager = (android.print.PrintManager) getSystemService(PRINT_SERVICE);
             if (manager == null) throw new IllegalStateException("Android print service is unavailable.");
             android.print.PrintAttributes.MediaSize mediaSize = android.print.PrintAttributes.MediaSize.ISO_A4;
-            if (paperWidthMm == 80) {
-              mediaSize = new android.print.PrintAttributes.MediaSize("AURELIA_80MM_ROLL", "80 mm Thermal Roll", 3150, 60000);
-            } else if (paperWidthMm == 58) {
-              mediaSize = new android.print.PrintAttributes.MediaSize("AURELIA_58MM_ROLL", "58 mm Thermal Roll", 2283, 60000);
+            if (paperWidthMm == 80 || paperWidthMm == 58) {
+              int widthMils = paperWidthMm == 80 ? 3150 : 2283;
+              int contentHeightMils = Math.max(2500,
+                Math.min(120000, Math.round(view.getContentHeight() * 1000f / 96f) + 500));
+              String paperId = paperWidthMm == 80 ? "AURELIA_80MM_ROLL" : "AURELIA_58MM_ROLL";
+              String paperLabel = paperWidthMm == 80 ? "80 mm Thermal Roll" : "58 mm Thermal Roll";
+              mediaSize = new android.print.PrintAttributes.MediaSize(paperId, paperLabel, widthMils, contentHeightMils);
             }
             android.print.PrintAttributes attributes = new android.print.PrintAttributes.Builder()
               .setMediaSize(mediaSize)
