@@ -59,7 +59,7 @@ export function buildPaymentReceiptSnapshot({
   if (payment.reversedAt || payment.reversed === true) throw new TypeError("A reversed payment cannot produce a receipt");
   const amountReceived = money(payment.a ?? payment.amount, "Payment amount");
   if (!(amountReceived > 0)) throw new TypeError("Receipt payment amount must be greater than zero");
-  const total = money(folioTotal, "Folio total");
+  const total = folioTotal == null ? null : money(folioTotal, "Folio total");
   const paidToDate = payments.slice(0, paymentIndex + 1).reduce((sum, row) => {
     if (row?.reversedAt || row?.reversed === true) return sum;
     return Math.round((sum + money(row?.a ?? row?.amount, "Recorded payment")) * 100) / 100;
@@ -78,7 +78,7 @@ export function buildPaymentReceiptSnapshot({
     amountReceived,
     folioTotal: total,
     paidToDate,
-    balanceAfterPayment: Math.max(0, Math.round((total - paidToDate) * 100) / 100),
+    balanceAfterPayment: total == null ? null : Math.max(0, Math.round((total - paidToDate) * 100) / 100),
     property: {
       name: clean(property.name || "Aurelia PMS", 120),
       address: clean(property.address || property.addr || "", 240),
