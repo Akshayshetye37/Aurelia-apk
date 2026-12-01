@@ -100,7 +100,7 @@ test("PMS backup UI uses native SQLCipher backup and restore instead of server-w
   const html = await (await import("node:fs/promises")).readFile(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /type: "backupDeviceNow"/);
   assert.match(html, /type: "recoverLatestBackup"/);
-  assert.match(html, /window\\.aureliaNativeEncryptedRestoreResult/);
+  assert.match(html, /window\.aureliaNativeEncryptedRestoreResult/);
   assert.match(html, /Portable browser JSON export is disabled/);
   assert.match(html, /data-action="backup-device"/);
   assert.match(html, /data-action="backup-recover"/);
