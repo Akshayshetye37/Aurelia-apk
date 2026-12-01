@@ -57,6 +57,8 @@ test('folio totals use the immutable booked rate, charges, discounts and unrever
   assert.equal(stay.paid, 500);
   assert.equal(stay.balance, 2600);
   assert.equal(report.verifiedRoomRevenue, 3100);
+  assert.equal(report.recordedPaymentsReceived, 2500);
+  assert.equal(report.verifiedBalanceDue, 2600);
 });
 
 test('unverified historical rates are explicit and excluded from calculated folio totals', () => {
