@@ -133,3 +133,16 @@ test('native workspace boot diagnostics include stable plugin error codes withou
   assert.match(html, /describeNativeError\(migrationError/);
   assert.match(html, /describeNativeError\(bootstrapError/);
 });
+
+test('copy-first workspace migration preserves pre-existing native UPI entities instead of requiring an empty entity table', async () => {
+  const repository = await read('android/templates/LocalPmsRepository.java');
+  const migrationStart = repository.indexOf('synchronized JSONObject migrateWorkspace');
+  const migrationEnd = repository.indexOf('private static void verifyOptionalMigrationSource', migrationStart);
+  assert.ok(migrationStart >= 0 && migrationEnd > migrationStart, 'workspace migration method is present');
+  const migration = repository.slice(migrationStart, migrationEnd);
+  assert.match(migration, /SELECT COUNT\\(\\*\\) FROM pms_entities WHERE entity_type='workspace'/);
+  assert.doesNotMatch(migration, /SELECT COUNT\\(\\*\\) FROM pms_entities["']/);
+  assert.match(migration, /native_workspace_entity_already_exists/);
+  assert.doesNotMatch(migration, /DELETE FROM pms_entities|DROP TABLE pms_entities/);
+  assert.match(migration, /insertOrThrow\\("pms_entities", null, workspace\\)/);
+});
