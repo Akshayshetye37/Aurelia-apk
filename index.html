@@ -5236,7 +5236,7 @@ module.exports = QRCode;
     businessMutationLocks.add(lockKey);
     try {
     const b = getBooking(bookingId); if (!b) return;
-    if (!(await ensureBookingRateFromRoom(b))) { toast("A valid configured room rate is unavailable; payment was not posted."); return; }
+    if (!(await ensureBookingRateFromRoom(b)) || !bookingRateIsVerified(b)) { toast("A valid configured room rate is unavailable; payment was not posted."); return; }
     const due = bookingDue(b), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
     const method = document.getElementById("manual-pay-method").value;
     const reference = document.getElementById("manual-pay-reference").value.trim();
