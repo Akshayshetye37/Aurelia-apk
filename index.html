@@ -5084,7 +5084,7 @@ module.exports = QRCode;
         ${(b.ch || []).map(c => `<div class="list-item"><div class="item-main"><strong>${esc(c.l)}</strong></div><strong>${fmtMoney(c.a)}</strong></div>`).join("")}
         ${b.dc ? `<div class="list-item"><div class="item-main"><strong>Discount</strong></div><strong style="color:var(--emerald)">−${fmtMoney(b.dc)}</strong></div>` : ""}
         <div class="list-item"><div class="item-main"><strong>Payments Received</strong></div><strong style="color:var(--emerald)">−${fmtMoney(paid)}</strong></div>
-        ${(b.pays || []).map(pay => `<div class="list-item"><div class="item-main"><strong>${esc(pay.m || "Payment")}</strong><small>${esc(pay.r || "—")} · ${fmtDateTime(pay.at)}</small></div><strong style="color:var(--emerald)">${fmtMoney(pay.a)}</strong></div>`).join("")}
+        ${(b.pays || []).map((pay, index) => `<div class="list-item"><div class="item-main"><strong>${esc(pay.m || "Payment")}</strong><small>${esc(pay.r || "—")} · ${fmtDateTime(pay.at)}${pay.reversedAt ? " · REVERSED" : ""}</small></div><div class="row-wrap" style="justify-content:flex-end"><strong style="color:var(--emerald)">${fmtMoney(pay.a)}</strong>${pay.reversedAt ? "" : `<button class="btn sm ghost" type="button" data-action="payment-receipt" data-id="${esc(b.id)}" data-payment-index="${index}">Print Receipt</button>`}</div></div>`).join("")}
       </div>
 
       <div class="row" style="padding:12px 14px;border-radius:12px;background:var(--bg-card-2);margin-bottom:14px">
@@ -5470,6 +5470,61 @@ module.exports = QRCode;
         <div style="text-align:center;font-size:10.5px">Thank you · Aurelia PMS</div>
       </div>
     `);
+  }
+
+  async function openPaymentReceiptModal(bookingId, paymentIndex) {
+    const booking = getBooking(bookingId);
+    if (!booking) { toast("Guest folio not found."); return; }
+    const payments = Array.isArray(booking.pays) ? booking.pays : [];
+    const payment = payments[Number(paymentIndex)];
+    if (!payment) { toast("Payment record not found. Refresh the folio and try again."); return; }
+    try {
+      const guest = getGuest(booking.g) || {};
+      const model = await folioDocumentModelPromise;
+      const receipt = model.buildPaymentReceiptSnapshot({
+        booking: { ...booking, phone: guest.ph || "" },
+        payment, paymentIndex: Number(paymentIndex), payments,
+        folioTotal: bookingRateIsVerified(booking) ? bookingTotal(booking) : null,
+        property: {
+          name: S.settings.name, address: S.settings.addr, phone: S.settings.phone,
+          gstin: S.settings.tax, logoDataUrl: S.settings.logoDataUrl
+        }
+      });
+      const balanceText = receipt.balanceAfterPayment == null
+        ? "Pending room-rate recovery" : fmtMoney(receipt.balanceAfterPayment);
+      const body = '<div class="row-wrap no-print" style="margin-bottom:12px">' +
+        '<button class="chip on" type="button" data-action="thermal-width" data-w="w80">80mm Roll</button>' +
+        '<button class="chip" type="button" data-action="thermal-width" data-w="w58">58mm Roll</button>' +
+        '<button class="btn sm" type="button" data-action="print-now" style="margin-left:auto">Print Receipt</button></div>' +
+        '<div class="thermal-paper w80 payment-receipt-paper print-area" id="payment-receipt-doc" data-paper-width-mm="80">' +
+        '<div style="text-align:center">' + propertyLogoMarkup("payment-receipt-logo") +
+        '<strong style="font-size:16px;letter-spacing:.04em">' + esc(receipt.property.name) + '</strong>' +
+        (receipt.property.address ? '<div>' + esc(receipt.property.address) + '</div>' : '') +
+        (receipt.property.phone ? '<div>Tel: ' + esc(receipt.property.phone) + '</div>' : '') +
+        (receipt.property.gstin ? '<div>GSTIN: ' + esc(receipt.property.gstin) + '</div>' : '') +
+        '<div style="font-weight:700;font-size:17px;margin-top:8px">PAYMENT RECEIPT</div></div>' +
+        '<hr class="thermal-rule"><div>Receipt: ' + esc(receipt.receiptNumber) + '</div>' +
+        '<div>Date: ' + esc(fmtDateTime(receipt.paymentDate || receipt.issuedAt)) + '</div>' +
+        '<hr class="thermal-rule"><div><strong>Guest:</strong> ' + esc(receipt.guestName) + '</div>' +
+        (receipt.guestPhone ? '<div>Phone: ' + esc(receipt.guestPhone) + '</div>' : '') +
+        '<div>Room: ' + esc(receipt.roomNumber) + '</div>' +
+        '<div>Stay: ' + esc(fmtDate(receipt.checkIn)) + ' – ' + esc(fmtDate(receipt.checkOut)) + '</div>' +
+        '<hr class="thermal-rule"><div style="font-weight:700">PAYMENT DETAILS</div>' +
+        '<div class="row"><span>Amount received</span><strong>' + fmtMoney(receipt.amountReceived) + '</strong></div>' +
+        '<div class="row"><span>Method</span><strong>' + esc(receipt.paymentMethod) + '</strong></div>' +
+        (receipt.paymentReference ? '<div>Reference: ' + esc(receipt.paymentReference) + '</div>' : '') +
+        '<hr class="thermal-rule"><div class="row"><span>Folio total</span><strong>' +
+        (receipt.folioTotal == null ? 'Not calculated' : fmtMoney(receipt.folioTotal)) + '</strong></div>' +
+        '<div class="row"><span>Paid to date</span><strong>' + fmtMoney(receipt.paidToDate) + '</strong></div>' +
+        '<div class="row"><span>Balance after payment</span><strong>' + esc(balanceText) + '</strong></div>' +
+        '<hr class="thermal-rule"><div style="text-align:center;font-weight:700">PAYMENT RECEIVED</div>' +
+        '<div style="text-align:center;font-size:10px;margin-top:6px">This receipt confirms only the payment listed above.</div>' +
+        '<div style="text-align:center;margin-top:12px">Thank you for staying with us.</div>' +
+        '<div style="text-align:center;font-size:10px;margin-top:4px">' + esc(receipt.property.name) + ' · Aurelia PMS</div></div>';
+      openModal("Payment Receipt", receipt.receiptNumber, body);
+    } catch (error) {
+      toast("Payment receipt could not be generated: " + String(error?.message || error));
+    }
   }
 
   function openExtendStayModal(id) {
@@ -5956,11 +6011,14 @@ module.exports = QRCode;
       return;
     }
 
+    if (act === "payment-receipt") { await openPaymentReceiptModal(actEl.dataset.id, Number(actEl.dataset.paymentIndex)); return; }
+
     if (act === "thermal-width") {
-      const doc = document.getElementById("thermal-doc");
+      const doc = document.querySelector(".payment-receipt-paper.print-area") || document.getElementById("thermal-doc");
       if (doc) {
         doc.classList.remove("w80", "w58");
         doc.classList.add(actEl.dataset.w);
+        doc.dataset.paperWidthMm = actEl.dataset.w === "w58" ? "58" : "80";
         actEl.parentElement.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c === actEl));
       }
       return;
