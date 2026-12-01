@@ -56,26 +56,20 @@ test('folio totals use the immutable booked rate, charges, discounts and unrever
   assert.equal(stay.total, 3100);
   assert.equal(stay.paid, 500);
   assert.equal(stay.balance, 2600);
-  assert.equal(report.verifiedRoomRevenue, 13100);
-  assert.equal(report.verifiedBalanceDue, 10600);
+  assert.equal(report.verifiedRoomRevenue, 3100);
   assert.equal(report.recordedPaymentsReceived, 2500);
-  assert.equal(report.verifiedBalanceDue, 10600);
+  assert.equal(report.verifiedBalanceDue, 2600);
 });
 
-test('legacy historical rates recover from the configured room tariff when the booking snapshot is missing', () => {
+test('unverified historical rates are explicit and excluded from calculated folio totals', () => {
   const report = buildRoomRegisterReport(source);
   const legacy = report.rooms[0].stays[1];
-  assert.equal(legacy.rateVerified, true);
-  assert.equal(legacy.rateSource, 'ROOM_RATE_CONFIGURATION_FALLBACK');
-  assert.equal(legacy.nightlyRate, 5000);
-  assert.equal(legacy.roomSubtotal, 10000);
-  assert.equal(legacy.total, 10000);
-  assert.equal(legacy.paid, 2000);
-  assert.equal(legacy.balance, 8000);
-  assert.equal(legacy.rateVerifiedBy, 'ROOM_RATE_CONFIGURATION');
-  assert.equal(report.unverifiedRateCount, 0);
-  assert.equal(report.verifiedRoomRevenue, 13100);
-  assert.equal(report.verifiedBalanceDue, 10600);
+  assert.equal(legacy.rateVerified, false);
+  assert.equal(legacy.nightlyRate, null);
+  assert.equal(legacy.total, null);
+  assert.equal(legacy.balance, null);
+  assert.equal(report.unverifiedRateCount, 1);
+  assert.equal(report.verifiedRoomRevenue, 3100);
 });
 
 test('report data excludes government ID numbers and guest photo references', () => {
