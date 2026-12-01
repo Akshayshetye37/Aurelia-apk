@@ -85,6 +85,20 @@ test('UPI session version conflicts never retry a stale snapshot over newer data
   assert.equal(writes, 1);
 });
 
+test('UPI folio and dining settlements share the same serialized canonical commit path', async () => {
+  const html = await read('index.html');
+  const folioStart = html.indexOf('applyFolioPayment: async');
+  const diningStart = html.indexOf('applyRestaurantPayment: async', folioStart);
+  const end = html.indexOf('\n  };', diningStart);
+  const folio = html.slice(folioStart, diningStart);
+  const dining = html.slice(diningStart, end);
+  for (const method of [folio, dining]) {
+    assert.match(method, /const beforeState = JSON\.stringify\(S\)/);
+    assert.match(method, /persistOrRollback\(beforeState/);
+    assert.doesNotMatch(method, /persistMutation\(\)/);
+  }
+});
+
 test('legacy UPI verification uses the serialized canonical rollback path', async () => {
   const html = await read('index.html');
   const start = html.indexOf('function commitUpiVerification(');
