@@ -67,6 +67,8 @@ test('native plugin exposes evidence review and the notification settings bridge
   assert.match(plugin, /listUpiEvidence/);
   assert.match(plugin, /updateUpiEvidence/);
   assert.match(plugin, /getUpiObserverStatus/);
+  assert.match(plugin, /getServiceInfo\([\s\S]*AureliaUPINotificationListener/);
+  assert.match(plugin, /out\.put\("available", available\)/);
   assert.match(plugin, /manualVerified/);
   const repository = await read('android/templates/LocalPmsRepository.java');
   assert.match(repository, /if\(status\.equals\(current\)\)/);
