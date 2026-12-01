@@ -91,6 +91,7 @@ async function main() {
     path.join(sourceModules, 'storage', 'pms-bootstrap-coordinator.mjs'),
     path.join(sourceModules, 'storage', 'capacitor-pms-storage.mjs'),
     path.join(sourceModules, 'folios', 'folio-accounting-service.mjs'),
+    path.join(sourceModules, 'folios', 'folio-document-model.mjs'),
     path.join(sourceModules, 'reports', 'room-register.mjs'),
     path.join(paymentModules, 'repository-settlement-service.mjs')
   ]) {
