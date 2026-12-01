@@ -291,7 +291,11 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
               } catch (Exception e) {
                 PmsUnlockManager.cancelPendingSetup();
                 if (legacyMigration) PmsUnlockManager.lock();
-                call.reject("Android device authentication did not unlock the PMS database.", "PMS_DEVICE_AUTH_CRYPTO_FAILED", e);
+                Throwable root = e;
+                while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+                String rootType = root.getClass().getSimpleName();
+                android.util.Log.e("AureliaPmsStorage", "Device credential succeeded but SQLCipher DEK envelope unwrap failed (" + rootType + ").", e);
+                call.reject("Android device authentication did not unlock the PMS database (" + rootType + ").", "PMS_DEVICE_AUTH_CRYPTO_FAILED", e);
               } finally { synchronized (CapacitorPmsStoragePlugin.this) { databaseAuthInFlight = false; } }
             });
           }
