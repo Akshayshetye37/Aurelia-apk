@@ -25,6 +25,16 @@ Booking folios, payment history, guest balances, cancellation records and accoun
 
 The Aurelia UPI collection, bank-statement evidence review, FIFO request queue, manual reconciliation, refund register and local QR implementation are documented in [docs/AURELIA_UPI.md](docs/AURELIA_UPI.md). The Aurelia PMS shell uses Overview, Chambers, Stays, Dining, Vault and Aurelia UPI as primary navigation. The supplied HTML is used as the visual reference; its static demo data and simulated payment confirmation are not used as production settlement logic.
 
+## Stable Android debug signing
+
+The Android debug-APK workflow can use the established Aurelia debug keystore through the GitHub Actions repository secret `AURELIA_DEBUG_KEYSTORE_BASE64`. From the Termux environment that holds `~/.android/debug.keystore`, configure it without committing or printing the private key:
+
+```bash
+base64 "$HOME/.android/debug.keystore" | tr -d '\n' | gh secret set AURELIA_DEBUG_KEYSTORE_BASE64
+```
+
+The workflow validates the keystore's SHA-256 certificate fingerprint before building. A mismatch fails the build instead of silently changing the app signing identity. If the secret is absent, GitHub Actions uses its runner-generated debug key and emits a warning; that APK cannot update an installation signed by the established key. This is debug signing only, not the production Play Store signing identity.
+
 ## Room-wise operational report export
 
 Settings includes a local **Export Room-wise Report** workflow. Operators select an inclusive report date range and either all rooms or one room, preview the result, and use Android/browser Print → Save as PDF. The report centers the configured property name, logo, address and contact details, then lists room-by-room stay records, guest contact, occupancy dates, booked nightly-rate snapshots, additional folio charges, discounts, payment methods/references, paid amounts and balances. A booking is included when any occupied night overlaps the selected range, and its full folio is shown rather than prorated to the selected dates. Historical-rate-unverified folios are visibly flagged and excluded from calculated folio totals; the current room tariff is never substituted. Government ID numbers and guest photos are excluded from this operational export. This report is separate from the encrypted full-database backup and is not a tax invoice.
