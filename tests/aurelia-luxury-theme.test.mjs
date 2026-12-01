@@ -4,13 +4,13 @@ import { readFile } from 'node:fs/promises';
 
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 
-test('uploaded Aurelia PMS design keeps its emerald, champagne and warm ivory palette locally', () => {
-  assert.match(html, /--bg:\s*#081711/);
-  assert.match(html, /--gold:\s*#e2c783/);
-  assert.match(html, /--emerald:\s*#52c79a/);
-  assert.match(html, /body\[data-theme="light"\]/);
-  assert.match(html, /--serif:\s*"EB Garamond", Georgia, serif/);
-  assert.match(html, /--sans:\s*"Manrope", system-ui/);
+test('uploaded Aurelia PMS design uses the local seaside palette with accessible light-theme tokens', () => {
+  assert.match(html, /--bg:\\s*#04202b/);
+  assert.match(html, /--gold:\\s*#5fd3e6/);
+  assert.match(html, /--emerald:\\s*#3fe0b4/);
+  assert.match(html, /body\\[data-theme="light"\\]/);
+  assert.match(html, /--serif:\\s*var\\(--sans\\)/);
+  assert.match(html, /--sans:\\s*"Manrope",system-ui/);
 });
 
 test('uploaded theme has consistent cards, responsive dock and modal surfaces', () => {
