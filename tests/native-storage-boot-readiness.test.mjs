@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { awaitPmsStorageReady } from '../src/aurelia-upi/storage-readiness.mjs';
+import { createAureliaUPIRepository } from '../src/aurelia-upi/repository.mjs';
 
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
@@ -57,6 +58,42 @@ test('save attempts preserve the detailed native migration failure instead of ov
   const blocked = save.indexOf('if (persistenceLoadBlocked');
   const native = save.indexOf('if (nativeStorageRequired && !nativeStorageActive)');
   assert.ok(blocked >= 0 && native > blocked);
+});
+
+test('UPI session version conflicts never retry a stale snapshot over newer data', async () => {
+  let reads = 0;
+  let writes = 0;
+  const plugin = {
+    getOrCreateLocalIdentity: async () => ({ identity: { tenantId: 'tenant-1', propertyId: 'property-1', deviceId: 'device-1' } }),
+    getEntity: async () => {
+      reads += 1;
+      return { entity: { id: 'session-1', version: 4, data: { id: 'session-1', status: 'ACTIVE', amountPaise: 500000 } } };
+    },
+    listEntities: async () => ({ entities: [] }),
+    transactBusinessChange: async () => {
+      writes += 1;
+      const error = new Error('ENTITY_VERSION_CONFLICT');
+      error.code = 'ENTITY_VERSION_CONFLICT';
+      throw error;
+    }
+  };
+  const repository = createAureliaUPIRepository({ plugin });
+  await assert.rejects(repository.saveSession({
+    id: 'session-1', status: 'CANCELLED', amountPaise: 500000
+  }), error => error.code === 'ENTITY_VERSION_CONFLICT');
+  assert.equal(reads, 1);
+  assert.equal(writes, 1);
+});
+
+test('PMS whole-workspace rollback is serialized and restores the latest committed SQLCipher snapshot', async () => {
+  const html = await read('index.html');
+  assert.match(html, /let persistedMutationInFlight = false/);
+  const rollback = html.slice(html.indexOf('async function persistOrRollback'), html.indexOf('/* Core Calculations */'));
+  assert.match(rollback, /if \(persistedMutationInFlight\)/);
+  assert.match(rollback, /awaitLatestPendingWrite/);
+  assert.match(rollback, /nativePmsPlugin\.getWorkspaceState\(\)/);
+  assert.match(rollback, /nativeWorkspaceVersion = version/);
+  assert.doesNotMatch(rollback, /normalizeLoadedState\(JSON\.parse\(previousState\)\)/);
 });
 
 test('Android build patcher packages an instrumented SQLCipher migration and UPI-list test', async () => {
