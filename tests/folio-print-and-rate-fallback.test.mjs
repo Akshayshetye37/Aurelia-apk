@@ -55,16 +55,16 @@ test('payment receipt remains printable when historical folio total is unresolve
   assert.equal(snapshot.balanceAfterPayment, null);
 });
 
-test('historical rate review requires original booking evidence and never substitutes current room tariff', async () => {
+test('legacy booking rate is snapshotted from configured room tariff before folio operations', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /function openLegacyRateReviewModal\(bookingId\)/);
-  assert.match(html, /Do not use today's room rate unless the original booking record confirms it/);
+  assert.match(html, /resolveRoomRateSnapshot\(booking, getRoom\(booking\.room\)\)/);
   assert.match(html, /Verification source \/ reference/);
   assert.match(html, /async function saveLegacyRateReview\(bookingId\)/);
   assert.match(html, /sourceNote\.length < 8/);
   assert.match(html, /legacyRateVerifiedBy = "LOCAL_OPERATOR"/);
   assert.match(html, /persistOrRollback\(previousState/);
-  assert.doesNotMatch(html, /ensureBookingRateFromRoom|ROOM_RATE_CONFIGURATION_FALLBACK/);
+  assert.match(html, /Legacy booking rate recovered from configured room tariff/);
   assert.match(html, /function openCheckoutModal[\s\S]*?bookingRateIsVerified\(b\)/);
   assert.match(html, /function openInvoiceModal[\s\S]*?bookingRateIsVerified\(b\)/);
   assert.match(html, /function openManualFolioPaymentModal[\s\S]*?bookingRateIsVerified\(b\)/);
@@ -104,4 +104,17 @@ test('Settings no longer advertises the disabled portable JSON download action',
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /data-action="backup-download"/);
   assert.match(html, /Portable browser JSON export is disabled/);
+});
+
+
+test('room tariff recovery snapshots a valid configured rate once and refuses invalid tariffs', async () => {
+  const { resolveRoomRateSnapshot } = await import('../src/folios/folio-document-model.mjs');
+  const recovered = resolveRoomRateSnapshot({ roomRate: null, legacyRateReviewRequired: true }, { r: 4800 });
+  assert.equal(recovered.roomRate, 4800);
+  assert.equal(recovered.legacyRateReviewRequired, false);
+  assert.equal(recovered.legacyRateRecoveredFromRoomRate, true);
+  assert.match(recovered.legacyRateSourceNote, /configured room tariff/i);
+  assert.equal(resolveRoomRateSnapshot({ roomRate: 1500 }, { r: 4800 }), null);
+  assert.equal(resolveRoomRateSnapshot({ roomRate: null }, { r: 0 }), null);
+  assert.equal(resolveRoomRateSnapshot({ roomRate: null }, null), null);
 });
