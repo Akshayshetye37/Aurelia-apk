@@ -7540,7 +7540,7 @@ module.exports = QRCode;
       };
       S.sales.push(sale); table.o = []; S.todayRevenue = (Number(S.todayRevenue) || 0) + amount;
       addAudit("Dining Aurelia UPI payment posted", sale.guest + " · Table " + table.n + " · " + fmtMoney(amount));
-      if (!(await persistOrRollback(beforeState, "Dining payment was not saved. The last committed records were restored.")) {
+      if (!(await persistOrRollback(beforeState, "Dining payment was not saved. The last committed records were restored."))) {
         throw new Error("Dining payment was not saved. The verified Aurelia UPI payment remains pending posting for a safe retry.");
       }
       render();
