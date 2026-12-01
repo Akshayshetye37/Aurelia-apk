@@ -1,7 +1,7 @@
 const DAY_MS = 86_400_000;
 
 function text(value, max = 240) {
-  return String(value ?? "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim().slice(0, max);
+  return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
 }
 
 function amount(value) {
@@ -123,7 +123,7 @@ export function buildRoomRegisterReport({
       taxId: text(property?.taxId || "", 40),
       logoDataUrl: typeof property?.logoDataUrl === "string" &&
         property.logoDataUrl.length <= 420000 &&
-        /^data:image\\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(property.logoDataUrl)
+        /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(property.logoDataUrl)
         ? property.logoDataUrl : ""
     },
     fromDay,
