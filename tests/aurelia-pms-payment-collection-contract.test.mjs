@@ -4,13 +4,16 @@ import { readFile } from 'node:fs/promises';
 
 const readIndex = () => readFile(new URL('../index.html', import.meta.url), 'utf8');
 
-test('guest checkout shows the folio balance and routes UPI collection into the Aurelia session desk', async () => {
+test('mobile guest checkout shows the folio balance and routes UPI collection into the Aurelia session desk', async () => {
   const html = await readIndex();
   assert.match(html, /Guest Check-Out/);
-  assert.match(html, /Folio total/);
-  assert.match(html, /Payments received/);
+  assert.match(html, /Invoice total/);
+  assert.match(html, /Paid so far/);
   assert.match(html, /Balance due/);
-  assert.match(html, /checkout-method/);
+  assert.match(html, /name="co-method"/);
+  assert.match(html, /name="co-method" value="upi"/);
+  assert.match(html, /name="co-method" value="cash"/);
+  assert.match(html, /name="co-method" value="bank"/);
   assert.match(html, /Create Aurelia UPI Request/);
   assert.match(html, /openAureliaUpiForFolio/);
 });
