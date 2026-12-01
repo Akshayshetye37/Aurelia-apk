@@ -21,6 +21,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.google.firebase.auth.AuthCredential;
 import com.google.firebase.auth.FirebaseAuth;
@@ -80,11 +81,14 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
         call.reject("Google sign-in is not configured for this Android build.");
         return;
       }
-      GetGoogleIdOption googleOption = new GetGoogleIdOption.Builder()
-          .setServerClientId(webClientId)
-          .setFilterByAuthorizedAccounts(false)
-          .setAutoSelectEnabled(false)
-          .build();
+      // This method is invoked only after the user taps the explicit
+      // "Continue with Google" button. Use Google's button flow so the
+      // account chooser can add or re-authenticate an account when the
+      // bottom-sheet flow has no eligible signed-in credential.
+      GetSignInWithGoogleOption googleOption =
+          new GetSignInWithGoogleOption.Builder()
+              .setServerClientId(webClientId)
+              .build();
       request = new GetCredentialRequest.Builder()
           .addCredentialOption(googleOption)
           .build();
