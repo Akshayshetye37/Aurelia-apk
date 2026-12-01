@@ -188,6 +188,39 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     return new String(c.doFinal(Base64.decode(p[1],Base64.NO_WRAP)),StandardCharsets.UTF_8);
   }
 
+  private void saveStorageDiagnostic(String stage, Throwable failure) {
+    try {
+      StringBuilder report = new StringBuilder();
+      report.append("stage=").append(stage).append((char)10);
+      Throwable current = failure;
+      int depth = 0;
+      while (current != null && depth < 8) {
+        report.append("cause[").append(depth).append("]=").append(current.getClass().getName());
+        String message = current.getMessage();
+        if (message != null && !message.isEmpty()) {
+          String safe = message.replace((char)10, ' ').replace((char)13, ' ').replace((char)9, ' ');
+          if (safe.length() > 240) safe = safe.substring(0, 240);
+          report.append(": ").append(safe);
+        }
+        report.append((char)10);
+        current = current.getCause();
+        depth++;
+      }
+      getContext().getSharedPreferences("aurelia_storage_diagnostics_v1", android.content.Context.MODE_PRIVATE)
+          .edit().putString("last_report", report.toString()).commit();
+    } catch (Exception ignored) {
+      android.util.Log.w("AureliaPmsStorage", "Could not persist secure storage diagnostic summary.");
+    }
+  }
+
+  @PluginMethod public void getLastStorageDiagnostic(PluginCall call) {
+    String report = getContext().getSharedPreferences("aurelia_storage_diagnostics_v1", android.content.Context.MODE_PRIVATE)
+        .getString("last_report", "No secure storage diagnostic has been captured.");
+    JSObject result = new JSObject();
+    result.put("report", report);
+    call.resolve(result);
+  }
+
   @PluginMethod public void ensureDatabaseUnlocked(PluginCall call) {
     synchronized (this) {
       if (databaseAuthInFlight) { call.reject("Android device authentication is already in progress.", "PMS_DEVICE_AUTH_IN_PROGRESS"); return; }
@@ -216,6 +249,7 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
         if (getActivity() == null) throw new IllegalStateException("Android authentication host is unavailable.");
         getActivity().runOnUiThread(() -> authenticateDeviceCredential(call, cipher, enrolling));
       } catch (Exception e) {
+        saveStorageDiagnostic("device-auth-preparation", e);
         synchronized (this) { databaseAuthInFlight = false; }
         call.reject("Aurelia PMS could not securely unlock its encrypted database.", "PMS_DEVICE_AUTH_PREPARATION_FAILED", e);
       }
@@ -294,6 +328,7 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
                 Throwable root = e;
                 while (root.getCause() != null && root.getCause() != root) root = root.getCause();
                 String rootType = root.getClass().getSimpleName();
+                saveStorageDiagnostic("device-auth-dek-unlock", e);
                 android.util.Log.e("AureliaPmsStorage", "Device credential succeeded but SQLCipher DEK envelope unwrap failed (" + rootType + ").", e);
                 call.reject("Android device authentication did not unlock the PMS database (" + rootType + ").", "PMS_DEVICE_AUTH_CRYPTO_FAILED", e);
               } finally { synchronized (CapacitorPmsStoragePlugin.this) { databaseAuthInFlight = false; } }
