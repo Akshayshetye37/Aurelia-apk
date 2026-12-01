@@ -35,7 +35,7 @@ test('all PMS collection methods remain available without POS or card acquiring'
   assert.match(html, /name="co-method" value="cash"/);
   assert.match(html, /name="co-method" value="bank"/);
   assert.match(html, /data-action="upi-create-folio"/);
-  assert.match(html, /data-action="folio-record-manual-payment"/);
+  assert.match(html, /data-action="folio-manual-payment"/);
   assert.match(html, /providerGatewaysEnabled: false/);
   assert.doesNotMatch(html, /data-method="CARD"|value="card"|POS terminal integration/);
 });
