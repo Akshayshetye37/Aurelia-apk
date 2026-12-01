@@ -48,5 +48,8 @@ test('operational report is distinct from encrypted full-database backup and omi
   assert.match(html, /Government ID numbers and guest photos are excluded/);
   assert.match(html, /folios are not prorated to the selected dates/);
   assert.match(html, /This is an operational report, not a tax invoice/);
-  assert.match(html, /downloadVerifiedBackup\(\)[\s\S]*Portable browser backup is disabled/);
+  assert.match(html, /data-action="backup-device"/);
+  assert.match(html, /data-action="backup-recover"/);
+  assert.match(html, /Portable browser JSON export is disabled/);
+  assert.doesNotMatch(html, /downloadVerifiedBackup/);
 });
