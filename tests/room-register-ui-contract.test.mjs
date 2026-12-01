@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const [html, prepareWeb] = await Promise.all([\n  readFile(new URL('../index.html', import.meta.url), 'utf8'),\n  readFile(new URL('../scripts/prepare-web.js', import.meta.url), 'utf8')\n]);
 
 test('Settings exposes a branded room-wise operational report export with date and room filters', () => {
   assert.match(html, /data-action="room-register-export"/);
@@ -27,6 +27,11 @@ test('housekeeping actions move below room details on narrow screens instead of 
   assert.match(html, /class="row-wrap hk-room-actions"/);
   assert.match(html, /\.hk-room-item \.item-main \{ min-width: 0; width: 100%; \}/);
   assert.match(html, /\.hk-room-actions \{ width: 100%; justify-content: flex-start/);
+});
+
+test('Android web preparation copies and verifies the dynamically imported room report module', () => {
+  assert.match(prepareWeb, /src', 'reports/);
+  assert.match(prepareWeb, /reports', 'room-register\.mjs/);
 });
 
 test('operational report is distinct from encrypted full-database backup and omits guest identity documents', () => {
