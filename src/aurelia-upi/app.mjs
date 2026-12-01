@@ -201,18 +201,6 @@ function renderOpenBalances() {
     (folioRows.length || diningRows.length ? '<div class="au-list">' + folioRows + diningRows + '</div>' : '<div class="au-empty"><strong>All balances are settled</strong><p>No open folio or dining balance needs collection.</p></div>') + '</section>';
 }
 
-function renderIncomingAlerts() {
-  const rows = state.evidence.filter(row => row.matchDecision === "REVIEW_REQUIRED" && (row.suggestedSessionId || row.bookingId))
-    .sort((a, b) => dateMs(b.receivedAt) - dateMs(a.receivedAt)).slice(0, 5);
-  return '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">EXACT GUEST MATCHES ONLY</span><h3>Incoming UPI Alerts</h3></div><button class="au-link" type="button" data-upi-view="review">Review all</button></div>' +
-    (rows.length ? '<div class="au-list">' + rows.map(row => {
-      const session = state.sessions.find(item => item.id === row.suggestedSessionId);
-      const guestName = row.matchedGuestName || session?.guestName || row.senderName || "Guest identity matched from alert";
-      const room = row.matchedRoom || session?.room || "";
-      return '<article class="au-row"><div class="au-row-main"><strong>' + esc(formatPaise(row.amountPaise)) + ' · Aurelia UPI Notification</strong><div class="au-row-meta">' + esc(guestName) + (row.utr ? ' · UTR ' + esc(row.utr) : '') + '</div><div class="au-row-meta">' + (row.bookingId ? 'Matched active folio: ' : 'Suggested collection: ') + esc(guestName) + (room ? ' · Room ' + esc(room) : '') + '</div></div><div class="au-row-end"><button class="au-link" type="button" data-upi-view="review">Reconcile</button></div></article>';
-    }).join("") + '</div>' : '<div class="au-empty"><strong>No exact guest-folio alert matches</strong><p>Alerts appear here only when the guest identity, amount and time match a named open folio. Other alerts remain in manual review.</p></div>') + '</section>';
-}
-
 function renderVerifiedHistory() {
   const rows = state.payments.filter(row => row.status === "APPLIED_TO_PMS")
     .sort((a, b) => dateMs(b.confirmedAt) - dateMs(a.confirmedAt)).slice(0, 5);
@@ -254,7 +242,7 @@ function renderOverview() {
     renderMetric("Active requests", String(metrics.active), metrics.queued + " queued in FIFO order") +
     renderMetric("Needs review", String(metrics.review), "Alerts awaiting operator verification") +
     renderMetric("Unmatched alerts", String(metrics.unmatched), "No safe exact candidate") +
-    '</div>' + renderOpenBalances() + renderIncomingAlerts() + renderVerifiedHistory() +
+    '</div>' + renderOpenBalances() + renderVerifiedHistory() +
     '<div class="au-columns"><section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">LIVE SESSION</span><h3>Collection queue</h3></div><button class="au-link" type="button" data-upi-view="activity">View all</button></div>' +
     (active ? renderActiveSession(active) : '<div class="au-empty"><span class="au-empty-icon">↗</span><strong>No active collection</strong><p>Create a request to generate an amount-specific Aurelia UPI QR.</p><button class="au-primary" type="button" data-upi-view="collect">Create collection</button></div>') +
     '</section><section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">RECENT</span><h3>Payment activity</h3></div><button class="au-link" type="button" data-upi-view="activity">History</button></div>' +
@@ -329,31 +317,22 @@ function renderReviewCard(evidence) {
   const terminalDecision = [evidence.status, evidence.matchDecision].find(value =>
     ["CONFIRMED", "REJECTED", "DUPLICATE", "CONFLICT"].includes(value)
   );
-  const postedPayment = state.payments.find(row => row.evidenceId === evidence.id && row.status === "APPLIED_TO_PMS");
   const decision = terminalDecision || evidence.matchDecision || evidence.status || "UNMATCHED";
   const session = state.sessions.find(row => row.id === evidence.suggestedSessionId);
-  const folio = evidence.bookingId ? (state.folios.find(row => String(row.id) === String(evidence.bookingId)) || {
-    id: evidence.bookingId, guestName: evidence.matchedGuestName, room: evidence.matchedRoom
-  }) : null;
-  const isNative = !!evidence.native;
+  const candidateLabel = session ? (session.guestName || session.reference) + " · " + session.reference : "No collection-session match";
   const canReview = decision === "REVIEW_REQUIRED" || decision === "AMBIGUOUS" || decision === "UNMATCHED";
-  const candidateLabel = folio ? folio.guestName + " · Room " + (folio.room || "—") + " · Active folio " + folio.id :
-    session ? (session.guestName || session.reference) + " · " + session.reference : "No unique guest / folio match";
   return '<article class="au-evidence-card"><div class="au-row-title"><strong>' + esc(formatPaise(Number(evidence.amountPaise || 0))) + '</strong>' + badge(decision) + '</div>' +
-    '<div class="au-row-meta">' + esc(evidence.source || "MANUAL_IMPORT") + (evidence.sourcePackage ? " · " + esc(evidence.sourcePackage) : "") + ' · ' + esc(iso(evidence.receivedAt)) + '</div>' +
-    '<div class="au-evidence-grid"><div><small>UTR / RRN</small><strong>' + esc(evidence.utr || "Not detected") + '</strong></div><div><small>Sender name</small><strong>' + esc(evidence.senderName || "Not detected") + '</strong></div><div><small>Sender VPA</small><strong>' + esc(evidence.senderVpa || "Not detected") + '</strong></div><div><small>Suggested session</small><strong>' + esc(candidateLabel) + '</strong></div></div>' +
+    '<div class="au-row-meta">' + esc(evidence.source || "MANUAL_IMPORT") + ' · ' + esc(iso(evidence.receivedAt)) + '</div>' +
+    '<div class="au-evidence-grid"><div><small>UTR / RRN</small><strong>' + esc(evidence.utr || "Not entered") + '</strong></div><div><small>Suggested collection</small><strong>' + esc(candidateLabel) + '</strong></div></div>' +
     (evidence.matchReason ? '<p class="au-hint">Match result: ' + esc(evidence.matchReason) + '. Matching is a suggestion only.</p>' : '') +
     (canReview ? '<label class="au-review-check"><input type="checkbox" id="au-verify-' + esc(evidence.id) + '"><span>I checked the credit in the receiving bank account and verified this transaction.</span></label>' +
       '<label class="au-review-utr"><span>Verified UTR / bank reference</span><input id="au-utr-' + esc(evidence.id) + '" value="' + esc(evidence.utr || "") + '" maxlength="30" placeholder="Enter bank UTR / RRN (required)"></label>' +
-      (folio ? '<button class="au-primary au-wide" type="button" data-upi-action="confirm-folio" data-id="' + esc(evidence.id) + '">Verify bank credit and post to matched folio</button>' :
-      session ? '<button class="au-primary au-wide" type="button" data-upi-action="confirm" data-id="' + esc(evidence.id) + '">Verify and apply payment</button>' :
+      (session ? '<button class="au-primary au-wide" type="button" data-upi-action="confirm" data-id="' + esc(evidence.id) + '">Verify and apply payment</button>' :
       '<label><span>Assign exact-amount collection</span><select id="au-assign-' + esc(evidence.id) + '"><option value="">Select request</option>' +
       matchEvidenceToSessions(evidence, state.sessions).candidates.filter(row => ["ACTIVE", "EXPIRED", "CANCELLED", "REVIEW_REQUIRED"].includes(row.status)).map(row => '<option value="' + esc(row.id) + '">' + esc(row.reference + " · " + row.guestName) + '</option>').join("") +
       '</select></label><button class="au-secondary au-wide" type="button" data-upi-action="assign" data-id="' + esc(evidence.id) + '">Assign for manual review</button>') +
-      '<button class="au-link au-danger" type="button" data-upi-action="reject" data-id="' + esc(evidence.id) + '">Reject / not a credit</button>'
-      : '<div class="au-hint">This evidence has already been reviewed. It cannot trigger a second settlement.</div>') +
-    (postedPayment ? '<button class="au-link au-danger" type="button" data-upi-action="undo-folio-settlement" data-id="' + esc(postedPayment.id) + '">Undo folio ledger posting</button><small class="au-hint">Undo restores the folio balance. It does not refund or reverse the bank transaction.</small>' : '') +
-    (isNative ? '<small class="au-native-source">Captured by Aurelia Android notification observer · encrypted local queue</small>' : '') +
+      '<button class="au-link au-danger" type="button" data-upi-action="reject" data-id="' + esc(evidence.id) + '">Reject / not a credit</button>' :
+      '<div class="au-hint">This evidence has already been reviewed. It cannot trigger a second settlement.</div>') +
     '</article>';
 }
 
@@ -753,10 +732,7 @@ async function rejectEvidence(id) {
   if (!evidence) return;
   const linkedPayment = state.payments.find(row => row.evidenceId === id);
   if (linkedPayment && ["PENDING_VERIFICATION", "CONFIRMED_PENDING_PMS", "APPLIED_TO_PMS"].includes(linkedPayment.status)) {
-    const hasLedgerEntry = linkedPayment.status === "PENDING_VERIFICATION" && linkedPayment.manualVerified !== true &&
-      linkedPayment.transactionReference &&
-      context?.hasNotificationFolioPayment?.(String(linkedPayment.bookingId), id, Number(linkedPayment.amountPaise), String(linkedPayment.transactionReference)) === true;
-    if (linkedPayment.status !== "PENDING_VERIFICATION" || linkedPayment.manualVerified === true || hasLedgerEntry) {
+    if (linkedPayment.status !== "PENDING_VERIFICATION" || linkedPayment.manualVerified === true) {
       throw new Error("This evidence has a verified or applied payment posting. Reconcile or reverse that ledger entry before rejecting the evidence.");
     }
     const rejectedPayment = {
@@ -1212,6 +1188,6 @@ globalThis.AureliaUPI = Object.freeze({
   refresh: refreshData,
   renderQrNodes,
   getPolicy: () => AURELIA_UPI_POLICY,
-  getState: () => ({ ...state, sessions: [...state.sessions], folios: [...state.folios], evidence: [...state.evidence], payments: [...state.payments] }),
+  getState: () => ({ ...state, sessions: [...state.sessions], evidence: [...state.evidence], payments: [...state.payments] }),
   isNativeStorageAvailable: () => repository.isNative
 });
