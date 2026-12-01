@@ -1083,6 +1083,7 @@ body[data-active-tab="checkout"] .mobile-new-booking{display:none !important}
 .invoice-table td:nth-child(2){white-space:nowrap}
 .invoice-paper [style*="max-width:260px"]{width:100%;max-width:100%!important;margin-left:0!important}
 @media(max-width:380px){.co-line{grid-template-columns:60px minmax(0,1fr) auto;gap:7px;padding:10px 0;font-size:13px}.co-tag{font-size:10px;padding:4px 6px}.co-money{font-size:12px}.co-pays li{align-items:flex-start;flex-wrap:wrap}}
+body.access-gate .topbar,body.access-gate .mobile-dock,body.access-gate #mobile-new-booking,body.access-gate #persistence-alert{display:none!important}.access-gate-card{max-width:520px;margin:clamp(28px,8vh,90px) auto 30px;padding:30px 24px;border:1px solid var(--border-strong);border-radius:28px;background:var(--bg-card);box-shadow:var(--shadow);text-align:center}.access-brand{width:62px;height:62px;margin:0 auto 16px;border-radius:22px;display:grid;place-items:center;background:var(--grad);color:white;font-size:30px;font-weight:800}.access-gate-card h1{font-size:clamp(28px,7vw,38px);margin:8px 0 12px}.access-gate-card>.btn{margin-top:14px;min-height:54px}.access-gate-foot{font-size:13px;line-height:1.55;margin:18px 0 0}
 </style>
 <link rel="stylesheet" href="./assets/aurelia-upi.css">
 </head>
@@ -2624,7 +2625,18 @@ module.exports = QRCode;
     };
   }
 
+  const UI_THEME_STORAGE_KEY = "aurelia_ui_theme_v1";
+  function readUiThemePreference() {
+    try { const value = (window.__aureliaStorage || window.localStorage).getItem(UI_THEME_STORAGE_KEY); return value === "light" || value === "dark" ? value : ""; }
+    catch (_) { return ""; }
+  }
+  function saveUiThemePreference(value) {
+    try { (window.__aureliaStorage || window.localStorage).setItem(UI_THEME_STORAGE_KEY, value); return true; }
+    catch (_) { return false; }
+  }
   let S = createDefaultState();
+  const initialUiTheme = readUiThemePreference();
+  if (initialUiTheme) S.settings.theme = initialUiTheme;
   let googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", loading: true };
 
   function googleIdentityPlugin() {
@@ -2652,6 +2664,58 @@ module.exports = QRCode;
     }
     return googleIdentityState;
   }
+  const ACCESS_MODE_STORAGE_KEY = "aurelia_access_mode_v1";
+  let appAccessMode = "";
+  let accessGateResolver = null;
+  function persistAccessMode(mode) {
+    try { (window.__aureliaStorage || window.localStorage).setItem(ACCESS_MODE_STORAGE_KEY, mode); return true; }
+    catch (_) { return false; }
+  }
+  function renderAccessGate(message = "") {
+    document.body.classList.add("access-gate");
+    const main = document.getElementById("main-view");
+    if (!main) return;
+    main.innerHTML = `
+      <section class="access-gate-card">
+        <div class="access-brand">A</div>
+        <p class="eyebrow">AURELIA PROPERTY MANAGEMENT</p>
+        <h1>Welcome to Aurelia PMS</h1>
+        <p class="dim">Choose how to open this property workspace. Your existing PMS records are not changed by this choice.</p>
+        ${message ? `<div class="checkout-note" role="alert">${esc(message)}</div>` : ""}
+        <button class="btn full" type="button" data-action="google-sign-in">Continue with Google</button>
+        <button class="btn full ghost" type="button" data-action="choose-local-mode">Continue in Local Mode</button>
+        <p class="dim access-gate-foot">Google Mode uses your Google account. Local Mode works offline without an account. Both modes still require successful encrypted-device storage verification before business records can be opened.</p>
+      </section>`;
+  }
+  function completeAccessGate(mode) {
+    if (mode !== "google" && mode !== "local") return;
+    appAccessMode = mode;
+    persistAccessMode(mode);
+    document.body.classList.remove("access-gate");
+    const resolve = accessGateResolver;
+    accessGateResolver = null;
+    if (resolve) resolve(mode);
+  }
+  async function prepareAccessMode() {
+    const capacitor = window.Capacitor;
+    if (!capacitor || typeof capacitor.isNativePlatform !== "function" || !capacitor.isNativePlatform()) {
+      appAccessMode = "browser"; return appAccessMode;
+    }
+    await refreshGoogleIdentityState();
+    let stored = "";
+    try { stored = (window.__aureliaStorage || window.localStorage).getItem(ACCESS_MODE_STORAGE_KEY) || ""; } catch (_) {}
+    if (stored === "local") { appAccessMode = "local"; return appAccessMode; }
+    if (stored === "google" && !googleIdentityState.signedIn) {
+      renderAccessGate("Your Google session is no longer connected. Sign in again to continue in Google Mode, or explicitly choose Local Mode.");
+      return new Promise(resolve => { accessGateResolver = resolve; });
+    }
+    if (googleIdentityState.signedIn) {
+      appAccessMode = "google"; persistAccessMode("google"); return appAccessMode;
+    }
+    renderAccessGate();
+    return new Promise(resolve => { accessGateResolver = resolve; });
+  }
+
   let revenueChartInst = null;
   let donutChartInst = null;
   const DB_NAME = "aurelia_pms_device_store";
@@ -4737,6 +4801,8 @@ module.exports = QRCode;
 
   /* Main Render */
   function render() {
+    const savedUiTheme = readUiThemePreference();
+    if (savedUiTheme && S.settings) S.settings.theme = savedUiTheme;
     // Render never blocks the UI on a write; callers that commit business mutations
     // must await persistMutation() before showing a success state.
     saveState();
@@ -5538,9 +5604,46 @@ module.exports = QRCode;
     }
   }
 
+  function openReservationDatesModal(id) {
+    const b = getBooking(id);
+    if (!b || b.st !== "res") { toast("Only an arriving reservation can change both stay dates."); return; }
+    const minArrival = ymd(0);
+    openModal("Change Reservation Dates", `${esc(b.g)} · Room ${esc(b.room)} · Original dates ${fmtDate(b.in)} – ${fmtDate(b.out)}`, `
+      <div class="grid g2">
+        <label class="fld"><span>New Arrival Date</span><input id="res-date-in" type="date" min="${minArrival}" value="${ymd(Number(b.in))}"></label>
+        <label class="fld"><span>New Departure Date</span><input id="res-date-out" type="date" min="${minArrival}" value="${ymd(Number(b.out))}"></label>
+        <label class="fld"><span>Check-in Time</span><input id="res-time-in" type="time" value="${esc(b.checkInTime || "14:00")}"></label>
+        <label class="fld"><span>Check-out Time</span><input id="res-time-out" type="time" value="${esc(b.checkOutTime || "11:00")}"></label>
+      </div>
+      <div id="res-date-preview" class="card card-tight" style="margin-bottom:14px"></div>
+      <button class="btn full" id="res-date-confirm" type="button" data-action="submit-reservation-dates" data-id="${b.id}">Save Reservation Dates</button>
+      <p class="dim" style="margin-top:10px">The reservation remains in Arriving status. Existing payments and the booked nightly rate are preserved.</p>
+    `);
+    const updatePreview = () => {
+      const start = offsetFromYmd(document.getElementById("res-date-in").value);
+      const end = offsetFromYmd(document.getElementById("res-date-out").value);
+      const box = document.getElementById("res-date-preview"), button = document.getElementById("res-date-confirm");
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+        box.textContent = "Departure must be at least one night after arrival."; button.disabled = true; return;
+      }
+      const conflict = S.bookings.find(x => Number(x.id) !== Number(b.id) && String(x.room) === String(b.room) && x.st !== "done" && Number(x.in) < end && Number(x.out) > start);
+      if (conflict) {
+        box.innerHTML = `<span style="color:var(--crimson)">Room conflict: ${esc(conflict.g)} already occupies Room ${esc(b.room)} from ${fmtDate(conflict.in)} to ${fmtDate(conflict.out)}.</span>`;
+        button.disabled = true; return;
+      }
+      const nights = end - start, rate = bookingRateIsVerified(b) ? Number(b.roomRate) : 0;
+      box.innerHTML = `<strong>${nights} night(s)</strong> · ${fmtDate(start)} – ${fmtDate(end)} · ${rate ? "Room subtotal " + fmtMoney(nights * rate) : "Historical room rate remains unverified; financial actions stay blocked"} · No room overlap found.`;
+      button.disabled = false;
+    };
+    ["res-date-in","res-date-out"].forEach(field => document.getElementById(field).addEventListener("change", updatePreview));
+    updatePreview();
+  }
+
   function openExtendStayModal(id) {
     const b = getBooking(id);
     if (!b) return;
+    if (b.st === "res") { openReservationDatesModal(id); return; }
+    if (b.st !== "in") { toast("Only an in-house stay can be extended."); return; }
     const r = getRoom(b.room);
     const minNext = ymd(Number(b.out) + 1);
     openModal("Extend Stay", `${esc(b.g)} · Room ${esc(b.room)} · Current checkout ${fmtDate(b.out)}`, `
@@ -5835,6 +5938,11 @@ module.exports = QRCode;
     const act = actEl.dataset.action;
 
     if (act === "close-modal") { closeModal(); return; }
+    if (act === "choose-local-mode") {
+      completeAccessGate("local");
+      toast("Local Mode selected. Google sign-in is not required.");
+      return;
+    }
     if (act === "google-sign-in") {
       const plugin = googleIdentityPlugin();
       if (!plugin || typeof plugin.signIn !== "function") { toast("Google sign-in is available only in the Android app."); return; }
@@ -5842,11 +5950,13 @@ module.exports = QRCode;
         const result = await plugin.signIn();
         googleIdentityState = { available: true, signedIn: result?.signedIn === true, email: String(result?.email || ""), displayName: String(result?.displayName || ""), loading: false };
         if (!googleIdentityState.signedIn) throw new Error("Firebase did not confirm the Google account.");
+        completeAccessGate("google");
         toast("Google account connected.");
         render();
-      } catch (_) {
+      } catch (error) {
         await refreshGoogleIdentityState();
-        toast("Google sign-in was cancelled or could not be verified. No PMS data was changed.");
+        const detail = String(error?.message || "Google identity verification failed.").slice(0, 180);
+        toast("Google sign-in failed: " + detail + " No PMS data was changed.");
         render();
       }
       return;
@@ -6072,6 +6182,24 @@ module.exports = QRCode;
     }
 
     if (act === "extend-stay") { openExtendStayModal(actEl.dataset.id); return; }
+    if (act === "submit-reservation-dates") {
+      const b = getBooking(actEl.dataset.id);
+      if (!b || b.st !== "res") { toast("Only an arriving reservation can change its dates."); return; }
+      const startValue = document.getElementById("res-date-in")?.value || "";
+      const endValue = document.getElementById("res-date-out")?.value || "";
+      const start = offsetFromYmd(startValue), end = offsetFromYmd(endValue);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) { toast("Enter a valid arrival and departure range."); return; }
+      if (start < 0) { toast("Arrival date cannot be in the past. Contact support if a historical correction is required."); return; }
+      if (!isRoomFree(b.room, start, end, b.id)) { toast("This room is already reserved during the selected dates."); return; }
+      const previousState = JSON.stringify(S);
+      const oldIn = b.in, oldOut = b.out;
+      b.in = start; b.out = end;
+      b.checkInTime = document.getElementById("res-time-in")?.value || "14:00";
+      b.checkOutTime = document.getElementById("res-time-out")?.value || "11:00";
+      addAudit("Arriving reservation dates changed", `${b.g} · Room ${b.room} · ${fmtDate(oldIn)}–${fmtDate(oldOut)} → ${fmtDate(start)}–${fmtDate(end)}`);
+      if (!(await persistOrRollback(previousState, "Reservation dates were not saved. The original dates and payments were restored."))) { render(); return; }
+      closeModal(); render(); toast("Reservation dates updated. Payment history and booked rate were preserved."); return;
+    }
     if (act === "submit-extend") {
       const b = getBooking(actEl.dataset.id);
       if (!b || b.st !== "in") { toast("Only an in-house booking can be extended."); return; }
@@ -7128,11 +7256,12 @@ module.exports = QRCode;
   /* Static header listeners */
   document.getElementById("mobile-new-booking").addEventListener("click", () => openNewBookingModal());
   document.getElementById("btn-global-search").addEventListener("click", openGlobalSearch);
-  document.getElementById("btn-theme-toggle").addEventListener("click", async () => {
-    const previousState = JSON.stringify(S);
-    S.settings.theme = S.settings.theme === "light" ? "dark" : "light";
-    if (!(await persistOrRollback(previousState, "Theme preference was not saved. The previous theme was restored."))) { render(); return; }
+  document.getElementById("btn-theme-toggle").addEventListener("click", () => {
+    const nextTheme = S.settings.theme === "light" ? "dark" : "light";
+    S.settings.theme = nextTheme;
+    const saved = saveUiThemePreference(nextTheme);
     render();
+    if (!saved) toast("Theme changed for this session, but device preference storage is unavailable.");
   });
   document.addEventListener("keydown", e => {
     if (e.key === "Escape") closeModal();
@@ -7693,7 +7822,7 @@ module.exports = QRCode;
   });
 
   /* Publish storage readiness before the UPI module is loaded. */
-  const pmsStorageReady = loadState().then(async loaded => {
+  const pmsStorageReady = prepareAccessMode().then(() => loadState()).then(async loaded => {
     if (!loaded) return loaded;
     if (nativeStorageMigrationPending) {
       try { await migrateNativeWorkspace(); }
