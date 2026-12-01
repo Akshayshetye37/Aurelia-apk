@@ -1,5 +1,3 @@
-const DAY_MS = 86_400_000;
-
 function text(value, max = 240) {
   return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
 }
@@ -133,7 +131,7 @@ export function buildRoomRegisterReport({
     stayCount: allStays.length,
     unverifiedRateCount: allStays.filter(stay => !stay.rateVerified).length,
     verifiedRoomRevenue: amount(verifiedStays.reduce((sum, stay) => sum + stay.total, 0)),
-    verifiedPaymentsReceived: amount(allStays.reduce((sum, stay) => sum + stay.paid, 0)),
+    recordedPaymentsReceived: amount(allStays.reduce((sum, stay) => sum + stay.paid, 0)),
     verifiedBalanceDue: amount(verifiedStays.reduce((sum, stay) => sum + stay.balance, 0)),
     rooms: reportRooms
   };
