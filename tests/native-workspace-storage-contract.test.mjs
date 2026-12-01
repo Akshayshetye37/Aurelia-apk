@@ -123,7 +123,7 @@ test('native SQLCipher plugin exposes only allowlisted internal failure codes, n
   const plugin = await read('android/templates/CapacitorPmsStoragePlugin.java');
   assert.match(plugin, /message\.matches\("\[A-Za-z\]\[A-Za-z0-9_\]\{2,100\}"\)/);
   assert.match(plugin, /toUpperCase\(java\.util\.Locale\.US\)/);
-  assert.match(plugin, /return code\.startsWith\("PMS_"\) \? code : "PMS_" \+ code/);
+  assert.match(plugin, /return code\.startsWith\("PMS_"\)\s*\? code : "PMS_"\s*\+code/);
 });
 
 test('native workspace boot diagnostics include stable plugin error codes without exposing raw database data', async () => {
