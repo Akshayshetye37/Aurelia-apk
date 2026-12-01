@@ -299,7 +299,7 @@ function renderCollect() {
     '<p class="au-hint">The QR and UPI intent are generated on this device. No payment gateway or QR-generation website is called.</p>' +
     '</form><aside class="au-panel au-side-note"><span class="au-kicker">PAYMENT SAFETY</span><h3>Evidence is not settlement.</h3>' +
     '<ul><li>Customer scans the exact-amount QR.</li><li>Incoming alerts are stored as unverified evidence.</li><li>Staff checks the receiving bank account and UTR.</li><li>Only an explicit staff decision can post a folio payment.</li></ul>' +
-    '<div class="au-warning">Never mark a payment paid because a QR was scanned, an app opened, or a notification appeared.</div></aside></div>';
+    '<div class="au-warning">Never mark a payment paid because a QR was scanned, an app opened, or a customer claimed payment.</div></aside></div>';
 }
 
 function renderActivity() {
@@ -685,10 +685,10 @@ async function rejectEvidence(id) {
     }
     const rejectedPayment = {
       ...linkedPayment, status: "REJECTED", rejectedAt: new Date().toISOString(),
-      rejectionReason: "Operator rejected unmatched or incorrectly matched notification evidence",
+      rejectionReason: "Operator rejected unmatched or incorrectly matched bank-statement evidence",
       rejectedBy: "LOCAL_OPERATOR"
     };
-    await repository.savePayment(rejectedPayment, "AURELIA_UPI_NOTIFICATION_PAYMENT_REJECTED");
+    await repository.savePayment(rejectedPayment, "AURELIA_UPI_BANK_EVIDENCE_REJECTED");
     state.payments = state.payments.map(row => row.id === linkedPayment.id ? rejectedPayment : row);
   }
   evidence.status = "REJECTED";
