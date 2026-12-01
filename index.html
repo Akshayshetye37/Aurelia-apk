@@ -2704,6 +2704,7 @@ module.exports = QRCode;
   function setPersistenceState(state, message) {
     persistenceState = state;
     persistenceMessage = message || "";
+    if (state === "unavailable" && persistenceMessage) window.AureliaPmsBootError = persistenceMessage;
     const alert = document.getElementById("persistence-alert");
     if (!alert) return;
     alert.hidden = state === "verified";
@@ -3164,19 +3165,23 @@ module.exports = QRCode;
   }
 
   function saveState(forceAfterValidatedRestore = false) {
-    if (nativeStorageRequired && !nativeStorageActive) {
-      setPersistenceState("unavailable", "NATIVE_SQLCIPHER — PMS writes are blocked until the encrypted native workspace has been migrated and verified.");
-      return Promise.resolve(false);
-    }
-    if (nativeDomainBootstrapFailed) {
-      setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION — PMS writes are blocked because canonical domain records could not be verified.");
-      return Promise.resolve(false);
-    }
     if (persistenceLoadBlocked && !forceAfterValidatedRestore) {
       // Preserve the original load/migration failure so render() cannot hide the
       // actionable storage diagnostic behind a generic save-blocked message.
       if (!persistenceMessage) {
         setPersistenceState("unavailable", "SAVE BLOCKED — existing device data could not be read safely. Restore a verified backup before making further changes.");
+      }
+      return Promise.resolve(false);
+    }
+    if (nativeStorageRequired && !nativeStorageActive) {
+      if (!persistenceMessage) {
+        setPersistenceState("unavailable", "NATIVE_SQLCIPHER — PMS writes are blocked until the encrypted native workspace has been migrated and verified.");
+      }
+      return Promise.resolve(false);
+    }
+    if (nativeDomainBootstrapFailed) {
+      if (!persistenceMessage) {
+        setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION — PMS writes are blocked because canonical domain records could not be verified.");
       }
       return Promise.resolve(false);
     }
@@ -7536,15 +7541,21 @@ module.exports = QRCode;
     qrGeneration: "LOCAL", currency: "INR"
   });
 
-  /* Boot only after the durable store has been checked and any legacy data migrated. */
-  loadState().then(async loaded => {
-    if (!loaded) return loaded;
+  /* Feature modules wait for this promise before touching canonical native storage. */
+  window.AureliaPmsBootError = "";
+  window.AureliaPmsReady = loadState().then(async loaded => {
+    if (!loaded) {
+      window.AureliaPmsBootError = persistenceMessage || "PMS storage did not complete its verified startup checks.";
+      return false;
+    }
     if (nativeStorageMigrationPending) {
       try { await migrateNativeWorkspace(); }
       catch (migrationError) {
         persistenceLoadBlocked = true;
         nativeStorageActive = false;
-        setPersistenceState("unavailable", "NATIVE_SQLCIPHER MIGRATION BLOCKED — original browser records were retained and no canonical cutover was accepted. " + String(migrationError.message || "Migration verification failed").slice(0, 160));
+        const diagnostic = "NATIVE_SQLCIPHER MIGRATION BLOCKED — original browser records were retained and no canonical cutover was accepted. " + String(migrationError.message || "Migration verification failed").slice(0, 160);
+        window.AureliaPmsBootError = diagnostic;
+        setPersistenceState("unavailable", diagnostic);
         return false;
       }
     }
@@ -7557,12 +7568,22 @@ module.exports = QRCode;
       } catch (bootstrapError) {
         persistenceLoadBlocked = true;
         nativeDomainBootstrapFailed = true;
-        setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION BLOCKED — the workspace remains in SQLCipher, but domain/outbox verification failed. No browser fallback or domain read cutover was accepted. " + String(bootstrapError.message || "Domain bootstrap failed").slice(0, 160));
+        const diagnostic = "NATIVE_SQLCIPHER DOMAIN PROJECTION BLOCKED — the workspace remains in SQLCipher, but domain/outbox verification failed. No browser fallback or domain read cutover was accepted. " + String(bootstrapError.message || "Domain bootstrap failed").slice(0, 160);
+        window.AureliaPmsBootError = diagnostic;
+        setPersistenceState("unavailable", diagnostic);
         return false;
       }
     }
+    window.AureliaPmsBootError = "";
     return true;
-  }).finally(async () => {
+  }).catch(bootError => {
+    persistenceLoadBlocked = true;
+    const diagnostic = "NATIVE_SQLCIPHER BOOT FAILED — " + String(bootError?.message || "Native PMS startup failed").slice(0, 200);
+    window.AureliaPmsBootError = diagnostic;
+    setPersistenceState("unavailable", diagnostic);
+    return false;
+  });
+  window.AureliaPmsReady.finally(async () => {
     S.deviceBackup = S.deviceBackup && typeof S.deviceBackup === "object" ? S.deviceBackup : { folder: false, verified: false, last: null };
     S.deviceBackup.driveFull = !!S.deviceBackup.driveFull;
     S.deviceBackup.textOnlyMode = !!S.deviceBackup.driveFull;
