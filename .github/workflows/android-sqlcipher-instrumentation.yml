@@ -1,0 +1,82 @@
+name: Aurelia SQLCipher Android instrumentation
+
+on:
+  push:
+    branches:
+      - fix/aurelia-native-storage-boot-barrier
+  pull_request:
+    branches:
+      - fix/aurelia-native-storage-boot-barrier
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  sqlcipher-instrumentation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Node dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Prepare web assets
+        run: npm run build
+
+      - name: Generate Android project and restore Aurelia templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          template_dir="$RUNNER_TEMP/aurelia-android-templates"
+          if [[ -d android/templates ]]; then
+            mv android/templates "$template_dir"
+          fi
+          if [[ -d android ]]; then
+            rmdir android
+          fi
+          npx cap add android
+          if [[ -d "$template_dir" ]]; then
+            mkdir -p android/templates
+            cp -a "$template_dir/." android/templates/
+          fi
+          test -f android/gradlew
+          test -f android/app/build.gradle
+
+      - name: Apply Aurelia native templates and instrumentation tests
+        run: node scripts/patch-android.js
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Run SQLCipher repository tests on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: true
+          disable-animations: true
+          script: |
+            cd android
+            chmod +x gradlew
+            ./gradlew --no-daemon connectedDebugAndroidTest
