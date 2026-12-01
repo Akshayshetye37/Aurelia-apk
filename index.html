@@ -5950,14 +5950,16 @@ module.exports = QRCode;
         const result = await plugin.signIn();
         googleIdentityState = { available: true, signedIn: result?.signedIn === true, email: String(result?.email || ""), displayName: String(result?.displayName || ""), loading: false };
         if (!googleIdentityState.signedIn) throw new Error("Firebase did not confirm the Google account.");
+        const wasAccessGate = !!accessGateResolver;
         completeAccessGate("google");
         toast("Google account connected.");
-        render();
+        if (!wasAccessGate) render();
       } catch (error) {
         await refreshGoogleIdentityState();
         const detail = String(error?.message || "Google identity verification failed.").slice(0, 180);
         toast("Google sign-in failed: " + detail + " No PMS data was changed.");
-        render();
+        if (accessGateResolver) renderAccessGate(detail);
+        else render();
       }
       return;
     }
