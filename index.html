@@ -3408,6 +3408,7 @@ module.exports = QRCode;
         String(session.utr || "").trim().toUpperCase() === key);
   }
   const businessMutationLocks = new Set();
+  const upiSessionCreationInFlight = new Set();
 
   const idComplete = g => !!(g && String(g.idn || "").trim());
 
@@ -5540,7 +5541,7 @@ module.exports = QRCode;
     if (!Number.isFinite(numericAmount) || numericAmount <= 0 || Math.round(numericAmount * 100) !== numericAmount * 100) {
       toast("Enter a valid positive amount with no more than two decimal places."); return null;
     }
-    if (!/^[^\s@]+@[^\s@]+$/.test(String(S.settings.upi || "").trim())) {
+    if (!/^[^\\s@]+@[^\\s@]+$/.test(String(S.settings.upi || "").trim())) {
       toast("Configure a valid receiving UPI ID in Settings before creating a guest payment link."); return null;
     }
     const linkedBooking = bookingId ? getBooking(bookingId) : null;
@@ -5549,6 +5550,13 @@ module.exports = QRCode;
     const guestRecord = S.guests.find(x => x.n === resolvedGuestName);
     const guestPhone = String((linkedBooking && (linkedBooking.phone || linkedBooking.ph)) ||
       (linkedTable && linkedTable.phone) || (guestRecord && (guestRecord.ph || guestRecord.phone)) || "").trim();
+    const lockKey = [kind || "general", bookingId || "", tableId || "", kind === "standalone" ? resolvedGuestName.toLowerCase() : ""].join(":");
+    if (upiSessionCreationInFlight.has(lockKey)) {
+      toast("A UPI request for this folio or table is already being saved.");
+      return null;
+    }
+    upiSessionCreationInFlight.add(lockKey);
+    const previousState = JSON.stringify(S);
     const sess = {
       id: "UPI-" + Date.now().toString(36).toUpperCase() + "-" + Math.random().toString(36).slice(2, 7).toUpperCase(),
       kind,
@@ -5565,11 +5573,14 @@ module.exports = QRCode;
     };
     S.upiSessions.unshift(sess);
     addAudit("Aurelia UPI session created", `${sess.id} · ${sess.guestName} · ${fmtMoney(sess.amount)}`);
-    persistMutation().then(saved => {
-      if (!saved) return;
-      render();
-      openUpiIntentModal(sess.id);
-    });
+    persistOrRollback(previousState, "UPI request was not saved. The previous collection list was restored.")
+      .then(saved => {
+        if (!saved) return;
+        render();
+        openUpiIntentModal(sess.id);
+      })
+      .catch(error => toast(error?.message || "UPI request could not be saved."))
+      .finally(() => upiSessionCreationInFlight.delete(lockKey));
     return sess;
   }
 
