@@ -150,3 +150,13 @@ test('native notification ingestion and payment announcement are not wired into 
   assert.doesNotMatch(app, /nativeEvidence|observerStatus|announceMatchedPayment|notification-settings/);
   assert.doesNotMatch(refresh, /listNativeNotificationEvidence|getUpiObserverStatus/);
 });
+
+test('UPI controls remain wired and legacy v2 migration preserves audit rows', async () => {
+  const app = await read('src/aurelia-upi/app.mjs');
+  const html = await read('index.html');
+  assert.match(app, /function renderControls\(\)/);
+  assert.match(app, /case "controls": body = renderControls\(\); break/);
+  assert.doesNotMatch(app.slice(app.indexOf('globalThis.AureliaUPI = Object.freeze'), app.indexOf('});', app.indexOf('globalThis.AureliaUPI = Object.freeze'))), /importSignal/);
+  assert.match(html, /const audit = \(Array\.isArray\(value\.aud\)/);
+  assert.match(html, /      audit,/);
+});
