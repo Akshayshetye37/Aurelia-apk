@@ -108,3 +108,13 @@ test('native invoice printing creates at most one Android print job per WebView 
   assert.match(patch, /inJustDecodeBounds = true/);
   assert.match(patch, /decodeOptions\.inSampleSize = sampleSize/);
 });
+
+test('native SQLCipher save guard preserves the actionable migration failure instead of overwriting it with a generic banner', async () => {
+  const html = await read('index.html');
+  const start = html.indexOf('function saveState');
+  const end = html.indexOf('const serialized = JSON.stringify(S);', start);
+  assert.ok(start >= 0 && end > start, 'save guard is present');
+  const guard = html.slice(start, end);
+  assert.match(guard, /NATIVE_STORAGE_BLOCKED_MESSAGE/);
+  assert.match(guard, /if \(!persistenceMessage \|\| persistenceMessage === NATIVE_STORAGE_BLOCKED_MESSAGE\)/);
+});
