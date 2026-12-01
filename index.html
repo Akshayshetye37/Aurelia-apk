@@ -2595,9 +2595,6 @@ module.exports = QRCode;
       upiSessions: [
         { id: "UPI-901", kind: "folio", bookingId: 101, tableId: null, guestName: "Aarav Deshmukh", room: "101", amount: 12080, note: "Folio INV-2026-0011 balance", status: "ACTIVE", createdAt: nowIso, utr: "" }
       ],
-      upiAlerts: [
-        { id: "SIG-401", app: "Aurelia UPI Notification", amount: 12080, payer: "Aarav Deshmukh", utr: "433290184722", at: nowIso, status: "OPEN" }
-      ],
       todayRevenue: 14680,
       histRevenue: [18400, 22100, 16900, 25600, 29800, 27400],
       audit: [
@@ -2675,7 +2672,7 @@ module.exports = QRCode;
     if (!value || !Array.isArray(value.rooms) || !Array.isArray(value.bookings) ||
         !value.settings || typeof value.settings !== "object" || Array.isArray(value.settings)) return false;
     if (!value.rooms.every(x => x && typeof x === "object") || !value.bookings.every(x => x && typeof x === "object")) return false;
-    const optionalArrays = ["guests", "inventory", "expenses", "tables", "sales", "audit", "histRevenue", "stockLedger", "upiSessions", "upiAlerts", "cancelled", "financialLedger"];
+    const optionalArrays = ["guests", "inventory", "expenses", "tables", "sales", "audit", "histRevenue", "stockLedger", "upiSessions", "cancelled", "financialLedger"];
     return optionalArrays.every(key => value[key] == null || Array.isArray(value[key]));
   }
 
@@ -2704,7 +2701,7 @@ module.exports = QRCode;
     S.restaurant = Object.assign(defaults.restaurant, value.restaurant || {});
     S.autopilot = Object.assign(defaults.autopilot, value.autopilot || {});
     S.menu = Object.assign(defaults.menu, value.menu || {});
-    ["inventory", "expenses", "tables", "sales", "audit", "histRevenue", "stockLedger", "upiSessions", "upiAlerts", "cancelled", "financialLedger"].forEach(key => {
+    ["inventory", "expenses", "tables", "sales", "audit", "histRevenue", "stockLedger", "upiSessions", "cancelled", "financialLedger"].forEach(key => {
       if (!Array.isArray(value[key])) S[key] = [];
     });
     if (!Array.isArray(value.guests)) {
@@ -2882,20 +2879,7 @@ module.exports = QRCode;
         ? { name: String(item[0] || "Dining item"), unit: Number(item[1]) || 0, qty: 1 }
         : item)
     }));
-    const upiAlerts = (Array.isArray(value.sig) ? value.sig : []).map((alert, index) => ({
-      id: String(alert.id || "legacy-alert-" + index),
-      amount: Number(alert.amt ?? alert.amount) || 0,
-      utr: String(alert.ref || alert.utr || ""),
-      app: String(alert.app || "Previous PMS alert"),
-      payer: String(alert.payer || alert.name || ""),
-      at: alert.at || alert.receivedAt || now,
-      status: ["reconciled", "RECONCILED"].includes(alert.st) ? "RECONCILED" : "OPEN"
-    })).filter(alert => alert.amount > 0);
-    const audit = (Array.isArray(value.aud) ? value.aud : []).map(entry => ({
-      action: String(entry.action || entry.a || "Previous PMS event"),
-      detail: String(entry.detail || entry.d || ""),
-      at: entry.at || now
-    }));
+
     return {
       ...defaults,
       tab: ["home", "rooms", "stays", "upi", "dining", "guests", "hk", "inv", "exp", "rep", "aud", "set"].includes(value.tab) ? value.tab : "home",
@@ -2914,7 +2898,6 @@ module.exports = QRCode;
       menu,
       financialLedger: Array.isArray(value.financialLedger) ? value.financialLedger : [],
       cancelled: Array.isArray(value.cancelled) ? value.cancelled : [],
-      upiAlerts,
       nextId: Math.max(Number(value.nextId) || 0, ...bookings.map(row => Number(row.id) || 0), 100) + 1,
       invoiceSeq: Number(value.invoiceSeq) || defaults.invoiceSeq,
       legacyBackupMetadata: value.bk || null,

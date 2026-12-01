@@ -23,7 +23,7 @@ The responsive header carries the property identity, fixed INR currency, languag
 2. Only one session per receiving VPA is active. Additional sessions are FIFO queued.
 3. The active UPI intent/QR has a five-minute payment window.
 4. A customer returning from a UPI app can be marked **Customer says payment sent**. This starts a 30-second verification window; it is a claim, not proof of payment.
-5. An incoming bank/UPI notification or manual alert import is matched by amount, time, UTR and sender VPA where available.
+5. Staff may enter bank-credit evidence manually or import a bank statement CSV to review an explicitly created collection session.
 6. A match is only a suggestion. The operator must check the receiving bank account and explicitly confirm the credit.
 7. Only after manual verification does Aurelia post the amount to the existing folio or dining ledger. The session reference is retained for idempotent retries.
 8. A rejected claim releases the FIFO queue. A review-pending session blocks the next collection for that VPA.
