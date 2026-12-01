@@ -94,3 +94,15 @@ test('first-run Google error details wrap instead of overflowing the mobile view
   assert.match(html, /word-break:break-word/);
   assert.match(html, /renderAccessGate\(detail \+ " No PMS data was changed\."/);
 });
+
+test('secure storage lock screen exposes an in-app diagnostic share action', async () => {
+  const html = await read('../index.html');
+  const plugin = await read('../android/templates/CapacitorPmsStoragePlugin.java');
+  assert.match(html, /data-action="share-storage-diagnostic"/);
+  assert.match(html, /getLastStorageDiagnostic/);
+  assert.match(html, /navigator\\.share/);
+  assert.match(plugin, /saveStorageDiagnostic\\("device-auth-dek-unlock", e\\)/);
+  assert.match(plugin, /saveStorageDiagnostic\\("device-auth-preparation", e\\)/);
+  assert.match(plugin, /getLastStorageDiagnostic/);
+  assert.match(plugin, /aurelia_storage_diagnostics_v1/);
+});
