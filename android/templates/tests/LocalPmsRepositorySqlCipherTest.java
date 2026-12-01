@@ -50,19 +50,6 @@ public final class LocalPmsRepositorySqlCipherTest {
         assertEquals("UPI entity list should be readable for " + type, 0, repository.listEntities(type).length());
       }
 
-      SQLiteDatabase db = repository.getWritableDatabase();
-      ContentValues entity = new ContentValues();
-      entity.put("entity_type", "upi_session");
-      entity.put("entity_id", "instrumented-session");
-      entity.put("version", 1);
-      entity.put("data_json", "{\\"id\\":\\"instrumented-session\\",\\"status\\":\\"ACTIVE\\"}");
-      entity.put("updated_at", System.currentTimeMillis());
-      db.insertOrThrow("pms_entities", null, entity);
-
-      JSONArray sessions = repository.listEntities("upi_session");
-      assertEquals(1, sessions.length());
-      assertEquals("instrumented-session", sessions.getJSONObject(0).getString("id"));
-
       String source = "{\\"legacy\\":true}";
       String canonical = "{\\"rooms\\":[],\\"bookings\\":[],\\"guests\\":[],\\"tables\\":[],\\"settings\\":{}}";
       JSONObject migration = repository.migrateWorkspace(
@@ -78,6 +65,19 @@ public final class LocalPmsRepositorySqlCipherTest {
       assertEquals(canonical, workspace.getString("raw"));
       assertEquals("canonical", repository.storageAuthority().optString("state"));
       assertTrue("migrated database must pass integrity checks", repository.storageIntegrityCheck().optBoolean("ok"));
+
+      SQLiteDatabase db = repository.getWritableDatabase();
+      ContentValues entity = new ContentValues();
+      entity.put("entity_type", "upi_session");
+      entity.put("entity_id", "instrumented-session");
+      entity.put("version", 1);
+      entity.put("data_json", "{\\"id\\":\\"instrumented-session\\",\\"status\\":\\"ACTIVE\\"}");
+      entity.put("updated_at", System.currentTimeMillis());
+      db.insertOrThrow("pms_entities", null, entity);
+
+      JSONArray sessions = repository.listEntities("upi_session");
+      assertEquals(1, sessions.length());
+      assertEquals("instrumented-session", sessions.getJSONObject(0).getString("id"));
 
       repository.close();
       repository = openRepository(context, key);
