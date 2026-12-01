@@ -27,8 +27,6 @@ test('payment receipt snapshot represents one unreversed transaction and cumulat
 
 test('reversed payments and mismatched transaction selections cannot produce a receipt', () => {
   assert.throws(() => buildPaymentReceiptSnapshot({
-  assert.match(html, /const isPaymentReversed = p =>/);
-  assert.match(html, /isPaymentReversed\(pay\)/);
   }), /reversed/);
   assert.throws(() => buildPaymentReceiptSnapshot({
     booking: { id: 9 }, payment: { a: 1500 }, paymentIndex: 1,
@@ -102,7 +100,8 @@ test('folio payments expose transaction-specific branded thermal receipts and hi
   assert.match(html, /Balance after payment/);
   assert.match(html, /data-paper-width-mm="80"/);
   assert.match(html, /data-action="thermal-width" data-w="w58"/);
-  assert.match(html, /pay\.reversedAt \|\| pay\.reversed === true \? "" :/);
+  assert.match(html, /const isPaymentReversed = p =>/);
+  assert.match(html, /isPaymentReversed\(pay\)/);
 });
 
 test('Settings no longer advertises the disabled portable JSON download action', async () => {
