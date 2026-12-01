@@ -56,7 +56,8 @@ test('folio totals use the immutable booked rate, charges, discounts and unrever
   assert.equal(stay.total, 3100);
   assert.equal(stay.paid, 500);
   assert.equal(stay.balance, 2600);
-  assert.equal(report.verifiedRoomRevenue, 3100);
+  assert.equal(report.verifiedRoomRevenue, 13100);
+  assert.equal(report.verifiedBalanceDue, 10600);
   assert.equal(report.recordedPaymentsReceived, 2500);
   assert.equal(report.verifiedBalanceDue, 2600);
 });
