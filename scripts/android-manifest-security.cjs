@@ -54,7 +54,7 @@ function hardenGroovyReleaseBuild(gradle) {
 
 function configureUpiNotificationObserver(manifest, enabled) {
   if (typeof manifest !== 'string') throw new TypeError('Android manifest must be a string');
-  const service = /\\s*<service\\b(?=[^>]*android:name=["']com\\.aurelia\\.pms\\.AureliaUPINotificationListener["'])[^>]*>[\\s\\S]*?<\\/service>/g;
+  const service = /\s*<service\b(?=[^>]*android:name=["']com\.aurelia\.pms\.AureliaUPINotificationListener["'])[^>]*>[\s\S]*?<\/service>/g;
   const withoutObserver = manifest.replace(service, '');
   if (!enabled) return withoutObserver;
   const observer = '    <service android:name="com.aurelia.pms.AureliaUPINotificationListener" ' +
@@ -62,7 +62,7 @@ function configureUpiNotificationObserver(manifest, enabled) {
     'android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">' +
     '<intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter></service>';
   if (!withoutObserver.includes('</application>')) throw new Error('Android application closing tag was not found.');
-  return withoutObserver.replace('</application>', observer + '\\n</application>');
+  return withoutObserver.replace('</application>', observer + '\n</application>');
 }
 
 module.exports = { FORBIDDEN_PERMISSIONS, stripForbiddenPermissions, disableManifestBackup, hardenGroovyReleaseBuild, configureUpiNotificationObserver };
