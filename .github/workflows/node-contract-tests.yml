@@ -8,6 +8,7 @@ on:
       - fix/aurelia-pms-native-operational-integrity
       - fix/play-protect-distribution-profile
       - fix/aurelia-remove-upi-observer-auto-folio-announcement
+      - fix/aurelia-folio-housekeeping-room-export
   pull_request:
     branches:
       - main
