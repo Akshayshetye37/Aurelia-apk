@@ -2700,6 +2700,8 @@ module.exports = QRCode;
   let nativeDomainPersistence = null;
   let nativeDomainSyncPending = false;
   let nativeDomainBootstrapFailed = false;
+  const NATIVE_STORAGE_BLOCKED_MESSAGE = "NATIVE_SQLCIPHER — PMS writes are blocked until the encrypted native workspace has been migrated and verified.";
+  const NATIVE_DOMAIN_BLOCKED_MESSAGE = "NATIVE_SQLCIPHER DOMAIN PROJECTION — PMS writes are blocked because canonical domain records could not be verified.";
 
   function setPersistenceState(state, message) {
     persistenceState = state;
@@ -3165,11 +3167,15 @@ module.exports = QRCode;
 
   function saveState(forceAfterValidatedRestore = false) {
     if (nativeStorageRequired && !nativeStorageActive) {
-      setPersistenceState("unavailable", "NATIVE_SQLCIPHER — PMS writes are blocked until the encrypted native workspace has been migrated and verified.");
+      if (!persistenceMessage || persistenceMessage === NATIVE_STORAGE_BLOCKED_MESSAGE) {
+        setPersistenceState("unavailable", NATIVE_STORAGE_BLOCKED_MESSAGE);
+      }
       return Promise.resolve(false);
     }
     if (nativeDomainBootstrapFailed) {
-      setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION — PMS writes are blocked because canonical domain records could not be verified.");
+      if (!persistenceMessage || persistenceMessage === NATIVE_DOMAIN_BLOCKED_MESSAGE) {
+        setPersistenceState("unavailable", NATIVE_DOMAIN_BLOCKED_MESSAGE);
+      }
       return Promise.resolve(false);
     }
     if (persistenceLoadBlocked && !forceAfterValidatedRestore) {
