@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { stripForbiddenPermissions, disableManifestBackup, hardenGroovyReleaseBuild } = require('./android-manifest-security.cjs');
+const { stripForbiddenPermissions, disableManifestBackup, hardenGroovyReleaseBuild, configureUpiNotificationObserver } = require('./android-manifest-security.cjs');
 
 const androidDir = path.join(__dirname, '..', 'android');
 const appDir = path.join(androidDir, 'app', 'src', 'main');
@@ -38,13 +38,11 @@ if (!manifest.includes('com.aurelia.paybridge.permission.BIND_PAY_BRIDGE')) {
   manifest = manifest.replace(/<application\b/, '    <uses-permission android:name="com.aurelia.paybridge.permission.BIND_PAY_BRIDGE" />\n    <application');
 }
 manifest = manifest.replace(/<queries>\s*<\/queries>/g, '');
-if (!manifest.includes('AureliaUPINotificationListener')) {
-  const observer = '    <service android:name="com.aurelia.pms.AureliaUPINotificationListener" ' +
-    'android:label="Aurelia UPI notification observer" android:exported="true" ' +
-    'android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">' +
-    '<intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter></service>';
-  manifest = manifest.replace('</application>', observer + '\n</application>');
-}
+// Distribution builds omit notification access by default. Google classifies
+// NOTIFICATION_LISTENER as high-risk for internet-sideloaded apps. Enable only
+// for controlled development builds after explicit policy/security review.
+const includeUpiNotificationObserver = process.env.AURELIA_ENABLE_UPI_NOTIFICATION_OBSERVER === 'true';
+manifest = configureUpiNotificationObserver(manifest, includeUpiNotificationObserver);
 fs.writeFileSync(manifestPath, manifest);
 
 
