@@ -2690,6 +2690,7 @@ module.exports = QRCode;
   let persistenceLoadBlocked = false;
   let persistentStorageGranted = null;
   let pendingWrite = Promise.resolve();
+  let persistedMutationInFlight = false;
   let nativeStorageRequired = false;
   let nativeStorageActive = false;
   let nativeStorageMigrationPending = false;
@@ -3258,17 +3259,73 @@ module.exports = QRCode;
     return true;
   }
 
-  async function persistOrRollback(previousState, failureMessage) {
-    if (await saveState()) return true;
-    try {
-      normalizeLoadedState(JSON.parse(previousState));
-    } catch (rollbackError) {
-      persistenceLoadBlocked = true;
-      setPersistenceState("unavailable", "SAVE FAILED — the previous in-memory state could not be restored safely. Stop editing and restore a verified backup.");
-      console.error("PMS mutation rollback failed", rollbackError);
+  async function awaitLatestPendingWrite() {
+    while (true) {
+      const queued = pendingWrite;
+      const result = await queued.catch(() => false);
+      if (queued === pendingWrite) return result === true;
     }
-    toast(failureMessage || "NOT SAVED — the change was rolled back in memory. Existing saved records were preserved.");
-    return false;
+  }
+
+  async function persistOrRollback(previousState, failureMessage) {
+    if (persistedMutationInFlight) {
+      try {
+        normalizeLoadedState(JSON.parse(previousState));
+      } catch (rollbackError) {
+        persistenceLoadBlocked = true;
+        setPersistenceState("unavailable", "CONCURRENT MUTATION BLOCKED — the previous in-memory snapshot could not be restored safely. Stop editing and preserve this installation.");
+        console.error("PMS concurrent mutation rollback failed", rollbackError);
+      }
+      toast("Another PMS change is still being saved. This action was not applied; retry after it completes.");
+      return false;
+    }
+
+    persistedMutationInFlight = true;
+    try {
+      const previousWrite = pendingWrite;
+      const savePromise = saveState();
+      const saveWasQueued = pendingWrite !== previousWrite;
+      const saved = await savePromise;
+      if (saved) return true;
+
+      // A later queued snapshot may contain this mutation plus a concurrent
+      // change. Treat that final verified commit as authoritative.
+      if (saveWasQueued && await awaitLatestPendingWrite()) return true;
+
+      if (nativeStorageActive && nativePmsPlugin) {
+        try {
+          const readback = await nativePmsPlugin.getWorkspaceState();
+          const workspace = readback?.workspace;
+          const version = Number(workspace?.version);
+          if (!workspace || typeof workspace.raw !== "string" ||
+              !Number.isSafeInteger(version) || version < 1) {
+            throw new Error("SQLCipher did not return a valid last-committed workspace snapshot.");
+          }
+          normalizeLoadedState(JSON.parse(workspace.raw));
+          nativeWorkspaceVersion = version;
+          markDeviceSaved();
+        } catch (rollbackError) {
+          // Never restore a stale browser snapshot over the encrypted database.
+          // Keep the current in-memory data visible but block further writes.
+          persistenceLoadBlocked = true;
+          setPersistenceState("unavailable", "SAVE FAILED — SQLCipher could not verify the last committed workspace. Current in-memory changes are unverified; stop editing and preserve this installation. " + String(rollbackError.message || "Read-back failed").slice(0, 140));
+          console.error("PMS canonical workspace read-back failed", rollbackError);
+        }
+      } else {
+        try {
+          normalizeLoadedState(JSON.parse(previousState));
+        } catch (rollbackError) {
+          persistenceLoadBlocked = true;
+          setPersistenceState("unavailable", "SAVE FAILED — the previous in-memory state could not be restored safely. Stop editing and restore a verified backup.");
+          console.error("PMS mutation rollback failed", rollbackError);
+        }
+      }
+
+      toast(failureMessage || "NOT SAVED — the last committed state was restored where it could be verified.");
+      return false;
+    } finally {
+      persistedMutationInFlight = false;
+    }
   }
 
   /* Core Calculations */
