@@ -15,7 +15,8 @@ test('mobile folio checkout is a dedicated view and retains the UPI collection h
   assert.match(checkout, /data-action="thermal-folio"/);
   assert.match(html, /window\.openAureliaUpiForFolio\(b\.id, amount\)/);
   assert.match(html, /\.co-pay\[data-method="upi"\] \.co-upi\{display:block\}/);
-  assert.doesNotMatch(html, /\.co-upi,\.co-pay\[data-method="bank"\] \.co-upi\{display:none\}/);
+  assert.match(html, /\\.co-pay\\[data-method="cash"\\] \\.co-upi\\{display:none\\}/);
+  assert.match(html, /\\.co-pay\\[data-method="bank"\\] \\.co-upi\\{display:none\\}/);
 });
 
 test('checkout blocks UPI QR, payments and charge adjustments until the original room rate is verified', async () => {
