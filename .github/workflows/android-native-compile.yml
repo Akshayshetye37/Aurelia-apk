@@ -12,6 +12,7 @@ on:
   pull_request:
     branches:
       - main
+      - fix/aurelia-pms-native-operational-integrity
   workflow_dispatch:
 
 concurrency:
