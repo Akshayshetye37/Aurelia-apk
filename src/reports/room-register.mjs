@@ -48,17 +48,9 @@ export function buildRoomRegisterReport({
 
     const stays = roomBookings.map(booking => {
       const guest = guestByName.get(text(booking?.g, 100).toLowerCase()) || {};
-      const hasBookedSnapshot = isRateVerified(booking);
-      const configuredRoomRate = Number(room?.r);
-      const canRecoverFromRoom = !hasBookedSnapshot &&
-        (booking?.roomRate == null || !Number.isFinite(Number(booking.roomRate)) || Number(booking.roomRate) <= 0) &&
-        Number.isFinite(configuredRoomRate) && configuredRoomRate > 0 && configuredRoomRate <= 1000000;
-      const rateVerified = hasBookedSnapshot || canRecoverFromRoom;
-      const rateSource = hasBookedSnapshot ? "BOOKING_RATE_SNAPSHOT" :
-        canRecoverFromRoom ? "ROOM_RATE_CONFIGURATION_FALLBACK" : "UNVERIFIED";
+      const rateVerified = isRateVerified(booking);
       const nights = Math.max(1, Number(booking.out) - Number(booking.in));
-      const nightlyRate = hasBookedSnapshot ? amount(booking.roomRate) :
-        canRecoverFromRoom ? amount(configuredRoomRate) : null;
+      const nightlyRate = rateVerified ? amount(booking.roomRate) : null;
       const roomSubtotal = rateVerified ? amount(nights * nightlyRate) : null;
       const charges = (Array.isArray(booking.ch) ? booking.ch : []).map(item => ({
         label: text(item?.l || "Additional charge", 100),
@@ -90,7 +82,6 @@ export function buildRoomRegisterReport({
         checkOutAt: text(booking?.actualCheckOutAt || "", 40),
         nights,
         rateVerified,
-        rateSource,
         nightlyRate,
         roomSubtotal,
         charges,
@@ -101,8 +92,8 @@ export function buildRoomRegisterReport({
         total,
         balance: total == null ? null : Math.max(0, amount(total - paid)),
         rateVerifiedAt: text(booking?.legacyRateVerifiedAt || "", 40),
-        rateVerifiedBy: text(booking?.legacyRateVerifiedBy || (canRecoverFromRoom ? "ROOM_RATE_CONFIGURATION" : ""), 80),
-        rateSourceNote: text(booking?.legacyRateSourceNote || (canRecoverFromRoom ? "Recovered from configured room tariff" : ""), 240),
+        rateVerifiedBy: text(booking?.legacyRateVerifiedBy || "", 80),
+        rateSourceNote: text(booking?.legacyRateSourceNote || "", 240),
         invoice: text(booking?.iv || "", 80),
         extensions: (Array.isArray(booking?.extensionHistory) ? booking.extensionHistory : []).map(item => ({
           from: text(item?.from, 20), to: text(item?.to, 20),
