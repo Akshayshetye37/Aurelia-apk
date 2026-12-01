@@ -85,6 +85,18 @@ test('UPI session version conflicts never retry a stale snapshot over newer data
   assert.equal(writes, 1);
 });
 
+test('legacy UPI intent creation is idempotent while the same folio or table request is saving', async () => {
+  const html = await read('index.html');
+  assert.match(html, /const upiSessionCreationInFlight = new Set\(\)/);
+  const start = html.indexOf('function createUpiSession(');
+  const end = html.indexOf('const upiVerificationInFlight', start);
+  const method = html.slice(start, end);
+  assert.match(method, /upiSessionCreationInFlight\.has\(lockKey\)/);
+  assert.match(method, /upiSessionCreationInFlight\.add\(lockKey\)/);
+  assert.match(method, /persistOrRollback\(previousState/);
+  assert.match(method, /upiSessionCreationInFlight\.delete\(lockKey\)/);
+});
+
 test('PMS whole-workspace rollback is serialized and restores the latest committed SQLCipher snapshot', async () => {
   const html = await read('index.html');
   assert.match(html, /let persistedMutationInFlight = false/);
