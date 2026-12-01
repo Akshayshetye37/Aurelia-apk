@@ -4,6 +4,16 @@ const { stripForbiddenPermissions, disableManifestBackup, hardenGroovyReleaseBui
 
 const androidDir = path.join(__dirname, '..', 'android');
 const appDir = path.join(androidDir, 'app', 'src', 'main');
+const appModuleDir = path.join(androidDir, 'app');
+const googleServicesSource = path.join(__dirname, '..', 'google-services.json');
+const googleServicesTarget = path.join(appModuleDir, 'google-services.json');
+if (!fs.existsSync(googleServicesSource)) throw new Error('Firebase Google services configuration is required for Google Mode.');
+const googleServices = JSON.parse(fs.readFileSync(googleServicesSource, 'utf8'));
+if (googleServices?.client?.[0]?.client_info?.android_client_info?.package_name !== 'com.aurelia.pms' ||
+    !googleServices?.client?.[0]?.oauth_client?.some(client => client.client_type === 3)) {
+  throw new Error('Firebase configuration must include the com.aurelia.pms Android app and a Web OAuth client.');
+}
+fs.copyFileSync(googleServicesSource, googleServicesTarget);
 const manifestPath = path.join(appDir, 'AndroidManifest.xml');
 if (!fs.existsSync(manifestPath)) throw new Error('AndroidManifest.xml not found; run npx cap add android first.');
 
@@ -75,7 +85,6 @@ if (fs.existsSync(iconSvg)) {
 const javaDir = path.join(appDir, 'java', 'com', 'aurelia', 'pms');
 fs.mkdirSync(javaDir, { recursive: true });
 
-const appModuleDir = path.join(androidDir, 'app');
 const appGradleGroovy = path.join(appModuleDir, 'build.gradle');
 const appGradleKts = path.join(appModuleDir, 'build.gradle.kts');
 if (fs.existsSync(appGradleGroovy)) {
@@ -96,10 +105,26 @@ if (fs.existsSync(appGradleGroovy)) {
     gradle = gradle.replace(/dependencies\s*\{/, match =>
       match + "\n    implementation 'androidx.biometric:biometric:1.1.0'");
   }
+  if (!gradle.includes('com.google.firebase:firebase-bom:')) {
+    gradle = gradle.replace(/dependencies\s*\{/, match => match +
+      "\n    implementation platform('com.google.firebase:firebase-bom:34.19.0')" +
+      "\n    implementation 'com.google.firebase:firebase-auth'" +
+      "\n    implementation 'androidx.credentials:credentials:1.5.0'" +
+      "\n    implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'" +
+      "\n    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'" +
+      "");
+  }
+  if (!gradle.includes("com.google.gms.google-services")) {
+    gradle += "\napply plugin: 'com.google.gms.google-services'\n";
+  }
   if (!gradle.includes('net.zetetic:sqlcipher-android:4.20.0@aar') ||
       !gradle.includes('androidx.sqlite:sqlite:2.7.0') ||
       !gradle.includes('androidx.biometric:biometric:1.1.0') ||
-      !gradle.includes('com.google.crypto.tink:tink-android:1.24.0')) {
+      !gradle.includes('com.google.crypto.tink:tink-android:1.24.0') ||
+      !gradle.includes("com.google.firebase:firebase-auth") ||
+      !gradle.includes("androidx.credentials:credentials:1.5.0") ||
+      !gradle.includes("com.google.android.libraries.identity.googleid:googleid:1.1.1") ||
+      !gradle.includes("com.google.gms.google-services")) {
     throw new Error('Required SQLCipher and biometric Android dependencies could not be installed into the generated Gradle project.');
   }
   if (!gradle.includes('com.google.mlkit:text-recognition:')) {
@@ -115,6 +140,19 @@ if (fs.existsSync(appGradleGroovy)) {
 
 // SQLCipher 4.20.0 requires compileSdk 36. AGP 8.9.1 is the minimum
 // supported Android Gradle Plugin for API 36; Gradle 8.11.1 is its minimum wrapper.
+const rootBuildGradle = path.join(androidDir, 'build.gradle');
+if (!fs.existsSync(rootBuildGradle)) throw new Error('Android root Gradle build file was not found.');
+let rootGradle = fs.readFileSync(rootBuildGradle, 'utf8');
+if (!rootGradle.includes('com.google.gms:google-services:4.4.4')) {
+  const buildscriptDeps = /(buildscript\s*\{[\s\S]*?dependencies\s*\{)/;
+  if (buildscriptDeps.test(rootGradle)) {
+    rootGradle = rootGradle.replace(buildscriptDeps, "$1\n        classpath 'com.google.gms:google-services:4.4.4'");
+  } else {
+    throw new Error('Could not safely add the Google Services Gradle plugin to the Android root build.');
+  }
+}
+fs.writeFileSync(rootBuildGradle, rootGradle);
+
 const agpFiles = [
   path.join(androidDir, 'build.gradle'),
   path.join(androidDir, 'settings.gradle'),
@@ -171,6 +209,7 @@ const proguardRules = [
   '-keep class com.aurelia.pms.PayBridgeProtocol { *; }',
   '-keep class com.aurelia.pms.AureliaPayBridgePlugin { *; }',
   '-keep class com.aurelia.pms.AureliaUPINotificationListener { *; }',
+  '-keep class com.aurelia.pms.AureliaGoogleIdentityPlugin { *; }',
   '-keep class net.zetetic.database.** { *; }',
   ''
 ].join('\n');
@@ -188,6 +227,7 @@ const nativeTemplates = [
   'CapacitorPmsStoragePlugin.java',
   'StorageSerializationException.java',
   'AureliaUPINotificationListener.java',
+  'AureliaGoogleIdentityPlugin.java',
   'PayBridgeProtocol.java',
   'PayBridgeClient.java',
   'AureliaPayBridgePlugin.java',
@@ -252,6 +292,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(CapacitorPmsStoragePlugin.class);
     registerPlugin(AureliaNativeActionsPlugin.class);
     registerPlugin(AureliaPayBridgePlugin.class);
+    registerPlugin(AureliaGoogleIdentityPlugin.class);
     super.onCreate(savedInstanceState);
     if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) WebView.setWebContentsDebuggingEnabled(false);
     if (bridge != null && bridge.getWebView() != null) {

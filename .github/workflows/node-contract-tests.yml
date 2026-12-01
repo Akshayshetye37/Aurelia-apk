@@ -5,8 +5,9 @@ on:
     branches:
       - main
       - feature/aurelia-upi-sovereign-redesign-2026-11-26
+      - fix/aurelia-pms-native-operational-integrity
   pull_request:
-    branches: [main]
+    branches: [main, fix/aurelia-pms-native-operational-integrity]
   workflow_dispatch:
 
 concurrency:

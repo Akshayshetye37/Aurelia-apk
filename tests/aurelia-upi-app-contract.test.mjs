@@ -36,7 +36,7 @@ test('uploaded checkout and dining payment entry points route to the project Aur
   const html = await read('index.html');
   assert.match(html, /window\.openAureliaUpiForFolio\(b\.id, amount\)/);
   assert.match(html, /window\.openAureliaUpiForDining/);
-  assert.match(html, /AureliaUPI\.openCollection/);
+  assert.match(html, /upi\.openCollection\(/);
   assert.match(html, /AureliaUPI\.render\(window\.AureliaPmsContext\)/);
   assert.doesNotMatch(html, /createUpiSession\(\{ kind: "folio"/);
 });
@@ -45,7 +45,7 @@ test('project PMS adapter posts verified folio and dining payments idempotently'
   const html = await read('index.html');
   assert.match(html, /applyFolioPayment: async \(session, utr\)/);
   assert.match(html, /AURELIA-UPI:/);
-  assert.match(html, /payment\.sessionId === session\.id/);
+  assert.match(html, /item\.payment\.sessionId.*session\.id/);
   assert.match(html, /applyRestaurantPayment: async \(session, utr\)/);
   assert.match(html, /aureliaUpiSessionId: session\.id/);
   assert.match(html, /The verified Aurelia UPI payment remains pending posting/);
@@ -117,15 +117,15 @@ test('WhatsApp sharing uses a universal wa.me URL and supports saved guest phone
   assert.doesNotMatch(app, /package=com\\.whatsapp(?:\\.w4b)?/);
 });
 
-test('Aurelia UPI UTR is optional while receiving-bank confirmation remains mandatory', async () => {
+test('Aurelia UPI requires a bank UTR while receiving-bank confirmation remains mandatory', async () => {
   const app = await read('src/aurelia-upi/app.mjs');
   const reviewStart = app.indexOf('function renderReviewCard');
   const reviewEnd = app.indexOf('function renderReview()', reviewStart);
   const review = app.slice(reviewStart, reviewEnd);
   const confirm = app.slice(app.indexOf('async function confirmEvidence'), app.indexOf('async function retryPendingPosting'));
-  assert.match(review, /Enter UTR if available/);
+  assert.match(review, /Enter bank UTR \/ RRN \(required\)/);
   assert.match(confirm, /Confirm that you checked the credit in the receiving bank account/);
-  assert.match(confirm, /if \(utr && !\//);
+  assert.match(confirm, /if \(!\/\^\[A-Z0-9\]/);
 });
 
 test('notification matching only proposes uniquely timed exact-amount named guest folios', async () => {
@@ -144,4 +144,13 @@ test('Aurelia UPI shares a guest-owned payment link and never launches the opera
   assert.match(app, /Send exact-amount link to guest on WhatsApp/);
   assert.doesNotMatch(app, /data-upi-action="open"/);
   assert.doesNotMatch(app, /Open UPI app/);
+});
+
+test('native notification refresh never overwrites an operator-assigned collection session', async () => {
+  const app = await read('src/aurelia-upi/app.mjs');
+  const refresh = app.slice(app.indexOf('async function refreshData'), app.indexOf('async function ensureLoaded'));
+  assert.match(refresh, /existingEvidence\.suggestedSessionId/);
+  assert.match(refresh, /operator_assigned_exact_amount/);
+  assert.match(refresh, /!existingEvidence\.suggestedSessionId/);
+  assert.match(refresh, /!operatorAssigned/);
 });

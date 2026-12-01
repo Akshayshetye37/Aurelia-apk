@@ -956,24 +956,66 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
 }
 
 @media print {
-  @page { margin: 12mm; }
+  @page { size: auto; margin: 10mm; }
+  html, body { width: 100% !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
   body.printing-document * { visibility: hidden !important; }
   body.printing-document #modal-root {
     display: block !important; position: static !important; inset: auto !important;
-    padding: 0 !important; background: transparent !important; overflow: visible !important;
+    width: 100% !important; height: auto !important; padding: 0 !important;
+    margin: 0 !important; background: #fff !important; overflow: visible !important;
   }
   body.printing-document #modal-panel {
     display: block !important; position: static !important; inset: auto !important;
-    width: auto !important; max-width: none !important; max-height: none !important;
+    width: 100% !important; max-width: none !important; max-height: none !important;
     padding: 0 !important; margin: 0 !important; overflow: visible !important;
     transform: none !important; box-shadow: none !important; border: 0 !important;
   }
   body.printing-document .print-area.print-target,
   body.printing-document .print-area.print-target * { visibility: visible !important; }
   body.printing-document .print-area.print-target {
-    position: static !important; inset: auto !important; width: 100% !important;
-    max-height: none !important; overflow: visible !important; margin: 0 !important;
+    display: block !important; position: static !important; inset: auto !important;
+    max-height: none !important; overflow: visible !important; margin: 0 auto !important;
     box-shadow: none !important; border: 0 !important; transform: none !important;
+    break-inside: auto !important; page-break-inside: auto !important;
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  }
+  body.printing-document .invoice-paper.print-target {
+    box-sizing: border-box !important; width: 100% !important; max-width: 190mm !important;
+    padding: 8mm !important; border-radius: 0 !important; background: #fff !important;
+  }
+  body.printing-document .invoice-paper.print-target::before {
+    margin: -8mm -8mm 6mm !important;
+  }
+  body.printing-document .invoice-paper.print-target > .row {
+    display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(32mm, auto) !important;
+    align-items: start !important; gap: 8mm !important;
+  }
+  body.printing-document .invoice-paper.print-target > .row > * { min-width: 0 !important; }
+  body.printing-document .invoice-paper.print-target .invoice-table {
+    width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important;
+  }
+  body.printing-document .invoice-paper.print-target .invoice-table th:first-child,
+  body.printing-document .invoice-paper.print-target .invoice-table td:first-child {
+    width: 60% !important; overflow-wrap: anywhere !important; text-align: left !important;
+  }
+  body.printing-document .invoice-paper.print-target .invoice-table th:nth-child(2),
+  body.printing-document .invoice-paper.print-target .invoice-table td:nth-child(2) {
+    width: 14% !important; text-align: center !important;
+  }
+  body.printing-document .invoice-paper.print-target .invoice-table th:last-child,
+  body.printing-document .invoice-paper.print-target .invoice-table td:last-child {
+    width: 26% !important; text-align: right !important; white-space: normal !important;
+  }
+  body.printing-document .invoice-paper.print-target .invoice-table tr {
+    break-inside: avoid !important; page-break-inside: avoid !important;
+  }
+  body.printing-document .thermal-paper.print-target {
+    box-sizing: border-box !important; width: 80mm !important; max-width: 80mm !important;
+    margin: 0 auto !important; padding: 4mm !important; border: 0 !important;
+    border-radius: 0 !important; background: #fff !important;
+  }
+  body.printing-document .thermal-paper.print-target.w58 {
+    width: 58mm !important; max-width: 58mm !important;
   }
   .no-print { display: none !important; }
 }
@@ -2378,6 +2420,28 @@ module.exports = QRCode;
 
   /* Helpers */
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function escModalText(value) {
+    const input = String(value == null ? "" : value);
+    let output = "";
+    for (let i = 0; i < input.length; i++) {
+      const character = input[i];
+      if (character === "&") {
+        const end = input.indexOf(";", i + 1);
+        const token = end > i && end - i <= 12 ? input.slice(i + 1, end) : "";
+        if (token && /^(?:amp|lt|gt|quot|apos|#39|#\d{1,7}|#x[0-9a-f]{1,6})$/i.test(token)) {
+          output += input.slice(i, end + 1);
+          i = end;
+          continue;
+        }
+        output += "&amp;";
+      } else if (character === "<") output += "&lt;";
+      else if (character === ">") output += "&gt;";
+      else if (character === '"') output += "&quot;";
+      else if (character === "'") output += "&#39;";
+      else output += character;
+    }
+    return output;
+  }
   const jsArg=value=>esc(JSON.stringify(String(value==null?"":value)));
   const IST_TZ = "Asia/Kolkata";
   const istDateParts = (date = new Date()) => {
@@ -2545,6 +2609,33 @@ module.exports = QRCode;
   }
 
   let S = createDefaultState();
+  let googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", loading: true };
+
+  function googleIdentityPlugin() {
+    return window.Capacitor?.Plugins?.AureliaGoogleIdentity || null;
+  }
+
+  async function refreshGoogleIdentityState() {
+    const plugin = googleIdentityPlugin();
+    if (!plugin || typeof plugin.getCurrentUser !== "function") {
+      googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", loading: false };
+      return googleIdentityState;
+    }
+    googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", loading: true };
+    try {
+      const result = await plugin.getCurrentUser();
+      googleIdentityState = {
+        available: result?.available === true,
+        signedIn: result?.signedIn === true,
+        email: String(result?.email || ""),
+        displayName: String(result?.displayName || ""),
+        loading: false
+      };
+    } catch (_) {
+      googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", loading: false };
+    }
+    return googleIdentityState;
+  }
   let revenueChartInst = null;
   let donutChartInst = null;
   const DB_NAME = "aurelia_pms_device_store";
@@ -2584,7 +2675,7 @@ module.exports = QRCode;
     if (!value || !Array.isArray(value.rooms) || !Array.isArray(value.bookings) ||
         !value.settings || typeof value.settings !== "object" || Array.isArray(value.settings)) return false;
     if (!value.rooms.every(x => x && typeof x === "object") || !value.bookings.every(x => x && typeof x === "object")) return false;
-    const optionalArrays = ["guests", "inventory", "expenses", "tables", "sales", "audit", "histRevenue", "upiSessions", "upiAlerts", "cancelled", "financialLedger"];
+    const optionalArrays = ["guests", "inventory", "expenses", "tables", "sales", "audit", "histRevenue", "stockLedger", "upiSessions", "upiAlerts", "cancelled", "financialLedger"];
     return optionalArrays.every(key => value[key] == null || Array.isArray(value[key]));
   }
 
@@ -2613,7 +2704,7 @@ module.exports = QRCode;
     S.restaurant = Object.assign(defaults.restaurant, value.restaurant || {});
     S.autopilot = Object.assign(defaults.autopilot, value.autopilot || {});
     S.menu = Object.assign(defaults.menu, value.menu || {});
-    ["inventory", "expenses", "tables", "sales", "audit", "histRevenue", "upiSessions", "upiAlerts", "cancelled", "financialLedger"].forEach(key => {
+    ["inventory", "expenses", "tables", "sales", "audit", "histRevenue", "stockLedger", "upiSessions", "upiAlerts", "cancelled", "financialLedger"].forEach(key => {
       if (!Array.isArray(value[key])) S[key] = [];
     });
     if (!Array.isArray(value.guests)) {
@@ -2624,13 +2715,24 @@ module.exports = QRCode;
     const validTabs = ["home", "rooms", "stays", "upi", "dining", "guests", "hk", "inv", "exp", "rep", "aud", "set", "more"];
     if (!validTabs.includes(S.tab)) S.tab = "home";
     S.financialLedger = collapseDuplicateCancellationJournals(S.financialLedger);
-    S.bookings = S.bookings.map(b => Object.assign({ oc: [], veh: [] }, b, {
-      oc: Array.isArray(b.oc) ? b.oc : [],
-      veh: Array.isArray(b.veh) ? b.veh : []
-    }));
+    S.bookings = S.bookings.map(b => {
+      const hasBookedRate = b.roomRate != null && Number.isFinite(Number(b.roomRate)) && Number(b.roomRate) > 0;
+      return Object.assign({ oc: [], veh: [], ch: [], pays: [], extensionHistory: [] }, b, {
+        oc: Array.isArray(b.oc) ? b.oc : [],
+        veh: Array.isArray(b.veh) ? b.veh : [],
+        ch: Array.isArray(b.ch) ? b.ch : [],
+        pays: Array.isArray(b.pays) ? b.pays : [],
+        extensionHistory: Array.isArray(b.extensionHistory) ? b.extensionHistory : [],
+        roomRate: hasBookedRate ? Number(b.roomRate) : null,
+        legacyRateReviewRequired: b.legacyRateReviewRequired === true || !hasBookedRate
+      });
+    });
     S.guests = S.guests.filter(g => g && typeof g === "object").map(g => Object.assign({ occ: [], veh: [] }, g, {
       occ: Array.isArray(g.occ) ? g.occ : [],
       veh: Array.isArray(g.veh) ? g.veh : []
+    }));
+    S.tables = S.tables.map(table => Object.assign({ s: 4, guest: "", phone: "", room: "", o: [] }, table, {
+      o: Array.isArray(table.o) ? table.o : []
     }));
     if (!S.settings.name || S.settings.name === "Hari Om Retreat") S.settings.name = "Aurelia PMS";
     if (S.settings.tag === "Peace, comfort and mindful hospitality.") S.settings.tag = "Property operations, unified.";
@@ -3053,7 +3155,7 @@ module.exports = QRCode;
           markDeviceSaved();
           if (nativeDomainPersistence && typeof nativeDomainPersistence.syncSnapshot === "function") {
             try {
-              await nativeDomainPersistence.syncSnapshot(S);
+              await nativeDomainPersistence.syncSnapshot(JSON.parse(serialized));
               nativeDomainSyncPending = false;
               markDeviceSaved();
             } catch (domainError) {
@@ -3113,6 +3215,19 @@ module.exports = QRCode;
     return true;
   }
 
+  async function persistOrRollback(previousState, failureMessage) {
+    if (await saveState()) return true;
+    try {
+      normalizeLoadedState(JSON.parse(previousState));
+    } catch (rollbackError) {
+      persistenceLoadBlocked = true;
+      setPersistenceState("unavailable", "SAVE FAILED — the previous in-memory state could not be restored safely. Stop editing and restore a verified backup.");
+      console.error("PMS mutation rollback failed", rollbackError);
+    }
+    toast(failureMessage || "NOT SAVED — the change was rolled back in memory. Existing saved records were preserved.");
+    return false;
+  }
+
   /* Core Calculations */
   const cur = () => (S.settings && S.settings.cur) || "₹";
   const fmtMoney = n => cur() + Math.round(Number(n) || 0).toLocaleString("en-IN");
@@ -3132,10 +3247,21 @@ module.exports = QRCode;
   }
   const getGuest = name => S.guests.find(g => String(g.n || "").toLowerCase() === String(name || "").toLowerCase());
   const nightsOf = b => Math.max(1, Number(b.out) - Number(b.in));
-  const roomSubtotal = b => nightsOf(b) * (Number((getRoom(b.room) || {}).r) || 0);
+  const bookingRateIsVerified = booking => !!booking &&
+    booking.legacyRateReviewRequired !== true &&
+    booking.roomRate != null &&
+    Number.isFinite(Number(booking.roomRate)) &&
+    Number(booking.roomRate) > 0;
+
+  function roomSubtotalForBooking(booking, currentRoomRate) {
+    if (!bookingRateIsVerified(booking)) return 0;
+    const snapshotRate = Number(booking.roomRate);
+    return Math.max(1, Number(booking.out) - Number(booking.in)) * snapshotRate;
+  }
+  const roomSubtotal = b => roomSubtotalForBooking(b, (getRoom(b.room) || {}).r);
   const chargesSubtotal = b => (b.ch || []).reduce((s, x) => s + (Number(x.a) || 0), 0);
   const bookingTotal = b => Math.max(0, roomSubtotal(b) + chargesSubtotal(b) - (Number(b.dc) || 0));
-  const bookingPaid = b => (b.pays || []).reduce((s, x) => s + (Number(x.a) || 0), 0);
+  const bookingPaid = b => (b.pays || []).reduce((s, x) => s + (x.reversedAt ? 0 : (Number(x.a) || 0)), 0);
   const bookingDue = b => Math.max(0, bookingTotal(b) - bookingPaid(b));
   const isRoomFree = (roomNum, start, end, excludeId) => !S.bookings.some(b =>
     Number(b.id) !== Number(excludeId) &&
@@ -3148,6 +3274,41 @@ module.exports = QRCode;
     S.audit.unshift({ a, d, at: new Date().toISOString() });
     if (S.audit.length > 120) S.audit.length = 120;
   };
+  function applyStockAdjustment(item, delta, note) {
+    if (!item || !Number.isInteger(delta) || delta === 0) return false;
+    const current = Math.max(0, Number(item.q) || 0);
+    if (current + delta < 0) return false;
+    item.q = current + delta;
+    S.stockLedger = Array.isArray(S.stockLedger) ? S.stockLedger : [];
+    S.stockLedger.unshift({ item: item.n, delta, note: String(note || "Dining ticket adjustment"), at: new Date().toISOString() });
+    return true;
+  }
+  function diningStockDeltaForQuantityChange(line, delta) {
+    if (!line || ![-1, 1].includes(delta)) throw new Error("Invalid dining quantity change.");
+    const quantity = Number(line.qty);
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new Error("Dining ticket quantity is invalid.");
+    if (!line.stockItem) return { stockDelta: 0, nextTrackedQty: 0 };
+    const tracked = line.stockTrackedQty == null ? quantity : Number(line.stockTrackedQty);
+    if (!Number.isSafeInteger(tracked) || tracked < 0 || tracked > quantity) {
+      throw new Error("Tracked stock quantity is inconsistent with the dining ticket.");
+    }
+    if (delta > 0) return { stockDelta: -1, nextTrackedQty: tracked + 1 };
+    return { stockDelta: tracked > 0 ? 1 : 0, nextTrackedQty: Math.max(0, tracked - 1) };
+  }
+
+  function paymentReferenceExists(reference) {
+    const key = String(reference || "").trim().toUpperCase();
+    if (!key) return false;
+    const bookingRows = [...(S.bookings || []), ...(S.cancelled || [])];
+    return bookingRows.some(booking => (booking.pays || []).some(payment =>
+      String(payment.r || "").trim().toUpperCase() === key)) ||
+      (S.sales || []).some(sale => String(sale.ref || "").trim().toUpperCase() === key) ||
+      (S.financialLedger || []).some(entry => String(entry.ref || "").trim().toUpperCase() === key) ||
+      (S.upiSessions || []).some(session => session.status === "VERIFIED" &&
+        String(session.utr || "").trim().toUpperCase() === key);
+  }
+  const businessMutationLocks = new Set();
+
   const idComplete = g => !!(g && String(g.idn || "").trim());
 
   /* Toast & Modal */
@@ -3235,7 +3396,7 @@ module.exports = QRCode;
     panel.classList.toggle("cancellation-modal", options.modalClass === "cancellation-modal");
     panel.innerHTML =
       '<div class="modal-head no-print">' +
-        '<div><h2>' + esc(title) + '</h2>' + (subtitle ? '<div class="muted" style="margin-top:3px">' + subtitle + '</div>' : '') + '</div>' +
+        '<div><h2>' + esc(title) + '</h2>' + (subtitle ? '<div class="muted" style="margin-top:3px">' + escModalText(subtitle) + '</div>' : '') + '</div>' +
         '<button class="modal-close" type="button" data-action="close-modal" aria-label="Close">✕</button>' +
       '</div>' +
       bodyHtml;
@@ -3523,7 +3684,8 @@ module.exports = QRCode;
     home() {
       const inHouse = S.bookings.filter(b => b.st === "in");
       const activeRooms = S.rooms.filter(r => r.s !== "out");
-      const occPct = activeRooms.length ? Math.round((inHouse.length / activeRooms.length) * 100) : 0;
+      const occupiedRoomNumbers = new Set(inHouse.map(booking => String(booking.room)).filter(roomNum => activeRooms.some(room => String(room.n) === roomNum)));
+      const occPct = activeRooms.length ? Math.round((occupiedRoomNumbers.size / activeRooms.length) * 100) : 0;
       const arriving = S.bookings.filter(b => b.st === "res" && Number(b.in) <= 0);
       const departing = S.bookings.filter(b => b.st === "in" && Number(b.out) <= 0);
       const lowStock = S.inventory.filter(x => Number(x.q) <= Number(x.ro));
@@ -3929,6 +4091,7 @@ module.exports = QRCode;
                     <div class="item-main">
                       <strong>${esc(line.name)}</strong>
                       <small>${fmtMoney(line.unit)} × ${line.qty} = ${fmtMoney(line.unit * line.qty)}</small>
+                      ${line.stockItem ? `<small>Inventory tracked: ${esc(line.stockItem)} · ${Number(line.stockTrackedQty ?? line.qty)} unit(s)</small>` : `<button class="btn xs ghost" type="button" data-action="dining-map-stock" data-table="${table.n}" data-idx="${i}">Link inventory for future changes</button>`}
                     </div>
                     <div class="row-wrap">
                       <button class="btn xs subtle" type="button" data-action="dining-qty" data-idx="${i}" data-delta="-1">−</button>
@@ -3982,13 +4145,27 @@ module.exports = QRCode;
 
     upi() {
       window.AureliaPmsContext?.importLegacyAlerts?.();
-      // The payment module owns its open-balance list. Do not render a second,
-      // differently styled copy in the PMS shell.
+      // The payment module owns its open-balance list. Load it on demand so
+      // the navigation page cannot remain stuck on the pre-module placeholder.
+      if (!window.AureliaUPI) {
+        requireAureliaUpi()
+          .then(() => { if (S.tab === "upi") render(); })
+          .catch(error => {
+            console.error("Aurelia UPI page initialization failed:", error);
+            toast(error?.message || "Aurelia UPI could not be initialized.");
+          });
+        return `
+          <div id="aurelia-upi-root" class="pms-upi-content">
+            <section class="card" role="status" aria-live="polite">
+              <h3>Starting Aurelia UPI</h3>
+              <p class="dim">Loading the local payment workspace. No payment will be created until the desk is ready.</p>
+            </section>
+          </div>
+        `;
+      }
       return `
         <div id="aurelia-upi-root" class="pms-upi-content">
-          ${window.AureliaUPI
-            ? window.AureliaUPI.render(window.AureliaPmsContext)
-            : '<section class="card"><h3>Aurelia UPI is loading</h3><p class="dim">Encrypted payment storage and the notification observer are initializing.</p></section>'}
+          ${window.AureliaUPI.render(window.AureliaPmsContext)}
         </div>
       `;
     },
@@ -4283,11 +4460,22 @@ module.exports = QRCode;
             </div>
 
             <div class="card">
+              <h3 style="font-size:22px;margin-bottom:4px">Google Account</h3>
+              <div class="dim" style="margin-bottom:12px">Google-only account sign-in for Google Mode. Local Mode remains available offline without an account.</div>
+              ${googleIdentityState.loading
+                ? '<div class="checkout-note">Checking Google account session…</div>'
+                : googleIdentityState.signedIn
+                  ? `<div class="list-item"><div class="item-main"><strong>${esc(googleIdentityState.displayName || "Google account connected")}</strong><small>${esc(googleIdentityState.email)}</small></div><span class="tag ready">Connected</span></div><button class="btn sm ghost" style="margin-top:10px" type="button" data-action="google-sign-out">Sign Out</button>`
+                  : `<div class="checkout-note">${googleIdentityState.available ? "No Google account is connected." : "Google sign-in is available in the Android app. Browser preview remains local-only."}</div><button class="btn sm full" style="margin-top:10px" type="button" data-action="google-sign-in" ${googleIdentityState.available ? "" : "disabled"}>Sign in with Google</button>`}
+              <div class="checkout-note" style="margin-top:10px">Authentication uses Google Credential Manager and Firebase Auth. Google ID tokens are exchanged natively and are not stored in browser state. No phone OTP, email OTP or Aurelia password is used.</div>
+            </div>
+
+            <div class="card">
               <h3 style="font-size:22px;margin-bottom:8px">Guest Payment Methods</h3>
               <div class="list-rows">
-                <div class="list-item"><div class="item-main"><strong>Aurelia UPI · QR &amp; guest payment request</strong><small>Exact INR amount, folio-linked session, WhatsApp share and manual receiving-bank verification.</small></div><span class="tag ready">Available</span></div>
+                <div class="list-item"><div class="item-main"><strong>Aurelia UPI · QR &amp; guest payment request</strong><small>Exact INR amount, folio-linked session, WhatsApp share and manual receiving-bank verification with mandatory UTR / RRN.</small></div><span class="tag ready">Available</span></div>
                 <div class="list-item"><div class="item-main"><strong>Cash</strong><small>Available for every room folio and dining ticket. Staff confirmation is required before posting.</small></div><span class="tag ready">Available</span></div>
-                <div class="list-item"><div class="item-main"><strong>Bank transfer</strong><small>Record after verifying the credit in the receiving bank account. UTR/reference is optional.</small></div><span class="tag ready">Available</span></div>
+                <div class="list-item"><div class="item-main"><strong>Bank transfer</strong><small>Record only after verifying the receiving-bank credit; a unique bank UTR / RRN is required.</small></div><span class="tag ready">Available</span></div>
                 <div class="list-item"><div class="item-main"><strong>Debit / credit card</strong><small>Aurelia does not support card/POS acceptance. Card details are never collected.</small></div><span class="tag out">Unavailable</span></div>
               </div>
               <div class="checkout-note" style="margin-top:10px">Never enter or store card number, expiry date, CVV, or PIN in Aurelia. Card/POS acceptance is outside Aurelia's supported payment scope.</div>
@@ -4307,8 +4495,8 @@ module.exports = QRCode;
               <h3 style="font-size:22px;margin-bottom:8px">Operational Safeguards</h3>
               <div class="list-rows">
                 <div class="list-item"><div class="item-main"><strong>Room release</strong><small>Housekeeping staff confirms readiness before a room becomes bookable.</small></div><span class="tag amber">Manual</span></div>
-                <div class="list-item"><div class="item-main"><strong>UPI settlement</strong><small>Payment links do not confirm receipt. Staff must verify bank credit; UTR entry is optional.</small></div><span class="tag amber">Manual</span></div>
-                <div class="list-item"><div class="item-main"><strong>Device records</strong><small>IndexedDB is primary storage; JSON export and validated restore are available.</small></div><span class="tag sky">Local</span></div>
+                <div class="list-item"><div class="item-main"><strong>UPI settlement</strong><small>Payment links do not confirm receipt. Staff must verify bank credit and enter the unique UTR / RRN before posting settlement.</small></div><span class="tag amber">Manual</span></div>
+                <div class="list-item"><div class="item-main"><strong>Device records</strong><small>Android native SQLCipher is the canonical PMS database. Browser preview uses IndexedDB only; legacy browser records are migration sources, not Android primary storage.</small></div><span class="tag sky">Local</span></div>
               </div>
               <label class="fld" style="margin-top:12px"><span>Guest Terms (printed on invoices)</span><textarea id="set-terms">${esc(s.terms || "")}</textarea></label>
               <button class="btn sm ghost" type="button" data-action="save-terms">Save Terms</button>
@@ -4491,6 +4679,134 @@ module.exports = QRCode;
     mountCharts();
   }
 
+  function collectPmsIntegrityFindings(state) {
+    const findings = [];
+    const add = (severity, code, message, entityId = "") => findings.push({ severity, code, message, entityId: String(entityId || "") });
+    const rooms = Array.isArray(state?.rooms) ? state.rooms : [];
+    const bookings = Array.isArray(state?.bookings) ? state.bookings : [];
+    const inventory = Array.isArray(state?.inventory) ? state.inventory : [];
+    const tables = Array.isArray(state?.tables) ? state.tables : [];
+    const roomById = new Map();
+    const inventoryByName = new Map();
+    const seenBookingIds = new Set();
+    const seenInvoices = new Set();
+    const seenSaleIds = new Set();
+
+    for (const room of rooms) {
+      const id = String(room?.n ?? "").trim();
+      if (!id) { add("P1", "ROOM_ID_MISSING", "A room has no room number."); continue; }
+      if (roomById.has(id)) add("P1", "ROOM_ID_DUPLICATE", "Room number " + id + " is duplicated.", id);
+      else roomById.set(id, room);
+      if (!Number.isFinite(Number(room.r)) || Number(room.r) <= 0) add("P1", "ROOM_RATE_INVALID", "Room " + id + " has an invalid nightly rate.", id);
+    }
+
+    for (const item of inventory) {
+      const name = String(item?.n ?? "").trim();
+      if (!name) { add("P1", "INVENTORY_ID_MISSING", "An inventory item has no name."); continue; }
+      if (inventoryByName.has(name)) add("P1", "INVENTORY_ID_DUPLICATE", "Inventory item " + name + " is duplicated.", name);
+      else inventoryByName.set(name, item);
+      if (!Number.isFinite(Number(item.q)) || Number(item.q) < 0) add("P1", "INVENTORY_QUANTITY_INVALID", "Inventory quantity for " + name + " is invalid or negative.", name);
+    }
+
+    for (const booking of bookings) {
+      const id = String(booking?.id ?? "");
+      if (!id || seenBookingIds.has(id)) add("P1", "BOOKING_ID_DUPLICATE", "A booking has a missing or duplicate ID.", id);
+      seenBookingIds.add(id);
+      const roomId = String(booking?.room ?? "");
+      const room = roomById.get(roomId);
+      if (!room) add("P1", "BOOKING_ROOM_ORPHAN", "Booking " + id + " references missing room " + roomId + ".", id);
+      if (!["res", "in", "done"].includes(booking?.st)) add("P1", "BOOKING_STATUS_INVALID", "Booking " + id + " has an unsupported status.", id);
+      if (!Number.isFinite(Number(booking?.in)) || !Number.isFinite(Number(booking?.out)) || Number(booking.out) <= Number(booking.in)) {
+        add("P1", "BOOKING_DATES_INVALID", "Booking " + id + " has an invalid arrival/departure range.", id);
+      }
+      const roomRate = Number(booking?.roomRate);
+      if (booking?.roomRate != null && (!Number.isFinite(roomRate) || roomRate <= 0)) {
+        add("P1", "BOOKING_RATE_INVALID", "Booking " + id + " has an invalid booked nightly rate.", id);
+      }
+      const rateVerified = booking?.legacyRateReviewRequired !== true &&
+        booking?.roomRate != null && Number.isFinite(roomRate) && roomRate > 0;
+      if (!rateVerified) {
+        add("P1", "BOOKING_HISTORICAL_RATE_UNVERIFIED",
+          "Booking " + id + " has no verified historical nightly rate. Folio collection, invoicing and checkout are blocked until the original rate is verified.", id);
+      }
+      if (booking?.iv) {
+        const invoice = String(booking.iv);
+        if (seenInvoices.has(invoice)) add("P1", "INVOICE_ID_DUPLICATE", "Invoice " + invoice + " is assigned to multiple bookings.", invoice);
+        seenInvoices.add(invoice);
+      }
+      const charges = Array.isArray(booking.ch) ? booking.ch : [];
+      const payments = Array.isArray(booking.pays) ? booking.pays : [];
+      for (const charge of charges) if (!Number.isFinite(Number(charge?.a)) || Number(charge.a) < 0) {
+        add("P1", "FOLIO_CHARGE_INVALID", "Booking " + id + " contains an invalid folio charge.", id);
+      }
+      for (const payment of payments) if (!Number.isFinite(Number(payment?.a)) || Number(payment.a) <= 0) {
+        add("P1", "FOLIO_PAYMENT_INVALID", "Booking " + id + " contains an invalid payment entry.", id);
+      }
+      if (!rateVerified) continue;
+      const nights = Math.max(0, Number(booking.out) - Number(booking.in));
+      const baseRate = roomRate;
+      const gross = nights * baseRate + charges.reduce((sum, row) => sum + (Number(row?.a) || 0), 0);
+      const discount = Number(booking.dc) || 0;
+      const paid = payments.reduce((sum, row) => sum + (Number(row?.a) || 0), 0);
+      if (discount < 0 || discount > gross + 0.009) add("P1", "FOLIO_DISCOUNT_INVALID", "Booking " + id + " has a discount outside its gross folio value.", id);
+      if (paid > Math.max(0, gross - discount) + 0.009) add("P2", "FOLIO_OVERPAID", "Booking " + id + " has recorded payments greater than its calculated folio total.", id);
+    }
+
+    for (const room of rooms) {
+      const roomId = String(room?.n ?? "");
+      const inHouse = bookings.filter(booking => booking && booking.st === "in" && String(booking.room) === roomId);
+      const activeForRoom = bookings.filter(booking => booking && ["res", "in"].includes(booking.st) && String(booking.room) === roomId);
+      if (room.s === "occ" && inHouse.length === 0) add("P2", "ROOM_OCCUPANCY_STALE", "Room " + roomId + " is marked occupied but has no in-house booking.", roomId);
+      if (inHouse.length > 0 && room.s !== "occ") add("P1", "ROOM_STATUS_MISMATCH", "Room " + roomId + " has an in-house booking but is not marked occupied.", roomId);
+      if (room.s === "out" && activeForRoom.length > 0) add("P1", "OUT_OF_SERVICE_BOOKED", "Out-of-service room " + roomId + " has an active booking.", roomId);
+    }
+
+    const active = bookings.filter(booking => booking && ["res", "in"].includes(booking.st));
+    for (let i = 0; i < active.length; i++) {
+      for (let j = i + 1; j < active.length; j++) {
+        const left = active[i], right = active[j];
+        if (String(left.room) === String(right.room) &&
+            Number(left.in) < Number(right.out) && Number(right.in) < Number(left.out)) {
+          add("P1", "ROOM_BOOKING_OVERLAP", "Room " + left.room + " has overlapping active bookings " + left.id + " and " + right.id + ".", left.room);
+        }
+      }
+    }
+
+    const tableNumbers = new Set();
+    for (const sale of (Array.isArray(state?.sales) ? state.sales : [])) {
+      const saleId = String(sale?.id ?? "");
+      if (!saleId || seenSaleIds.has(saleId)) add("P1", "DINING_SALE_ID_DUPLICATE", "A dining sale has a missing or duplicate ID.", saleId);
+      seenSaleIds.add(saleId);
+    }
+
+    for (const table of tables) {
+      const id = Number(table?.n);
+      if (!Number.isSafeInteger(id) || id < 1 || tableNumbers.has(id)) {
+        add("P1", "DINING_TABLE_ID_INVALID", "Dining table number is missing, invalid or duplicated.", table?.n);
+      }
+      tableNumbers.add(id);
+      if (table?.room && !roomById.has(String(table.room))) {
+        add("P1", "DINING_ROOM_LINK_ORPHAN", "Dining table " + table.n + " references missing room " + table.room + ".", table.n);
+      }
+      for (const line of (Array.isArray(table?.o) ? table.o : [])) {
+        if (!Number.isSafeInteger(Number(line?.qty)) || Number(line.qty) <= 0 ||
+            !Number.isFinite(Number(line?.unit)) || Number(line.unit) < 0) {
+          add("P1", "DINING_TICKET_LINE_INVALID", "Table " + table.n + " has an invalid ticket line.", table.n);
+        }
+        if (line?.stockItem && !inventoryByName.has(String(line.stockItem))) {
+          add("P1", "DINING_STOCK_REFERENCE_MISSING", "Table " + table.n + " references missing stock item " + line.stockItem + ".", table.n);
+        }
+        if (line?.stockItem && line.stockTrackedQty != null &&
+            (!Number.isSafeInteger(Number(line.stockTrackedQty)) || Number(line.stockTrackedQty) < 0 || Number(line.stockTrackedQty) > Number(line.qty))) {
+          add("P1", "DINING_STOCK_TRACKED_QUANTITY_INVALID", "Table " + table.n + " has an invalid tracked inventory quantity for " + line.name + ".", table.n);
+        }
+      }
+    }
+
+    if (state?.settings?.bookingApiKey) add("P1", "BOOKING_API_SECRET_PERSISTED", "A legacy booking API bearer token is still present in PMS settings.");
+    return findings;
+  }
+
   /* ================= MODALS & FLOWS ================= */
   function openGlobalSearch() {
     openModal("Search Workspace", "Find guests, rooms, or active reservations instantly", `
@@ -4610,7 +4926,7 @@ module.exports = QRCode;
           <label class="fld"><span>Advance Amount (${esc(cur())})</span><input id="nb-advance" type="number" min="0" step="1" value="0" placeholder="0"></label>
           <label class="fld"><span>Payment Method</span><select id="nb-advance-method"><option value="upi">Aurelia UPI · Bank credit verified</option></select></label>
         </div>
-        <label class="fld"><span>Payment Reference / UTR / POS Approval (if applicable)</span><input id="nb-advance-reference" maxlength="80" placeholder="UTR, receipt number or POS approval"></label>
+        <label class="fld"><span>UPI Bank UTR / RRN (required when advance is paid)</span><input id="nb-advance-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter bank UTR / RRN"></label>
         <label class="check-row"><input id="nb-advance-confirm" type="checkbox"><span>I confirm this advance has actually been received and verified.</span></label>
       </section>
       <section class="nb-repeat-section">
@@ -4635,6 +4951,7 @@ module.exports = QRCode;
   function openFolioModal(id) {
     const b = getBooking(id);
     if (!b) return;
+    const rateVerified = bookingRateIsVerified(b);
     const due = bookingDue(b);
     const total = bookingTotal(b);
     const paid = bookingPaid(b);
@@ -4642,7 +4959,7 @@ module.exports = QRCode;
     openModal(b.g, `Folio · Room ${esc(b.room)} · ${fmtDate(b.in)} → ${fmtDate(b.out)}`, `
       ${linkedRooms.length > 1 ? `<div class="card card-tight" style="margin-bottom:12px"><strong>Shared reservation · ${esc(b.groupId)}</strong><div class="dim">Lead guest: ${esc(b.g)} · Rooms ${linkedRooms.map(x => esc(x.room)).join(", ")}</div><div class="row" style="margin-top:6px"><span>Group advance paid</span><strong style="color:var(--emerald)">${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingPaid(x), 0))}</strong></div><div class="row"><span>Group balance due</span><strong>${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingDue(x), 0))}</strong></div></div>` : ""}
       <div class="list-rows" style="margin-bottom:12px">
-        <div class="list-item"><div class="item-main"><strong>Room ${esc(b.room)} · ${nightsOf(b)} night(s)</strong></div><strong>${fmtMoney(roomSubtotal(b))}</strong></div>
+        <div class="list-item"><div class="item-main"><strong>Room ${esc(b.room)} · ${nightsOf(b)} night(s)</strong></div><strong>${rateVerified ? fmtMoney(roomSubtotal(b)) : "Rate unverified"}</strong></div>
         ${(b.ch || []).map(c => `<div class="list-item"><div class="item-main"><strong>${esc(c.l)}</strong></div><strong>${fmtMoney(c.a)}</strong></div>`).join("")}
         ${b.dc ? `<div class="list-item"><div class="item-main"><strong>Discount</strong></div><strong style="color:var(--emerald)">−${fmtMoney(b.dc)}</strong></div>` : ""}
         <div class="list-item"><div class="item-main"><strong>Payments Received</strong></div><strong style="color:var(--emerald)">−${fmtMoney(paid)}</strong></div>
@@ -4651,26 +4968,28 @@ module.exports = QRCode;
 
       <div class="row" style="padding:12px 14px;border-radius:12px;background:var(--bg-card-2);margin-bottom:14px">
         <span class="muted">Balance Due</span>
-        <span style="font:600 28px var(--serif);color:${due > 0 ? "var(--gold)" : "var(--emerald)"}">${fmtMoney(due)}</span>
+        <span style="font:600 20px var(--serif);color:${!rateVerified ? "var(--gold)" : due > 0 ? "var(--gold)" : "var(--emerald)"}">${rateVerified ? fmtMoney(due) : "Rate review required"}</span>
       </div>
 
-      ${due > 0
-        ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${b.id}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${b.id}">Cash / Bank transfer</button></div>`
-        : `<div class="tag ready" style="margin-bottom:12px">PAID IN FULL</div>`}
+      ${!rateVerified
+        ? `<div class="card card-tight" style="margin-bottom:12px;border:1px solid var(--gold)"><strong>Historical room rate needs verification</strong><p class="muted">The original negotiated nightly rate is missing. Today's room rate will not be substituted. Payment posting, invoices and checkout remain blocked until you verify the original booking rate.</p><button class="btn full emerald" type="button" data-action="legacy-rate-review" data-id="${esc(b.id)}">Verify Historical Rate</button></div>`
+        : due > 0
+          ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${esc(b.id)}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${esc(b.id)}">Cash / Bank transfer</button></div>`
+          : `<div class="tag ready" style="margin-bottom:12px">PAID IN FULL</div>`}
 
       <div class="grid g2" style="margin-bottom:12px">
         <div class="card card-tight">
           <div class="dim" style="margin-bottom:6px">Add Extra Charge</div>
           <div class="stack" style="gap:8px">
             <input id="fol-ch-lbl" placeholder="e.g. Spa, Laundry" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)">
-            <div class="row"><input id="fol-ch-amt" type="number" min="1" placeholder="Amount" style="flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)"><button class="btn sm ghost" type="button" data-action="folio-add-charge" data-id="${b.id}">Add</button></div>
+            <div class="row"><input id="fol-ch-amt" type="number" min="1" placeholder="Amount" style="flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)"><button class="btn sm ghost" type="button" data-action="folio-add-charge" data-id="${esc(b.id)}">Add</button></div>
           </div>
         </div>
         <div class="card card-tight">
           <div class="dim" style="margin-bottom:6px">Apply Discount</div>
           <div class="row" style="margin-top:26px">
             <input id="fol-dc-amt" type="number" min="0" value="${Number(b.dc) || 0}" style="flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)">
-            <button class="btn sm ghost" type="button" data-action="folio-discount" data-id="${b.id}">Apply</button>
+            <button class="btn sm ghost" type="button" data-action="folio-discount" data-id="${esc(b.id)}">Apply</button>
           </div>
         </div>
       </div>
@@ -4683,12 +5002,51 @@ module.exports = QRCode;
       ` : ""}
 
       <div class="row-wrap">
-        <button class="btn sm ghost" type="button" data-action="invoice" data-id="${b.id}">A4 Invoice</button>
-        <button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="${b.id}">Thermal Receipt</button>
-        ${b.st === "in" ? `<button class="btn sm ghost" type="button" data-action="extend-stay" data-id="${b.id}">Extend Stay</button>` : ""}
-        ${b.st === "in" ? `<button class="btn sm emerald" type="button" data-action="checkout" data-id="${b.id}">Check Out</button>` : ""}
+        <button class="btn sm ghost" type="button" data-action="invoice" data-id="${esc(b.id)}">A4 Invoice</button>
+        <button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="${esc(b.id)}">Thermal Receipt</button>
+        ${b.st === "in" ? `<button class="btn sm ghost" type="button" data-action="extend-stay" data-id="${esc(b.id)}">Extend Stay</button>` : ""}
+        ${b.st === "in" ? `<button class="btn sm emerald" type="button" data-action="checkout" data-id="${esc(b.id)}">Check Out</button>` : ""}
       </div>
     `);
+  }
+
+  function openLegacyRateReviewModal(bookingId) {
+    const b = getBooking(bookingId);
+    if (!b) return;
+    openModal("Verify Historical Room Rate", `${esc(b.g)} · Room ${esc(b.room)} · ${nightsOf(b)} night(s)`, `
+      <div class="checkout-note" style="margin-bottom:12px">The saved booking has no trustworthy historical nightly rate. Do not use today's room rate unless the original booking record confirms it.</div>
+      <label class="fld"><span>Verified original nightly rate (${esc(cur())})</span><input id="legacy-rate-value" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="Enter the original agreed rate"></label>
+      <label class="fld"><span>Verification source / reference</span><input id="legacy-rate-source" maxlength="240" placeholder="Booking confirmation, signed register or receipt reference"></label>
+      <div class="checkout-note">A source note is required. This correction is audit-logged and persisted before folio collection is re-enabled.</div>
+      <button class="btn full emerald" type="button" data-action="legacy-rate-review-save" data-id="${esc(b.id)}">Save Verified Rate</button>
+    `);
+  }
+
+  async function saveLegacyRateReview(bookingId) {
+    const b = getBooking(bookingId);
+    if (!b) return;
+    const amount = Math.round((Number(document.getElementById("legacy-rate-value")?.value) || 0) * 100) / 100;
+    const sourceNote = String(document.getElementById("legacy-rate-source")?.value || "").trim();
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
+      toast("Enter a valid original nightly rate greater than zero.");
+      return;
+    }
+    if (sourceNote.length < 8 || sourceNote.length > 240) {
+      toast("Enter an 8–240 character source note identifying the booking evidence.");
+      return;
+    }
+    const previousState = JSON.stringify(S);
+    b.roomRate = amount;
+    b.legacyRateReviewRequired = false;
+    b.legacyRateVerifiedAt = new Date().toISOString();
+    b.legacyRateVerifiedBy = "LOCAL_OPERATOR";
+    b.legacyRateSourceNote = sourceNote;
+    addAudit("Legacy booking rate verified", `${b.g} · Room ${b.room} · ${fmtMoney(amount)} per night · ${sourceNote}`);
+    if (!(await persistOrRollback(previousState, "Historical room rate was not saved. The booking remains blocked for payment and checkout."))) { render(); return; }
+    closeModal();
+    render();
+    openFolioModal(b.id);
+    toast("Verified historical nightly rate saved.");
   }
 
   function openManualPaymentForm(title, subtitle, amount, action, id, allowPartial) {
@@ -4696,7 +5054,7 @@ module.exports = QRCode;
       <label class="fld"><span>Payment Method</span><select id="manual-pay-method"><option value="cash">Cash</option><option value="bank">Bank Transfer</option></select></label>
       <label class="fld"><span>${allowPartial ? "Amount received" : "Exact bill amount"} (${esc(cur())})</span><input id="manual-pay-amount" type="number" min="0.01" max="${Number(amount).toFixed(2)}" step="0.01" value="${Number(amount).toFixed(2)}"></label>
       
-      <label class="fld"><span>Bank reference <small>(Optional)</small></span><input id="manual-pay-reference" maxlength="80" placeholder="Enter UTR / reference if available"></label>
+      <label class="fld"><span>Bank UTR / RRN <small>(Required for bank transfer)</small></span><input id="manual-pay-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter bank UTR / RRN"></label>
       <div class="checkout-note" id="manual-pay-note">Cash: confirm the amount received at the front desk.</div>
       <label class="check-row"><input id="manual-pay-confirm" type="checkbox"><span>I confirm the payment was actually received / approved outside Aurelia PMS.</span></label>
       <div class="checkout-note"><strong>Card payment unavailable:</strong> Card/POS payments are not supported. Use Aurelia UPI or manually record cash/bank transfer.</div>
@@ -4706,29 +5064,51 @@ module.exports = QRCode;
     method.addEventListener("change", () => {
       document.getElementById("manual-pay-note").textContent = ({
         cash: "Cash: confirm the amount received at the front desk.",
-        bank: "Bank transfer: verify the credit in your bank account. UTR entry is optional."
+        bank: "Bank transfer: verify the credit in your receiving bank account and enter its unique UTR / RRN."
       })[method.value] || "Select an available payment method.";
+      const reference = document.getElementById("manual-pay-reference");
+      if (reference) {
+        reference.required = method.value === "bank";
+        reference.placeholder = method.value === "bank" ? "Required bank UTR / RRN" : "Not required for cash";
+      }
     });
   }
 
   function openManualFolioPaymentModal(bookingId) {
     const b = getBooking(bookingId); if (!b) return;
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before collecting this folio."); return; }
     const due = bookingDue(b); if (!(due > 0)) { toast("This folio has no balance due."); return; }
     openManualPaymentForm("Record Folio Payment", `${esc(b.g)} · Room ${esc(b.room)} · Balance ${fmtMoney(due)}`, due, "folio-record-manual-payment", b.id, true);
   }
 
-  function recordManualFolioPayment(bookingId) {
+  async function recordManualFolioPayment(bookingId) {
+    const lockKey = "folio-payment:" + String(bookingId);
+    if (businessMutationLocks.has(lockKey)) { toast("This folio payment is already being saved."); return; }
+    businessMutationLocks.add(lockKey);
+    try {
     const b = getBooking(bookingId); if (!b) return;
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before posting a folio payment."); return; }
     const due = bookingDue(b), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
     const method = document.getElementById("manual-pay-method").value;
     const reference = document.getElementById("manual-pay-reference").value.trim();
     if (!(amount > 0) || amount > due + 0.009) { toast(`Enter an amount no more than ${fmtMoney(due)}.`); return; }
     if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
-    if (!['cash', 'bank'].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
+    if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
+    if (method === "bank" && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+      toast("Bank reference is invalid or has already been recorded.");
+      return;
+    }
+    const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
-    b.pays = b.pays || []; b.pays.push({ a: amount, m: label, r: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), source: "front-desk" });
-    S.todayRevenue += amount; addAudit("Folio payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
+    b.pays = b.pays || [];
+    b.pays.push({ a: amount, m: label, r: method === "bank" ? reference.toUpperCase() : "CASH-" + Date.now(), at: new Date().toISOString(), source: "front-desk" });
+    S.todayRevenue += amount;
+    addAudit("Folio payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
+    if (!(await persistOrRollback(previousState, "Folio payment was not saved. The payment entry was rolled back."))) { render(); return; }
     closeModal(); render(); openFolioModal(b.id); toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
+    } finally {
+      businessMutationLocks.delete(lockKey);
+    }
   }
 
   function openManualDiningPaymentModal() {
@@ -4738,7 +5118,11 @@ module.exports = QRCode;
     openManualPaymentForm("Settle Dining Bill", `Table ${table.n} · ${esc(table.guest || "Walk-in")} · ${fmtMoney(amount)}`, amount, "dining-record-manual-payment", table.n, false);
   }
 
-  function recordManualDiningPayment(tableId) {
+  async function recordManualDiningPayment(tableId) {
+    const lockKey = "dining-payment:" + String(tableId);
+    if (businessMutationLocks.has(lockKey)) { toast("This dining payment is already being saved."); return; }
+    businessMutationLocks.add(lockKey);
+    try {
     const table = S.tables.find(x => Number(x.n) === Number(tableId)); if (!table || !table.o.length) return;
     const amount = table.o.reduce((sum, item) => sum + Number(item.unit) * Number(item.qty), 0);
     const entered = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
@@ -4746,22 +5130,35 @@ module.exports = QRCode;
     const reference = document.getElementById("manual-pay-reference").value.trim();
     if (Math.abs(entered - amount) > 0.009) { toast(`Dining bill must be settled in full: ${fmtMoney(amount)}.`); return; }
     if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
-    if (!['cash', 'bank'].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
+    if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
+    if (method === "bank" && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+      toast("Bank reference is invalid or has already been recorded.");
+      return;
+    }
+    const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
-    const sale = { id: "RS-" + String(Date.now()).slice(-5), t: table.n, guest: table.guest || "Walk-in", phone: table.phone || "", items: table.o.map(x => ({...x})), a: amount, m: label, ref: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), status: "paid", postedToHotel: false };
-    S.sales.push(sale); table.o = []; S.todayRevenue += amount; addAudit("Dining bill settled", `${sale.guest} · Table ${table.n} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
+    const sale = { id: "RS-" + Date.now() + "-" + (++S.nextId), t: table.n, guest: table.guest || "Walk-in", phone: table.phone || "", items: table.o.map(x => ({ ...x })), a: amount, m: label, ref: method === "bank" ? reference.toUpperCase() : "CASH-" + Date.now(), at: new Date().toISOString(), status: "paid", postedToHotel: false };
+    S.sales.push(sale); table.o = []; S.todayRevenue += amount;
+    addAudit("Dining bill settled", `${sale.guest} · Table ${table.n} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
+    if (!(await persistOrRollback(previousState, "Dining settlement was not saved. The open ticket and previous records were restored."))) { render(); return; }
     closeModal(); render(); toast(`${label} dining payment recorded: ${fmtMoney(amount)}.`);
+    } finally {
+      businessMutationLocks.delete(lockKey);
+    }
   }
 
-  function completeCheckout(bookingId) {
+  async function completeCheckout(bookingId) {
     const b = getBooking(bookingId);
     if (!b || b.st !== "in") { toast("This reservation is not currently checked in."); return; }
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before checkout."); return; }
     const due = bookingDue(b);
     if (due > 0) { openCheckoutModal(b.id); toast("Settle the remaining balance before checkout."); return; }
+    const previousState = JSON.stringify(S);
     b.st = "done";
     b.actualCheckOutAt = new Date().toISOString();
     const room = getRoom(b.room); if (room) room.s = "clean";
     addAudit("Check-out", `${b.g} · Room ${b.room} marked for cleaning`);
+    if (!(await persistOrRollback(previousState, "Checkout was not saved. Booking and room status were restored."))) { render(); return; }
     closeModal(); render();
     toast(`${b.g} checked out. Room ${b.room} sent to Housekeeping.`);
   }
@@ -4769,6 +5166,7 @@ module.exports = QRCode;
   function openCheckoutModal(bookingId) {
     const b = getBooking(bookingId);
     if (!b || b.st !== "in") { toast("Only an in-house reservation can be checked out."); return; }
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before opening checkout."); return; }
     const due = bookingDue(b);
     const total = bookingTotal(b), paid = bookingPaid(b);
     if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
@@ -4782,7 +5180,7 @@ module.exports = QRCode;
         <div class="stack" style="gap:10px">
           <label class="fld"><span>Payment Method</span><select id="checkout-method"><option value="upi">Aurelia UPI · Payment Link</option><option value="cash">Cash</option><option value="bank">Bank Transfer</option></select></label>
           <label class="fld"><span>Amount received (${esc(cur())})</span><input id="checkout-amount" type="number" min="0.01" max="${due.toFixed(2)}" step="0.01" value="${due.toFixed(2)}"></label>
-          <label class="fld"><span>Bank reference <small>(Optional)</small></span><input id="checkout-reference" maxlength="80" placeholder="Enter UTR / reference if available"></label>
+          <label class="fld"><span>Bank UTR / RRN <small>(Required for bank transfer)</small></span><input id="checkout-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter bank UTR / RRN"></label>
           <div class="checkout-note" id="checkout-method-note">Aurelia UPI: create an exact-amount request, then verify the bank credit before posting.</div>
           <label class="check-row"><input id="checkout-payment-confirm" type="checkbox"><span>I confirm this payment was actually received / approved outside Aurelia PMS.</span></label>
           <button id="checkout-record-payment" class="btn full emerald" type="button" data-action="checkout-record-payment" data-id="${b.id}">Create Aurelia UPI Request</button>
@@ -4803,16 +5201,26 @@ module.exports = QRCode;
       const note = document.getElementById("checkout-method-note");
       if (note) note.textContent = ({
         cash: "Cash: confirm the amount physically received at the front desk.",
-        bank: "Bank transfer: verify the credit in the receiving bank account. UTR entry is optional.",
+        bank: "Bank transfer: verify the credit in the receiving bank account and enter its unique UTR / RRN.",
         upi: "Aurelia UPI: create an exact-amount request, share the QR/link with the guest, then verify the bank credit before posting."
       })[method.value] || "Select an available payment method.";
+      const reference = document.getElementById("checkout-reference");
+      if (reference) {
+        reference.required = method.value === "bank";
+        reference.placeholder = method.value === "bank" ? "Required bank UTR / RRN" : "Not required for cash / UPI";
+      }
       const submit = document.getElementById("checkout-record-payment");
       if (submit) submit.textContent = method.value === "upi" ? "Create Aurelia UPI Request" : "Record Payment & Recalculate Balance";
     });
   }
 
-  function recordCheckoutPayment(bookingId) {
+  async function recordCheckoutPayment(bookingId) {
+    const lockKey = "checkout-payment:" + String(bookingId);
+    if (businessMutationLocks.has(lockKey)) { toast("This checkout payment is already being saved."); return; }
+    businessMutationLocks.add(lockKey);
+    try {
     const b = getBooking(bookingId); if (!b || b.st !== "in") return;
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before recording checkout payment."); return; }
     const due = bookingDue(b);
     const amount = Math.round((Number(document.getElementById("checkout-amount")?.value) || 0) * 100) / 100;
     const method = document.getElementById("checkout-method")?.value || "cash";
@@ -4822,27 +5230,33 @@ module.exports = QRCode;
     if (!["cash", "bank", "upi"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
     if (method === "upi") {
       if (!/^[^\\s@]+@[^\\s@]+$/.test(String(S.settings.upi || "").trim())) { toast("Configure a valid Aurelia UPI ID in Settings before creating a payment request."); return; }
-      if (typeof window.openAureliaUpiForFolio !== "function") { toast("Aurelia UPI payment desk is still loading."); return; }
-      closeModal();
+      if (typeof window.openAureliaUpiForFolio !== "function") { toast("The Aurelia UPI checkout action is unavailable. Reopen this folio and retry."); return; }
       window.openAureliaUpiForFolio(b.id, amount);
       return;
     }
     if (!confirmed) { toast("Confirm that the cash or bank payment was actually received."); return; }
+    if (method === "bank" && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+      toast("Bank reference is invalid or has already been recorded.");
+      return;
+    }
+    const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
     b.pays = b.pays || [];
-    b.pays.push({ a: amount, m: label, r: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), source: "front-desk" });
+    b.pays.push({ a: amount, m: label, r: method === "bank" ? reference.toUpperCase() : "CASH-" + Date.now(), at: new Date().toISOString(), source: "front-desk" });
     S.todayRevenue += amount;
     addAudit("Front-desk payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
-    persistMutation().then(saved => {
-      if (!saved) return;
-      closeModal(); render(); openCheckoutModal(b.id);
-      toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
-    });
+    if (!(await persistOrRollback(previousState, "Checkout payment was not saved. The folio balance and payment history were restored."))) { render(); return; }
+    closeModal(); render(); openCheckoutModal(b.id);
+    toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
+    } finally {
+      businessMutationLocks.delete(lockKey);
+    }
   }
 
   function openInvoiceModal(id) {
     const b = getBooking(id);
     if (!b) return;
+    if (!bookingRateIsVerified(b)) { toast("Invoice blocked: verify the original historical room rate first."); return; }
     if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
     const s = S.settings;
     const g = getGuest(b.g) || {};
@@ -4987,7 +5401,7 @@ module.exports = QRCode;
         ${upiIntentAction(uri, s.amount, S.settings.upi)}
         <div style="font-size:11.5px;color:#5b6e63;margin-top:8px">${esc(s.note)}</div>
       </div>
-      <div class="checkout-note" style="margin:10px 0">Opening the UPI app or seeing a guest screenshot does not confirm payment. Verify the exact credit in the receiving bank account before posting to the folio; UTR entry is optional.</div>
+      <div class="checkout-note" style="margin:10px 0">Opening the UPI app or seeing a guest screenshot does not confirm payment. Verify the exact credit in the receiving bank account and enter its unique UTR / RRN before posting to the folio.</div>
       <div class="row-wrap">
         <button class="btn full emerald" type="button" data-action="upi-whatsapp-send" data-id="${esc(s.id)}">Send Payment Link on WhatsApp</button>
         <button class="btn full ghost" type="button" data-action="upi-verify-modal" data-id="${esc(s.id)}">Verify Bank Credit</button>
@@ -5005,8 +5419,8 @@ module.exports = QRCode;
         <div class="row"><span>Session</span><strong>${esc(s.id)}</strong></div>
         <div class="row" style="margin-top:4px"><span>Locked Amount</span><strong style="color:var(--gold)">${fmtMoney(s.amount)}</strong></div>
       </div>
-      <label class="fld"><span>UPI UTR / Bank Reference Number <small>(Optional)</small></span><input id="upi-utr-input" value="${esc(prefillUtr || "")}" inputmode="numeric" autocomplete="off" placeholder="Enter only if available"></label>
-      <div class="checkout-note" style="margin:8px 0">UTR entry is optional. You can post the payment after verifying the exact credit in your bank account. If supplied, the UTR is saved for reconciliation.</div>
+      <label class="fld"><span>UPI UTR / Bank Reference Number <small>(Required)</small></span><input id="upi-utr-input" value="${esc(prefillUtr || "")}" inputmode="text" autocomplete="off" maxlength="30" placeholder="Enter bank UTR / RRN"></label>
+      <div class="checkout-note" style="margin:8px 0">Enter the bank UTR / RRN and verify the exact credit in the receiving bank account. A payment cannot be posted without a valid, unused reference.</div>
       <label class="check-row">
         <input id="upi-manual-confirm" type="checkbox">
         <span>I have verified in the receiving bank account that <strong>${fmtMoney(s.amount)}</strong> has actually been credited.</span>
@@ -5053,31 +5467,71 @@ module.exports = QRCode;
     return sess;
   }
 
+  const upiVerificationInFlight = new Set();
+
   function commitUpiVerification(sessId, utr) {
-    const s = S.upiSessions.find(x => x.id === sessId);
-    if (!s || s.status !== "ACTIVE") return;
+    const sessionId = String(sessId || "");
+    if (upiVerificationInFlight.has(sessionId)) {
+      toast("This payment is already being saved. Wait for the result.");
+      return;
+    }
+    const s = S.upiSessions.find(x => x.id === sessionId);
+    if (!s || s.status !== "ACTIVE") { toast("This UPI request is no longer active."); return; }
+
+    const reference = String(utr || "").trim().toUpperCase();
+    if (!/^[A-Z0-9]{8,30}$/.test(reference)) {
+      toast("A valid bank UTR / RRN is required before posting.");
+      return;
+    }
+    if (paymentReferenceExists(reference)) {
+      toast("This bank UTR / RRN has already been recorded in the PMS ledger.");
+      return;
+    }
+
+    const amount = Number(s.amount);
+    if (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100) {
+      toast("The saved UPI request amount is invalid. Create a new collection request.");
+      return;
+    }
     const before = JSON.stringify(S);
     const checkoutBookingId = s.kind === "folio" ? s.bookingId : null;
     const now = new Date().toISOString();
-    if (s.kind === "folio" && s.bookingId) {
-      const b = getBooking(s.bookingId);
+
+    if (s.kind === "folio") {
+      const b = s.bookingId ? getBooking(s.bookingId) : null;
       if (!b) { toast("Linked folio not found."); return; }
+      if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before posting this UPI payment."); return; }
+      if (amount > bookingDue(b) + 0.009) {
+        toast("The folio balance changed or is lower than this UPI request. Refresh the collection.");
+        return;
+      }
       b.pays = b.pays || [];
-      b.pays.push({ a: s.amount, m: "Aurelia UPI", r: utr, at: now });
+      b.pays.push({ a: s.amount, m: "Aurelia UPI", r: reference, at: now, source: "AURELIA_UPI_LEGACY_SESSION" });
       S.todayRevenue += s.amount;
-      addAudit("Aurelia UPI payment posted", `${fmtMoney(s.amount)} · Room ${b.room} · UTR ${utr}`);
-    } else if (s.kind === "restaurant" && s.tableId) {
+      addAudit("Aurelia UPI payment posted", `${fmtMoney(s.amount)} · Room ${b.room} · UTR ${reference}`);
+    } else if (s.kind === "restaurant") {
       const t = S.tables.find(x => Number(x.n) === Number(s.tableId));
-      if (!t || !t.o.length) { toast("Linked dining table has no open order."); return; }
+      if (!t || !Array.isArray(t.o) || !t.o.length) { toast("Linked dining table has no open order."); return; }
+      const currentAmount = t.o.reduce((sum, item) => sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
+      if (Number(s.amount) <= 0 || Math.abs(currentAmount - amount) > 0.009) {
+        toast("The dining bill changed. Refresh the ticket before posting this payment.");
+        return;
+      }
+      const saleId = "RS-UPI-" + String(s.id).replace(/[^A-Za-z0-9_-]/g, "").slice(-48);
+      if (S.sales.some(sale => sale.id === saleId || sale.aureliaUpiSessionId === s.id)) {
+        toast("This UPI request already has a dining settlement record.");
+        return;
+      }
       const sale = {
-        id: "RS-" + String(Date.now()).slice(-5),
+        id: saleId,
         t: t.n,
         guest: t.guest || s.guestName || "Walk-in",
         phone: t.phone || "",
         items: t.o.map(x => ({ ...x })),
         a: s.amount,
         m: "Aurelia UPI",
-        ref: utr,
+        ref: reference,
+        aureliaUpiSessionId: s.id,
         at: now,
         status: "paid",
         postedToHotel: false
@@ -5085,22 +5539,24 @@ module.exports = QRCode;
       S.sales.push(sale);
       t.o = [];
       S.todayRevenue += s.amount;
-      addAudit("Restaurant UPI settled", `${sale.guest} · Table ${t.n} · ${fmtMoney(s.amount)}`);
+      addAudit("Restaurant UPI settled", `${sale.guest} · Table ${t.n} · ${fmtMoney(s.amount)} · UTR ${reference}`);
     } else {
       S.todayRevenue += s.amount;
-      addAudit("Standalone UPI verified", `${s.guestName} · ${fmtMoney(s.amount)} · UTR ${utr}`);
+      addAudit("Standalone UPI verified", `${s.guestName} · ${fmtMoney(s.amount)} · UTR ${reference}`);
     }
+
     s.status = "VERIFIED";
-    s.utr = utr;
+    s.utr = reference;
     s.verifiedAt = now;
     S.upiAlerts.forEach(al => {
-      if (al.status === "OPEN" && utr && al.utr === utr && Math.abs(al.amount - s.amount) < 0.01) al.status = "RECONCILED";
+      if (al.status === "OPEN" && String(al.utr || "").trim().toUpperCase() === reference &&
+          Math.abs(Number(al.amount) - Number(s.amount)) < 0.01) al.status = "RECONCILED";
     });
-    persistMutation().then(saved => {
+
+    upiVerificationInFlight.add(sessionId);
+    Promise.resolve().then(() => persistMutation()).then(saved => {
       if (!saved) {
-        // Restore the pre-posting in-memory snapshot so a failed write cannot leave a
-        // session appearing VERIFIED while the ledger remains uncommitted on device.
-        try { normalizeLoadedState(JSON.parse(before)); render(); openUpiIntentModal(sessId); }
+        try { normalizeLoadedState(JSON.parse(before)); render(); openUpiIntentModal(sessionId); }
         catch (_) { setPersistenceState("unavailable", "NOT SAVED — verification could not be committed. Restore a verified backup before further changes."); }
         return;
       }
@@ -5108,9 +5564,14 @@ module.exports = QRCode;
       render();
       toast(`${fmtMoney(s.amount)} bank credit verified and posted.`);
       if (checkoutBookingId) openCheckoutModal(checkoutBookingId);
+    }).catch(error => {
+      try { normalizeLoadedState(JSON.parse(before)); render(); }
+      catch (_) { setPersistenceState("unavailable", "NOT SAVED — verification could not be committed. Restore a verified backup before further changes."); }
+      toast(error?.message || "Payment could not be saved. No settlement was committed.");
+    }).finally(() => {
+      upiVerificationInFlight.delete(sessionId);
     });
   }
-
   function downloadCsv(filename, rows) {
     const csv = "\uFEFF" + rows.map(r => r.map(v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"').join(",")).join("\r\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -5192,6 +5653,36 @@ module.exports = QRCode;
     const act = actEl.dataset.action;
 
     if (act === "close-modal") { closeModal(); return; }
+    if (act === "google-sign-in") {
+      const plugin = googleIdentityPlugin();
+      if (!plugin || typeof plugin.signIn !== "function") { toast("Google sign-in is available only in the Android app."); return; }
+      try {
+        const result = await plugin.signIn();
+        googleIdentityState = { available: true, signedIn: result?.signedIn === true, email: String(result?.email || ""), displayName: String(result?.displayName || ""), loading: false };
+        if (!googleIdentityState.signedIn) throw new Error("Firebase did not confirm the Google account.");
+        toast("Google account connected.");
+        render();
+      } catch (_) {
+        await refreshGoogleIdentityState();
+        toast("Google sign-in was cancelled or could not be verified. No PMS data was changed.");
+        render();
+      }
+      return;
+    }
+    if (act === "google-sign-out") {
+      const plugin = googleIdentityPlugin();
+      if (!plugin || typeof plugin.signOut !== "function") { toast("Google sign-out is unavailable in this build."); return; }
+      try {
+        await plugin.signOut();
+        googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", loading: false };
+        toast("Google account signed out. Local PMS data was preserved.");
+      } catch (_) {
+        await refreshGoogleIdentityState();
+        toast("Google sign-out could not be completed.");
+      }
+      render();
+      return;
+    }
     if (act === "print-now") { printActiveDocument(actEl); return; }
     if (act === "check-avail") { openAvailabilityModal(); return; }
     if (act === "new-booking") { openNewBookingModal(actEl.dataset.room, actEl.dataset.day, actEl.dataset.nights, actEl.dataset.guest); return; }
@@ -5242,9 +5733,13 @@ module.exports = QRCode;
       const reservationValue = selectedRooms.reduce((sum, roomNum) => sum + (Number(getRoom(roomNum)?.r) || 0) * (z - a), 0);
       if (advance < 0 || advance > reservationValue) { toast(`Advance must be between 0 and the reservation total (${fmtMoney(reservationValue)}).`); return; }
       if (advance > 0 && !advanceConfirmed) { toast("Confirm that the advance was actually received and verified."); return; }
-      if (advance > 0 && !advanceReference) { toast("Enter the UPI UTR / bank reference for this advance."); return; }
+      if (advance > 0 && (!/^[A-Z0-9]{8,30}$/i.test(advanceReference) || paymentReferenceExists(advanceReference))) {
+        toast("Enter a valid, unused bank UTR / RRN (8–30 letters or digits) for this advance.");
+        return;
+      }
       if (occupants.some(x => !x.n || !x.idn)) { toast("Each additional occupant needs a name and government ID number."); return; }
       if (vehicles.some(x => !x.ty || !x.reg)) { toast("Each vehicle needs a type and registration number."); return; }
+      const previousState = JSON.stringify(S);
       let g = getGuest(name);
       if (!g) { S.guests.push({ n: name, ph: phone, em: "", idt, idn, occ: occupants, veh: vehicles }); }
       else {
@@ -5263,11 +5758,12 @@ module.exports = QRCode;
         advanceRemaining = Math.round((advanceRemaining - share) * 100) / 100;
         const pays = share > 0 ? [{ a: share, m: "Aurelia UPI Advance", r: advanceReference || ("ADV-" + groupId), at: new Date().toISOString() }] : [];
         const createdAt = new Date().toISOString();
-        const nb = { id: ++S.nextId, groupId, groupLead: index === 0, createdAt, g: name, room: roomNum, in: a, out: z, st: "res", checkInTime: tin, checkOutTime: tout, dc: 0, ch: [], pays, oc: occupants, veh: vehicles, extensionHistory: [] };
+        const nb = { id: ++S.nextId, groupId, groupLead: index === 0, createdAt, g: name, room: roomNum, roomRate: Math.max(0, Number(getRoom(roomNum)?.r) || 0), in: a, out: z, st: "res", checkInTime: tin, checkOutTime: tout, dc: 0, ch: [], pays, oc: occupants, veh: vehicles, extensionHistory: [] };
         S.bookings.unshift(nb);
       });
       if (advance > 0) S.todayRevenue += advance;
       addAudit("Reservation group confirmed", `${name} · ${selectedRooms.length} room(s): ${selectedRooms.join(", ")} · Advance ${fmtMoney(advance)} · ${fmtDate(a)} – ${fmtDate(z)}`);
+      if (!(await persistOrRollback(previousState, "Reservation was not saved. The previous PMS records were restored."))) { render(); return; }
       closeModal();
       S.tab = "stays";
       S.stayFilter = "res";
@@ -5278,7 +5774,7 @@ module.exports = QRCode;
 
     if (act === "checkin") {
       const b = getBooking(actEl.dataset.id);
-      if (!b) return;
+      if (!b || b.st !== "res") { toast("Only a confirmed reservation can be checked in."); return; }
       const g = getGuest(b.g);
       const r = getRoom(b.room);
       if (r && r.s !== "ready") { toast(`Room ${b.room} is currently ${r.s}. Release it in Housekeeping first.`); return; }
@@ -5293,23 +5789,27 @@ module.exports = QRCode;
 
     if (act === "submit-checkin") {
       const b = getBooking(actEl.dataset.id);
-      if (!b) return;
+      if (!b || b.st !== "res") { toast("Only a confirmed reservation can be checked in."); return; }
       const idn = document.getElementById("ci-idn").value.trim();
       if (!idn) { toast("Government ID number is mandatory for check-in."); return; }
+      const room = getRoom(b.room);
+      if (room && room.s !== "ready") { toast(`Room ${b.room} is currently ${room.s}. Release it in Housekeeping first.`); return; }
+      const previousState = JSON.stringify(S);
       let g = getGuest(b.g);
       if (g) g.idn = idn; else S.guests.push({ n: b.g, ph: "", em: "", idt: ID_TYPES[0], idn, occ: [], veh: [] });
       b.checkInTime = document.getElementById("ci-time").value || b.checkInTime;
       b.actualCheckInAt = new Date().toISOString();
       b.st = "in";
-      const r = getRoom(b.room);
-      if (r) r.s = "occ";
+      if (room) room.s = "occ";
       addAudit("Check-in", `${b.g} · Room ${b.room} at ${b.checkInTime}`);
-      closeModal();
-      render();
+      if (!(await persistOrRollback(previousState, "Check-in was not saved. Guest, booking and room status were restored."))) { render(); return; }
+      closeModal(); render();
       toast(`${b.g} checked into Room ${b.room}`);
       return;
     }
 
+    if (act === "legacy-rate-review") { openLegacyRateReviewModal(actEl.dataset.id); return; }
+    if (act === "legacy-rate-review-save") { saveLegacyRateReview(actEl.dataset.id); return; }
     if (act === "folio-manual-payment") { openManualFolioPaymentModal(actEl.dataset.id); return; }
     if (act === "folio-record-manual-payment") { recordManualFolioPayment(actEl.dataset.id); return; }
     if (act === "dining-manual-settle") { openManualDiningPaymentModal(); return; }
@@ -5326,6 +5826,7 @@ module.exports = QRCode;
     if (act === "copy-invoice") {
       const b = getBooking(actEl.dataset.id);
       if (!b) return;
+      if (!bookingRateIsVerified(b)) { toast("Invoice summary blocked until the original historical room rate is verified."); return; }
       copyText(`${S.settings.name} Invoice ${b.iv || ""} · ${b.g} (Room ${b.room}) · Total ${fmtMoney(bookingTotal(b))}, Paid ${fmtMoney(bookingPaid(b))}, Balance ${fmtMoney(bookingDue(b))}.`, "Invoice summary copied");
       return;
     }
@@ -5333,6 +5834,7 @@ module.exports = QRCode;
     if (act === "thermal-folio") {
       const b = getBooking(actEl.dataset.id);
       if (!b) return;
+      if (!bookingRateIsVerified(b)) { toast("Thermal folio blocked until the original historical room rate is verified."); return; }
       const items = [[`Room ${b.room} (${nightsOf(b)}n)`, roomSubtotal(b)], ...(b.ch || []).map(c => [c.l, c.a])];
       openThermalModal("GUEST FOLIO", b.g, b.room, b.iv || ("BK-" + b.id), items, bookingTotal(b), bookingPaid(b), bookingDue(b));
       return;
@@ -5353,43 +5855,48 @@ module.exports = QRCode;
       const l = document.getElementById("fol-ch-lbl").value.trim();
       const a = Number(document.getElementById("fol-ch-amt").value);
       if (!b || !l || !(a > 0)) { toast("Enter a charge description and valid amount."); return; }
+      const previousState = JSON.stringify(S);
+      b.ch = Array.isArray(b.ch) ? b.ch : [];
       b.ch.push({ l, a, c: "ext" });
       addAudit("Folio charge", `${l} · ${fmtMoney(a)} · Room ${b.room}`);
-      render();
-      openFolioModal(b.id);
-      toast("Charge added to folio");
+      if (!(await persistOrRollback(previousState, "Folio charge was not saved. The previous folio was restored."))) { render(); return; }
+      render(); openFolioModal(b.id); toast("Charge added to folio");
       return;
     }
 
     if (act === "folio-discount") {
       const b = getBooking(actEl.dataset.id);
       const dc = Math.max(0, Number(document.getElementById("fol-dc-amt").value) || 0);
-      if (!b) return;
+      if (!b || dc > bookingTotal(b) + (Number(b.dc) || 0) + 0.009) { toast("Discount cannot exceed the room and charge subtotal."); return; }
+      const previousState = JSON.stringify(S);
       b.dc = dc;
       addAudit("Folio discount", `${fmtMoney(dc)} · Room ${b.room}`);
-      render();
-      openFolioModal(b.id);
-      toast("Discount updated");
+      if (!(await persistOrRollback(previousState, "Folio discount was not saved. The previous folio was restored."))) { render(); return; }
+      render(); openFolioModal(b.id); toast("Discount updated");
       return;
     }
 
     if (act === "extend-stay") { openExtendStayModal(actEl.dataset.id); return; }
     if (act === "submit-extend") {
       const b = getBooking(actEl.dataset.id);
+      if (!b || b.st !== "in") { toast("Only an in-house booking can be extended."); return; }
+      if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before extending this stay."); return; }
       const newDate = document.getElementById("ext-date").value;
       const newTime = document.getElementById("ext-time").value || b.checkOutTime;
       const newOut = offsetFromYmd(newDate);
       const extra = newOut - Number(b.out);
-      if (!b || extra < 1) return;
-      const r = getRoom(b.room);
-      const added = extra * (Number(r?.r) || 0);
+      if (extra < 1) { toast("The new departure must be after the current departure."); return; }
+      if (!isRoomFree(b.room, Number(b.out), newOut, b.id)) { toast("The room is already reserved during the requested extension."); return; }
+      const previousState = JSON.stringify(S);
+      const room = getRoom(b.room);
+      const added = extra * (Number(b.roomRate) || Number(room?.r) || 0);
       b.extensionHistory = b.extensionHistory || [];
       b.extensionHistory.push({ from: fmtDate(b.out), to: fmtDate(newOut), nights: extra, added });
       b.out = newOut;
       b.checkOutTime = newTime;
       addAudit("Stay extended", `${b.g} · Room ${b.room} · +${extra} night(s) · ${fmtMoney(added)}`);
-      closeModal();
-      render();
+      if (!(await persistOrRollback(previousState, "Stay extension was not saved. The original departure date was restored."))) { render(); return; }
+      closeModal(); render();
       toast(`Stay extended by ${extra} night(s)`);
       return;
     }
@@ -5580,20 +6087,28 @@ module.exports = QRCode;
       const t = document.getElementById("rm-type").value.trim();
       const rate = Number(document.getElementById("rm-rate").value);
       if (!n || !t || !(rate > 0)) { toast("Enter room number, type, and nightly rate."); return; }
+      if (S.rooms.some(room => String(room.n) === String(n) && String(room.n) !== String(orig || ""))) {
+        toast("Room " + n + " already exists. Room numbers must be unique.");
+        return;
+      }
+      if (orig && String(orig) !== String(n) && S.bookings.some(booking => String(booking.room) === String(orig))) {
+        toast("Room number cannot change while booking history exists. Keep the identifier or retire this room and create a new one.");
+        return;
+      }
+      const previousState = JSON.stringify(S);
       if (!orig) {
-        if (getRoom(n)) { toast("Room " + n + " already exists."); return; }
         S.rooms.push({ n, t, r: rate, s: "ready" });
         addAudit("Room added", `Room ${n} · ${t}`);
       } else {
-        const r = getRoom(orig);
-        if (r) {
-          S.bookings.forEach(b => { if (String(b.room) === orig) b.room = n; });
-          r.n = n; r.t = t; r.r = rate;
-          const stSel = document.getElementById("rm-status");
-          if (stSel) r.s = stSel.value;
-          addAudit("Room updated", `Room ${n}`);
-        }
+        const room = getRoom(orig);
+        if (!room) { toast("The room being edited no longer exists."); return; }
+        S.tables.forEach(table => { if (String(table.room) === String(orig)) table.room = n; });
+        room.n = n; room.t = t; room.r = rate;
+        const status = document.getElementById("rm-status");
+        if (status) room.s = status.value;
+        addAudit("Room updated", `Room ${n}`);
       }
+      if (!(await persistOrRollback(previousState, "Room changes were not saved. Previous room and booking records were restored."))) { render(); return; }
       closeModal();
       render();
       toast("Chamber saved");
@@ -5602,9 +6117,12 @@ module.exports = QRCode;
 
     if (act === "room-del") {
       const num = actEl.dataset.room;
-      if (S.bookings.some(b => String(b.room) === String(num) && b.st !== "done")) { toast("Room has active bookings."); return; }
+      if (S.bookings.some(b => String(b.room) === String(num))) { toast("Room has booking history. Keep it and mark it out of service instead of deleting it."); return; }
+      if (S.tables.some(table => String(table.room || "") === String(num))) { toast("Room is linked to a dining table. Clear that link before removing the room."); return; }
+      const previousState = JSON.stringify(S);
       S.rooms = S.rooms.filter(r => String(r.n) !== String(num));
       addAudit("Room removed", `Room ${num}`);
+      if (!(await persistOrRollback(previousState, "Room removal was not saved. Previous records were restored."))) { render(); return; }
       closeModal();
       render();
       toast("Chamber removed");
@@ -5618,45 +6136,101 @@ module.exports = QRCode;
 
     if (act === "dining-add-item") {
       const dish = (S.menu[actEl.dataset.cat] || [])[Number(actEl.dataset.idx)];
-      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
-      if (!dish || !t) return;
-      const ex = t.o.find(x => x.name === dish.name);
-      if (ex) ex.qty++; else t.o.push({ name: dish.name, unit: dish.price, qty: 1 });
-      render();
-      toast(`${dish.name} added to Table ${t.n}`);
+      const table = S.tables.find(x => Number(x.n) === Number(S.activeTable));
+      if (!dish || !table) return;
+      const previousState = JSON.stringify(S);
+      const existing = table.o.find(item => item.name === dish.name && !item.stockItem);
+      if (existing) existing.qty++;
+      else table.o.push({ name: dish.name, unit: dish.price, qty: 1 });
+      if (!(await persistOrRollback(previousState, "Dining item was not saved. The open ticket was restored."))) { render(); return; }
+      render(); toast(`${dish.name} added to Table ${table.n}`);
       return;
     }
 
     if (act === "dining-sell-stock") {
       const item = S.inventory.find(x => x.n === actEl.dataset.name);
-      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
-      if (!item || !t || item.q < 1) { toast("Out of stock"); return; }
-      item.q--;
-      S.stockLedger.unshift({ item: item.n, delta: -1, note: "Sold at Table " + t.n, at: new Date().toISOString() });
-      const ex = t.o.find(x => x.name === item.n);
-      if (ex) ex.qty++; else t.o.push({ name: item.n, unit: item.price, qty: 1 });
-      render();
-      toast(`${item.n} added (${item.q} left in stock)`);
+      const table = S.tables.find(x => Number(x.n) === Number(S.activeTable));
+      if (!item || !table) { toast("Select a valid stock item and dining table."); return; }
+      const previousState = JSON.stringify(S);
+      if (!applyStockAdjustment(item, -1, "Sold at Table " + table.n)) { toast("Out of stock"); return; }
+      const existing = table.o.find(row => row.stockItem === item.n);
+      if (existing) {
+        const trackedBefore = existing.stockTrackedQty == null ? Number(existing.qty) || 0 : Number(existing.stockTrackedQty);
+        existing.qty++;
+        existing.stockTrackedQty = trackedBefore + 1;
+      } else table.o.push({ name: item.n, unit: Number(item.price) || 0, qty: 1, stockItem: item.n, stockTrackedQty: 1 });
+      if (!(await persistOrRollback(previousState, "Stock sale was not saved. Inventory and the dining ticket were restored."))) { render(); return; }
+      render(); toast(`${item.n} added (${item.q} left in stock)`);
+      return;
+    }
+
+    if (act === "dining-map-stock") {
+      const tableId = Number(actEl.dataset.table);
+      const idx = Number(actEl.dataset.idx);
+      const table = S.tables.find(x => Number(x.n) === tableId);
+      const line = table && table.o[idx];
+      if (!table || !line || line.stockItem) { toast("This ticket line can no longer be mapped."); return; }
+      openModal("Link Ticket to Inventory", `${esc(line.name)} · Table ${table.n}`, `
+        <div class="checkout-note" style="margin-bottom:12px">Existing ticket quantity will not change inventory. Only future quantity increases/decreases will be tracked against the selected stock item.</div>
+        <label class="fld"><span>Inventory item</span><select id="dining-stock-map">${S.inventory.slice().sort((a,b)=>String(a.n).localeCompare(String(b.n))).map(item=>`<option value="${esc(item.n)}">${esc(item.n)} · ${Number(item.q)||0} in stock</option>`).join("")}</select></label>
+        <button class="btn full emerald" type="button" data-action="dining-map-stock-save" data-table="${table.n}" data-idx="${idx}">Link for Future Stock Tracking</button>
+      `);
+      return;
+    }
+
+    if (act === "dining-map-stock-save") {
+      const tableId = Number(actEl.dataset.table);
+      const idx = Number(actEl.dataset.idx);
+      const table = S.tables.find(x => Number(x.n) === tableId);
+      const line = table && table.o[idx];
+      const itemName = String(document.getElementById("dining-stock-map")?.value || "");
+      const item = S.inventory.find(x => x.n === itemName);
+      if (!table || !line || line.stockItem || !item) { toast("Select a valid unmapped ticket line and inventory item."); return; }
+      const previousState = JSON.stringify(S);
+      line.stockItem = item.n;
+      line.stockTrackedQty = 0;
+      line.stockMappedAt = new Date().toISOString();
+      addAudit("Legacy dining ticket linked to inventory", `Table ${table.n} · ${line.name} → ${item.n} · Existing quantity unchanged`);
+      if (!(await persistOrRollback(previousState, "Inventory mapping was not saved. The original ticket and stock records were restored."))) { render(); return; }
+      closeModal(); render(); toast("Inventory linked for future ticket quantity changes.");
       return;
     }
 
     if (act === "dining-qty") {
-      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
+      const table = S.tables.find(x => Number(x.n) === Number(S.activeTable));
       const idx = Number(actEl.dataset.idx), delta = Number(actEl.dataset.delta);
-      if (!t || !t.o[idx]) return;
-      t.o[idx].qty += delta;
-      if (t.o[idx].qty <= 0) t.o.splice(idx, 1);
+      if (!table || !table.o[idx] || ![-1, 1].includes(delta)) return;
+      const line = table.o[idx];
+      const previousState = JSON.stringify(S);
+      let stockChange;
+      try { stockChange = diningStockDeltaForQuantityChange(line, delta); }
+      catch (error) { toast(error.message || "Dining stock tracking is inconsistent. Quantity was not changed."); return; }
+      if (stockChange.stockDelta !== 0) {
+        const stockItem = S.inventory.find(item => item.n === line.stockItem);
+        if (!stockItem) { toast("This ticket references a missing inventory item. The quantity was not changed."); return; }
+        if (!applyStockAdjustment(stockItem, stockChange.stockDelta, (delta > 0 ? "Additional sale at Table " : "Returned from Table ") + table.n)) {
+          toast("Insufficient stock. The dining quantity was not changed.");
+          return;
+        }
+      }
+      line.stockTrackedQty = stockChange.nextTrackedQty;
+      line.qty = (Number(line.qty) || 0) + delta;
+      if (line.qty <= 0) table.o.splice(idx, 1);
+      if (!(await persistOrRollback(previousState, "Dining quantity was not saved. Inventory and the open ticket were restored."))) { render(); return; }
       render();
       return;
     }
 
+
+
     if (act === "dining-save-meta") {
       const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
       if (!t) return;
+      const previousState = JSON.stringify(S);
       t.guest = document.getElementById("dining-guest-name").value.trim();
       t.phone = document.getElementById("dining-guest-phone").value.trim();
       t.room = document.getElementById("dining-room-link").value;
-      saveState();
+      if (!(await persistOrRollback(previousState, "Ticket details were not saved. Previous table details were restored."))) { render(); return; }
       toast("Ticket details saved");
       return;
     }
@@ -5682,15 +6256,17 @@ module.exports = QRCode;
 
     if (act === "dining-post-room-go") {
       const b = getBooking(actEl.dataset.id);
-      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
-      if (!b || !t || !t.o.length) return;
-      const sum = t.o.reduce((s, x) => s + x.unit * x.qty, 0);
-      t.o.forEach(x => b.ch.push({ l: `Dining · ${x.name}${x.qty > 1 ? " (x" + x.qty + ")" : ""}`, a: x.unit * x.qty, c: "din" }));
-      S.sales.push({ id: "RP-" + String(Date.now()).slice(-5), t: t.n, guest: b.g, phone: "", items: t.o.map(x => ({ ...x })), a: sum, m: "Posted to Room " + b.room, at: new Date().toISOString(), status: "paid", postedToHotel: true });
-      t.o = [];
+      const table = S.tables.find(x => Number(x.n) === Number(S.activeTable));
+      if (!b || b.st !== "in" || !table || !table.o.length) { toast("Select a checked-in guest and an open dining ticket."); return; }
+      const previousState = JSON.stringify(S);
+      const sum = table.o.reduce((total, item) => total + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
+      b.ch = Array.isArray(b.ch) ? b.ch : [];
+      table.o.forEach(item => b.ch.push({ l: `Dining · ${item.name}${item.qty > 1 ? " (x" + item.qty + ")" : ""}`, a: item.unit * item.qty, c: "din" }));
+      S.sales.push({ id: "RP-" + Date.now() + "-" + (++S.nextId), t: table.n, guest: b.g, phone: "", items: table.o.map(item => ({ ...item })), a: sum, m: "Posted to Room " + b.room, at: new Date().toISOString(), status: "paid", postedToHotel: true });
+      table.o = [];
       addAudit("Dining charged to room", `Room ${b.room} · ${fmtMoney(sum)}`);
-      closeModal();
-      render();
+      if (!(await persistOrRollback(previousState, "Dining charge was not saved. The guest folio and open table ticket were restored."))) { render(); return; }
+      closeModal(); render();
       toast(`Posted ${fmtMoney(sum)} to Room ${b.room}`);
       return;
     }
@@ -5723,47 +6299,49 @@ module.exports = QRCode;
 
     if (act === "dining-save-table") {
       const n = Number(document.getElementById("dt-n").value), seats = Number(document.getElementById("dt-s").value);
-      if (!(n > 0) || S.tables.some(t => t.n === n)) { toast("Enter a unique positive table number."); return; }
-      S.tables.push({ n, s: Math.max(1, seats || 4), guest: "", phone: "", room: "", o: [] });
+      if (!Number.isSafeInteger(n) || n < 1 || S.tables.some(table => Number(table.n) === n)) { toast("Enter a unique positive table number."); return; }
+      if (!Number.isSafeInteger(seats) || seats < 1 || seats > 30) { toast("Seats must be between 1 and 30."); return; }
+      const previousState = JSON.stringify(S);
+      S.tables.push({ n, s: seats, guest: "", phone: "", room: "", o: [] });
       S.activeTable = n;
-      closeModal();
-      render();
-      toast("Table " + n + " added");
+      if (!(await persistOrRollback(previousState, "Dining table was not saved. The previous table list was restored."))) { render(); return; }
+      closeModal(); render(); toast("Table " + n + " added");
       return;
     }
 
     if (act === "dining-edit-table") {
-      const t = S.tables.find(x => Number(x.n) === Number(actEl.dataset.table));
-      if (!t) return;
-      openModal("Edit Table " + t.n, "", `
-        <label class="fld"><span>Seats</span><input id="dt-es" type="number" min="1" max="30" value="${t.s}"></label>
-        <div class="row-wrap">
-          <button class="btn full" type="button" data-action="dining-update-table" data-table="${t.n}">Save</button>
-          <button class="btn sm danger full" type="button" data-action="dining-del-table" data-table="${t.n}">Remove Table</button>
-        </div>
-      `);
+      const table = S.tables.find(x => Number(x.n) === Number(actEl.dataset.table));
+      if (!table) return;
+      openModal("Edit Table " + table.n, "",
+        '<label class="fld"><span>Seats</span><input id="dt-es" type="number" min="1" max="30" value="' + Number(table.s) + '"></label>' +
+        '<div class="row-wrap"><button class="btn full" type="button" data-action="dining-update-table" data-table="' + Number(table.n) + '">Save</button>' +
+        '<button class="btn sm danger full" type="button" data-action="dining-del-table" data-table="' + Number(table.n) + '">Remove Table</button></div>');
       return;
     }
 
     if (act === "dining-update-table") {
-      const t = S.tables.find(x => Number(x.n) === Number(actEl.dataset.table));
-      if (t) t.s = Math.max(1, Number(document.getElementById("dt-es").value) || 2);
-      closeModal();
-      render();
-      toast("Table updated");
+      const table = S.tables.find(x => Number(x.n) === Number(actEl.dataset.table));
+      if (!table) return;
+      const seats = Number(document.getElementById("dt-es").value);
+      if (!Number.isSafeInteger(seats) || seats < 1 || seats > 30) { toast("Seats must be between 1 and 30."); return; }
+      const previousState = JSON.stringify(S);
+      table.s = seats;
+      if (!(await persistOrRollback(previousState, "Dining table update was not saved. Previous table settings were restored."))) { render(); return; }
+      closeModal(); render(); toast("Table updated");
       return;
     }
 
     if (act === "dining-del-table") {
-      const n = Number(actEl.dataset.table);
-      const t = S.tables.find(x => x.n === n);
-      if (t && t.o.length) { toast("Settle open ticket before removing table."); return; }
+      const number = Number(actEl.dataset.table);
+      const table = S.tables.find(x => Number(x.n) === number);
+      if (table && table.o.length) { toast("Settle open ticket before removing table."); return; }
+      if (S.sales.some(sale => String(sale.t) === String(number))) { toast("This table has sales history. Keep the table number to preserve historical receipts."); return; }
       if (S.tables.length <= 1) { toast("Keep at least one table."); return; }
-      S.tables = S.tables.filter(x => x.n !== n);
+      const previousState = JSON.stringify(S);
+      S.tables = S.tables.filter(x => Number(x.n) !== number);
       S.activeTable = S.tables[0].n;
-      closeModal();
-      render();
-      toast("Table removed");
+      if (!(await persistOrRollback(previousState, "Dining table removal was not saved. Previous table configuration was restored."))) { render(); return; }
+      closeModal(); render(); toast("Table removed");
       return;
     }
 
@@ -5778,11 +6356,11 @@ module.exports = QRCode;
     if (act === "dining-save-cat") {
       const name = document.getElementById("dc-name").value.trim();
       if (!name || S.menu[name]) { toast("Enter a unique category name."); return; }
+      const previousState = JSON.stringify(S);
       S.menu[name] = [];
       S.activeCat = name;
-      closeModal();
-      render();
-      toast("Category added");
+      if (!(await persistOrRollback(previousState, "Menu category was not saved. Previous menu was restored."))) { render(); return; }
+      closeModal(); render(); toast("Category added");
       return;
     }
 
@@ -5800,19 +6378,22 @@ module.exports = QRCode;
       const name = document.getElementById("dd-name").value.trim();
       const desc = document.getElementById("dd-desc").value.trim();
       const price = Number(document.getElementById("dd-price").value);
-      if (!name || !(price >= 0)) { toast("Enter dish name and valid price."); return; }
+      if (!name || !Number.isFinite(price) || price < 0 || !Array.isArray(S.menu[S.activeCat])) { toast("Enter dish name and valid price."); return; }
+      const previousState = JSON.stringify(S);
       S.menu[S.activeCat].push({ name, price, desc });
-      closeModal();
-      render();
-      toast("Dish added");
+      if (!(await persistOrRollback(previousState, "Dish was not saved. Previous menu was restored."))) { render(); return; }
+      closeModal(); render(); toast("Dish added");
       return;
     }
 
     if (act === "dining-del-dish") {
       const list = S.menu[actEl.dataset.cat];
-      if (list) list.splice(Number(actEl.dataset.idx), 1);
-      render();
-      toast("Dish removed");
+      const idx = Number(actEl.dataset.idx);
+      if (!Array.isArray(list) || !Number.isSafeInteger(idx) || idx < 0 || idx >= list.length) return;
+      const previousState = JSON.stringify(S);
+      list.splice(idx, 1);
+      if (!(await persistOrRollback(previousState, "Dish removal was not saved. Previous menu was restored."))) { render(); return; }
+      render(); toast("Dish removed");
       return;
     }
 
@@ -5839,8 +6420,9 @@ module.exports = QRCode;
     }
 
     if (act === "upi-new-session") {
-      if (window.AureliaUPI) window.AureliaUPI.openCollection({ kind: "general", guestName: "Walk-in payer", note: "Aurelia PMS collection" });
-      else toast("Aurelia UPI payment desk is still loading.");
+      requireAureliaUpi()
+        .then(upi => upi.openCollection({ kind: "general", guestName: "Walk-in payer", note: "Aurelia PMS collection" }))
+        .catch(error => toast(error?.message || "Aurelia UPI is unavailable. Please retry."));
       return;
     }
 
@@ -5859,7 +6441,7 @@ module.exports = QRCode;
     if (act === "upi-commit-verify") {
       if (!document.getElementById("upi-manual-confirm").checked) { toast("Confirm that bank credit was verified manually."); return; }
       const utr = document.getElementById("upi-utr-input").value.trim();
-      if (utr && !/^[A-Z0-9]{8,30}$/i.test(utr)) { toast("If supplied, the UTR must contain 8–30 letters or digits."); return; }
+      if (!/^[A-Z0-9]{8,30}$/i.test(utr)) { toast("Enter a valid bank UTR / RRN containing 8–30 letters or digits."); return; }
       commitUpiVerification(actEl.dataset.id, utr);
       return;
     }
@@ -5966,6 +6548,8 @@ module.exports = QRCode;
       const idx = Number(actEl.dataset.idx);
       const n = document.getElementById("gp-n").value.trim();
       if (!n) { toast("Guest name is required."); return; }
+      if (idx >= 0 && !S.guests[idx]) { toast("This guest profile no longer exists."); return; }
+      const previousState = JSON.stringify(S);
       const rec = {
         n,
         ph: document.getElementById("gp-ph").value.trim(),
@@ -5979,24 +6563,30 @@ module.exports = QRCode;
       if (idx >= 0) {
         const oldName = S.guests[idx].n;
         S.guests[idx] = rec;
-        if (oldName !== n) S.bookings.forEach(b => { if (b.g === oldName) b.g = n; });
+        if (oldName !== n) S.bookings.forEach(booking => { if (booking.g === oldName) booking.g = n; });
       } else S.guests.unshift(rec);
       addAudit("Guest saved", n);
-      closeModal();
-      render();
-      toast("Guest profile saved");
+      if (!(await persistOrRollback(previousState, "Guest profile was not saved. Guest and booking references were restored."))) { render(); return; }
+      closeModal(); render(); toast("Guest profile saved");
       return;
     }
 
     /* Housekeeping */
     if (act === "hk-status") {
-      const r = getRoom(actEl.dataset.room);
-      if (r) {
-        r.s = actEl.dataset.status;
-        addAudit("Housekeeping", `Room ${r.n} → ${r.s}`);
-        render();
-        toast(`Room ${r.n} marked ${r.s}`);
+      const room = getRoom(actEl.dataset.room);
+      const status = actEl.dataset.status;
+      if (!room || !["ready", "clean", "out"].includes(status)) { toast("Invalid room housekeeping status."); return; }
+      const activeBookings = S.bookings.filter(booking => String(booking.room) === String(room.n) && ["res", "in"].includes(booking.st));
+      if (status === "out" && activeBookings.length) { toast("A room with an active reservation cannot be taken out of service."); return; }
+      if (status !== "out" && S.bookings.some(booking => String(booking.room) === String(room.n) && booking.st === "in")) {
+        toast("An occupied room cannot be changed by Housekeeping. Complete checkout first.");
+        return;
       }
+      const previousState = JSON.stringify(S);
+      room.s = status;
+      addAudit("Housekeeping", "Room " + room.n + " → " + room.s);
+      if (!(await persistOrRollback(previousState, "Housekeeping status was not saved. The previous room status was restored."))) { render(); return; }
+      render(); toast("Room " + room.n + " marked " + room.s);
       return;
     }
 
@@ -6019,16 +6609,21 @@ module.exports = QRCode;
 
     if (act === "inv-save") {
       const n = document.getElementById("in-n").value.trim();
-      const q = Math.max(0, Number(document.getElementById("in-q").value) || 0);
-      const ro = Math.max(0, Number(document.getElementById("in-ro").value) || 0);
-      const u = Math.max(0, Number(document.getElementById("in-u").value) || 0);
-      const p = Math.max(0, Number(document.getElementById("in-p").value) || 0);
-      if (!n) { toast("Enter an item name."); return; }
+      const q = Number(document.getElementById("in-q").value);
+      const ro = Number(document.getElementById("in-ro").value);
+      const u = Number(document.getElementById("in-u").value);
+      const p = Number(document.getElementById("in-p").value);
+      if (!n || S.inventory.some(item => String(item.n).trim().toLowerCase() === n.toLowerCase())) { toast("Enter a unique stock item name."); return; }
+      if (![q, ro].every(Number.isSafeInteger) || q < 0 || ro < 0 || ![u, p].every(value => Number.isFinite(value) && value >= 0)) {
+        toast("Enter valid non-negative quantities and prices.");
+        return;
+      }
+      const previousState = JSON.stringify(S);
       S.inventory.unshift({ n, q, ro, u, price: p, sellable: p > 0 });
-      S.stockLedger.unshift({ item: n, delta: q, note: "Opening stock", at: new Date().toISOString() });
-      closeModal();
-      render();
-      toast("Stock item added");
+      if (q > 0) S.stockLedger.unshift({ item: n, delta: q, note: "Opening stock", at: new Date().toISOString() });
+      addAudit("Inventory item added", n + " · Opening quantity " + q);
+      if (!(await persistOrRollback(previousState, "Inventory item was not saved. Previous stock records were restored."))) { render(); return; }
+      closeModal(); render(); toast("Stock item added");
       return;
     }
 
@@ -6045,21 +6640,35 @@ module.exports = QRCode;
 
     if (act === "inv-adjust-go") {
       const idx = Number(actEl.dataset.idx), dir = Number(actEl.dataset.dir);
-      const x = S.inventory[idx], q = Math.floor(Number(document.getElementById("ia-q").value));
-      if (!x || !(q > 0)) { toast("Enter a valid quantity."); return; }
-      if (dir < 0 && q > x.q) { toast(`Only ${x.q} in stock.`); return; }
-      x.q += dir * q;
-      S.stockLedger.unshift({ item: x.n, delta: dir * q, note: dir > 0 ? "Purchase" : "Issued", at: new Date().toISOString() });
-      closeModal();
-      render();
-      toast(`Updated ${x.n} (${x.q} remaining)`);
+      const item = S.inventory[idx], quantity = Number(document.getElementById("ia-q").value);
+      if (!item || ![-1, 1].includes(dir) || !Number.isSafeInteger(quantity) || quantity <= 0) { toast("Enter a valid stock quantity and movement."); return; }
+      const previousState = JSON.stringify(S);
+      if (!applyStockAdjustment(item, dir * quantity, dir > 0 ? "Purchase" : "Issued")) {
+        toast(dir < 0 ? "Only " + item.q + " in stock." : "Stock movement could not be applied.");
+        return;
+      }
+      addAudit("Inventory adjusted", item.n + " · " + (dir > 0 ? "Purchase " : "Issue ") + quantity);
+      if (!(await persistOrRollback(previousState, "Inventory adjustment was not saved. The previous stock quantity was restored."))) { render(); return; }
+      closeModal(); render(); toast("Updated " + item.n + " (" + item.q + " remaining)");
       return;
     }
 
     if (act === "inv-del") {
-      S.inventory.splice(Number(actEl.dataset.idx), 1);
-      render();
-      toast("Stock item removed");
+      const idx = Number(actEl.dataset.idx);
+      const item = S.inventory[idx];
+      if (!item) return;
+      const referencedByTicket = S.tables.some(table => (table.o || []).some(line => line.stockItem === item.n || line.name === item.n));
+      const referencedBySale = S.sales.some(sale => (sale.items || []).some(line => line.stockItem === item.n || line.name === item.n));
+      const hasMovementHistory = S.stockLedger.some(row => row.item === item.n && Number(row.delta) !== 0);
+      if (Number(item.q) > 0 || referencedByTicket || referencedBySale || hasMovementHistory) {
+        toast("This stock item has quantity or transaction history. Keep it in inventory so dining and stock records remain auditable.");
+        return;
+      }
+      const previousState = JSON.stringify(S);
+      S.inventory.splice(idx, 1);
+      S.stockLedger = S.stockLedger.filter(row => row.item !== item.n);
+      if (!(await persistOrRollback(previousState, "Inventory item removal was not saved. Previous stock records were restored."))) { render(); return; }
+      render(); toast("Stock item removed");
       return;
     }
 
@@ -6075,21 +6684,26 @@ module.exports = QRCode;
     }
 
     if (act === "exp-save") {
-      const t = document.getElementById("ex-t").value.trim();
-      const c = document.getElementById("ex-c").value;
-      const a = Number(document.getElementById("ex-a").value);
-      if (!t || !(a > 0)) { toast("Enter a description and positive amount."); return; }
-      S.expenses.unshift({ id: Date.now(), t, c, a, v: false, at: new Date().toISOString() });
-      addAudit("Expense recorded", `${t} · ${fmtMoney(a)}`);
-      closeModal();
-      render();
-      toast("Expense saved");
+      const description = document.getElementById("ex-t").value.trim();
+      const category = document.getElementById("ex-c").value;
+      const amount = Number(document.getElementById("ex-a").value);
+      if (!description || !Number.isFinite(amount) || amount <= 0) { toast("Enter a description and positive amount."); return; }
+      const previousState = JSON.stringify(S);
+      S.expenses.unshift({ id: Date.now(), t: description, c: category, a: amount, v: false, at: new Date().toISOString() });
+      addAudit("Expense recorded", description + " · " + fmtMoney(amount));
+      if (!(await persistOrRollback(previousState, "Expense was not saved. Previous financial records were restored."))) { render(); return; }
+      closeModal(); render(); toast("Expense saved");
       return;
     }
 
     if (act === "exp-void") {
-      const ex = S.expenses.find(e => Number(e.id) === Number(actEl.dataset.id));
-      if (ex) { ex.v = true; addAudit("Expense voided", ex.t); render(); toast("Expense voided"); }
+      const expense = S.expenses.find(row => Number(row.id) === Number(actEl.dataset.id));
+      if (!expense || expense.v) return;
+      const previousState = JSON.stringify(S);
+      expense.v = true;
+      addAudit("Expense voided", expense.t);
+      if (!(await persistOrRollback(previousState, "Expense void was not saved. The expense remains active."))) { render(); return; }
+      render(); toast("Expense voided");
       return;
     }
 
@@ -6214,25 +6828,30 @@ module.exports = QRCode;
     }
 
     if (act === "save-rest-settings") {
+      const previousState = JSON.stringify(S);
       S.restaurant.name = document.getElementById("rset-name").value.trim() || "The Dining Room";
       S.restaurant.phone = document.getElementById("rset-phone").value.trim();
       S.restaurant.addr = document.getElementById("rset-addr").value.trim();
       addAudit("Settings updated", "Restaurant identity saved");
-      render();
-      toast("Restaurant identity saved");
+      if (!(await persistOrRollback(previousState, "Restaurant settings were not saved. Previous settings were restored."))) { render(); return; }
+      render(); toast("Restaurant identity saved");
       return;
     }
 
     if (act === "save-terms") {
+      const previousState = JSON.stringify(S);
       S.settings.terms = document.getElementById("set-terms").value.trim();
-      saveState();
+      if (!(await persistOrRollback(previousState, "Guest terms were not saved. Previous terms were restored."))) { render(); return; }
       toast("Guest terms saved");
       return;
     }
 
     if (act === "toggle-auto") {
       const k = actEl.dataset.key;
+      if (!Object.prototype.hasOwnProperty.call(S.autopilot, k)) return;
+      const previousState = JSON.stringify(S);
       S.autopilot[k] = !S.autopilot[k];
+      if (!(await persistOrRollback(previousState, "Automation preference was not saved. The previous setting was restored."))) { render(); return; }
       render();
       return;
     }
@@ -6249,14 +6868,24 @@ module.exports = QRCode;
       return;
     }
     if (act === "health-check") {
-      const missingRooms = S.bookings.filter(b => !getRoom(b.room)).length;
-      openModal("System Health Check", "Integrity scan of local PMS records", `
-        <div class="list-rows">
-          <div class="list-item"><span>Chambers</span><span class="tag ready">${S.rooms.length} OK</span></div>
-          <div class="list-item"><span>Bookings</span><span class="tag ready">${S.bookings.length} OK</span></div>
-          <div class="list-item"><span>Guest Profiles</span><span class="tag ready">${S.guests.length} OK</span></div>
-          <div class="list-item"><span>Orphan Room References</span><span class="tag ${missingRooms ? "out" : "ready"}">${missingRooms || "None"}</span></div>
-          <div class="list-item"><span>Aurelia UPI VPA</span><span class="tag ${S.settings.upi ? "ready" : "clean"}">${S.settings.upi ? "Configured" : "Not Set"}</span></div>
+      const findings = collectPmsIntegrityFindings(S);
+      if (persistenceLoadBlocked || (nativeStorageRequired && !nativeStorageActive)) {
+        findings.unshift({ severity: "P0", code: "PERSISTENCE_NOT_READY", message: persistenceMessage || "Canonical native PMS storage is not ready." });
+      }
+      if (nativeStorageActive && nativeDomainSyncPending) {
+        findings.unshift({ severity: "P1", code: "DOMAIN_SYNC_PENDING", message: "The SQLCipher workspace is saved, but canonical domain/outbox synchronization is pending." });
+      }
+      const rows = findings.map(item => '<div class="list-item"><div class="item-main"><strong>' +
+        esc(item.severity + " · " + item.code) + '</strong><small>' + esc(item.message) + '</small></div></div>').join("");
+      openModal("System Health Check", findings.length ? findings.length + " integrity finding(s) require review." : "No structural, booking, folio or dining integrity findings.", `
+        <div class="list-rows" style="max-height:55vh;overflow:auto">
+          ${rows || '<div class="empty-state">No integrity findings detected.</div>'}
+        </div>
+        <div class="row-wrap" style="margin-top:12px">
+          <span class="tag ready">${S.rooms.length} rooms</span>
+          <span class="tag ready">${S.bookings.length} bookings</span>
+          <span class="tag ready">${S.guests.length} guests</span>
+          <span class="tag ready">${S.tables.length} dining tables</span>
         </div>
       `);
       return;
@@ -6273,7 +6902,9 @@ module.exports = QRCode;
     }
 
     if (act === "confirm-reset-demo") {
-      S = createDefaultState();
+      const previousState = JSON.stringify(S);
+      normalizeLoadedState(createDefaultState());
+      if (!(await persistOrRollback(previousState, "Demo reset was not saved. The previous workspace was restored."))) { render(); return; }
       closeModal();
       render();
       toast("Workspace restored to fresh sample data");
@@ -6282,7 +6913,7 @@ module.exports = QRCode;
   });
 
   /* Change Handlers (Room Link, Guest Photo Capture and JSON Restore) */
-  document.addEventListener("change", e => {
+  document.addEventListener("change", async e => {
     if (e.target.id === "gp-photo-input") {
       const input = e.target;
       const file = input.files && input.files[0];
@@ -6322,6 +6953,8 @@ module.exports = QRCode;
       const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
       if (!t) return;
       const roomNum = e.target.value;
+      if (roomNum && !getRoom(roomNum)) { toast("Selected room no longer exists."); return; }
+      const previousState = JSON.stringify(S);
       t.room = roomNum;
       const b = S.bookings.find(x => String(x.room) === String(roomNum) && x.st === "in");
       if (b) {
@@ -6332,6 +6965,8 @@ module.exports = QRCode;
         t.guest = "";
         t.phone = "";
       }
+      if (!(await persistOrRollback(previousState, "Dining room link was not saved. Previous table details were restored."))) { render(); return; }
+      addAudit("Dining room link updated", "Table " + t.n + " · Room " + (roomNum || "Unlinked"));
       render();
       return;
     }
@@ -6347,8 +6982,10 @@ module.exports = QRCode;
   document.getElementById("sb-new-booking").addEventListener("click", () => openNewBookingModal());
   document.getElementById("mobile-new-booking").addEventListener("click", () => openNewBookingModal());
   document.getElementById("btn-global-search").addEventListener("click", openGlobalSearch);
-  document.getElementById("btn-theme-toggle").addEventListener("click", () => {
+  document.getElementById("btn-theme-toggle").addEventListener("click", async () => {
+    const previousState = JSON.stringify(S);
     S.settings.theme = S.settings.theme === "light" ? "dark" : "light";
+    if (!(await persistOrRollback(previousState, "Theme preference was not saved. The previous theme was restored."))) { render(); return; }
     render();
   });
   document.addEventListener("keydown", e => {
@@ -6668,7 +7305,7 @@ module.exports = QRCode;
     getBookings: () => S.bookings.filter(booking => bookingDue(booking) > 0).map(booking => {
       const guest = getGuest(booking.g) || {};
       return {
-        id: booking.id, guestName: booking.g, room: booking.room,
+        id: booking.id, guestName: guest.n || booking.g, room: booking.room,
         balancePaise: Math.round(bookingDue(booking) * 100),
         guestPhone: guest.ph || booking.ph || booking.phone || ""
       };
@@ -6704,17 +7341,99 @@ module.exports = QRCode;
       }
       return false;
     },
+    hasNotificationFolioPayment: (bookingId, evidenceId, amountPaise, utr) => {
+      const booking = getBooking(bookingId);
+      if (!booking) return false;
+      const payment = (booking.pays || []).find(row => String(row.evidenceId || "") === String(evidenceId));
+      if (!payment) return false;
+      if (payment.source !== "AURELIA_UPI_NOTIFICATION" ||
+          Math.round(Number(payment.a) * 100) !== Number(amountPaise) ||
+          String(payment.r || "").toUpperCase() !== String(utr || "").trim().toUpperCase()) {
+        throw new Error("An existing folio row conflicts with the notification's immutable payment identity.");
+      }
+      if (payment.reversedAt) throw new Error("This notification payment was already reversed.");
+      return true;
+    },
+    applyNotificationFolioPayment: async (bookingId, amountPaise, utr, evidenceId) => {
+      const booking = getBooking(bookingId);
+      if (!booking) throw new Error("The matched guest folio no longer exists.");
+      if (!bookingRateIsVerified(booking)) throw new Error("This legacy folio requires historical rate verification before payment posting.");
+      if (!Number.isSafeInteger(Number(amountPaise)) || Number(amountPaise) <= 0 || !/^[A-Za-z0-9_-]{8,128}$/.test(String(evidenceId || ""))) {
+        throw new Error("The notification payment identity or amount is invalid.");
+      }
+      const amount = Number(amountPaise) / 100;
+      booking.pays = Array.isArray(booking.pays) ? booking.pays : [];
+      const marker = "AURELIA-NOTIFICATION:" + String(evidenceId);
+      const existing = S.bookings.flatMap(row => (row.pays || []).map(payment => ({ booking: row, payment })))
+        .find(item => String(item.payment.evidenceId || "") === String(evidenceId) || item.payment.r === marker);
+      if (existing) {
+        if (String(existing.booking.id) !== String(booking.id) || Math.round(Number(existing.payment.a) * 100) !== Number(amountPaise) ||
+            String(existing.payment.r || "").toUpperCase() !== String(utr || "").trim().toUpperCase()) {
+          throw new Error("This notification is already attached to a different folio, amount or UTR. Manual reconciliation is required.");
+        }
+        if (existing.payment.reversedAt) throw new Error("This notification payment was reversed and cannot be reposted.");
+        return true;
+      }
+      const reference = String(utr || "").trim().toUpperCase();
+      if (!/^[A-Z0-9]{8,30}$/.test(reference)) throw new Error("A valid bank UTR / RRN is required.");
+      if (paymentReferenceExists(reference)) throw new Error("This bank reference already exists in the PMS ledger.");
+      if (amount > bookingDue(booking) + 0.009) throw new Error("The folio balance changed or is now lower than the detected payment.");
+      const beforePays = booking.pays.slice(), beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
+      booking.pays.push({ a: amount, m: "UPI bank credit · operator verified", r: reference, evidenceId: String(evidenceId), at: new Date().toISOString(), source: "AURELIA_UPI_NOTIFICATION", reversedAt: null });
+      S.todayRevenue = beforeRevenue + amount;
+      addAudit("UPI notification payment posted", booking.g + " · Room " + booking.room + " · " + fmtMoney(amount) + " · UTR " + reference);
+      if (!(await persistMutation())) {
+        booking.pays = beforePays; S.todayRevenue = beforeRevenue; S.audit = beforeAudit;
+        throw new Error("The folio payment could not be saved. The verified notification remains pending for safe retry.");
+      }
+      render();
+      return true;
+    },
+    undoNotificationFolioPayment: async (bookingId, evidenceId) => {
+      const booking = getBooking(bookingId);
+      if (!booking) throw new Error("The original folio no longer exists.");
+      const payment = (booking.pays || []).find(row => String(row.evidenceId || "") === String(evidenceId));
+      if (!payment || payment.source !== "AURELIA_UPI_NOTIFICATION") throw new Error("The original notification payment was not found.");
+      if (payment.reversedAt) return true;
+      const amount = Number(payment.a) || 0;
+      if (!(amount > 0)) throw new Error("The original settlement amount is invalid.");
+      const before = JSON.stringify(S);
+      payment.reversedAt = new Date().toISOString();
+      payment.reversedBy = "LOCAL_OPERATOR";
+      payment.reversalReason = "UPI notification folio posting undone; bank transaction unchanged";
+      if (new Date(payment.at || 0).toDateString() === new Date().toDateString()) S.todayRevenue = Math.max(0, (Number(S.todayRevenue) || 0) - amount);
+      addAudit("UPI notification folio posting reversed", booking.g + " · Room " + booking.room + " · " + fmtMoney(amount) + " · Evidence " + evidenceId);
+      if (!(await persistOrRollback(before, "Undo could not be saved. The original folio balance was restored in memory.")) ) {
+        throw new Error("Undo failed; the saved folio posting was preserved.");
+      }
+      render();
+      return true;
+    },
     applyFolioPayment: async (session, utr) => {
       const booking = getBooking(session.bookingId);
-      const amount = Number(session.amountPaise) / 100;
       if (!booking) throw new Error("The linked guest folio no longer exists.");
+      if (!bookingRateIsVerified(booking)) throw new Error("This legacy folio requires historical rate verification before payment posting.");
+      const amountPaise = Number(session.amountPaise);
+      if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new Error("The linked folio payment amount is invalid.");
+      const amount = amountPaise / 100;
+      const reference = String(utr || "").trim().toUpperCase();
+      if (!/^[A-Z0-9]{8,30}$/.test(reference)) throw new Error("A valid bank UTR / RRN is required.");
       booking.pays = Array.isArray(booking.pays) ? booking.pays : [];
       const sessionMarker = "AURELIA-UPI:" + String(session.id);
-      if (booking.pays.some(payment => payment.sessionId === session.id || payment.r === sessionMarker)) return true;
-      if (!(amount > 0) || amount > bookingDue(booking) + 0.009) throw new Error("The folio balance changed. Refresh the collection before posting.");
+      const existing = S.bookings.flatMap(row => (row.pays || []).map(payment => ({ booking: row, payment })))
+        .find(item => String(item.payment.sessionId || "") === String(session.id) || item.payment.r === sessionMarker);
+      if (existing) {
+        if (String(existing.booking.id) !== String(booking.id) || Math.round(Number(existing.payment.a) * 100) !== amountPaise ||
+            String(existing.payment.r || "").toUpperCase() !== reference) {
+          throw new Error("This collection is already posted with a different folio, amount or UTR. Manual reconciliation is required.");
+        }
+        if (existing.payment.reversedAt) throw new Error("This collection payment was reversed and cannot be reposted.");
+        return true;
+      }
+      if (paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
+      if (amount > bookingDue(booking) + 0.009) throw new Error("The folio balance changed. Refresh the collection before posting.");
       const beforePays = booking.pays.slice(), beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
-      const reference = String(utr || session.reference || session.id).trim().slice(0, 80);
-      booking.pays.push({ a: amount, m: "Aurelia UPI", r: reference, sessionId: session.id, at: new Date().toISOString(), source: "AURELIA_UPI" });
+      booking.pays.push({ a: amount, m: "Aurelia UPI", r: reference, sessionId: session.id, at: new Date().toISOString(), source: "AURELIA_UPI", reversedAt: null });
       S.todayRevenue = beforeRevenue + amount;
       addAudit("Aurelia UPI payment posted", booking.g + " · Room " + booking.room + " · " + fmtMoney(amount) + " · " + (reference || "Bank credit verified"));
       if (!(await persistMutation())) {
@@ -6726,11 +7445,23 @@ module.exports = QRCode;
     },
     applyRestaurantPayment: async (session, utr) => {
       const table = S.tables.find(row => String(row.n) === String(session.tableId));
-      const amount = Number(session.amountPaise) / 100;
+      const amountPaise = Number(session.amountPaise);
+      if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new Error("The dining payment amount is invalid.");
+      const amount = amountPaise / 100;
       S.sales = Array.isArray(S.sales) ? S.sales : [];
-      if (S.sales.some(sale => sale.aureliaUpiSessionId === session.id)) return true;
+      const reference = String(utr || "").trim().toUpperCase();
+      if (!/^[A-Z0-9]{8,30}$/.test(reference)) throw new Error("A valid bank UTR / RRN is required.");
+      const existingSale = S.sales.find(sale => sale.aureliaUpiSessionId === session.id);
+      if (existingSale) {
+        if (String(existingSale.t) !== String(session.tableId) || Math.round(Number(existingSale.a) * 100) !== Number(session.amountPaise) ||
+            String(existingSale.ref || "").toUpperCase() !== reference) {
+          throw new Error("This dining collection is already posted with a different table, amount or UTR.");
+        }
+        return true;
+      }
       if (!table || !Array.isArray(table.o) || !table.o.length) throw new Error("The linked dining ticket is no longer open.");
       const current = table.o.reduce((sum, item) => sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
+      if (paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
       if (!(amount > 0) || Math.abs(current - amount) > 0.009) throw new Error("The dining bill changed. Refresh the ticket before posting.");
       const beforeOrders = table.o.map(item => ({ ...item })), beforeSales = S.sales.slice();
       const beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
@@ -6740,7 +7471,7 @@ module.exports = QRCode;
         t: table.n, guest: table.guest || session.guestName || "Dining guest",
         phone: table.phone || session.guestPhone || "",
         items: beforeOrders.map(item => ({ ...item })), a: amount, m: "Aurelia UPI",
-        ref: String(utr || session.reference || session.id).trim().slice(0, 80),
+        ref: reference,
         aureliaUpiSessionId: session.id, at: now, status: "paid", postedToHotel: false
       };
       S.sales.push(sale); table.o = []; S.todayRevenue = beforeRevenue + amount;
@@ -6754,33 +7485,55 @@ module.exports = QRCode;
     }
   };
 
-  window.openAureliaUpiForFolio = function (id, requestedAmount) {
+  let aureliaUpiImportPromise = null;
+  async function requireAureliaUpi() {
+    if (window.AureliaUPI && typeof window.AureliaUPI.openCollection === "function") return window.AureliaUPI;
+    if (!aureliaUpiImportPromise) {
+      aureliaUpiImportPromise = import("./src/aurelia-upi/app.mjs").catch(error => {
+        aureliaUpiImportPromise = null;
+        console.error("Aurelia UPI module failed to initialize:", error);
+        throw new Error("Aurelia UPI could not start. Check the installed app update and local UPI module files.");
+      });
+    }
+    await aureliaUpiImportPromise;
+    if (!window.AureliaUPI || typeof window.AureliaUPI.openCollection !== "function") {
+      throw new Error("Aurelia UPI loaded without exposing its payment desk. Reopen Aurelia after updating the app.");
+    }
+    return window.AureliaUPI;
+  }
+
+  window.openAureliaUpiForFolio = async function (id, requestedAmount) {
     const booking = getBooking(id);
     if (!booking) { toast("Guest folio not found."); return; }
+    if (!bookingRateIsVerified(booking)) { toast("Verify the original historical room rate before creating a UPI collection request."); return; }
     const due = bookingDue(booking);
     const amount = requestedAmount == null ? due : Number(requestedAmount);
     if (!(amount > 0) || amount > due + 0.009) { toast("Enter an amount within the current folio balance."); return; }
-    if (!window.AureliaUPI) { toast("Aurelia UPI payment desk is still loading."); return; }
-    closeModal();
-    window.AureliaUPI.openCollection({
-      kind: "folio", bookingId: booking.id, guestName: booking.g,
-      guestPhone: getGuest(booking.g)?.ph || booking.ph || booking.phone || "",
-      room: booking.room, amountPaise: Math.round(amount * 100),
-      note: "Folio " + (booking.iv || ("Room " + booking.room))
-    });
+    try {
+      const upi = await requireAureliaUpi();
+      closeModal();
+      upi.openCollection({
+        kind: "folio", bookingId: booking.id, guestName: booking.g,
+        guestPhone: getGuest(booking.g)?.ph || booking.ph || booking.phone || "",
+        room: booking.room, amountPaise: Math.round(amount * 100),
+        note: "Folio " + (booking.iv || ("Room " + booking.room))
+      });
+    } catch (error) { toast(error?.message || "Aurelia UPI is unavailable. Please retry."); }
   };
 
-  window.openAureliaUpiForDining = function (tableId) {
+  window.openAureliaUpiForDining = async function (tableId) {
     const table = S.tables.find(row => String(row.n) === String(tableId));
     if (!table || !Array.isArray(table.o) || !table.o.length) { toast("Dining ticket has no open items."); return; }
-    if (!window.AureliaUPI) { toast("Aurelia UPI payment desk is still loading."); return; }
     const amount = table.o.reduce((sum, item) => sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
-    closeModal();
-    window.AureliaUPI.openCollection({
-      kind: "restaurant", tableId: String(table.n),
-      guestName: table.guest || "Dining guest", guestPhone: table.phone || "",
-      amountPaise: Math.round(amount * 100), note: "Dining table " + table.n
-    });
+    try {
+      const upi = await requireAureliaUpi();
+      closeModal();
+      upi.openCollection({
+        kind: "restaurant", tableId: String(table.n),
+        guestName: table.guest || "Dining guest", guestPhone: table.phone || "",
+        amountPaise: Math.round(amount * 100), note: "Dining table " + table.n
+      });
+    } catch (error) { toast(error?.message || "Aurelia UPI is unavailable. Please retry."); }
   };
 
   window.AureliaPaymentPolicy = Object.freeze({
@@ -6839,10 +7592,11 @@ module.exports = QRCode;
       }
     }
     return true;
-  }).finally(() => {
+  }).finally(async () => {
     S.deviceBackup = S.deviceBackup && typeof S.deviceBackup === "object" ? S.deviceBackup : { folder: false, verified: false, last: null };
     S.deviceBackup.driveFull = !!S.deviceBackup.driveFull;
     S.deviceBackup.textOnlyMode = !!S.deviceBackup.driveFull;
+    await refreshGoogleIdentityState();
     render();
     if (nativeActionsAvailable()) nativeAction({ type: "deviceBackupStatus", requestId: "aurelia-drive-status-" + Date.now() });
     updateClock();
