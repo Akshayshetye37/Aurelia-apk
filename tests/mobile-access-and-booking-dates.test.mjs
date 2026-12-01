@@ -109,3 +109,13 @@ test('secure storage lock screen exposes an in-app diagnostic share action', asy
   assert.ok(!google.includes('new GetSignInWithGoogleOption.Builder()'));
   assert.ok(plugin.includes('aurelia_storage_diagnostics_v1'));
 });
+
+test('render stays on secure lock screen after storage failure, including theme-toggle rerenders', async () => {
+  const html = await read('../index.html');
+  const start = html.indexOf('function render() {');
+  const end = html.indexOf('function collectPmsIntegrityFindings', start);
+  assert.ok(start >= 0 && end > start);
+  const render = html.slice(start, end);
+  assert.match(render, /if \(persistenceLoadBlocked \|\| \(nativeStorageRequired && !nativeStorageActive\)\) \{[\s\S]*?renderStorageBlocked\(\);[\s\S]*?return;[\s\S]*?\}/);
+  assert.ok(render.indexOf('renderStorageBlocked();') < render.indexOf('saveState();'));
+});
