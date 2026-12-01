@@ -5097,7 +5097,7 @@ module.exports = QRCode;
         ${(b.ch || []).map(c => `<div class="list-item"><div class="item-main"><strong>${esc(c.l)}</strong></div><strong>${fmtMoney(c.a)}</strong></div>`).join("")}
         ${b.dc ? `<div class="list-item"><div class="item-main"><strong>Discount</strong></div><strong style="color:var(--emerald)">−${fmtMoney(b.dc)}</strong></div>` : ""}
         <div class="list-item"><div class="item-main"><strong>Payments Received</strong></div><strong style="color:var(--emerald)">−${fmtMoney(paid)}</strong></div>
-        ${(b.pays || []).map((pay, index) => `<div class="list-item"><div class="item-main"><strong>${esc(pay.m || "Payment")}</strong><small>${esc(pay.r || "—")} · ${fmtDateTime(pay.at)}${pay.reversedAt ? " · REVERSED" : ""}</small></div><div class="row-wrap" style="justify-content:flex-end"><strong style="color:var(--emerald)">${fmtMoney(pay.a)}</strong>${pay.reversedAt ? "" : `<button class="btn sm ghost" type="button" data-action="payment-receipt" data-id="${esc(b.id)}" data-payment-index="${index}">Print Receipt</button>`}</div></div>`).join("")}
+        ${(b.pays || []).map((pay, index) => `<div class="list-item"><div class="item-main"><strong>${esc(pay.m || "Payment")}</strong><small>${esc(pay.r || "—")} · ${fmtDateTime(pay.at)}${pay.reversedAt ? " · REVERSED" : ""}</small></div><div class="row-wrap" style="justify-content:flex-end"><strong style="color:var(--emerald)">${fmtMoney(pay.a)}</strong>${pay.reversedAt || pay.reversed === true ? "" : `<button class="btn sm ghost" type="button" data-action="payment-receipt" data-id="${esc(b.id)}" data-payment-index="${index}">Print Receipt</button>`}</div></div>`).join("")}
       </div>
 
       <div class="row" style="padding:12px 14px;border-radius:12px;background:var(--bg-card-2);margin-bottom:14px">
@@ -5106,7 +5106,7 @@ module.exports = QRCode;
       </div>
 
       ${!rateVerified
-        ? `<div class="card card-tight" style="margin-bottom:12px;border:1px solid var(--gold)"><strong>Historical room rate needs verification</strong><p class="muted">The original booking rate is missing. Aurelia automatically recovers it from the configured room tariff when available. Manual verification is required only when the room tariff is unavailable.</p><button class="btn full emerald" type="button" data-action="legacy-rate-review" data-id="${esc(b.id)}">Verify Historical Rate</button></div>`
+        ? `<div class="card card-tight" style="margin-bottom:12px;border:1px solid var(--gold)"><strong>Historical room rate needs verification</strong><p class="muted">The original booking rate is missing. Aurelia will not substitute today's configured room tariff. Verify the agreed rate against booking evidence before enabling folio collection.</p><button class="btn full emerald" type="button" data-action="legacy-rate-review" data-id="${esc(b.id)}">Verify Historical Rate</button></div>`
         : due > 0
           ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${esc(b.id)}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${esc(b.id)}">Cash / Bank transfer</button></div>`
           : `<div class="tag ready" style="margin-bottom:12px">PAID IN FULL</div>`}
