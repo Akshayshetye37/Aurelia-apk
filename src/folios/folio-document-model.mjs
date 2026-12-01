@@ -10,32 +10,6 @@ function money(value, label) {
 }
 
 /**
- * Preserve a known negotiated booking snapshot. Only legacy bookings with a
- * missing/invalid snapshot may inherit the currently configured room tariff.
- */
-export function resolveRoomRateSnapshot(booking, room, resolvedAt = new Date().toISOString()) {
-  if (!booking || typeof booking !== "object" || !room || typeof room !== "object") return null;
-  const existing = Number(booking.roomRate);
-  if (booking.legacyRateReviewRequired !== true &&
-      booking.roomRate != null && Number.isFinite(existing) && existing > 0) {
-    return { ...booking };
-  }
-  if (booking.roomRate != null && Number.isFinite(existing) && existing > 0) return null;
-  const configuredRate = Number(room.r);
-  if (!Number.isFinite(configuredRate) || configuredRate <= 0 || configuredRate > 1000000) return null;
-  const roomName = clean(room.t || room.type || "Room", 80);
-  return {
-    ...booking,
-    roomRate: Math.round(configuredRate * 100) / 100,
-    legacyRateReviewRequired: false,
-    legacyRateVerifiedAt: resolvedAt,
-    legacyRateVerifiedBy: "ROOM_RATE_CONFIGURATION",
-    legacyRateSourceNote: "Automatically recovered from configured tariff for " + roomName,
-    roomRateSource: "ROOM_RATE_CONFIGURATION_FALLBACK"
-  };
-}
-
-/**
  * Create a receipt for one concrete payment row. Folio totals are supplied by
  * the canonical PMS accounting calculation; this module never recomputes tax
  * or booking charges independently.
