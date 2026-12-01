@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveRoomRateSnapshot, buildPaymentReceiptSnapshot } from '../src/folios/folio-document-model.mjs';
+import { readFile } from 'node:fs/promises';
 
 test('legacy booking resolves missing rate from configured room tariff without requiring manual entry', () => {
   const result = resolveRoomRateSnapshot(
@@ -58,4 +59,62 @@ test('reversed payments and mismatched transaction selections cannot produce a r
     booking: { id: 9 }, payment: { a: 1500 }, paymentIndex: 1,
     payments: [{ a: 1500 }], folioTotal: 2000
   }), /does not match/);
+});
+
+test('payment receipt remains printable when room-rate recovery is unavailable without inventing a folio balance', () => {
+  const snapshot = buildPaymentReceiptSnapshot({
+    booking: { id: 10, g: 'Guest', room: 'A1' },
+    payment: { a: 250, m: 'Cash', at: '2026-12-02T10:00:00Z' },
+    paymentIndex: 0, payments: [{ a: 250, m: 'Cash', at: '2026-12-02T10:00:00Z' }],
+    folioTotal: null
+  });
+  assert.equal(snapshot.amountReceived, 250);
+  assert.equal(snapshot.folioTotal, null);
+  assert.equal(snapshot.balanceAfterPayment, null);
+});
+
+test('folio UI automatically resolves a missing booking rate before checkout, invoice and collection', async () => {
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /import\("\.\/src\/folios\/folio-document-model\.mjs"\)/);
+  assert.match(html, /async function ensureBookingRateFromRoom\(booking\)/);
+  assert.match(html, /resolveRoomRateSnapshot\(booking, getRoom\(booking\.room\)\)/);
+  assert.match(html, /async function openCheckoutModal[\s\S]*?ensureBookingRateFromRoom\(b\)/);
+  assert.match(html, /async function openInvoiceModal[\s\S]*?ensureBookingRateFromRoom\(b\)/);
+  assert.match(html, /async function openManualFolioPaymentModal[\s\S]*?ensureBookingRateFromRoom\(b\)/);
+  assert.match(html, /Legacy booking rate recovered from room tariff/);
+});
+
+test('invoice and receipt printing dispatch through the Android native print bridge with browser fallback', async () => {
+  const [html, android] = await Promise.all([
+    readFile(new URL('../index.html', import.meta.url), 'utf8'),
+    readFile(new URL('../scripts/patch-android.js', import.meta.url), 'utf8')
+  ]);
+  assert.match(html, /type: "printInvoice"/);
+  assert.match(html, /plugin\.postMessage\(/);
+  assert.match(html, /window\.aureliaNativePrintResult/);
+  assert.match(html, /catch \(_\) \{ cleanup\(\); toast\("The print dialog could not be opened\."\); \}/);
+  assert.match(android, /printHtmlDocument\(html, title, paperWidthMm, requestId\)/);
+  assert.match(android, /createPrintDocumentAdapter\(safeTitle\)/);
+  assert.match(android, /AURELIA_80MM_ROLL/);
+  assert.match(android, /AURELIA_58MM_ROLL/);
+  assert.match(android, /setBlockNetworkLoads\(true\)/);
+});
+
+test('folio payments expose transaction-specific branded thermal receipts and hide reversed transactions', async () => {
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /data-action="payment-receipt"/);
+  assert.match(html, /async function openPaymentReceiptModal/);
+  assert.match(html, /buildPaymentReceiptSnapshot/);
+  assert.match(html, /PAYMENT RECEIPT/);
+  assert.match(html, /Amount received/);
+  assert.match(html, /Balance after payment/);
+  assert.match(html, /data-paper-width-mm="80"/);
+  assert.match(html, /data-action="thermal-width" data-w="w58"/);
+  assert.match(html, /pay\.reversedAt \? "" :/);
+});
+
+test('Settings no longer advertises the disabled portable JSON download action', async () => {
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /data-action="backup-download"/);
+  assert.match(html, /Portable browser JSON export is disabled/);
 });
