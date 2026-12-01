@@ -42,6 +42,11 @@ test('persistOrRollback keeps successful commits and restores the previous state
 
 test('persistOrRollback rejects an overlapping mutation and restores its pre-change snapshot', async () => {
   const source = extractFunction('persistOrRollback', 'previousState, failureMessage');
+  const makeHelper = (saveState, normalizeLoadedState, setPersistenceState, toast) =>
+    new Function('saveState', 'normalizeLoadedState', 'setPersistenceState', 'toast', 'console',
+      'let persistenceLoadBlocked = false; let persistedMutationInFlight = false; let pendingWrite = Promise.resolve(); let nativeStorageActive = false; let nativePmsPlugin = null; let nativeWorkspaceVersion = 0; const awaitLatestPendingWrite = async () => false; const markDeviceSaved = () => {};' + String.fromCharCode(10) + source +
+      String.fromCharCode(10) + 'return persistOrRollback;')(
+        saveState, normalizeLoadedState, setPersistenceState, toast, { error() {} });
   let releaseSave;
   const savePromise = new Promise(resolve => { releaseSave = resolve; });
   let rollbackValue = null;
