@@ -26,8 +26,7 @@ test('checkout and invoice collection use an exact-amount UPI session rather tha
 test('UPI payment posting requires explicit receiving-bank verification and cannot auto-settle from alerts', () => {
   assert.match(upi, /Confirm that you checked the credit in the receiving bank account/);
   assert.match(upi, /manualVerified: true/);
-  assert.match(domain, /notificationEvidenceCanSettle: false/);
-  assert.match(domain, /session\.kind !== "folio"/);
+  assert.match(domain, /automaticSettlement: false/);
   assert.match(domain, /session\.amountPaise !== evidence\.amountPaise/);
 });
 
@@ -48,12 +47,11 @@ test('thermal receipts and A4 invoices remain separate document workflows', () =
   assert.match(html, /data-action="print-now"/);
 });
 
-test('manual bank evidence remains review-only and native notification capture is absent', () => {
-  assert.match(upi, /async function importEvidence/);
-  assert.match(upi, /async function confirmEvidence/);
+test('bank statement review remains manual and all notification parsing is removed', () => {
+  assert.match(upi, /async function importStatementFile/);
   assert.match(upi, /Import bank statement CSV/);
-  assert.doesNotMatch(upi, /importSignal|nativeEvidence|observerStatus|announceMatchedPayment|matchEvidenceToFolios/);
-  assert.doesNotMatch(html, /importLegacyUpiAlerts|openNotificationAccessSettings|applyNotificationFolioPayment/);
+  assert.doesNotMatch(upi, /importEvidence|parseIncomingUpiNotification|importSignal|nativeEvidence|observerStatus|announceMatchedPayment|matchEvidenceToFolios/);
+  assert.doesNotMatch(html, /au-alert-text|import-evidence|importLegacyUpiAlerts|openNotificationAccessSettings/);
 });
 
 test('VPA changes fail closed until encrypted payment history is loaded and open sessions are resolved', () => {
@@ -129,10 +127,10 @@ test('property logo is validated, persisted in property settings and rendered in
 });
 
 
-test('notification capture, automatic folio matching and spoken payment announcements are removed', () => {
-  assert.doesNotMatch(upi, /matchEvidenceToFolios|confirmFolioEvidence|undoFolioSettlement|announceMatchedPayment|nativeEvidence|observerStatus/);
-  assert.doesNotMatch(html, /AureliaUPINotificationListener|openNotificationAccessSettings|applyNotificationFolioPayment|hasNotificationFolioPayment|undoNotificationFolioPayment|upiAlerts/);
-  assert.doesNotMatch(domain, /matchEvidenceToFolios/);
+test('notification capture, message parsing, automatic folio matching and spoken announcements are removed', () => {
+  assert.doesNotMatch(upi, /parseIncomingUpiNotification|importSignal|nativeEvidence|observerStatus|matchEvidenceToFolios|confirmFolioEvidence|undoFolioSettlement|announceMatchedPayment/);
+  assert.doesNotMatch(html, /AureliaUPINotificationListener|NotificationListenerService|openNotificationAccessSettings|applyNotificationFolioPayment|hasNotificationFolioPayment|undoNotificationFolioPayment|upiAlerts|au-alert-text/);
+  assert.doesNotMatch(domain, /parseIncomingUpiNotification|matchEvidenceToFolios|notificationEvidenceCanSettle/);
 });
 
 test('session-based UPI confirmation requires a unique UTR and locks immutable retry identity', () => {

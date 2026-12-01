@@ -56,7 +56,7 @@ test('payment collection excludes external gateways and retains only approved ma
   assert.doesNotMatch(html, /card gateway|online card gateway|card-acquiring gateway|provider gateway/i);
   assert.match(html, /enabledMethods: Object\.freeze\(\["AURELIA_UPI", "CASH", "BANK_TRANSFER"\]\)/);
   assert.match(html, /manualConfirmationRequired: true/);
-  assert.match(html, /notificationEvidenceCanSettle: false/);
+  assert.match(upiDomain, /automaticSettlement: false/);
   assert.match(upiDomain, /enabledRails: Object\.freeze\(\["AURELIA_UPI"\]\)/);
   assert.match(upiDomain, /externalPaymentGateways: false/);
   assert.match(upiDomain, /manualVerified !== true/);

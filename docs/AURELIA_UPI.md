@@ -23,7 +23,7 @@ The responsive header carries the property identity, fixed INR currency, languag
 2. Only one session per receiving VPA is active. Additional sessions are FIFO queued.
 3. The active UPI intent/QR has a five-minute payment window.
 4. A customer returning from a UPI app can be marked **Customer says payment sent**. This starts a 30-second verification window; it is a claim, not proof of payment.
-5. Staff may enter bank-credit evidence manually or import a bank statement CSV to review an explicitly created collection session.
+5. Staff may import a bank statement CSV to review an explicitly created collection session. Manual UTR entry is required during operator verification.
 6. A match is only a suggestion. The operator must check the receiving bank account and explicitly confirm the credit.
 7. Only after manual verification does Aurelia post the amount to the existing folio or dining ledger. The session reference is retained for idempotent retries.
 8. A rejected claim releases the FIFO queue. A review-pending session blocks the next collection for that VPA.
@@ -32,7 +32,7 @@ Terminal and review states are retained in the encrypted repository and audit tr
 
 ## Payment evidence boundary
 
-Aurelia does not request Android Notification Access, read bank or UPI app notifications, ingest SMS previews, or announce payments. Incoming bank evidence may be entered manually or imported from a bank statement and is used only to review an explicitly created UPI collection session. Evidence is not matched to guest folios and cannot post a folio payment. Folio receipts are recorded through the normal operator-controlled Folios payment workflow.
+Aurelia does not request Android Notification Access, read bank or UPI app notifications, ingest SMS previews, or announce payments. Bank evidence may be imported from a bank statement and is used only to review an explicitly created UPI collection session. Evidence is not matched to guest folios and cannot post a folio payment. Folio receipts are recorded through the normal operator-controlled Folios payment workflow.
 
 ## Reconciliation and refunds
 

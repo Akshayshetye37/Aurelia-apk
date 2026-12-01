@@ -1,6 +1,6 @@
 /**
  * Aurelia UPI domain model.
- * Direct UPI only: a QR, app intent, SMS or notification is never settlement proof.
+ * Direct UPI only: a QR, app intent or customer claim is never settlement proof.
  */
 export const AURELIA_UPI_POLICY = Object.freeze({
   rail: "AURELIA_UPI",
@@ -8,7 +8,6 @@ export const AURELIA_UPI_POLICY = Object.freeze({
   enabledRails: Object.freeze(["AURELIA_UPI"]),
   externalPaymentGateways: false,
   automaticSettlement: false,
-  notificationEvidenceCanSettle: false,
   paymentWindowMs: 5 * 60 * 1000,
   verificationWindowMs: 30 * 1000
 });
@@ -18,7 +17,6 @@ export const SESSION_STATUS = Object.freeze({
   QUEUED: "QUEUED",
   ACTIVE: "ACTIVE",
   PROCESSING: "PROCESSING",
-  OBSERVED: "OBSERVED",
   REVIEW_REQUIRED: "REVIEW_REQUIRED",
   CONFIRMED: "CONFIRMED",
   EXPIRED: "EXPIRED",
@@ -29,9 +27,8 @@ export const SESSION_STATUS = Object.freeze({
 const TRANSITIONS = Object.freeze({
   CREATED: new Set(["QUEUED", "ACTIVE", "CANCELLED"]),
   QUEUED: new Set(["ACTIVE", "EXPIRED", "CANCELLED"]),
-  ACTIVE: new Set(["PROCESSING", "OBSERVED", "REVIEW_REQUIRED", "EXPIRED", "CANCELLED"]),
+  ACTIVE: new Set(["PROCESSING", "REVIEW_REQUIRED", "EXPIRED", "CANCELLED"]),
   PROCESSING: new Set(["REVIEW_REQUIRED", "EXPIRED", "CANCELLED"]),
-  OBSERVED: new Set(["REVIEW_REQUIRED", "CONFIRMED", "REJECTED"]),
   REVIEW_REQUIRED: new Set(["CONFIRMED", "REJECTED", "CANCELLED"]),
   EXPIRED: new Set(["REVIEW_REQUIRED"]),
   CANCELLED: new Set(["REVIEW_REQUIRED"]),
@@ -200,7 +197,7 @@ export function enqueueSession(sessions, session, {
   const key = session.vpa.toLowerCase();
   const sameVpa = rows.filter(row => String(row.vpa || "").toLowerCase() === key);
   const hasOwner = sameVpa.some(row =>
-    ["ACTIVE", "PROCESSING", "OBSERVED", "REVIEW_REQUIRED"].includes(row.status)
+    ["ACTIVE", "PROCESSING", "REVIEW_REQUIRED"].includes(row.status)
   );
   const queuedBefore = sameVpa.filter(row => row.status === "QUEUED").length;
   if (hasOwner || queuedBefore > 0) {
@@ -223,7 +220,7 @@ export function promoteNextSession(sessions, vpa, {
 } = {}) {
   const rows = (Array.isArray(sessions) ? sessions : []).map(row => ({ ...row }));
   const key = String(vpa || "").toLowerCase();
-  if (rows.some(row => row.vpa.toLowerCase() === key && ["ACTIVE", "PROCESSING", "OBSERVED", "REVIEW_REQUIRED"].includes(row.status))) {
+  if (rows.some(row => row.vpa.toLowerCase() === key && ["ACTIVE", "PROCESSING", "REVIEW_REQUIRED"].includes(row.status))) {
     return { sessions: rows, promoted: null };
   }
   const next = rows
@@ -243,77 +240,6 @@ export function promoteNextSession(sessions, vpa, {
   }
   return { sessions: updated, promoted };
 }
-
-const CREDIT_WORDS = ["credited", "received", "received from", "paid you", "money received", "payment successful"];
-const DEBIT_WORDS = ["debited", "you paid", "sent to", "money sent", "payment failed", "declined", "reversed", "refund", "otp"];
-
-export function parseIncomingUpiNotification(input = {}) {
-  const text = String(input.text || "").trim().slice(0, 4096);
-  if (!text) return { ok: false, reason: "empty_alert" };
-  const normalized = text.replace(/\s+/g, " ");
-  const lower = normalized.toLowerCase();
-  const creditPattern = /\b(?:credited|received(?:\s+from)?|deposit(?:ed)?|payment\s+received|money\s+received|upi\/cr|paid\s+you|transferred\s+to\s+your\s+(?:a\/c|account|wallet)|added\s+to\s+your\s+(?:account|wallet))\b/i;
-  if (!creditPattern.test(normalized)) return { ok: false, reason: "credit_language_missing" };
-  // Any explicit outgoing/failure wording makes the whole alert ineligible.
-  // "Payment successful" is not a credit signal: debit alerts commonly use it.
-  const debitPattern = /\b(?:debited|withdrawn|deducted|spent|paid\s+to|sent\s+to|money\s+sent|you\s+paid|payment\s+failed|declined|reversed|refund|otp)\b/i;
-  if (debitPattern.test(normalized)) return { ok: false, reason: "debit_alert_rejected" };
-
-  // Remove balance/limit clauses before amount extraction so an available balance is not mistaken for the credit.
-  const balancePattern = /(?:(?:avl|avail|available|tot|total|ledger|clear|curr|current)(?:\s+(?:bal|balance|limit))?|bal|balance)\b[\s:=-]*(?:(?:rs\.?|inr|₹)\s*)?\b\d[\d,]{0,15}(?:\.\d{1,2})?/gi;
-  const sanitized = normalized.replace(balancePattern, " ").trim();
-  const amountPatterns = [
-    /(?:credited\s*(?:with|by|for)?|received|deposit(?:ed)?)\s*[:=-]?\s*(?:(?:rs\b\.?|inr\b)|₹)?[\s:=-]*([\d,]+(?:\.\d{1,2})?)/i,
-    /(?:(?:rs\b\.?|inr\b)|₹)[\s:=-]*([\d,]+(?:\.\d{1,2})?)/i,
-    /(?:^|[^\w.])([\d,]+(?:\.\d{1,2})?)[\s:=-]*(?:(?:rs\b\.?|inr\b)|₹)/i,
-    /(?:credited|received|deposit|cr)[\s\w:]*?([\d,]+(?:\.\d{1,2})?)|([\d,]+(?:\.\d{1,2})?)[\s\w:]*?(?:credited|received|deposit|cr)/i,
-    /\b(\d{1,6}\.\d{2})\b/
-  ];
-  let amountText = null;
-  for (const pattern of amountPatterns) {
-    const match = pattern.exec(sanitized);
-    if (match) {
-      amountText = match[1] || match[2] || null;
-      if (amountText) break;
-    }
-  }
-  if (!amountText) return { ok: false, reason: "amount_missing" };
-  let amountPaise;
-  try { amountPaise = parseMoneyToPaise(amountText.replace(/,/g, "")); }
-  catch { return { ok: false, reason: "amount_invalid" }; }
-
-  const utrPatterns = [
-    /(?:upi\s*ref(?:erence)?\s*(?:no\.?|num)?|utr(?:\s*no\.?)?|rrn(?:\s*no\.?)?|txn\s*(?:id|ref|#)?|transaction\s*id|ref\s*no\.?)[\s:=-]+([a-zA-Z0-9_-]{8,30})/i,
-    /(?:upi\/(?:[0-9]+\/|cr\/)([a-zA-Z0-9_-]{8,30}))/i,
-    /\b([0-9]{12})\b/
-  ];
-  let utr = null;
-  for (const pattern of utrPatterns) {
-    const match = pattern.exec(normalized);
-    if (match?.[1]) { utr = match[1].trim().toUpperCase(); break; }
-  }
-  const vpaMatch = /([a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)/i.exec(normalized);
-  const parsedAt = input.receivedAt ? new Date(input.receivedAt) : new Date();
-  return {
-    ok: true,
-    evidence: {
-      id: input.id || makeId("evi"),
-      source: String(input.source || "MANUAL_IMPORT").slice(0, 48),
-      sourcePackage: String(input.sourcePackage || "").slice(0, 160),
-      amountPaise,
-      currency: "INR",
-      utr,
-      senderName: String(input.senderName || "").trim().slice(0, 100) || null,
-      senderVpa: vpaMatch ? vpaMatch[1].trim() : null,
-      receivedAt: Number.isFinite(parsedAt.getTime()) ? parsedAt.toISOString() : new Date().toISOString(),
-      rawText: normalized,
-      status: "UNMATCHED",
-      suggestedSessionId: null,
-      createdAt: new Date().toISOString()
-    }
-  };
-}
-
 
 function parseStatementCsvRows(input) {
   const text = String(input || "").replace(/^\uFEFF/, "");
@@ -467,7 +393,7 @@ export function matchEvidenceToSessions(evidence, sessions, {
     const expiresAt = expiryValues.length ? Math.max(...expiryValues) : createdAt + matchWindowMs;
     if (!Number.isFinite(createdAt) || !Number.isFinite(expiresAt)) return false;
     if (receivedAt < createdAt - 60_000 || receivedAt > expiresAt + processingGraceMs) return false;
-    return ["ACTIVE", "PROCESSING", "OBSERVED", "REVIEW_REQUIRED", "EXPIRED", "CANCELLED"].includes(session.status);
+    return ["ACTIVE", "PROCESSING", "REVIEW_REQUIRED", "EXPIRED", "CANCELLED"].includes(session.status);
   });
   if (candidates.length > 1) {
     return { decision: "AMBIGUOUS", reason: "multiple_exact_amount_time_candidates", candidates };

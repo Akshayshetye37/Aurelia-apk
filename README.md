@@ -13,7 +13,7 @@ Aurelia PMS is the property-management application maintained in this repository
 
 **Gateway-provider implementations remain outside Aurelia PMS.** Aurelia retains PayBridge: a narrowly scoped, user-consented and signature-verified IPC client for a separate future Aurelia Gateway app. That companion app will own provider discovery/selection, onboarding, provider SDKs and credentials, routing, checkout, webhooks and gateway processing.
 
-Aurelia UPI is the only electronic payment-request rail: locally generated exact-amount UPI QR codes and payment links. A QR scan, UPI app return, customer claim or device callback is not proof of settlement. A payment is posted only after the operator verifies the credit in the receiving bank/UPI account through the Aurelia UPI review flow.
+Aurelia UPI is the only electronic payment-request rail: locally generated exact-amount UPI QR codes and payment links. A QR scan, UPI app return or customer claim is not proof of settlement. A payment is posted only after the operator verifies the credit in the receiving bank/UPI account through the Aurelia UPI review flow.
 
 Cash and bank-transfer receipts, where exposed by the PMS folio/dining workflow, are operator-entered records and require explicit manual confirmation. They are not electronic gateway rails. Card/POS acquiring, third-party mobile-money rails and online gateway checkout are not part of Aurelia.
 

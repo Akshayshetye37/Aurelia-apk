@@ -8,7 +8,6 @@ import {
   transitionSession,
   enqueueSession,
   promoteNextSession,
-  parseIncomingUpiNotification,
   parseBankStatementCsv,
   matchEvidenceToSessions,
   createRefundRecord,
@@ -60,7 +59,7 @@ const payeeName = () => String(settings().name || "Aurelia").trim();
 const notify = message => context?.toast?.(message);
 const rerender = () => context?.render?.();
 const allSessions = () => [...state.sessions].sort((a, b) => dateMs(b.createdAt) - dateMs(a.createdAt));
-const activeSession = () => state.sessions.find(row => [SESSION_STATUS.ACTIVE, SESSION_STATUS.PROCESSING, SESSION_STATUS.OBSERVED, SESSION_STATUS.REVIEW_REQUIRED].includes(row.status)) || null;
+const activeSession = () => state.sessions.find(row => [SESSION_STATUS.ACTIVE, SESSION_STATUS.PROCESSING, SESSION_STATUS.REVIEW_REQUIRED].includes(row.status)) || null;
 const statusLabel = status => ({
   CREATED: "Created", QUEUED: "Queued", ACTIVE: "Awaiting payment",
   OBSERVED: "Alert observed", REVIEW_REQUIRED: "Needs verification",
@@ -108,7 +107,7 @@ async function refreshData() {
       repository.listRefunds(),
       repository.listAudit()
     ]);
-    state.sessions = sessions.map(row => row.data || row);
+    state.sessions = sessions.map(row => { const session = row.data || row; return session.status === "OBSERVED" ? { ...session, status: SESSION_STATUS.REVIEW_REQUIRED } : session; });
     state.payments = payments.map(row => row.data || row);
     // A manually verified payment awaiting PMS posting keeps its VPA queue slot
     // reserved. Do not promote another request until the posting saga is complete.
@@ -338,12 +337,10 @@ function renderReviewCard(evidence) {
 
 function renderReview() {
   const rows = [...state.evidence].sort((a, b) => dateMs(b.receivedAt) - dateMs(a.receivedAt));
-  return '<section class="au-page-heading"><div><span class="au-kicker">EVIDENCE & RECONCILIATION</span><h3>Bank evidence review</h3><p>Import bank evidence for explicit collection-session review.</p></div></section>' +
-    '<section class="au-panel au-import"><label><span>Enter bank-credit details for review</span><textarea id="au-alert-text" rows="4" maxlength="4000" placeholder="Enter the bank-credit details and UTR/RRN. Do not enter OTPs or unrelated messages."></textarea></label>' +
-    '<button class="au-primary" type="button" data-upi-action="import-evidence">Add evidence for review</button><p class="au-hint">Aurelia parses amount and UTR locally. Raw alert text is stored only in encrypted on-device storage when available.</p>' +
-    '<div class="au-statement-import"><label><span>Import bank statement CSV</span><input id="au-statement-file" type="file" accept=".csv,text/csv"></label><p class="au-hint">Only dated UPI credit rows with an exact amount and UTR/RRN are imported. The original file is not retained. CSV rows remain unverified evidence and never settle a payment automatically.</p></div></section>' +
+  return '<section class="au-page-heading"><div><span class="au-kicker">EVIDENCE & RECONCILIATION</span><h3>Bank statement review</h3><p>Import a bank statement CSV to review an explicitly created collection session. No notification access or message parsing is used.</p></div></section>' +
+    '<section class="au-panel au-import"><div class="au-statement-import"><label><span>Import bank statement CSV</span><input id="au-statement-file" type="file" accept=".csv,text/csv"></label><p class="au-hint">Only dated UPI credit rows with an exact amount and UTR/RRN are imported. The original file is not retained. CSV rows remain unverified evidence and never settle a payment automatically.</p></div></section>' +
     '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">REVIEW QUEUE</span><h3>' + rows.length + ' evidence record(s)</h3></div><button class="au-link" type="button" data-upi-action="refresh">Refresh</button></div>' +
-    (rows.length ? '<div class="au-evidence-list">' + rows.map(renderReviewCard).join("") + '</div>' : '<div class="au-empty"><strong>No payment alerts yet</strong><p>Imported bank evidence appears here for operator review.</p></div>') +
+    (rows.length ? '<div class="au-evidence-list">' + rows.map(renderReviewCard).join("") + '</div>' : '<div class="au-empty"><strong>No bank evidence yet</strong><p>Imported bank statement rows appear here for operator review.</p></div>') +
     '</section>';
 }
 
@@ -398,54 +395,6 @@ async function createCollection(form) {
   state.draft = null;
   state.view = "overview";
   notify(committedSession.status === "ACTIVE" ? "Aurelia UPI request is active." : "Request added to the Aurelia UPI FIFO queue.");
-  rerender();
-}
-
-async function importEvidence() {
-  const text = document.getElementById("au-alert-text")?.value || "";
-  const parsed = parseIncomingUpiNotification({ text, source: "MANUAL_IMPORT" });
-  if (!parsed.ok) throw new Error("Alert not accepted: " + parsed.reason.replaceAll("_", " ") + ".");
-  const evidence = parsed.evidence;
-  const normalizedText = evidence.rawText.toLowerCase().replace(/\s+/g, " ").trim();
-  evidence.fingerprint = [evidence.amountPaise, evidence.utr || "", normalizedText].join("|").slice(0, 4200);
-  const duplicate = state.evidence.find(row => evidence.utr && row.utr &&
-    String(row.utr).toUpperCase() === String(evidence.utr).toUpperCase());
-  const sameFingerprint = state.evidence.find(row => row.fingerprint && row.fingerprint === evidence.fingerprint);
-  const match = matchEvidenceToSessions(evidence, state.sessions);
-  if (sameFingerprint || (duplicate && Number(duplicate.amountPaise) === evidence.amountPaise)) {
-    evidence.matchDecision = "DUPLICATE";
-    evidence.matchReason = "duplicate_evidence";
-    evidence.suggestedSessionId = null;
-    evidence.candidateSessionIds = [];
-    evidence.status = "DUPLICATE";
-  } else if (duplicate && Number(duplicate.amountPaise) !== evidence.amountPaise) {
-    evidence.matchDecision = "CONFLICT";
-    evidence.matchReason = "same_utr_different_amount";
-    evidence.suggestedSessionId = null;
-    evidence.candidateSessionIds = [];
-    evidence.status = "CONFLICT";
-  } else {
-    evidence.matchDecision = match.decision;
-    evidence.matchReason = match.reason;
-    evidence.suggestedSessionId = match.suggestedSessionId || null;
-    evidence.candidateSessionIds = match.candidates.map(row => row.id);
-    evidence.status = match.decision;
-  }
-  await repository.saveEvidence(evidence);
-  state.evidence.unshift(evidence);
-  if (evidence.suggestedSessionId) {
-    const session = state.sessions.find(row => row.id === evidence.suggestedSessionId);
-    if (session && [SESSION_STATUS.ACTIVE, SESSION_STATUS.PROCESSING, SESSION_STATUS.EXPIRED, SESSION_STATUS.CANCELLED, SESSION_STATUS.OBSERVED].includes(session.status)) {
-      const updated = transitionSession(session, SESSION_STATUS.REVIEW_REQUIRED, {
-        observedEvidenceId: evidence.id
-      });
-      await repository.saveSession(updated, "AURELIA_UPI_EVIDENCE_MATCHED");
-      state.sessions = state.sessions.map(row => row.id === updated.id ? updated : row);
-    }
-  }
-  audit("Incoming evidence imported", (evidence.utr || "No UTR") + " · " + formatPaise(evidence.amountPaise));
-  notify("Payment alert added for manual review. No settlement was made.");
-  state.view = "review";
   rerender();
 }
 
@@ -523,7 +472,7 @@ async function importStatementFile(file) {
     if (evidence.suggestedSessionId) {
       matched++;
       const session = state.sessions.find(candidate => candidate.id === evidence.suggestedSessionId);
-      if (session && [SESSION_STATUS.ACTIVE, SESSION_STATUS.PROCESSING, SESSION_STATUS.EXPIRED, SESSION_STATUS.CANCELLED, SESSION_STATUS.OBSERVED].includes(session.status)) {
+      if (session && [SESSION_STATUS.ACTIVE, SESSION_STATUS.PROCESSING, SESSION_STATUS.EXPIRED, SESSION_STATUS.CANCELLED].includes(session.status)) {
         const updated = transitionSession(session, SESSION_STATUS.REVIEW_REQUIRED, { observedEvidenceId: evidence.id });
         await repository.saveSession(updated, "AURELIA_UPI_STATEMENT_MATCHED");
         state.sessions = state.sessions.map(candidate => candidate.id === updated.id ? updated : candidate);
@@ -1010,7 +959,6 @@ function onActionClick(event) {
     if (action === "whatsapp") { await shareSessionOnWhatsApp(id); return; }
     if (action === "customer-paid") { await markCustomerReportedPaid(id); return; }
     if (action === "cancel") { await cancelSession(id); return; }
-    if (action === "import-evidence") { await importEvidence(); return; }
     if (action === "assign") { await assignEvidence(id); return; }
     if (action === "confirm") { await confirmEvidence(id); return; }
     if (action === "reject") { await rejectEvidence(id); return; }
