@@ -75,7 +75,7 @@ test('native SQLite list failures log entity type and retain a classified storag
   const end = plugin.indexOf('@PluginMethod public void transactBusinessChange', start);
   const method = plugin.slice(start, end);
   assert.match(method, /Log\.e\("AureliaPmsStorage", "listEntities failed for entityType=" \+ type/);
-  assert.match(method, /storageErrorCode\(e, "PMS_SQLITE_LIST_FAILED"\)/);
+  assert.match(method, /storageErrorCode\(error, "PMS_SQLITE_LIST_FAILED"\)/);
   assert.match(plugin, /SQLiteDatabaseLockedException/);
   assert.match(plugin, /SQLiteCantOpenDatabaseException/);
 });
