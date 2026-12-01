@@ -39,6 +39,7 @@ test('Android web preparation copies and verifies the dynamically imported room 
 
 test('operational report is distinct from encrypted full-database backup and omits guest identity documents', () => {
   assert.match(html, /Government ID numbers and guest photos are excluded/);
+  assert.match(html, /folios are not prorated to the selected dates/);
   assert.match(html, /This is an operational report, not a tax invoice/);
   assert.match(html, /downloadVerifiedBackup\(\)[\s\S]*Portable browser backup is disabled/);
 });
