@@ -40,6 +40,28 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Restore stable Aurelia debug signing key when configured
+        shell: bash
+        env:
+          AURELIA_DEBUG_KEYSTORE_BASE64: ${{ secrets.AURELIA_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${AURELIA_DEBUG_KEYSTORE_BASE64:-}" ]]; then
+            echo "::warning::AURELIA_DEBUG_KEYSTORE_BASE64 is not configured; this artifact uses a runner-generated key and cannot update an existing installation."
+            exit 0
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$AURELIA_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias AndroidDebugKey >/dev/null
+          actual="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias AndroidDebugKey | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          expected="cb0efed10ac4d4193105ea0cf3c43390e1837ec6c3a8e197008fca5b5b73c746"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::The supplied debug keystore does not match the established Aurelia debug signing identity."
+            exit 1
+          fi
+          echo "Stable Aurelia debug signing key restored and fingerprint verified."
+
       - name: Install Android SDK packages
         shell: bash
         run: |
