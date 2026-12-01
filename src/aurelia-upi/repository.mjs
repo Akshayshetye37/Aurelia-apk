@@ -23,6 +23,19 @@ export function createAureliaUPIRepository({ plugin = nativePlugin() } = {}) {
     typeof plugin.listEntities === "function" &&
     typeof plugin.transactBusinessChange === "function");
 
+  async function requireNativeStorageReady() {
+    if (!isNative) return;
+    const readiness = globalThis.AureliaPmsStorageReady;
+    if (!readiness || typeof readiness.then !== "function") {
+      throw new Error("Native PMS storage is not ready. Complete SQLCipher unlock, migration and domain verification first.");
+    }
+    let ready = false;
+    try { ready = (await readiness) === true; } catch (_) { ready = false; }
+    if (!ready) {
+      throw new Error("Native PMS storage is not ready. Complete SQLCipher unlock, migration and domain verification first.");
+    }
+  }
+
   async function identity() {
     if (!isNative) return null;
     if (!identityPromise) {
@@ -39,14 +52,17 @@ export function createAureliaUPIRepository({ plugin = nativePlugin() } = {}) {
 
   async function get(type, id) {
     if (!isNative) return memory.get(type).get(id) || null;
+    await requireNativeStorageReady();
     const result = await plugin.getEntity({ entityType: type, entityId: id });
     return result?.entity || null;
   }
 
   async function list(type) {
     if (!isNative) return [...memory.get(type).values()];
+    await requireNativeStorageReady();
     const result = await plugin.listEntities({ entityType: type });
-    return (Array.isArray(result?.entities) ? result.entities : []).map(row => ({
+    if (!Array.isArray(result?.entities)) throw new Error("Native SQLite returned an invalid entity list.");
+    return result.entities.map(row => ({
       id: row.id,
       version: row.version,
       data: row.data,
@@ -61,6 +77,7 @@ export function createAureliaUPIRepository({ plugin = nativePlugin() } = {}) {
       memory.get(type).set(id, record);
       return record;
     }
+    await requireNativeStorageReady();
     const device = await identity();
     let lastError;
     for (let attempt = 0; attempt < 3; attempt++) {
