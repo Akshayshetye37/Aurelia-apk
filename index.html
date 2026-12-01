@@ -885,6 +885,15 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
   letter-spacing: .01em;
 }
 .mobile-new-booking svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; }
+body[data-active-tab="upi"] .mobile-new-booking,
+body[data-active-tab="dining"] .mobile-new-booking,
+body[data-active-tab="guests"] .mobile-new-booking,
+body[data-active-tab="hk"] .mobile-new-booking,
+body[data-active-tab="inv"] .mobile-new-booking,
+body[data-active-tab="exp"] .mobile-new-booking,
+body[data-active-tab="rep"] .mobile-new-booking,
+body[data-active-tab="aud"] .mobile-new-booking,
+body[data-active-tab="set"] .mobile-new-booking { display: none !important; }
 .mobile-dock {
   display: none;
   position: fixed;
@@ -4705,6 +4714,7 @@ module.exports = QRCode;
     // Render never blocks the UI on a write; callers that commit business mutations
     // must await persistMutation() before showing a success state.
     saveState();
+    document.body.dataset.activeTab = S.tab;
     renderNav();
     const viewFn = VIEWS[S.tab] || VIEWS.home;
     const mainView = document.getElementById("main-view");
