@@ -98,6 +98,7 @@ test('invoice and receipt printing dispatch through the Android native print bri
     readFile(new URL('../scripts/patch-android.js', import.meta.url), 'utf8')
   ]);
   assert.match(html, /type: "printInvoice"/);
+  assert.match(html, /@page\{size:auto;margin:0\}/);
   assert.match(html, /plugin\.postMessage\(/);
   assert.match(html, /window\.aureliaNativePrintResult/);
   assert.match(html, /catch \(_\) \{ cleanup\(\); toast\("The print dialog could not be opened\."\); \}/);
