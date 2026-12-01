@@ -354,7 +354,7 @@ test('integrity health check detects duplicate rooms, overlapping bookings and i
 
 test('restaurant identity, guest terms, automation toggles and demo reset use verified persistence', () => {
   const settings = actionBlock('if (act === "save-rest-settings")', 'if (act === "toggle-auto")');
-  const toggles = actionBlock('if (act === "toggle-auto")', 'if (act === "backup-download")');
+  const toggles = actionBlock('if (act === "toggle-auto")', 'if (act === "backup-device")');
   const reset = actionBlock('if (act === "confirm-reset-demo")', '});');
   assert.match(settings, /persistOrRollback\(previousState/);
   assert.match(toggles, /persistOrRollback\(previousState/);
