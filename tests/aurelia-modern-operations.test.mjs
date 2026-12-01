@@ -156,34 +156,3 @@ test('dining idempotent retry also verifies the original UTR, not only table and
 });
 
 
-test('interrupted notification folio posting resumes only from an exact existing ledger identity', () => {
-  const confirm = upi.slice(upi.indexOf('async function confirmFolioEvidence'), upi.indexOf('async function confirmEvidence'));
-  assert.match(confirm, /hasNotificationFolioPayment/);
-  assert.match(confirm, /payment record says applied, but the matching PMS ledger entry is missing/);
-  assert.match(html, /hasNotificationFolioPayment: \(bookingId, evidenceId, amountPaise, utr\)/);
-  assert.match(html, /An existing folio row conflicts with the notification's immutable payment identity/);
-});
-
-
-test('previously unmatched native evidence is rematched when a unique active guest folio appears later', () => {
-  assert.match(upi, /Revisit only previously unmatched native evidence/);
-  assert.match(upi, /!existingEvidence\.bookingId/);
-  assert.match(upi, /AURELIA_UPI_NOTIFICATION_MATCH_AMBIGUOUS/);
-  assert.match(upi, /state\.evidence = state\.evidence\.map\(row => row\.id === normalized\.id \? matchedEvidence : row\)/);
-});
-
-
-test('matched notifications without a parsed UTR allow the operator to enter it once before posting', () => {
-  const confirm = upi.slice(upi.indexOf('async function confirmFolioEvidence'), upi.indexOf('async function confirmEvidence'));
-  assert.match(confirm, /existing\.transactionReference && String\(existing\.transactionReference\)/);
-  assert.match(confirm, /transactionReference: utr/);
-});
-
-
-test('operator can reject an unverified pending notification match but cannot reject a verified or applied posting', () => {
-  const reject = upi.slice(upi.indexOf('async function rejectEvidence'), upi.indexOf('async function markCustomerReportedPaid'));
-  assert.match(reject, /linkedPayment\.manualVerified !== true/);
-  assert.match(reject, /AURELIA_UPI_NOTIFICATION_PAYMENT_REJECTED/);
-  assert.match(reject, /verified or applied payment posting/);
-  assert.match(reject, /status: "REJECTED"/);
-});

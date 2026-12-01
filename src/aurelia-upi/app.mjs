@@ -1184,7 +1184,6 @@ if (typeof document !== "undefined") initialize();
 globalThis.AureliaUPI = Object.freeze({
   render,
   openCollection,
-  importSignal,
   refresh: refreshData,
   renderQrNodes,
   getPolicy: () => AURELIA_UPI_POLICY,
