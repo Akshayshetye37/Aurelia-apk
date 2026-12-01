@@ -83,8 +83,8 @@ test('native storage failure hides demo/default bookings and exposes only a secu
 test('explicit Google sign-in button uses GetSignInWithGoogleOption account-add and reauthentication flow', async () => {
   const plugin = await read('../android/templates/AureliaGoogleIdentityPlugin.java');
   assert.match(plugin, /GetSignInWithGoogleOption/);
-  assert.match(plugin, /new GetSignInWithGoogleOption\.Builder\(\)/);
-  assert.match(plugin, /setServerClientId\(webClientId\)/);
+  assert.ok(plugin.includes('new GetSignInWithGoogleOption.Builder(webClientId)'));
+  assert.ok(!plugin.includes('setServerClientId(webClientId)'));
   assert.doesNotMatch(plugin, /new GetGoogleIdOption\.Builder\(\)/);
 });
 
