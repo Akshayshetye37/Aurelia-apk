@@ -128,14 +128,12 @@ test('Aurelia UPI requires a bank UTR while receiving-bank confirmation remains 
   assert.match(confirm, /if \(!\/\^\[A-Z0-9\]/);
 });
 
-test('notification matching only proposes uniquely timed exact-amount named guest folios', async () => {
-  const domain = await read('src/aurelia-upi/domain.mjs');
-  assert.match(domain, /session\.kind !== "folio"/);
-  assert.match(domain, /session\.bookingId == null/);
-  assert.match(domain, /session\.amountPaise !== evidence\.amountPaise/);
-  assert.match(domain, /candidates\.length > 1/);
+test('UPI evidence cannot auto-match or post payments to guest folios', async () => {
+  const app = await read('src/aurelia-upi/app.mjs');
+  const html = await read('index.html');
+  assert.doesNotMatch(app, /matchEvidenceToFolios|confirmFolioEvidence|applyNotificationFolioPayment|undoNotificationFolioPayment/);
+  assert.doesNotMatch(html, /applyNotificationFolioPayment|hasNotificationFolioPayment|undoNotificationFolioPayment/);
 });
-
 
 test('Aurelia UPI shares a guest-owned payment link and never launches the operator phone UPI app', async () => {
   const app = await read('src/aurelia-upi/app.mjs');
@@ -146,11 +144,9 @@ test('Aurelia UPI shares a guest-owned payment link and never launches the opera
   assert.doesNotMatch(app, /Open UPI app/);
 });
 
-test('native notification refresh never overwrites an operator-assigned collection session', async () => {
+test('native notification ingestion and payment announcement are not wired into the UPI app', async () => {
   const app = await read('src/aurelia-upi/app.mjs');
   const refresh = app.slice(app.indexOf('async function refreshData'), app.indexOf('async function ensureLoaded'));
-  assert.match(refresh, /existingEvidence\.suggestedSessionId/);
-  assert.match(refresh, /operator_assigned_exact_amount/);
-  assert.match(refresh, /!existingEvidence\.suggestedSessionId/);
-  assert.match(refresh, /!operatorAssigned/);
+  assert.doesNotMatch(app, /nativeEvidence|observerStatus|announceMatchedPayment|notification-settings/);
+  assert.doesNotMatch(refresh, /listNativeNotificationEvidence|getUpiObserverStatus/);
 });

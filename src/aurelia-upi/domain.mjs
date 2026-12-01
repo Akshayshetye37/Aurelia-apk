@@ -493,36 +493,6 @@ export function normalizeGuestName(value) {
     .toLocaleLowerCase("en-IN").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 }
 
-export function matchEvidenceToFolios(evidence, folios, { nowMs = Date.now(), maxAgeMs = 24 * 60 * 60 * 1000 } = {}) {
-  const amountPaise = Number(evidence?.amountPaise);
-  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
-    return { decision: "UNMATCHED", reason: "invalid_payment_amount", candidates: [] };
-  }
-  const senderName = normalizeGuestName(evidence?.senderName);
-  if (!senderName) return { decision: "UNMATCHED", reason: "sender_name_not_detected", candidates: [] };
-  const receivedAt = Date.parse(evidence?.receivedAt || "");
-  if (!Number.isFinite(receivedAt) || receivedAt > nowMs + 5 * 60 * 1000 || nowMs - receivedAt > maxAgeMs) {
-    return { decision: "UNMATCHED", reason: "notification_outside_match_window", candidates: [] };
-  }
-  const sameName = (Array.isArray(folios) ? folios : []).filter(folio => {
-    const name = normalizeGuestName(folio?.guestName);
-    const balance = Number(folio?.balancePaise);
-    return !!folio?.id && !!name && name === senderName &&
-      Number.isSafeInteger(balance) && balance > 0;
-  });
-  if (sameName.length > 1) {
-    return { decision: "AMBIGUOUS", reason: "duplicate_active_guest_names", candidates: sameName };
-  }
-  if (sameName.length === 1) {
-    const folio = sameName[0];
-    if (amountPaise > Number(folio.balancePaise)) {
-      return { decision: "REVIEW_REQUIRED", reason: "payment_exceeds_open_folio_balance", candidates: sameName };
-    }
-    return { decision: "FOLIO_MATCHED_PENDING", reason: "unique_exact_active_folio_guest_name", folio, candidates: sameName };
-  }
-  return { decision: "UNMATCHED", reason: "no_exact_active_folio_guest_name", candidates: [] };
-}
-
 export function createRefundRecord({
   paymentId, amountPaise, capturedPaise, alreadyRefundedPaise = 0, reason = ""
 } = {}, nowMs = Date.now()) {

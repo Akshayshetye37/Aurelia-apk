@@ -3634,7 +3634,7 @@ module.exports = QRCode;
       return n ? `<span class="nav-badge alert">${n}</span>` : "";
     }
     if (key === "upi") {
-      const n = S.upiSessions.filter(x => x.status === "ACTIVE").length + S.upiAlerts.filter(x => x.status === "OPEN").length;
+      const n = S.upiSessions.filter(x => x.status === "ACTIVE").length;
       return n ? `<span class="nav-badge">${n}</span>` : "";
     }
     if (key === "stays") {
@@ -5548,11 +5548,6 @@ module.exports = QRCode;
     s.status = "VERIFIED";
     s.utr = reference;
     s.verifiedAt = now;
-    S.upiAlerts.forEach(al => {
-      if (al.status === "OPEN" && String(al.utr || "").trim().toUpperCase() === reference &&
-          Math.abs(Number(al.amount) - Number(s.amount)) < 0.01) al.status = "RECONCILED";
-    });
-
     upiVerificationInFlight.add(sessionId);
     Promise.resolve().then(() => persistMutation()).then(saved => {
       if (!saved) {
@@ -6452,59 +6447,6 @@ module.exports = QRCode;
       return;
     }
 
-    if (act === "upi-log-alert") {
-      openModal("Log Incoming UPI Alert", "Record an incoming bank/UPI notification for manual matching", `
-        <label class="fld"><span>Amount (${esc(cur())})</span><input id="ua-amt" type="number" min="1" placeholder="e.g. 5000"></label>
-        <label class="fld"><span>Payer Name</span><input id="ua-payer" placeholder="Sender name"></label>
-        <label class="fld"><span>UTR Reference</span><input id="ua-utr" placeholder="12-digit UTR"></label>
-        <button class="btn full" type="button" data-action="upi-save-alert">Add to Observer Log</button>
-      `);
-      return;
-    }
-
-    if (act === "upi-save-alert") {
-      const amt = Number(document.getElementById("ua-amt").value);
-      if (!(amt > 0)) { toast("Enter a valid amount."); return; }
-      S.upiAlerts.unshift({
-        id: "SIG-" + String(Date.now()).slice(-4),
-        app: "UPI Alert",
-        amount: amt,
-        payer: document.getElementById("ua-payer").value.trim() || "Unknown Payer",
-        utr: document.getElementById("ua-utr").value.trim(),
-        at: new Date().toISOString(),
-        status: "OPEN"
-      });
-      closeModal();
-      render();
-      toast("Alert added to reconciliation queue");
-      return;
-    }
-
-    if (act === "upi-match-alert") {
-      const al = S.upiAlerts.find(x => x.id === actEl.dataset.alert);
-      if (!al) return;
-      const active = S.upiSessions.filter(s => s.status === "ACTIVE");
-      const exact = active.find(s => Math.abs(s.amount - al.amount) < 0.01);
-      if (exact) {
-        openUpiVerifyModal(exact.id, al.utr);
-      } else {
-        openModal("Reconcile Alert", `${fmtMoney(al.amount)} · UTR ${esc(al.utr || "—")}`, `
-          <p class="muted">No active collection session matches ${fmtMoney(al.amount)} exactly. Create a session for the target folio or mark this alert reviewed.</p>
-          <button class="btn full ghost" type="button" data-action="upi-dismiss-alert" data-alert="${esc(al.id)}">Mark Alert Reviewed</button>
-        `);
-      }
-      return;
-    }
-
-    if (act === "upi-dismiss-alert") {
-      const al = S.upiAlerts.find(x => x.id === actEl.dataset.alert);
-      if (al) al.status = "RECONCILED";
-      closeModal();
-      render();
-      toast("Alert marked reconciled");
-      return;
-    }
-
     /* Guests CRUD */
     if (act === "guest-new" || act === "guest-edit") {
       const idx = act === "guest-edit" ? Number(actEl.dataset.idx) : -1;
@@ -7320,7 +7262,6 @@ module.exports = QRCode;
     render: () => render(),
     go: tab => { S.tab = tab; closeModal(); render(); },
     isPaymentTab: () => S.tab === "upi",
-    importLegacyAlerts: () => importLegacyUpiAlerts(),
     launchUpi: uri => {
       if (nativeAction({ type: "openUrl", url: String(uri) })) return true;
       try { window.location.assign(String(uri)); return true; } catch (_) { return false; }
@@ -7332,82 +7273,6 @@ module.exports = QRCode;
         if (!opened) window.location.assign(String(url));
         return true;
       } catch (_) { try { window.location.assign(String(url)); return true; } catch (_) { return false; } }
-    },
-    openNotificationSettings: async () => {
-      if (nativeAction({ type: "openNotificationAccessSettings" })) return true;
-      const plugin = window.Capacitor?.Plugins?.CapacitorPmsStorage;
-      if (plugin && typeof plugin.openNotificationAccessSettings === "function") {
-        try { await plugin.openNotificationAccessSettings(); return true; } catch (_) { return false; }
-      }
-      return false;
-    },
-    hasNotificationFolioPayment: (bookingId, evidenceId, amountPaise, utr) => {
-      const booking = getBooking(bookingId);
-      if (!booking) return false;
-      const payment = (booking.pays || []).find(row => String(row.evidenceId || "") === String(evidenceId));
-      if (!payment) return false;
-      if (payment.source !== "AURELIA_UPI_NOTIFICATION" ||
-          Math.round(Number(payment.a) * 100) !== Number(amountPaise) ||
-          String(payment.r || "").toUpperCase() !== String(utr || "").trim().toUpperCase()) {
-        throw new Error("An existing folio row conflicts with the notification's immutable payment identity.");
-      }
-      if (payment.reversedAt) throw new Error("This notification payment was already reversed.");
-      return true;
-    },
-    applyNotificationFolioPayment: async (bookingId, amountPaise, utr, evidenceId) => {
-      const booking = getBooking(bookingId);
-      if (!booking) throw new Error("The matched guest folio no longer exists.");
-      if (!bookingRateIsVerified(booking)) throw new Error("This legacy folio requires historical rate verification before payment posting.");
-      if (!Number.isSafeInteger(Number(amountPaise)) || Number(amountPaise) <= 0 || !/^[A-Za-z0-9_-]{8,128}$/.test(String(evidenceId || ""))) {
-        throw new Error("The notification payment identity or amount is invalid.");
-      }
-      const amount = Number(amountPaise) / 100;
-      booking.pays = Array.isArray(booking.pays) ? booking.pays : [];
-      const marker = "AURELIA-NOTIFICATION:" + String(evidenceId);
-      const existing = S.bookings.flatMap(row => (row.pays || []).map(payment => ({ booking: row, payment })))
-        .find(item => String(item.payment.evidenceId || "") === String(evidenceId) || item.payment.r === marker);
-      if (existing) {
-        if (String(existing.booking.id) !== String(booking.id) || Math.round(Number(existing.payment.a) * 100) !== Number(amountPaise) ||
-            String(existing.payment.r || "").toUpperCase() !== String(utr || "").trim().toUpperCase()) {
-          throw new Error("This notification is already attached to a different folio, amount or UTR. Manual reconciliation is required.");
-        }
-        if (existing.payment.reversedAt) throw new Error("This notification payment was reversed and cannot be reposted.");
-        return true;
-      }
-      const reference = String(utr || "").trim().toUpperCase();
-      if (!/^[A-Z0-9]{8,30}$/.test(reference)) throw new Error("A valid bank UTR / RRN is required.");
-      if (paymentReferenceExists(reference)) throw new Error("This bank reference already exists in the PMS ledger.");
-      if (amount > bookingDue(booking) + 0.009) throw new Error("The folio balance changed or is now lower than the detected payment.");
-      const beforePays = booking.pays.slice(), beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
-      booking.pays.push({ a: amount, m: "UPI bank credit · operator verified", r: reference, evidenceId: String(evidenceId), at: new Date().toISOString(), source: "AURELIA_UPI_NOTIFICATION", reversedAt: null });
-      S.todayRevenue = beforeRevenue + amount;
-      addAudit("UPI notification payment posted", booking.g + " · Room " + booking.room + " · " + fmtMoney(amount) + " · UTR " + reference);
-      if (!(await persistMutation())) {
-        booking.pays = beforePays; S.todayRevenue = beforeRevenue; S.audit = beforeAudit;
-        throw new Error("The folio payment could not be saved. The verified notification remains pending for safe retry.");
-      }
-      render();
-      return true;
-    },
-    undoNotificationFolioPayment: async (bookingId, evidenceId) => {
-      const booking = getBooking(bookingId);
-      if (!booking) throw new Error("The original folio no longer exists.");
-      const payment = (booking.pays || []).find(row => String(row.evidenceId || "") === String(evidenceId));
-      if (!payment || payment.source !== "AURELIA_UPI_NOTIFICATION") throw new Error("The original notification payment was not found.");
-      if (payment.reversedAt) return true;
-      const amount = Number(payment.a) || 0;
-      if (!(amount > 0)) throw new Error("The original settlement amount is invalid.");
-      const before = JSON.stringify(S);
-      payment.reversedAt = new Date().toISOString();
-      payment.reversedBy = "LOCAL_OPERATOR";
-      payment.reversalReason = "UPI notification folio posting undone; bank transaction unchanged";
-      if (new Date(payment.at || 0).toDateString() === new Date().toDateString()) S.todayRevenue = Math.max(0, (Number(S.todayRevenue) || 0) - amount);
-      addAudit("UPI notification folio posting reversed", booking.g + " · Room " + booking.room + " · " + fmtMoney(amount) + " · Evidence " + evidenceId);
-      if (!(await persistOrRollback(before, "Undo could not be saved. The original folio balance was restored in memory.")) ) {
-        throw new Error("Undo failed; the saved folio posting was preserved.");
-      }
-      render();
-      return true;
     },
     applyFolioPayment: async (session, utr) => {
       const booking = getBooking(session.bookingId);
@@ -7542,29 +7407,6 @@ module.exports = QRCode;
     manualConfirmationRequired: true, notificationEvidenceCanSettle: false,
     qrGeneration: "LOCAL", currency: "INR"
   });
-
-  async function importLegacyUpiAlerts() {
-    if (!window.AureliaUPI || S.legacyAlertsImported || S.legacyAlertsImporting) return;
-    const paymentState = window.AureliaUPI.getState?.();
-    if (!paymentState?.loaded || paymentState?.loading || paymentState?.storageError) return;
-    const alerts = (Array.isArray(S.upiAlerts) ? S.upiAlerts : []).filter(alert => alert && alert.status !== "RECONCILED");
-    if (!alerts.length) { S.legacyAlertsImported = true; return; }
-    S.legacyAlertsImporting = true;
-    try {
-      const results = await Promise.all(alerts.map(alert => {
-        const amountPaise = Math.round(Number(alert.amount) * 100);
-        if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new Error("Legacy UPI alert has an invalid amount.");
-        return window.AureliaUPI.importSignal({
-          id: alert.id, amountPaise, utr: alert.utr || "",
-          source: alert.app || "LEGACY_PMS_ALERT",
-          receivedAt: alert.at || new Date().toISOString(),
-          rawText: "UPI payment received INR " + (amountPaise / 100).toFixed(2) + (alert.utr ? " UTR " + alert.utr : "")
-        });
-      }));
-      if (results.length === alerts.length) { S.legacyAlertsImported = true; await persistMutation(); }
-    } catch (error) { console.warn("Legacy UPI alert import deferred:", error); }
-    finally { S.legacyAlertsImporting = false; }
-  }
 
   /* Boot only after the durable store has been checked and any legacy data migrated. */
   loadState().then(async loaded => {
