@@ -450,6 +450,11 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     for(Throwable current=error;current!=null;current=current.getCause()) {
       if(current instanceof SQLiteFullException) return "STORAGE_FULL";
       if(current instanceof StorageSerializationException) return "PMS_STORAGE_SERIALIZATION_FAILED";
+      String message=current.getMessage();
+      if(message!=null && message.matches("[A-Za-z][A-Za-z0-9_]{2,100}")) {
+        String code=message.toUpperCase(java.util.Locale.US);
+        return code.startsWith("PMS_") ? code : "PMS_"+code;
+      }
     }
     return fallback;
   }

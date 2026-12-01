@@ -39,3 +39,31 @@ test('legacy SQLCipher evidence rows are preserved without destructive migration
   assert.match(repository, /CREATE TABLE(?: IF NOT EXISTS)? aurelia_upi_evidence/);
   assert.doesNotMatch(repository, /DROP TABLE[^\n]*aurelia_upi_evidence/);
 });
+
+
+test('UPI native reads wait for the main SQLCipher migration and domain projection to finish', async () => {
+  const html = await read('index.html');
+  const app = await read('src/aurelia-upi/app.mjs');
+  assert.match(html, /const pmsStorageReady = loadState\(\)\.then/);
+  assert.match(html, /Object\.defineProperty\(window, "AureliaPmsStorageReady"/);
+  assert.match(html, /writable: false/);
+  assert.match(html, /configurable: false/);
+  assert.match(html, /nativeDomainPersistence = await bootstrapNativePmsDomains/);
+  assert.match(app, /globalThis\.AureliaPmsStorageReady/);
+  assert.match(app, /nativeStorageReady = \(await readiness\) === true/);
+  assert.match(app, /if \(repository\.isNative && \(!nativeStorageReady \|\| nativeStorageBlocked\)\) return/);
+  assert.match(app, /await refreshData\(\)/);
+});
+
+test('UPI does not query SQLCipher or start its expiry ticker when PMS migration is blocked', async () => {
+  const app = await read('src/aurelia-upi/app.mjs');
+  assert.match(app, /nativeStorageBlocked = true/);
+  assert.match(app, /Native PMS storage is not ready/);
+  assert.match(app, /if \(nativeStorageBlocked\)[\s\S]*?return;[\s\S]*?await refreshData\(\);[\s\S]*?startTicker\(\);/);
+});
+
+test('UPI storage errors preserve the Capacitor error code for diagnosis without exposing database contents', async () => {
+  const app = await read('src/aurelia-upi/app.mjs');
+  assert.match(app, /error\?\.code/);
+  assert.match(app, /\[" \+ code \+ "\]/);
+});

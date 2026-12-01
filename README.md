@@ -25,6 +25,20 @@ Booking folios, payment history, guest balances, cancellation records and accoun
 
 The Aurelia UPI collection, bank-statement evidence review, FIFO request queue, manual reconciliation, refund register and local QR implementation are documented in [docs/AURELIA_UPI.md](docs/AURELIA_UPI.md). The Aurelia PMS shell uses Overview, Chambers, Stays, Dining, Vault and Aurelia UPI as primary navigation. The supplied HTML is used as the visual reference; its static demo data and simulated payment confirmation are not used as production settlement logic.
 
+## Stable Android debug signing
+
+The Android debug-APK workflow can use the established Aurelia debug keystore through the GitHub Actions repository secret `AURELIA_DEBUG_KEYSTORE_BASE64`. From the Termux environment that holds `~/.android/debug.keystore`, configure it without committing or printing the private key:
+
+```bash
+base64 "$HOME/.android/debug.keystore" | tr -d '\n' | gh secret set AURELIA_DEBUG_KEYSTORE_BASE64
+```
+
+The workflow validates the keystore's SHA-256 certificate fingerprint before building. A mismatch fails the build instead of silently changing the app signing identity. If the secret is absent, GitHub Actions uses its runner-generated debug key and emits a warning; that APK cannot update an installation signed by the established key. This is debug signing only, not the production Play Store signing identity.
+
+## Room-wise operational report export
+
+Settings includes a local **Export Room-wise Report** workflow. Operators select an inclusive report date range and either all rooms or one room, preview the result, and use Android/browser Print → Save as PDF. The report centers the configured property name, logo, address and contact details, then lists room-by-room stay records, guest contact, occupancy dates, booked nightly-rate snapshots, additional folio charges, discounts, payment methods/references, paid amounts and balances. A booking is included when any occupied night overlaps the selected range, and its full folio is shown rather than prorated to the selected dates. Historical-rate-unverified folios are visibly flagged and excluded from calculated folio totals; the current room tariff is never substituted. Government ID numbers and guest photos are excluded from this operational export. This report is separate from the encrypted full-database backup and is not a tax invoice.
+
 ## Frontend, interface system and runtime contract
 
 The maintained frontend is the complete, data-driven [index.html](index.html) application. Its existing renderers, application state, persistence adapters, booking lifecycle, folios, dining/POS and Aurelia UPI workflows are the source of truth. Do not replace this application with a static mockup or add hard-coded sample properties, guests, reservations, occupancy, revenue, balances or payment outcomes.
@@ -160,7 +174,7 @@ The following product decisions define the intended authentication, local-operat
 - This auth-per-use CryptoObject combination requires Android 11 (API 30) or later. Unsupported Android versions and devices without a secure screen lock fail closed rather than falling back to an app-managed secret.
 - The DEK is held only in native process memory after authentication. The SQLCipher repository closes on bridge/activity destruction, but the process-scoped DEK remains available across ordinary activity recreation; process death clears it and requires a new Android authentication. Explicit `lockDatabase()` clears it sooner.
 - Existing legacy PIN/recovery envelopes or an existing SQLCipher database without the v2 device-auth envelope are detected and are not overwritten. They remain a migration/recovery gate; the new key is never silently substituted for an existing database key.
-- The live native workspace is stored as a versioned `workspace/current` entity in SQLCipher. First migration stores the exact source snapshot and SHA-256 in the native legacy-backup and migration-snapshot tables, writes the canonical workspace, verifies read-back and SQLite/SQLCipher integrity, and promotes authority in one transaction. The browser source is retained; it is not deleted after migration.
+- The live native workspace is stored as a versioned `workspace/current` entity in SQLCipher. First migration stores the exact source snapshot and SHA-256 in the native legacy-backup and migration-snapshot tables, writes the canonical workspace, verifies read-back and SQLite/SQLCipher integrity, and promotes authority in one transaction. The browser source is retained; it is not deleted after migration. If the SQLCipher repository already contains UPI session, evidence, payment, refund or audit entities from an earlier app version, workspace migration preserves those rows and only rejects a pre-existing workspace entity; it does not require the entire entity table to be empty.
 - After canonical cutover, all PMS saves go to SQLCipher with optimistic version checks and exact read-back verification. Browser storage fallback is disabled. If the native workspace disappears after a previous cutover, the app blocks automatic re-import from a potentially stale browser copy.
 
 ### User-selected backup storage (Android SAF)

@@ -108,3 +108,41 @@ test('native invoice printing creates at most one Android print job per WebView 
   assert.match(patch, /inJustDecodeBounds = true/);
   assert.match(patch, /decodeOptions\.inSampleSize = sampleSize/);
 });
+
+test('native SQLCipher save guard preserves the actionable migration failure instead of overwriting it with a generic banner', async () => {
+  const html = await read('index.html');
+  const start = html.indexOf('function saveState');
+  const end = html.indexOf('const serialized = JSON.stringify(S);', start);
+  assert.ok(start >= 0 && end > start, 'save guard is present');
+  const guard = html.slice(start, end);
+  assert.match(guard, /NATIVE_STORAGE_BLOCKED_MESSAGE/);
+  assert.match(guard, /if \(!persistenceMessage \|\| persistenceMessage === NATIVE_STORAGE_BLOCKED_MESSAGE\)/);
+});
+
+test('native SQLCipher plugin exposes only allowlisted internal failure codes, never raw exception messages', async () => {
+  const plugin = await read('android/templates/CapacitorPmsStoragePlugin.java');
+  assert.match(plugin, /message\.matches\("\[A-Za-z\]\[A-Za-z0-9_\]\{2,100\}"\)/);
+  assert.match(plugin, /toUpperCase\(java\.util\.Locale\.US\)/);
+  assert.match(plugin, /return code\.startsWith\("PMS_"\)\s*\? code : "PMS_"\s*\+code/);
+});
+
+test('native workspace boot diagnostics include stable plugin error codes without exposing raw database data', async () => {
+  const html = await read('index.html');
+  assert.match(html, /function describeNativeError\(error, fallback\)/);
+  assert.match(html, /error\?\.code/);
+  assert.match(html, /describeNativeError\(migrationError/);
+  assert.match(html, /describeNativeError\(bootstrapError/);
+});
+
+test('copy-first workspace migration preserves pre-existing native UPI entities instead of requiring an empty entity table', async () => {
+  const repository = await read('android/templates/LocalPmsRepository.java');
+  const migrationStart = repository.indexOf('synchronized JSONObject migrateWorkspace');
+  const migrationEnd = repository.indexOf('private static void verifyOptionalMigrationSource', migrationStart);
+  assert.ok(migrationStart >= 0 && migrationEnd > migrationStart, 'workspace migration method is present');
+  const migration = repository.slice(migrationStart, migrationEnd);
+  assert.match(migration, /SELECT COUNT\(\*\) FROM pms_entities WHERE entity_type='workspace'/);
+  assert.doesNotMatch(migration, /SELECT COUNT\(\*\) FROM pms_entities["']/);
+  assert.match(migration, /native_workspace_entity_already_exists/);
+  assert.doesNotMatch(migration, /DELETE FROM pms_entities|DROP TABLE pms_entities/);
+  assert.ok(migration.includes('insertOrThrow("pms_entities", null, workspace)'));
+});

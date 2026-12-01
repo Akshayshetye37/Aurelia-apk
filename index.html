@@ -489,6 +489,43 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
 .item-main strong { display: block; font-weight: 600; font-size: 14px; color: var(--text); }
 .item-main small { display: block; color: var(--text-muted); font-size: 12.5px; margin-top: 1px; }
 
+.hk-room-item { align-items: center; }
+.hk-room-item .item-main { flex: 1 1 180px; min-width: 150px; }
+.hk-room-actions { display: flex; flex: 0 1 auto; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 7px; min-width: 0; }
+.room-register-paper { color: #20352b; background: #fff; padding: 28px; font: 13px/1.45 Arial, sans-serif; }
+.room-register-header { text-align: center; border-bottom: 2px solid #c9a75c; padding-bottom: 16px; margin-bottom: 18px; }
+.room-register-header h2 { color: #153b2c; font: 700 25px/1.2 Georgia, serif; margin: 7px 0 4px; }
+.room-register-header p { margin: 2px 0; color: #53665c; }
+.room-register-logo { display: block; max-width: 112px; max-height: 72px; object-fit: contain; margin: 0 auto 8px; }
+.room-register-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: #53665c; margin: 14px 0; }
+.room-register-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0 20px; }
+.room-register-summary > div { border: 1px solid #dce4de; border-radius: 8px; padding: 9px; }
+.room-register-summary strong { display: block; color: #153b2c; font-size: 16px; }
+.room-register-summary span { color: #607168; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+.room-register-room { border: 1px solid #d8e1da; border-radius: 10px; margin: 14px 0; padding: 13px; break-inside: auto; }
+.room-register-room h3 { color: #153b2c; font: 700 18px Georgia, serif; margin-bottom: 3px; }
+.room-register-room > p { color: #607168; margin: 0 0 10px; font-size: 11px; }
+.room-register-stay { border-top: 1px solid #e2e8e3; padding-top: 10px; margin-top: 10px; }
+.room-register-stay h4 { color: #153b2c; font: 700 14px Arial, sans-serif; margin: 0 0 5px; }
+.room-register-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 14px; margin: 7px 0; }
+.room-register-lines { width: 100%; border-collapse: collapse; margin-top: 7px; font-size: 11px; }
+.room-register-lines th, .room-register-lines td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #e6ebe7; }
+.room-register-lines th:last-child, .room-register-lines td:last-child { text-align: right; white-space: nowrap; }
+.room-register-lines thead { display: table-header-group; }
+.room-register-note { color: #7a5b1e; background: #fff8e8; border: 1px solid #ead9ae; border-radius: 7px; padding: 8px; margin-top: 8px; }
+.room-register-total { margin: 8px 0 0 auto; max-width: 300px; }
+.room-register-total div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+@media (max-width: 640px) {
+  .hk-room-item { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-items: start; }
+  .hk-room-item .item-main { min-width: 0; width: 100%; }
+  .hk-room-actions { width: 100%; justify-content: flex-start; gap: 6px; }
+  .hk-room-actions .tag { margin-right: 2px; }
+  .hk-room-actions .btn { white-space: normal; }
+  .room-register-paper { padding: 14px; }
+  .room-register-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .room-register-grid { grid-template-columns: 1fr; }
+}
+
 /* Room Grid */
 .room-card {
   cursor: pointer;
@@ -848,6 +885,15 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
   letter-spacing: .01em;
 }
 .mobile-new-booking svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; }
+body[data-active-tab="upi"] .mobile-new-booking,
+body[data-active-tab="dining"] .mobile-new-booking,
+body[data-active-tab="guests"] .mobile-new-booking,
+body[data-active-tab="hk"] .mobile-new-booking,
+body[data-active-tab="inv"] .mobile-new-booking,
+body[data-active-tab="exp"] .mobile-new-booking,
+body[data-active-tab="rep"] .mobile-new-booking,
+body[data-active-tab="aud"] .mobile-new-booking,
+body[data-active-tab="set"] .mobile-new-booking { display: none !important; }
 .mobile-dock {
   display: none;
   position: fixed;
@@ -2654,6 +2700,14 @@ module.exports = QRCode;
   let nativeDomainPersistence = null;
   let nativeDomainSyncPending = false;
   let nativeDomainBootstrapFailed = false;
+  const NATIVE_STORAGE_BLOCKED_MESSAGE = "NATIVE_SQLCIPHER — PMS writes are blocked until the encrypted native workspace has been migrated and verified.";
+  const NATIVE_DOMAIN_BLOCKED_MESSAGE = "NATIVE_SQLCIPHER DOMAIN PROJECTION — PMS writes are blocked because canonical domain records could not be verified.";
+
+  function describeNativeError(error, fallback) {
+    const message = String(error?.message || fallback).slice(0, 160);
+    const code = typeof error?.code === "string" && /^[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "";
+    return code ? message + " [" + code + "]" : message;
+  }
 
   function setPersistenceState(state, message) {
     persistenceState = state;
@@ -2979,7 +3033,7 @@ module.exports = QRCode;
       if (nativeStatus === "loaded") return true;
     } catch (nativeError) {
       persistenceLoadBlocked = true;
-      setPersistenceState("unavailable", "NATIVE_SQLCIPHER — encrypted PMS storage could not be unlocked or verified. Existing browser records were not modified. " + String(nativeError.message || "Native storage unavailable").slice(0, 160));
+      setPersistenceState("unavailable", "NATIVE_SQLCIPHER — encrypted PMS storage could not be unlocked or verified. Existing browser records were not modified. " + describeNativeError(nativeError, "Native storage unavailable"));
       return false;
     }
     const legacy = readLegacyStorage();
@@ -3119,11 +3173,15 @@ module.exports = QRCode;
 
   function saveState(forceAfterValidatedRestore = false) {
     if (nativeStorageRequired && !nativeStorageActive) {
-      setPersistenceState("unavailable", "NATIVE_SQLCIPHER — PMS writes are blocked until the encrypted native workspace has been migrated and verified.");
+      if (!persistenceMessage || persistenceMessage === NATIVE_STORAGE_BLOCKED_MESSAGE) {
+        setPersistenceState("unavailable", NATIVE_STORAGE_BLOCKED_MESSAGE);
+      }
       return Promise.resolve(false);
     }
     if (nativeDomainBootstrapFailed) {
-      setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION — PMS writes are blocked because canonical domain records could not be verified.");
+      if (!persistenceMessage || persistenceMessage === NATIVE_DOMAIN_BLOCKED_MESSAGE) {
+        setPersistenceState("unavailable", NATIVE_DOMAIN_BLOCKED_MESSAGE);
+      }
       return Promise.resolve(false);
     }
     if (persistenceLoadBlocked && !forceAfterValidatedRestore) {
@@ -4215,12 +4273,12 @@ module.exports = QRCode;
           </div>
           <div class="list-rows">
             ${nonOcc.map(r => `
-              <div class="list-item" style="flex-wrap:wrap">
+              <div class="list-item hk-room-item">
                 <div class="item-main">
                   <strong>Room ${esc(r.n)} · ${esc(r.t)}</strong>
                   <small>${fmtMoney(r.r)} / night</small>
                 </div>
-                <div class="row-wrap">
+                <div class="row-wrap hk-room-actions">
                   <span class="tag ${esc(r.s)}">${{ ready: "Ready", clean: "Cleaning", out: "Out of Service" }[r.s]}</span>
                   ${r.s === "ready"
                     ? `<button class="btn xs ghost" type="button" data-action="hk-status" data-room="${esc(r.n)}" data-status="clean">Mark Cleaning</button>`
@@ -4511,6 +4569,11 @@ module.exports = QRCode;
               </div>
               </div>
             </div>
+            <div class="card">
+              <h3 style="font-size:22px;margin-bottom:6px">Operational Data Export</h3>
+              <p class="dim" style="margin-bottom:12px">Create a property-branded, room-wise stay and folio report for a selected date range. Preview it and print or save as PDF.</p>
+              <button class="btn sm" type="button" data-action="room-register-export">Export Room-wise Report</button>
+            </div>
           </div>
           <div class="card" style="grid-column:1/-1">
             <div class="row" style="margin-bottom:10px;flex-wrap:wrap"><div><h3 style="font-size:22px">Operations &amp; Administration</h3><div class="dim">All secondary PMS functions remain one tap away.</div></div></div>
@@ -4663,6 +4726,7 @@ module.exports = QRCode;
     // Render never blocks the UI on a write; callers that commit business mutations
     // must await persistMutation() before showing a success state.
     saveState();
+    document.body.dataset.activeTab = S.tab;
     renderNav();
     const viewFn = VIEWS[S.tab] || VIEWS.home;
     const mainView = document.getElementById("main-view");
@@ -6790,6 +6854,8 @@ module.exports = QRCode;
       return;
     }
 
+    if (act === "room-register-export") { openRoomRegisterExportModal(); return; }
+    if (act === "room-register-generate") { generateRoomRegisterExport().catch(error => toast(error?.message || "Room-wise report could not be generated.")); return; }
     if (act === "backup-download") { downloadVerifiedBackup(); return; }
     if (act === "backup-device") { createNativeDeviceBackup(); return; }
     if (act === "backup-folder") { chooseNativeBackupFolder(); return; }
@@ -7157,6 +7223,88 @@ module.exports = QRCode;
     const digest = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
   }
+  function openRoomRegisterExportModal() {
+    const roomOptions = ['<option value="all">All rooms</option>'].concat(
+      S.rooms.map(room => '<option value="' + esc(room.n) + '">Room ' + esc(room.n) + ' · ' + esc(room.t) + '</option>')
+    ).join("");
+    const form = '<div class="stack"><div class="grid g2">' +
+      '<label class="fld"><span>From date</span><input id="rr-from" type="date" value="' + esc(ymd(-29)) + '" required></label>' +
+      '<label class="fld"><span>To date</span><input id="rr-to" type="date" value="' + esc(ymd(0)) + '" required></label></div>' +
+      '<label class="fld"><span>Room selection</span><select id="rr-room">' + roomOptions + '</select></label>' +
+      '<div class="checkout-note">Includes guest and stay details, room-rate snapshots, folio charges, discounts, recorded payments and balances. Government ID numbers and guest photos are excluded from this operational report.</div>' +
+      '<button class="btn full" type="button" data-action="room-register-generate">Generate Report Preview</button></div>';
+    openModal("Export Room-wise Operational Report", "Property-branded report · selected date range · local PDF export", form);
+  }
+
+  function renderRoomRegisterHtml(report) {
+    const property = report.property;
+    const statusLabel = value => ({ res: "Reserved", in: "In house", done: "Checked out", ready: "Ready", clean: "Cleaning", out: "Out of service" }[value] || value || "—");
+    const stayMarkup = stay => {
+      const charges = stay.charges.map(item => '<tr><td>Additional charge · ' + esc(item.label) + '</td><td>1</td><td>' + fmtMoney(item.amount) + '</td></tr>').join("");
+      const payments = stay.payments.map(item => '<tr><td>Payment · ' + esc(item.method) + (item.reference ? ' · ' + esc(item.reference) : '') + (item.at ? ' · ' + esc(fmtDateTime(item.at)) : '') + (item.reversed ? ' · Reversed' : '') + '</td><td>—</td><td>' + (item.reversed ? '−' : '') + fmtMoney(item.amount) + '</td></tr>').join("");
+      const occupants = stay.occupants.length ? stay.occupants.map(item => esc(item.name) + (item.relation ? ' (' + esc(item.relation) + ')' : '')).join(", ") : "—";
+      const rate = stay.rateVerified ? fmtMoney(stay.nightlyRate) + " / night" : "Historical rate unverified";
+      const totalMarkup = stay.rateVerified
+        ? '<div class="room-register-total"><div><span>Room + charges − discount</span><strong>' + fmtMoney(stay.total) + '</strong></div><div><span>Payments received</span><strong>' + fmtMoney(stay.paid) + '</strong></div><div><span>Balance due</span><strong>' + fmtMoney(stay.balance) + '</strong></div></div>'
+        : '<div class="room-register-note">Financial total withheld because the original negotiated nightly rate has not been verified. Current room tariff was not substituted.</div>';
+      const rateNote = stay.rateVerified && stay.rateSourceNote
+        ? '<p class="dim">Historical rate verified ' + esc(stay.rateVerifiedAt ? fmtDateTime(stay.rateVerifiedAt) : '') + ' · ' + esc(stay.rateVerifiedBy || 'Operator') + ' · Source: ' + esc(stay.rateSourceNote) + '</p>' : "";
+      return '<article class="room-register-stay"><h4>' + esc(stay.guestName) + ' · Booking #' + esc(stay.bookingId) + '</h4>' +
+        '<div class="room-register-grid"><div><strong>Stay:</strong> ' + esc(fmtDate(stay.checkInDay)) + ' → ' + esc(fmtDate(stay.checkOutDay)) + ' (' + stay.nights + ' nights)</div>' +
+        '<div><strong>Status:</strong> ' + esc(statusLabel(stay.status)) + '</div>' +
+        '<div><strong>Contact:</strong> ' + esc(stay.guestPhone || '—') + '</div><div><strong>Email:</strong> ' + esc(stay.guestEmail || '—') + '</div>' +
+        '<div><strong>Actual check-in:</strong> ' + esc(stay.checkInAt ? fmtDateTime(stay.checkInAt) : '—') + '</div>' +
+        '<div><strong>Actual check-out:</strong> ' + esc(stay.checkOutAt ? fmtDateTime(stay.checkOutAt) : '—') + '</div>' +
+        '<div><strong>Nightly rate:</strong> ' + esc(rate) + '</div><div><strong>Invoice:</strong> ' + esc(stay.invoice || 'Not generated') + '</div>' +
+        '<div><strong>Additional occupants:</strong> ' + occupants + '</div></div>' +
+        '<table class="room-register-lines"><thead><tr><th>Folio item / payment reference</th><th>Qty</th><th>Amount</th></tr></thead><tbody>' +
+        (stay.rateVerified ? '<tr><td>Room accommodation · ' + esc(rate) + '</td><td>' + stay.nights + '</td><td>' + fmtMoney(stay.roomSubtotal) + '</td></tr>' : '<tr><td>Room accommodation · rate unverified</td><td>' + stay.nights + '</td><td>Not calculated</td></tr>') +
+        charges + (stay.discount ? '<tr><td>Discount</td><td>—</td><td>−' + fmtMoney(stay.discount) + '</td></tr>' : '') + payments +
+        '</tbody></table>' + totalMarkup + rateNote +
+        (stay.extensions.length ? '<p class="dim">Stay extensions: ' + stay.extensions.map(item => esc(item.from) + ' → ' + esc(item.to) + ' (' + item.nights + ' nights, ' + fmtMoney(item.added) + ')').join(" · ") + '</p>' : '') +
+        '</article>';
+    };
+    const roomMarkup = report.rooms.map(room => '<section class="room-register-room"><h3>Room ' + esc(room.roomNumber) + ' · ' + esc(room.roomType) + '</h3><p>Current housekeeping status: ' + esc(statusLabel(room.currentStatus)) + ' · ' + room.stays.length + ' stay record(s) in selected range</p>' +
+      (room.stays.length ? room.stays.map(stayMarkup).join("") : '<p>No stay records overlap the selected date range.</p>') + '</section>').join("");
+    return '<div class="room-register-paper print-area">' +
+      '<header class="room-register-header">' + (property.logoDataUrl ? '<img class="room-register-logo" src="' + esc(property.logoDataUrl) + '" alt="Property logo">' : '') +
+      '<h2>' + esc(property.name) + '</h2>' + (property.address ? '<p>' + esc(property.address) + '</p>' : '') +
+      '<p>' + [property.phone, property.email, property.taxId ? 'GSTIN ' + property.taxId : ''].filter(Boolean).map(esc).join(' · ') + '</p>' +
+      '<strong>ROOM-WISE OPERATIONAL &amp; FOLIO REGISTER</strong></header>' +
+      '<div class="room-register-meta"><span><strong>Report period:</strong> ' + esc(ymd(report.fromDay)) + ' to ' + esc(ymd(report.toDay)) + '</span><span><strong>Generated:</strong> ' + esc(fmtDateTime(report.generatedAt)) + '</span></div>' +
+      '<div class="room-register-summary"><div><span>Rooms</span><strong>' + report.roomCount + '</strong></div><div><span>Stay records</span><strong>' + report.stayCount + '</strong></div><div><span>Verified folio value</span><strong>' + fmtMoney(report.verifiedRoomRevenue) + '</strong></div><div><span>Payments recorded</span><strong>' + fmtMoney(report.recordedPaymentsReceived) + '</strong></div><div><span>Verified balance due</span><strong>' + fmtMoney(report.verifiedBalanceDue) + '</strong></div><div><span>Unverified rates</span><strong>' + report.unverifiedRateCount + '</strong></div></div>' +
+      '<p class="dim">Each folio is shown at its full booking value when any occupied night overlaps the selected report period; folios are not prorated to the selected dates. Verified-rate folio value and balances exclude bookings whose historical room rate is unverified. Payments are shown as recorded; reversed entries are identified. This is an operational report, not a tax invoice.</p>' +
+      roomMarkup + '<footer style="border-top:1px solid #dce4de;margin-top:18px;padding-top:10px;text-align:center;color:#607168;font-size:10px">Confidential property operations record · ' + esc(property.name) + '</footer></div>';
+  }
+
+  async function generateRoomRegisterExport() {
+    const fromValue = String(document.getElementById("rr-from")?.value || "");
+    const toValue = String(document.getElementById("rr-to")?.value || "");
+    const roomId = String(document.getElementById("rr-room")?.value || "all");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fromValue) || !/^\d{4}-\d{2}-\d{2}$/.test(toValue)) {
+      toast("Select valid start and end dates for the report.");
+      return;
+    }
+    const fromDay = offsetFromYmd(fromValue), toDay = offsetFromYmd(toValue);
+    if (fromDay > toDay || ymd(fromDay) !== fromValue || ymd(toDay) !== toValue) {
+      toast("The report start date must be on or before its end date.");
+      return;
+    }
+    const { buildRoomRegisterReport } = await import("./src/reports/room-register.mjs");
+    const report = buildRoomRegisterReport({
+      bookings: S.bookings, rooms: S.rooms, guests: S.guests,
+      fromDay, toDay, roomId,
+      property: {
+        name: S.settings.name, address: S.settings.addr, phone: S.settings.phone,
+        email: S.settings.email, taxId: S.settings.tax, logoDataUrl: S.settings.logoDataUrl
+      }
+    });
+    if (!report.roomCount) { toast("The selected room could not be found."); return; }
+    openModal("Room-wise Operational Report", ymd(fromDay) + " to " + ymd(toDay) + " · " + report.stayCount + " stay record(s)",
+      renderRoomRegisterHtml(report) +
+      '<div class="row-wrap no-print" style="margin-top:14px"><button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button><button class="btn sm ghost" type="button" data-action="close-modal">Close</button></div>');
+  }
+
   async function downloadVerifiedBackup() {
     toast("Portable browser backup is disabled. Use the encrypted native backup folder in the installed Android app.");
   }
@@ -7400,15 +7548,15 @@ module.exports = QRCode;
     qrGeneration: "LOCAL", currency: "INR"
   });
 
-  /* Boot only after the durable store has been checked and any legacy data migrated. */
-  loadState().then(async loaded => {
+  /* Publish storage readiness before the UPI module is loaded. */
+  const pmsStorageReady = loadState().then(async loaded => {
     if (!loaded) return loaded;
     if (nativeStorageMigrationPending) {
       try { await migrateNativeWorkspace(); }
       catch (migrationError) {
         persistenceLoadBlocked = true;
         nativeStorageActive = false;
-        setPersistenceState("unavailable", "NATIVE_SQLCIPHER MIGRATION BLOCKED — original browser records were retained and no canonical cutover was accepted. " + String(migrationError.message || "Migration verification failed").slice(0, 160));
+        setPersistenceState("unavailable", "NATIVE_SQLCIPHER MIGRATION BLOCKED — original browser records were retained and no canonical cutover was accepted. " + describeNativeError(migrationError, "Migration verification failed"));
         return false;
       }
     }
@@ -7421,12 +7569,21 @@ module.exports = QRCode;
       } catch (bootstrapError) {
         persistenceLoadBlocked = true;
         nativeDomainBootstrapFailed = true;
-        setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION BLOCKED — the workspace remains in SQLCipher, but domain/outbox verification failed. No browser fallback or domain read cutover was accepted. " + String(bootstrapError.message || "Domain bootstrap failed").slice(0, 160));
+        setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION BLOCKED — the workspace remains in SQLCipher, but domain/outbox verification failed. No browser fallback or domain read cutover was accepted. " + describeNativeError(bootstrapError, "Domain bootstrap failed"));
         return false;
       }
     }
     return true;
-  }).finally(async () => {
+  }).catch(bootError => {
+    persistenceLoadBlocked = true;
+    const reason = describeNativeError(bootError, "PMS storage initialization failed");
+    setPersistenceState("unavailable", "NATIVE_SQLCIPHER BOOT FAILED — existing records were not modified. " + reason);
+    return false;
+  });
+  Object.defineProperty(window, "AureliaPmsStorageReady", {
+    value: pmsStorageReady, writable: false, configurable: false, enumerable: false
+  });
+  pmsStorageReady.finally(async () => {
     S.deviceBackup = S.deviceBackup && typeof S.deviceBackup === "object" ? S.deviceBackup : { folder: false, verified: false, last: null };
     S.deviceBackup.driveFull = !!S.deviceBackup.driveFull;
     S.deviceBackup.textOnlyMode = !!S.deviceBackup.driveFull;

@@ -37,6 +37,8 @@ let ticker = null;
 let domObserver = null;
 const actionLocks = new Set();
 let collectionInFlight = false;
+let nativeStorageReady = !repository.isNative;
+let nativeStorageBlocked = false;
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -97,6 +99,8 @@ function audit(action, detail) {
 
 async function refreshData() {
   if (state.loading) return;
+  if (repository.isNative && (!nativeStorageReady || nativeStorageBlocked)) return;
+  const previousStorageError = state.storageError;
   state.loading = true;
   try {
     const [sessions, evidence, payments, refunds, auditRows] = await Promise.all([
@@ -131,11 +135,14 @@ async function refreshData() {
     state.lastRefresh = new Date().toISOString();
     state.storageError = "";
   } catch (error) {
-    state.storageError = error?.message || "Encrypted Aurelia UPI storage is locked or unavailable.";
+    const message = String(error?.message || "Encrypted Aurelia UPI storage is locked or unavailable.").slice(0, 180);
+    const code = typeof error?.code === "string" && /^[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "";
+    state.storageError = code ? message + " [" + code + "]" : message;
   } finally {
     state.loading = false;
     state.loaded = true;
     state.mode = repository.isNative ? "NATIVE" : "PREVIEW";
+    if (state.storageError !== previousStorageError) rerender();
   }
 }
 
@@ -849,13 +856,17 @@ function render(ctx) {
 function renderView() {
   const mode = repository.isNative ? "Encrypted device" : "Preview only";
   let body;
-  switch (state.view) {
-    case "collect": body = renderCollect(); break;
-    case "activity": body = renderActivity(); break;
-    case "review": body = renderReview(); break;
-    case "refunds": body = renderRefundsWithForm(); break;
-    case "controls": body = renderControls(); break;
-    default: body = renderOverview();
+  if (repository.isNative && (nativeStorageBlocked || state.storageError)) {
+    body = '<section class="au-panel"><div class="au-empty"><strong>Encrypted payment storage is unavailable</strong><p>Collection, reconciliation, refunds and payment writes are disabled until native PMS storage passes its SQLCipher checks. Existing payment records have not been replaced with preview data.</p></div></section>';
+  } else {
+    switch (state.view) {
+      case "collect": body = renderCollect(); break;
+      case "activity": body = renderActivity(); break;
+      case "review": body = renderReview(); break;
+      case "refunds": body = renderRefundsWithForm(); break;
+      case "controls": body = renderControls(); break;
+      default: body = renderOverview();
+    }
   }
   return '<div class="au-shell"><header class="au-header"><div class="au-brand"><span class="au-monogram">A</span><div><span class="au-kicker">AURELIA PAYMENT DESK</span><h2>Aurelia UPI</h2></div></div><div class="au-header-right"><span class="au-mode">' + esc(mode) + '</span><span class="au-rail">DIRECT · INR</span></div></header>' + renderTabs() +
     (state.storageError ? '<div class="au-storage-warning" role="status">' + esc(state.storageError) + '</div>' : "") + body + '</div>';
@@ -1114,7 +1125,7 @@ function renderSessionQr(session) {
     '<button class="au-secondary" type="button" data-upi-action="copy-link" data-id="' + esc(session.id) + '">Copy payment link</button></div>';
 }
 
-function initialize() {
+async function initialize() {
   if (typeof document === "undefined") return;
   document.addEventListener("click", onActionClick);
   document.addEventListener("submit", onSubmit);
@@ -1132,6 +1143,24 @@ function initialize() {
     }
   });
   domObserver.observe(document.documentElement, { childList: true, subtree: true });
+  if (repository.isNative) {
+    const readiness = globalThis.AureliaPmsStorageReady;
+    if (!readiness || typeof readiness.then !== "function") {
+      nativeStorageBlocked = true;
+    } else {
+      try { nativeStorageReady = (await readiness) === true; }
+      catch (_) { nativeStorageReady = false; }
+      nativeStorageBlocked = !nativeStorageReady;
+    }
+    if (nativeStorageBlocked) {
+      state.mode = "NATIVE";
+      state.loaded = true;
+      state.storageError = "Native PMS storage is not ready. Complete SQLCipher unlock, migration and domain verification before using Aurelia UPI.";
+      rerender();
+      return;
+    }
+  }
+  await refreshData();
   startTicker();
 }
 
