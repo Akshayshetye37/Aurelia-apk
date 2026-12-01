@@ -298,8 +298,14 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
         throw new IllegalStateException("different_workspace_migration_in_progress");
       }
       verifyOptionalMigrationSource(db, migrationId, sourceKey, sourceRawJson, sourceDigest);
-      try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM pms_entities", null)) {
-        if (!c.moveToFirst() || c.getLong(0) != 0L) throw new IllegalStateException("native_repository_not_empty");
+      // UPI sessions, evidence, payments, refunds and audit rows may already exist
+      // in this SQLCipher repository from versions that predate the main workspace.
+      // Preserve them: only a pre-existing workspace entity conflicts with this cutover.
+      try (Cursor c = db.rawQuery(
+          "SELECT COUNT(*) FROM pms_entities WHERE entity_type='workspace'", null)) {
+        if (!c.moveToFirst() || c.getLong(0) != 0L) {
+          throw new IllegalStateException("native_workspace_entity_already_exists");
+        }
       }
       long now = System.currentTimeMillis();
       ContentValues backup = new ContentValues();
