@@ -7580,7 +7580,9 @@ module.exports = QRCode;
     setPersistenceState("unavailable", "NATIVE_SQLCIPHER BOOT FAILED — existing records were not modified. " + reason);
     return false;
   });
-  window.AureliaPmsStorageReady = pmsStorageReady;
+  Object.defineProperty(window, "AureliaPmsStorageReady", {
+    value: pmsStorageReady, writable: false, configurable: false, enumerable: false
+  });
   pmsStorageReady.finally(async () => {
     S.deviceBackup = S.deviceBackup && typeof S.deviceBackup === "object" ? S.deviceBackup : { folder: false, verified: false, last: null };
     S.deviceBackup.driveFull = !!S.deviceBackup.driveFull;
