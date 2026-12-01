@@ -521,6 +521,34 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
   .hk-room-actions { width: 100%; justify-content: flex-start; gap: 6px; }
   .hk-room-actions .tag { margin-right: 2px; }
   .hk-room-actions .btn { white-space: normal; }
+  .list-item.hk-room-item {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 9px !important;
+  }
+  .list-item.hk-room-item > .item-main {
+    flex: none !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .list-item.hk-room-item > .hk-room-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100% !important;
+    justify-content: stretch !important;
+    align-items: center;
+  }
+  .list-item.hk-room-item > .hk-room-actions > .tag {
+    grid-column: 1 / -1;
+    width: max-content;
+    max-width: 100%;
+  }
+  .list-item.hk-room-item > .hk-room-actions > .btn {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 42px;
+  }
   .room-register-paper { padding: 14px; }
   .room-register-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .room-register-grid { grid-template-columns: 1fr; }
@@ -3458,9 +3486,9 @@ module.exports = QRCode;
       const clone = target.cloneNode(true);
       clone.classList.add("print-target");
       const styles = [...document.styleSheets].map(sheet => {
-        try { return [...sheet.cssRules].map(rule => rule.cssText).join("\\n"); }
+        try { return [...sheet.cssRules].map(rule => rule.cssText).join("\n"); }
         catch (_) { return ""; }
-      }).filter(Boolean).join("\\n");
+      }).filter(Boolean).join("\n");
       const pageRule = paperWidthMm
         ? "@page{size:" + paperWidthMm + "mm 600mm;margin:0}html,body{width:" + paperWidthMm +
           "mm;margin:0;padding:0;background:#fff}.thermal-paper{width:" + paperWidthMm +
@@ -3468,7 +3496,7 @@ module.exports = QRCode;
         : "@page{size:A4;margin:10mm}html,body{width:100%;margin:0;padding:0;background:#fff}";
       const printHtml = "<!doctype html><html><head><meta charset='utf-8'>" +
         "<meta name='viewport' content='width=device-width,initial-scale=1'><style>" +
-        styles + "\\n" + pageRule +
+        styles + "\n" + pageRule +
         "</style></head><body class='printing-document'>" + clone.outerHTML + "</body></html>";
       const requestId = "aurelia-print-" + Date.now() + "-" + (++nativePrintSequence);
       const timer = setTimeout(() => {
@@ -5093,7 +5121,7 @@ module.exports = QRCode;
       </div>
 
       ${!rateVerified
-        ? `<div class="card card-tight" style="margin-bottom:12px;border:1px solid var(--gold)"><strong>Historical room rate needs verification</strong><p class="muted">The original negotiated nightly rate is missing. Today's room rate will not be substituted. Payment posting, invoices and checkout remain blocked until you verify the original booking rate.</p><button class="btn full emerald" type="button" data-action="legacy-rate-review" data-id="${esc(b.id)}">Verify Historical Rate</button></div>`
+        ? `<div class="card card-tight" style="margin-bottom:12px;border:1px solid var(--gold)"><strong>Historical room rate needs verification</strong><p class="muted">The original booking rate is missing. Aurelia automatically recovers it from the configured room tariff when available. Manual verification is required only when the room tariff is unavailable.</p><button class="btn full emerald" type="button" data-action="legacy-rate-review" data-id="${esc(b.id)}">Verify Historical Rate</button></div>`
         : due > 0
           ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${esc(b.id)}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${esc(b.id)}">Cash / Bank transfer</button></div>`
           : `<div class="tag ready" style="margin-bottom:12px">PAID IN FULL</div>`}
