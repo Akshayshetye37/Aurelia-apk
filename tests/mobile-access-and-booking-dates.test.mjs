@@ -98,11 +98,11 @@ test('first-run Google error details wrap instead of overflowing the mobile view
 test('secure storage lock screen exposes an in-app diagnostic share action', async () => {
   const html = await read('../index.html');
   const plugin = await read('../android/templates/CapacitorPmsStoragePlugin.java');
-  assert.match(html, /data-action="share-storage-diagnostic"/);
-  assert.match(html, /getLastStorageDiagnostic/);
-  assert.match(html, /navigator\\.share/);
-  assert.match(plugin, /saveStorageDiagnostic\\("device-auth-dek-unlock", e\\)/);
-  assert.match(plugin, /saveStorageDiagnostic\\("device-auth-preparation", e\\)/);
-  assert.match(plugin, /getLastStorageDiagnostic/);
-  assert.match(plugin, /aurelia_storage_diagnostics_v1/);
+  assert.ok(html.includes('data-action="share-storage-diagnostic"'));
+  assert.ok(html.includes('getLastStorageDiagnostic'));
+  assert.ok(html.includes('navigator.share'));
+  assert.ok(plugin.includes('saveStorageDiagnostic("device-auth-dek-unlock", e)'));
+  assert.ok(plugin.includes('saveStorageDiagnostic("device-auth-preparation", e)'));
+  assert.ok(plugin.includes('getLastStorageDiagnostic'));
+  assert.ok(plugin.includes('aurelia_storage_diagnostics_v1'));
 });
