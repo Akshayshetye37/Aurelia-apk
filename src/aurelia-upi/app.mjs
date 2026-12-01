@@ -16,6 +16,7 @@ import {
 } from "./domain.mjs";
 import { createAureliaUPIRepository } from "./repository.mjs";
 import { persistSessionChanges as persistSessionChangesTransaction } from "./session-persistence.mjs";
+import { awaitPmsStorageReady } from "./storage-readiness.mjs";
 
 const repository = createAureliaUPIRepository();
 const state = {
@@ -99,6 +100,7 @@ async function refreshData() {
   if (state.loading) return;
   state.loading = true;
   try {
+    await awaitPmsStorageReady();
     const [sessions, evidence, payments, refunds, auditRows] = await Promise.all([
       repository.listSessions(),
       repository.listEvidence(),
