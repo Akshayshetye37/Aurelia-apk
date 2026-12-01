@@ -98,6 +98,14 @@ On the Android feature branch, native SQLCipher becomes the canonical PMS store 
 
 This repository is a source project, not a declaration of production readiness. Review [docs/SECURITY.md](docs/SECURITY.md), verify the exact release build and test on supported physical devices before distribution. Do not place provider secrets in browser storage, source files, APK resources or client-side configuration.
 
+## Android distribution profile and notification access
+
+Android distribution builds omit the UPI notification-listener service from the merged application manifest by default. Google Play Protect explicitly blocks internet-sideloaded apps that declare `NOTIFICATION_LISTENER` because it is a high-risk capability. The notification observer remains available in source for controlled development builds only, enabled with `AURELIA_ENABLE_UPI_NOTIFICATION_OBSERVER=true` when running `scripts/patch-android.js`. Do not enable it in a Play-distributed or generally sideloaded release unless Google has reviewed and accepted the declared use. The native status API checks whether the service is actually packaged and reports `available=false` when it is absent; the app must not send users to notification-access settings in that state.
+
+The distribution build retains manual UPI reconciliation: QR/UPI intent creation, payment request sharing, and operator verification against the receiving bank account. Notifications are not required to post or settle payments. A notification, if available in a separately reviewed development build, is evidence only and never settlement authority.
+
+A successful local build or valid signing certificate does not imply Play Protect approval. Production distribution still requires a release signing configuration, Play Console policy declarations/review for any sensitive capability, privacy disclosures, and Google Play testing/review. Never instruct users to disable Play Protect.
+
 ## Payment policy verification
 
 The application must satisfy these checks before release:

@@ -12,6 +12,8 @@ import androidx.fragment.app.FragmentActivity;
 import java.util.concurrent.Executor;
 import android.database.sqlite.SQLiteFullException;
 import android.provider.Settings;
+import android.content.ComponentName;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -439,12 +441,21 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
   @PluginMethod public void getUpiObserverStatus(PluginCall call) {
     io.execute(() -> {
       try {
-        String enabledListeners = Settings.Secure.getString(getContext().getContentResolver(), "enabled_notification_listeners");
+        boolean available;
+        try {
+          getContext().getPackageManager().getServiceInfo(
+            new ComponentName(getContext(), AureliaUPINotificationListener.class), 0);
+          available = true;
+        } catch (PackageManager.NameNotFoundException notPackaged) {
+          available = false;
+        }
+        String enabledListeners = available
+          ? Settings.Secure.getString(getContext().getContentResolver(), "enabled_notification_listeners") : null;
         String component = getContext().getPackageName() + "/" + AureliaUPINotificationListener.class.getName();
-        boolean accessEnabled = enabledListeners != null && enabledListeners.contains(component);
+        boolean accessEnabled = available && enabledListeners != null && enabledListeners.contains(component);
         SharedPreferences prefs = getContext().getSharedPreferences("aurelia_upi_observer", 0);
         JSObject out = new JSObject();
-        out.put("available", true);
+        out.put("available", available);
         out.put("notificationAccessEnabled", accessEnabled);
         out.put("listenerConnected", accessEnabled && prefs.getBoolean("connected", false));
         out.put("lastConnectedAt", prefs.getLong("last_connected_at", 0L));

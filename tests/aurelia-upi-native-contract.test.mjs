@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import manifestSecurity from '../scripts/android-manifest-security.cjs';
+const { configureUpiNotificationObserver } = manifestSecurity;
 
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
@@ -66,6 +68,8 @@ test('native plugin exposes evidence review and the notification settings bridge
   assert.match(plugin, /listUpiEvidence/);
   assert.match(plugin, /updateUpiEvidence/);
   assert.match(plugin, /getUpiObserverStatus/);
+  assert.match(plugin, /getServiceInfo\([\s\S]*AureliaUPINotificationListener/);
+  assert.match(plugin, /out\.put\("available", available\)/);
   assert.match(plugin, /manualVerified/);
   const repository = await read('android/templates/LocalPmsRepository.java');
   assert.match(repository, /if\(status\.equals\(current\)\)/);
@@ -73,7 +77,8 @@ test('native plugin exposes evidence review and the notification settings bridge
   assert.match(actions, /announcePayment/);
   assert.match(actions, /TextToSpeech/);
   assert.match(patcher, /AureliaUPINotificationListener/);
-  assert.match(patcher, /BIND_NOTIFICATION_LISTENER_SERVICE/);
+  assert.match(patcher, /configureUpiNotificationObserver/);
+  assert.match(patcher, /AURELIA_ENABLE_UPI_NOTIFICATION_OBSERVER === 'true'/);
   assert.match(patcher, /androidx\.biometric:biometric:1\.1\.0/);
   assert.doesNotMatch(patcher, /androidx\.biometric:biometric:1\.2\.0/);
   assert.match(patcher, /ACTION_NOTIFICATION_LISTENER_SETTINGS/);
@@ -147,4 +152,18 @@ test('native UTR deduplication reserves a bank reference even after an operator 
   const source = await read('android/templates/LocalPmsRepository.java');
   assert.match(source, /SELECT amount_paise FROM aurelia_upi_evidence WHERE utr=\? LIMIT 1/);
   assert.doesNotMatch(source, /SELECT amount_paise FROM aurelia_upi_evidence WHERE utr=\? AND status<>/);
+});
+
+test('distribution manifest omits notification-listener access unless explicitly enabled for development', () => {
+  const manifest = '<manifest><application><activity android:name=".MainActivity" />' +
+    '<service android:name="com.aurelia.pms.AureliaUPINotificationListener" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">' +
+    '<intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter></service>' +
+    '</application></manifest>';
+  const distribution = configureUpiNotificationObserver(manifest, false);
+  assert.doesNotMatch(distribution, /AureliaUPINotificationListener|BIND_NOTIFICATION_LISTENER_SERVICE|NotificationListenerService/);
+  const development = configureUpiNotificationObserver(manifest, true);
+  assert.match(development, /AureliaUPINotificationListener/);
+  assert.match(development, /BIND_NOTIFICATION_LISTENER_SERVICE/);
+  assert.match(development, /android.service.notification.NotificationListenerService/);
+  assert.equal((development.match(/AureliaUPINotificationListener/g) || []).length, 1);
 });

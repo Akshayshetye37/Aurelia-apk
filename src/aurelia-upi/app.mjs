@@ -528,9 +528,9 @@ function renderRefunds() {
 function renderControls() {
   const config = settings();
   const observer = state.observerStatus || {};
-  const observerState = !observer.available ? "Available in the installed Android app" :
+  const observerState = !observer.available ? "Not included in this distribution build; verify UPI credits manually." :
     observer.notificationAccessEnabled ? (observer.listenerConnected ? "Access enabled · listener connected" : "Access enabled · listener status unavailable") :
-    "Notification Access is not enabled";
+    "Optional notification access is not enabled";
   const observerTime = observer.lastConnectedAt ? "Last connected: " + new Date(observer.lastConnectedAt).toLocaleString() : "Optional; the workspace works without notification access.";
   return '<section class="au-page-heading"><div><span class="au-kicker">AURELIA UPI CONFIGURATION</span><h3>Controls and device status</h3><p>One receiving VPA. No gateway accounts, provider keys or external payment adapters.</p></div></section>' +
     '<div class="au-columns"><section class="au-panel"><span class="au-kicker">RECEIVING ACCOUNT</span><h3>' + esc(config.name || "Aurelia") + '</h3>' +
@@ -539,7 +539,8 @@ function renderControls() {
     '<div class="au-footnote">Currency is fixed to INR. The VPA is used to create direct UPI intents and amount-specific QR codes.</div></section>' +
     '<section class="au-panel"><span class="au-kicker">ANDROID OBSERVER</span><h3>Incoming notification evidence</h3>' +
     '<p class="au-copy">' + esc(observerState) + '</p><p class="au-muted">' + esc(observerTime) + '</p>' +
-    '<button class="au-secondary au-wide" type="button" data-upi-action="notification-settings">Enable / manage notification access</button>' +
+    (observer.available ? '<button class="au-secondary au-wide" type="button" data-upi-action="notification-settings">Enable / manage notification access</button>' :
+      '<p class="au-muted">Notification matching is unavailable in this distribution build. Manual bank verification remains supported.</p>') +
     '<p class="au-muted">Payment announcement: Enabled · Android voice with in-app fallback.</p>' +
     '<div class="au-warning">Observer access is optional and sensitive. Aurelia reads allowlisted bank and UPI app notifications plus bank SMS previews from known bank sender IDs; personal SMS previews are discarded and no SMS inbox permission is requested. Matched folio alerts are announced aloud. Evidence is persisted only while the encrypted PMS store is unlocked.</div>' +
     '<div class="au-warning"><strong>AUTOMATIC SETTLEMENT: DISABLED BY DESIGN</strong><br>Notification text is not bank-authenticated proof. Alerts can be delayed, repeated, incomplete or misleading. Aurelia may identify a unique guest and prepare a review, but it will never mark a folio paid automatically from a notification or CSV. An operator must verify the credit in the receiving bank account, confirm the unique active folio and provide the bank UTR before posting. This prevents false credits; no ₹500 auto-settlement exception is enabled.</div>' +
@@ -1337,6 +1338,10 @@ function onActionClick(event) {
       return;
     }
     if (action === "notification-settings") {
+      if (!state.observerStatus?.available) {
+        notify("Notification matching is not included in this distribution build. Verify the bank credit manually.");
+        return;
+      }
       const ok = await context?.openNotificationSettings?.();
       if (!ok) notify("Open Android Settings → Special app access → Notification access → Aurelia PMS.");
       return;

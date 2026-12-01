@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/aurelia-pms-native-operational-integrity
+      - fix/play-protect-distribution-profile
   workflow_dispatch:
 
 concurrency:
@@ -71,6 +72,22 @@ jobs:
 
       - name: Sync Capacitor
         run: npx cap sync android
+
+      - name: Verify merged distribution manifest excludes notification access
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:processDebugMainManifest
+          cd ..
+          manifest="$(find android/app/build/intermediates -type f -name AndroidManifest.xml | grep 'merged_manifest' | head -n 1)"
+          test -n "$manifest"
+          if grep -Eq 'AureliaUPINotificationListener|BIND_NOTIFICATION_LISTENER_SERVICE|android.service.notification.NotificationListenerService' "$manifest"; then
+            echo "Distribution manifest unexpectedly declares notification-listener access."
+            exit 1
+          fi
+          echo "Verified: merged distribution manifest contains no notification-listener service."
 
       - name: Assemble debug APK
         working-directory: android
