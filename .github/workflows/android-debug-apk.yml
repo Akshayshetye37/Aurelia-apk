@@ -159,3 +159,10 @@ jobs:
           fi
           test -n "$SHA1"
           echo "APK signer SHA-1: $SHA1"
+          CONFIGURED_SHA1S="$(node -e 'const c=require("./google-services.json"); for (const client of (c.client || [])) for (const oauth of (client.oauth_client || [])) if (oauth.client_type === 1 && oauth.android_info?.certificate_hash) console.log(oauth.android_info.certificate_hash.replace(/:/g, "").toLowerCase())')"
+          NORMALIZED_SHA1="$(printf '%s' "$SHA1" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if printf '%s\n' "$CONFIGURED_SHA1S" | grep -Fxq "$NORMALIZED_SHA1"; then
+            echo "Verified: this APK signer is registered for Firebase Android Google Sign-In."
+          else
+            echo "::warning::This APK signer SHA-1 is not registered in google-services.json. Google Sign-In may fail for this APK; use the registered stable signing key or add this certificate to Firebase and download an updated google-services.json."
+          fi
