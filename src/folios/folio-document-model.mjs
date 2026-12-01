@@ -50,6 +50,7 @@ export function buildPaymentReceiptSnapshot({
     throw new TypeError("Receipt payment selection does not match the folio");
   }
   const selected = payments[paymentIndex];
+  if (selected?.reversedAt || selected?.reversed === true) throw new TypeError("A reversed payment cannot produce a receipt");
   if (!payment || selected !== payment && (
     Number(selected?.a) !== Number(payment?.a) ||
     clean(selected?.m, 80) !== clean(payment?.m, 80) ||
