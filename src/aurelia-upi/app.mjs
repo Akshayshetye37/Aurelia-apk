@@ -156,8 +156,12 @@ async function refreshData() {
         if (existingEvidence) {
           const terminal = [existingEvidence.status, existingEvidence.matchDecision]
             .some(value => ["DUPLICATE", "CONFLICT", "REJECTED", "CONFIRMED"].includes(value));
-          // Revisit only previously unmatched native evidence. Never remap an already assigned or reviewed payment.
-          if (!terminal && !existingEvidence.bookingId) {
+          // A suggested session is already an explicit assignment (automatic or operator-selected).
+          // Preserve it: payer-controlled notification names must never retarget reviewed evidence.
+          const operatorAssigned = existingEvidence.matchReason === "operator_assigned_exact_amount" ||
+            !!existingEvidence.suggestedSessionId;
+          // Revisit only previously unmatched native evidence. Never remap an assigned or reviewed payment.
+          if (!terminal && !existingEvidence.bookingId && !existingEvidence.suggestedSessionId && !operatorAssigned) {
             const folioMatch = matchEvidenceToFolios(normalized, state.folios);
             if (folioMatch.decision === "FOLIO_MATCHED_PENDING") {
               const folio = folioMatch.folio;
