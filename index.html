@@ -3490,7 +3490,7 @@ module.exports = QRCode;
         catch (_) { return ""; }
       }).filter(Boolean).join("\n");
       const pageRule = paperWidthMm
-        ? "@page{size:" + paperWidthMm + "mm 600mm;margin:0}html,body{width:" + paperWidthMm +
+        ? "@page{size:auto;margin:0}html,body{width:" + paperWidthMm +
           "mm;margin:0;padding:0;background:#fff}.thermal-paper{width:" + paperWidthMm +
           "mm!important;max-width:" + paperWidthMm + "mm!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:3mm!important}"
         : "@page{size:A4;margin:10mm}html,body{width:100%;margin:0;padding:0;background:#fff}";
