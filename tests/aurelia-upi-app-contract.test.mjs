@@ -145,3 +145,12 @@ test('Aurelia UPI shares a guest-owned payment link and never launches the opera
   assert.doesNotMatch(app, /data-upi-action="open"/);
   assert.doesNotMatch(app, /Open UPI app/);
 });
+
+test('native notification refresh never overwrites an operator-assigned collection session', async () => {
+  const app = await read('src/aurelia-upi/app.mjs');
+  const refresh = app.slice(app.indexOf('async function refreshData'), app.indexOf('async function ensureLoaded'));
+  assert.match(refresh, /existingEvidence\.suggestedSessionId/);
+  assert.match(refresh, /operator_assigned_exact_amount/);
+  assert.match(refresh, /!existingEvidence\.suggestedSessionId/);
+  assert.match(refresh, /!operatorAssigned/);
+});
