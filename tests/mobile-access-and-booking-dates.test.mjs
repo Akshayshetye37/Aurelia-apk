@@ -37,6 +37,8 @@ test('arriving reservations can change both dates with conflict checks and prese
   assert.match(html, /id="res-date-out"/);
   assert.match(html, /data-action="submit-reservation-dates"/);
   assert.match(html, /isRoomFree\(b\.room, start, end, b\.id\)/);
+  assert.match(html, /b\.dateChangeHistory\.push\(/);
+  assert.match(html, /Arrival cannot be earlier than today/);
   const start = html.indexOf('if (act === "submit-reservation-dates")');
   const end = html.indexOf('if (act === "submit-extend")',start);
   const submit = html.slice(start,end);
