@@ -831,6 +831,15 @@ function renderQrNodes(root = document) {
   });
 }
 
+function renderControls() {
+  const config = settings();
+  return '<section class="au-page-heading"><div><span class="au-kicker">AURELIA UPI CONFIGURATION</span><h3>Receiving account</h3><p>Direct UPI requests only. No notification access, automatic folio matching or spoken payment announcements.</p></div></section>' +
+    '<section class="au-panel"><span class="au-kicker">RECEIVING ACCOUNT</span><h3>' + esc(config.name || "Aurelia") + '</h3>' +
+    '<div class="au-config-preview"><span>Configured Aurelia UPI ID</span><strong>' + esc(vpa() || "Not configured") + '</strong><small>Change this in Vault → Settings → Hotel identity.</small></div>' +
+    '<button class="au-secondary au-wide" type="button" data-upi-action="copy-vpa">Copy UPI ID</button>' +
+    '<div class="au-footnote">Currency is INR. QR codes and payment links are generated locally. Bank evidence is reviewed manually; folio receipts remain operator-controlled.</div></section>';
+}
+
 function render(ctx) {
   context = ctx || context || globalThis.AureliaPmsContext;
   ensureLoaded();
