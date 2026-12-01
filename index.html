@@ -4573,7 +4573,7 @@ module.exports = QRCode;
             <div class="card">
               <h3 style="font-size:22px;margin-bottom:8px">Backup, Restore &amp; Data Care</h3>
               <div class="row-wrap">
-                <button class="btn sm" type="button" data-action="backup-download">Download Verified JSON</button>
+                <span class="checkout-note">Portable browser JSON export is disabled; use the encrypted native device backup.</span>
                 <button class="btn sm ghost" type="button" data-action="backup-device">Create Device Restore Point</button>
                 <button class="btn sm ghost" type="button" data-action="backup-folder">Choose Backup Folder</button>
                 <button class="btn sm ghost" type="button" data-action="backup-recover">Restore Latest Device Backup</button>
@@ -5022,9 +5022,10 @@ module.exports = QRCode;
     updateRoomCount();
   }
 
-  function openFolioModal(id) {
+  async function openFolioModal(id) {
     const b = getBooking(id);
     if (!b) return;
+    await ensureBookingRateFromRoom(b);
     const rateVerified = bookingRateIsVerified(b);
     const due = bookingDue(b);
     const total = bookingTotal(b);
@@ -5148,9 +5149,9 @@ module.exports = QRCode;
     });
   }
 
-  function openManualFolioPaymentModal(bookingId) {
+  async function openManualFolioPaymentModal(bookingId) {
     const b = getBooking(bookingId); if (!b) return;
-    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before collecting this folio."); return; }
+    if (!(await ensureBookingRateFromRoom(b))) { toast("A valid configured room rate is unavailable; folio collection remains blocked."); return; }
     const due = bookingDue(b); if (!(due > 0)) { toast("This folio has no balance due."); return; }
     openManualPaymentForm("Record Folio Payment", `${esc(b.g)} · Room ${esc(b.room)} · Balance ${fmtMoney(due)}`, due, "folio-record-manual-payment", b.id, true);
   }
@@ -5161,7 +5162,7 @@ module.exports = QRCode;
     businessMutationLocks.add(lockKey);
     try {
     const b = getBooking(bookingId); if (!b) return;
-    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before posting a folio payment."); return; }
+    if (!(await ensureBookingRateFromRoom(b))) { toast("A valid configured room rate is unavailable; payment was not posted."); return; }
     const due = bookingDue(b), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
     const method = document.getElementById("manual-pay-method").value;
     const reference = document.getElementById("manual-pay-reference").value.trim();
@@ -5224,7 +5225,7 @@ module.exports = QRCode;
   async function completeCheckout(bookingId) {
     const b = getBooking(bookingId);
     if (!b || b.st !== "in") { toast("This reservation is not currently checked in."); return; }
-    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before checkout."); return; }
+    if (!(await ensureBookingRateFromRoom(b))) { toast("A valid configured room rate is unavailable; checkout remains blocked."); return; }
     const due = bookingDue(b);
     if (due > 0) { openCheckoutModal(b.id); toast("Settle the remaining balance before checkout."); return; }
     const previousState = JSON.stringify(S);
@@ -5237,10 +5238,10 @@ module.exports = QRCode;
     toast(`${b.g} checked out. Room ${b.room} sent to Housekeeping.`);
   }
 
-  function openCheckoutModal(bookingId) {
+  async function openCheckoutModal(bookingId) {
     const b = getBooking(bookingId);
     if (!b || b.st !== "in") { toast("Only an in-house reservation can be checked out."); return; }
-    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before opening checkout."); return; }
+    if (!(await ensureBookingRateFromRoom(b))) { toast("A valid configured room rate is unavailable. Review the original booking rate before checkout."); return; }
     const due = bookingDue(b);
     const total = bookingTotal(b), paid = bookingPaid(b);
     if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
@@ -5294,7 +5295,7 @@ module.exports = QRCode;
     businessMutationLocks.add(lockKey);
     try {
     const b = getBooking(bookingId); if (!b || b.st !== "in") return;
-    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before recording checkout payment."); return; }
+    if (!(await ensureBookingRateFromRoom(b))) { toast("A valid configured room rate is unavailable; payment was not posted."); return; }
     const due = bookingDue(b);
     const amount = Math.round((Number(document.getElementById("checkout-amount")?.value) || 0) * 100) / 100;
     const method = document.getElementById("checkout-method")?.value || "cash";
@@ -5327,10 +5328,10 @@ module.exports = QRCode;
     }
   }
 
-  function openInvoiceModal(id) {
+  async function openInvoiceModal(id) {
     const b = getBooking(id);
     if (!b) return;
-    if (!bookingRateIsVerified(b)) { toast("Invoice blocked: verify the original historical room rate first."); return; }
+    if (!(await ensureBookingRateFromRoom(b))) { toast("Invoice blocked: no valid configured room rate is available."); return; }
     if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
     const s = S.settings;
     const g = getGuest(b.g) || {};
@@ -5903,7 +5904,7 @@ module.exports = QRCode;
     if (act === "thermal-folio") {
       const b = getBooking(actEl.dataset.id);
       if (!b) return;
-      if (!bookingRateIsVerified(b)) { toast("Thermal folio blocked until the original historical room rate is verified."); return; }
+      if (!(await ensureBookingRateFromRoom(b))) { toast("Thermal folio unavailable: no valid configured room rate exists."); return; }
       const items = [[`Room ${b.room} (${nightsOf(b)}n)`, roomSubtotal(b)], ...(b.ch || []).map(c => [c.l, c.a])];
       openThermalModal("GUEST FOLIO", b.g, b.room, b.iv || ("BK-" + b.id), items, bookingTotal(b), bookingPaid(b), bookingDue(b));
       return;
@@ -7528,7 +7529,7 @@ module.exports = QRCode;
   window.openAureliaUpiForFolio = async function (id, requestedAmount) {
     const booking = getBooking(id);
     if (!booking) { toast("Guest folio not found."); return; }
-    if (!bookingRateIsVerified(booking)) { toast("Verify the original historical room rate before creating a UPI collection request."); return; }
+    if (!(await ensureBookingRateFromRoom(booking))) { toast("A valid configured room rate is unavailable; UPI collection was not created."); return; }
     const due = bookingDue(booking);
     const amount = requestedAmount == null ? due : Number(requestedAmount);
     if (!(amount > 0) || amount > due + 0.009) { toast("Enter an amount within the current folio balance."); return; }
