@@ -5281,7 +5281,7 @@ module.exports = QRCode;
         <label class="fld co-ref" style="margin-top:12px"><span>Bank UTR / RRN</span><input id="checkout-reference" maxlength="30" autocomplete="off" placeholder="Required for bank transfer"></label>
         <label class="check-row co-manual"><input id="checkout-payment-confirm" type="checkbox"><span>I confirm this payment was actually received.</span></label>
         <div class="co-upi">${uri ? upiIntentAction(uri, due, vpa) : '<div class="checkout-note">Add your UPI ID in Settings to show a payment QR here.</div>'}</div>
-        <button id="checkout-record-payment" class="btn full" type="button" style="margin-top:14px" data-action="checkout-record-payment" data-id="${esc(b.id)}">${method === "upi" ? "Create Aurelia UPI request" : "Take payment"}</button>
+        <button id="checkout-record-payment" class="btn full" type="button" style="margin-top:14px" data-action="checkout-record-payment" data-id="${esc(b.id)}">${method === "upi" ? "Create Aurelia UPI Request" : "Take payment"}</button>
         <p class="dim" style="margin:10px 0 0">Card and POS payments are not supported. UPI payments are posted from the Aurelia UPI desk after the bank credit is verified.</p>
         ` : `<div class="tag ready">Folio paid in full</div>`}
       </div>`;
@@ -7062,7 +7062,7 @@ module.exports = QRCode;
       if (panel) {
         panel.dataset.method = e.target.value;
         const submit = document.getElementById("checkout-record-payment");
-        if (submit) submit.textContent = e.target.value === "upi" ? "Create Aurelia UPI request" : "Take payment";
+        if (submit) submit.textContent = e.target.value === "upi" ? "Create Aurelia UPI Request" : "Take payment";
       }
       return;
     }
