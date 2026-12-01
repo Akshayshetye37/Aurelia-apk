@@ -68,7 +68,7 @@ test('native plugin exposes evidence review and the notification settings bridge
   assert.match(plugin, /listUpiEvidence/);
   assert.match(plugin, /updateUpiEvidence/);
   assert.match(plugin, /getUpiObserverStatus/);
-  assert.match(plugin, /getServiceInfo\([\s\S]*AureliaUPINotificationListener/);
+  assert.match(plugin, /getServiceInfo\([\s\S]*com\.aurelia\.pms\.AureliaUPINotificationListener/);
   assert.match(plugin, /out\.put\("available", available\)/);
   assert.match(plugin, /manualVerified/);
   const repository = await read('android/templates/LocalPmsRepository.java');
@@ -78,6 +78,9 @@ test('native plugin exposes evidence review and the notification settings bridge
   assert.match(actions, /TextToSpeech/);
   assert.match(patcher, /AureliaUPINotificationListener/);
   assert.match(patcher, /configureUpiNotificationObserver/);
+  assert.match(patcher, /if \(includeUpiNotificationObserver\)/);
+  assert.match(patcher, /notificationObserverTarget/);
+  assert.match(patcher, /fs\.unlinkSync\(notificationObserverTarget\)/);
   assert.match(patcher, /AURELIA_ENABLE_UPI_NOTIFICATION_OBSERVER === 'true'/);
   assert.match(patcher, /androidx\.biometric:biometric:1\.1\.0/);
   assert.doesNotMatch(patcher, /androidx\.biometric:biometric:1\.2\.0/);
