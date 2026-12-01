@@ -2514,7 +2514,6 @@ module.exports = QRCode;
       autopilot: {
         releaseCleaned: true,
         cancelNoShow: false,
-        suggestUpiMatch: true,
         autoBackup: true,
         cleaningMinutes: 45
       },
@@ -2700,10 +2699,15 @@ module.exports = QRCode;
     delete S.settings.bookingApiKey;
     S.restaurant = Object.assign(defaults.restaurant, value.restaurant || {});
     S.autopilot = Object.assign(defaults.autopilot, value.autopilot || {});
+    delete S.autopilot.suggestUpiMatch;
     S.menu = Object.assign(defaults.menu, value.menu || {});
     ["inventory", "expenses", "tables", "sales", "audit", "histRevenue", "stockLedger", "upiSessions", "cancelled", "financialLedger"].forEach(key => {
       if (!Array.isArray(value[key])) S[key] = [];
     });
+    // Preserve legacy notification-observed requests as manual-review items; never auto-post them.
+    S.upiSessions = S.upiSessions.map(session => session?.status === "OBSERVED"
+      ? { ...session, status: "REVIEW_REQUIRED" }
+      : session);
     if (!Array.isArray(value.guests)) {
       const names = [...new Set(S.bookings.map(b => String(b.g || "").trim()).filter(Boolean))];
       S.guests = names.map(n => ({ n, ph: "", em: "", idt: "Aadhaar (UIDAI)", idn: "", occ: [], veh: [] }));
@@ -4461,7 +4465,7 @@ module.exports = QRCode;
             <div class="card">
               <h3 style="font-size:22px;margin-bottom:8px">Guest Payment Methods</h3>
               <div class="list-rows">
-                <div class="list-item"><div class="item-main"><strong>Aurelia UPI · QR &amp; guest payment request</strong><small>Exact INR amount, folio-linked session, WhatsApp share and manual receiving-bank verification with mandatory UTR / RRN.</small></div><span class="tag ready">Available</span></div>
+                <div class="list-item"><div class="item-main"><strong>Aurelia UPI · QR &amp; guest payment request</strong><small>Exact INR amount, folio-linked request, WhatsApp share, bank-statement review and operator verification with mandatory UTR / RRN.</small></div><span class="tag ready">Available</span></div>
                 <div class="list-item"><div class="item-main"><strong>Cash</strong><small>Available for every room folio and dining ticket. Staff confirmation is required before posting.</small></div><span class="tag ready">Available</span></div>
                 <div class="list-item"><div class="item-main"><strong>Bank transfer</strong><small>Record only after verifying the receiving-bank credit; a unique bank UTR / RRN is required.</small></div><span class="tag ready">Available</span></div>
                 <div class="list-item"><div class="item-main"><strong>Debit / credit card</strong><small>Aurelia does not support card/POS acceptance. Card details are never collected.</small></div><span class="tag out">Unavailable</span></div>
@@ -4483,7 +4487,7 @@ module.exports = QRCode;
               <h3 style="font-size:22px;margin-bottom:8px">Operational Safeguards</h3>
               <div class="list-rows">
                 <div class="list-item"><div class="item-main"><strong>Room release</strong><small>Housekeeping staff confirms readiness before a room becomes bookable.</small></div><span class="tag amber">Manual</span></div>
-                <div class="list-item"><div class="item-main"><strong>UPI settlement</strong><small>Payment links do not confirm receipt. Staff must verify bank credit and enter the unique UTR / RRN before posting settlement.</small></div><span class="tag amber">Manual</span></div>
+                <div class="list-item"><div class="item-main"><strong>UPI settlement</strong><small>No notification capture or automatic folio settlement. Import bank-statement evidence, verify the receiving-bank credit and enter the unique UTR / RRN before posting.</small></div><span class="tag amber">Manual</span></div>
                 <div class="list-item"><div class="item-main"><strong>Device records</strong><small>Android native SQLCipher is the canonical PMS database. Browser preview uses IndexedDB only; legacy browser records are migration sources, not Android primary storage.</small></div><span class="tag sky">Local</span></div>
               </div>
               <label class="fld" style="margin-top:12px"><span>Guest Terms (printed on invoices)</span><textarea id="set-terms">${esc(s.terms || "")}</textarea></label>
@@ -6709,7 +6713,7 @@ module.exports = QRCode;
           return;
         }
         const upiState = upiModule.getState?.();
-        const hasOpenUpiRequests = (upiState?.sessions || []).some(row => ["CREATED", "QUEUED", "ACTIVE", "PROCESSING", "OBSERVED", "REVIEW_REQUIRED"].includes(row.status));
+        const hasOpenUpiRequests = (upiState?.sessions || []).some(row => ["CREATED", "QUEUED", "ACTIVE", "PROCESSING", "REVIEW_REQUIRED"].includes(row.status));
         if (!upiState?.loaded || upiState?.storageError) {
           toast("Encrypted Aurelia UPI payment storage is locked or unavailable. The receiving UPI ID was not changed.");
           return;
