@@ -45,8 +45,23 @@ export function createAureliaUPIRepository({ plugin = nativePlugin() } = {}) {
 
   async function list(type) {
     if (!isNative) return [...memory.get(type).values()];
-    const result = await plugin.listEntities({ entityType: type });
-    return (Array.isArray(result?.entities) ? result.entities : []).map(row => ({
+    let result;
+    try {
+      result = await plugin.listEntities({ entityType: type });
+    } catch (error) {
+      const code = String(error?.code || "PMS_SQLITE_LIST_FAILED");
+      const detail = String(error?.message || "Native SQLite list failed").slice(0, 160);
+      const failure = new Error(detail + " [" + code + "]");
+      failure.code = code;
+      failure.cause = error;
+      throw failure;
+    }
+    if (!Array.isArray(result?.entities)) {
+      const failure = new Error("Native SQLite returned an invalid entity list [" + type + "]");
+      failure.code = "PMS_SQLITE_LIST_INVALID_RESULT";
+      throw failure;
+    }
+    return result.entities.map(row => ({
       id: row.id,
       version: row.version,
       data: row.data,
