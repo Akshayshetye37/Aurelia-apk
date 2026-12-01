@@ -309,7 +309,7 @@ test('native business and outbox writes require canonical workspace authority ev
   const repository = await read('android/templates/LocalPmsRepository.java');
   assert.match(repository, /private static void requireCanonicalAuthority\(SQLiteDatabase db\)/);
   assert.match(repository, /SELECT state FROM pms_authority WHERE singleton=1/);
-  assert.match(repository, /"canonical"\.equals\(c\.getString\(0\)\)/);
+  assert.match(repository, /"canonical"\.equals\(authority\.getString\(0\)\)/);
   for (const signature of [
     'synchronized JSONObject transactBusinessChange',
     'synchronized JSONArray transactBusinessBatch',
