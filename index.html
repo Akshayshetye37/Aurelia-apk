@@ -7536,8 +7536,8 @@ module.exports = QRCode;
     qrGeneration: "LOCAL", currency: "INR"
   });
 
-  /* Boot only after the durable store has been checked and any legacy data migrated. */
-  loadState().then(async loaded => {
+  /* Publish storage readiness before the UPI module is loaded. */
+  const pmsStorageReady = loadState().then(async loaded => {
     if (!loaded) return loaded;
     if (nativeStorageMigrationPending) {
       try { await migrateNativeWorkspace(); }
@@ -7562,7 +7562,14 @@ module.exports = QRCode;
       }
     }
     return true;
-  }).finally(async () => {
+  }).catch(bootError => {
+    persistenceLoadBlocked = true;
+    const reason = String(bootError?.message || "PMS storage initialization failed").slice(0, 180);
+    setPersistenceState("unavailable", "NATIVE_SQLCIPHER BOOT FAILED — existing records were not modified. " + reason);
+    return false;
+  });
+  window.AureliaPmsStorageReady = pmsStorageReady;
+  pmsStorageReady.finally(async () => {
     S.deviceBackup = S.deviceBackup && typeof S.deviceBackup === "object" ? S.deviceBackup : { folder: false, verified: false, last: null };
     S.deviceBackup.driveFull = !!S.deviceBackup.driveFull;
     S.deviceBackup.textOnlyMode = !!S.deviceBackup.driveFull;
