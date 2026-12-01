@@ -5166,7 +5166,7 @@ module.exports = QRCode;
     const b = getBooking(bookingId);
     if (!b) return;
     openModal("Verify Historical Room Rate", `${esc(b.g)} · Room ${esc(b.room)} · ${nightsOf(b)} night(s)`, `
-      <div class="checkout-note" style="margin-bottom:12px">The saved booking has no trustworthy historical nightly rate. Do not use today's room rate unless the original booking record confirms it.</div>
+      <div class="checkout-note" style="margin-bottom:12px">The saved booking has no rate snapshot. Aurelia will capture the room's currently configured nightly tariff once and record that recovery in the audit trail.</div>
       <label class="fld"><span>Verified original nightly rate (${esc(cur())})</span><input id="legacy-rate-value" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="Enter the original agreed rate"></label>
       <label class="fld"><span>Verification source / reference</span><input id="legacy-rate-source" maxlength="240" placeholder="Booking confirmation, signed register or receipt reference"></label>
       <div class="checkout-note">A source note is required. This correction is audit-logged and persisted before folio collection is re-enabled.</div>
@@ -7666,7 +7666,7 @@ module.exports = QRCode;
   window.openAureliaUpiForFolio = async function (id, requestedAmount) {
     const booking = getBooking(id);
     if (!booking) { toast("Guest folio not found."); return; }
-    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate using booking evidence; this operation remains blocked."); return; }
+    if (!(await ensureBookingRateFromRoom(booking))) { toast("A valid configured room rate is unavailable; UPI collection was not created."); return; }
     const due = bookingDue(booking);
     const amount = requestedAmount == null ? due : Number(requestedAmount);
     if (!(amount > 0) || amount > due + 0.009) { toast("Enter an amount within the current folio balance."); return; }
