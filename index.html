@@ -2,74 +2,47 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Aurelia PMS property operations, guest folios, dining, and verified payment collection.">
 <meta name="application-name" content="Aurelia PMS">
 <meta name="referrer" content="no-referrer">
-<title>Aurelia PMS — Boutique Property Management Workspace</title>
+<title>Aurelia PMS</title>
 
 <style>
-:root {
-  --bg: #081711;
-  --bg-elev: #10271d;
-  --bg-card: #173628;
-  --bg-card-2: #1e4635;
-  --bg-input: rgba(247, 242, 231, 0.055);
-  --border: rgba(220, 194, 133, 0.18);
-  --border-strong: rgba(220, 194, 133, 0.32);
-  --gold: #e2c783;
-  --gold-bright: #ffe39e;
-  --gold-dim: #c79b4b;
-  --gold-soft: rgba(226, 199, 131, 0.12);
-  --text: #f7f2e7;
-  --text-muted: #afc0b5;
-  --text-dim: rgba(175, 192, 181, 0.68);
-  --emerald: #52c79a;
-  --emerald-soft: rgba(82, 199, 154, 0.15);
-  --amber: #edbb5d;
-  --amber-soft: rgba(237, 187, 93, 0.15);
-  --crimson: #df7c70;
-  --crimson-soft: rgba(223, 124, 112, 0.15);
-  --sky: #8ab7e8;
-  --sky-soft: rgba(138, 183, 232, 0.14);
-  --shadow: 0 18px 44px rgba(0, 0, 0, 0.38);
-  --shadow-sm: 0 8px 22px rgba(4, 11, 8, 0.24);
-  --radius-xl: 24px;
-  --radius-lg: 16px;
-  --radius-md: 12px;
-  --radius-sm: 8px;
-  --serif: "EB Garamond", Georgia, serif;
-  --sans: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --sidebar-w: 256px;
+:root{
+  --bg:#04202b;--bg-elev:#0a2e3d;--bg-card:rgba(190,240,250,.07);--bg-card-2:rgba(190,240,250,.12);--bg-input:rgba(190,240,250,.08);
+  --border:rgba(160,225,240,.16);--border-strong:rgba(160,225,240,.32);
+  --gold:#5fd3e6;--gold-bright:#7be0d4;--gold-dim:#1a9fc4;--gold-soft:rgba(95,211,230,.16);
+  --acc1:#1486c4;--acc2:#1fc8c0;--grad:linear-gradient(135deg,#1486c4,#1fc8c0);
+  --text:#eaf8fb;--text-muted:#93bccb;--text-dim:rgba(147,188,203,.75);
+  --emerald:#3fe0b4;--emerald-soft:rgba(63,224,180,.15);--amber:#f5c26b;--amber-soft:rgba(245,194,107,.16);
+  --crimson:#ff8a75;--crimson-soft:rgba(255,138,117,.15);--sky:#6cc4ff;--sky-soft:rgba(108,196,255,.15);
+  --orb1:rgba(31,200,192,.26);--orb2:rgba(20,134,196,.30);--on:#fff;
+  --shadow:0 18px 44px rgba(0,0,0,.4);--shadow-sm:none;
+  --radius-xl:28px;--radius-lg:24px;--radius-md:16px;--radius-sm:10px;
+  --sans:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--serif:var(--sans);
 }
+body[data-theme="light"]{
+  --bg:#eef8f7;--bg-elev:#ffffff;--bg-card:rgba(255,255,255,.94);--bg-card-2:#e5f3f2;--bg-input:#f4fbfa;
+  --border:rgba(14,101,124,.14);--border-strong:rgba(14,101,124,.28);
+  --gold:#0c7399;--gold-bright:#0b8d9b;--gold-dim:#0d8ba7;--gold-soft:rgba(13,139,167,.11);
+  --acc1:#0b78b0;--acc2:#16b7c2;--grad:linear-gradient(135deg,#0b78b0,#16b7c2);
+  --text:#164457;--text-muted:#4b7584;--text-dim:#7899a3;
+  --emerald:#0e9f76;--emerald-soft:rgba(14,159,118,.12);--amber:#cf8416;--amber-soft:rgba(207,132,22,.14);
+  --crimson:#e4604b;--crimson-soft:rgba(228,96,75,.11);--sky:#1f86d1;--sky-soft:rgba(31,134,209,.1);
+  --orb1:rgba(22,183,194,.22);--orb2:rgba(116,204,194,.22);--shadow:0 14px 36px rgba(11,95,125,.10);--shadow-sm:0 4px 14px rgba(11,95,125,.06);
+}
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;min-height:100%;background:var(--bg);color:var(--text);font:500 15px/1.5 var(--sans);letter-spacing:-.005em;-webkit-font-smoothing:antialiased;overflow-x:hidden;font-variant-numeric:tabular-nums}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(520px 420px at 8% 0%,var(--orb1),transparent 70%),radial-gradient(560px 480px at 100% 92%,var(--orb2),transparent 70%)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+a{color:inherit;text-decoration:none}
+h1,h2,h3,h4{margin:0;font-family:var(--sans);font-weight:800;letter-spacing:-.03em}
+img{max-width:100%;height:auto}
 
-body[data-theme="light"] {
-  --bg: #f5f3ec;
-  --bg-elev: #ffffff;
-  --bg-card: #ffffff;
-  --bg-card-2: #f6f2e8;
-  --bg-input: #f2efe7;
-  --border: rgba(20, 61, 45, 0.12);
-  --border-strong: rgba(20, 61, 45, 0.28);
-  --gold: #9a742c;
-  --gold-bright: #7d5b1c;
-  --gold-dim: #b58d43;
-  --gold-soft: rgba(154, 116, 44, 0.11);
-  --text: #15231c;
-  --text-muted: #52665c;
-  --text-dim: #798c82;
-  --emerald: #177d56;
-  --emerald-soft: rgba(23, 125, 86, 0.12);
-  --amber: #b37412;
-  --amber-soft: rgba(179, 116, 18, 0.12);
-  --crimson: #b83b31;
-  --crimson-soft: rgba(184, 59, 49, 0.11);
-  --sky: #2563eb;
-  --sky-soft: rgba(37, 99, 235, 0.1);
-  --shadow: 0 14px 36px rgba(17, 36, 27, 0.08);
-  --shadow-sm: 0 4px 14px rgba(17, 36, 27, 0.06);
-}
+
 
 *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; padding: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 400 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
@@ -80,81 +53,19 @@ h1, h2, h3, h4 { margin: 0; font-family: var(--serif); font-weight: 600; letter-
 img { max-width: 100%; height: auto; }
 
 /* App Shell */
-.shell { display: flex; min-height: 100vh; }
-
 /* Desktop Sidebar */
-.sidebar {
-  width: var(--sidebar-w);
-  flex: 0 0 var(--sidebar-w);
-  background: var(--bg-elev);
-  border-right: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  padding: 20px 14px 16px;
-  z-index: 30;
-}
-.brand-block {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 4px 8px 18px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 14px;
-}
 .brand-mark {
   width: 40px;
   height: 40px;
   border-radius: 12px;
   background: linear-gradient(135deg, var(--gold-bright), var(--gold-dim));
-  color: #161105;
+  color: #ffffff;
   display: grid;
   place-items: center;
   flex: none;
-  box-shadow: 0 6px 18px rgba(223, 192, 123, 0.25);
+  box-shadow: 0 6px 18px rgba(15,150,190,0.25);
 }
 .brand-mark svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; }
-.brand-copy { min-width: 0; }
-.brand-copy strong { display: block; font: 700 13px/1.2 var(--sans); letter-spacing: 0.14em; color: var(--gold); text-transform: uppercase; }
-.brand-copy small { display: block; font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
-
-.nav-scroll { flex: 1; overflow-y: auto; padding-right: 2px; }
-.nav-group-label {
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  padding: 12px 10px 6px;
-}
-.nav-item {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 9px 11px;
-  border-radius: 11px;
-  color: var(--text-muted);
-  font-size: 13.5px;
-  font-weight: 500;
-  transition: background 0.18s, color 0.18s;
-  margin-bottom: 2px;
-  text-align: left;
-}
-.nav-item svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.nav-item:hover { background: var(--gold-soft); color: var(--text); }
-.nav-item.active {
-  background: linear-gradient(135deg, rgba(223, 192, 123, 0.2), rgba(223, 192, 123, 0.06));
-  color: var(--gold);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-body[data-theme="light"] .nav-item.active {
-  background: rgba(20, 61, 45, 0.09);
-  color: #143d2d;
-  box-shadow: inset 0 0 0 1px rgba(20, 61, 45, 0.18);
-}
 .nav-badge {
   margin-left: auto;
   font-size: 11px;
@@ -165,17 +76,7 @@ body[data-theme="light"] .nav-item.active {
   color: var(--gold);
 }
 .nav-badge.alert { background: var(--crimson-soft); color: var(--crimson); }
-
-.sidebar-footer {
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-  display: grid;
-  gap: 8px;
-}
-
 /* Main Content Column */
-.workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-
 .topbar {
   position: sticky;
   top: 0;
@@ -190,32 +91,6 @@ body[data-theme="light"] .nav-item.active {
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border);
 }
-.topbar-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.mobile-brand { display: none; align-items: center; gap: 9px; }
-.mobile-brand .brand-mark { width: 34px; height: 34px; border-radius: 10px; }
-.page-crumb { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.page-crumb h2 { font: 600 22px/1.1 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.status-dot-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 99px;
-  border: 1px solid var(--border);
-  background: var(--bg-card);
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-.status-dot-pill i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--emerald);
-  box-shadow: 0 0 0 3px var(--emerald-soft);
-}
-
 .topbar-right { display: flex; align-items: center; gap: 8px; }
 .icon-btn {
   height: 36px;
@@ -254,9 +129,9 @@ body[data-theme="light"] .nav-item.active {
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1.2;
-  color: #181205;
-  background: linear-gradient(135deg, #f3dc9e, #cba04f);
-  box-shadow: 0 6px 18px rgba(203, 160, 79, 0.25);
+  color: #ffffff;
+  background: linear-gradient(135deg, #1486c4, #1fc8c0);
+  box-shadow: 0 6px 18px rgba(15,134,184,0.25);
   transition: transform 0.15s, filter 0.15s, box-shadow 0.15s;
   white-space: nowrap;
 }
@@ -264,13 +139,6 @@ body[data-theme="light"] .nav-item.active {
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 .btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-
-body[data-theme="light"] .btn {
-  background: linear-gradient(135deg, #1b4d38, #123627);
-  color: #f9f4e8;
-  box-shadow: 0 6px 18px rgba(18, 54, 39, 0.2);
-}
-
 .btn.ghost {
   background: transparent;
   color: var(--text);
@@ -288,17 +156,17 @@ body[data-theme="light"] .btn {
 .btn.danger {
   background: var(--crimson-soft);
   color: var(--crimson);
-  border: 1px solid rgba(224, 109, 96, 0.35);
+  border: 1px solid rgba(255,107,133,0.35);
   box-shadow: none;
 }
 .btn.danger:hover { background: var(--crimson); color: #fff; }
 .btn.emerald {
   background: var(--emerald-soft);
   color: var(--emerald);
-  border: 1px solid rgba(62, 196, 141, 0.35);
+  border: 1px solid rgba(56,224,176,0.35);
   box-shadow: none;
 }
-.btn.emerald:hover { background: var(--emerald); color: #071912; }
+.btn.emerald:hover { background: var(--emerald); color: #ffffff; }
 .btn.sm { padding: 7px 12px; font-size: 12.5px; border-radius: 9px; }
 .btn.xs { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
 .btn.full { width: 100%; }
@@ -314,7 +182,6 @@ body[data-theme="light"] .btn {
 .card-tight { padding: 15px 16px; }
 .grid { display: grid; gap: 16px; }
 .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .g2-wide { grid-template-columns: 1.45fr 1fr; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -336,22 +203,7 @@ body[data-theme="light"] .btn {
   padding: 20px;
   box-shadow: var(--shadow);
   margin-bottom: 18px;
-  background: linear-gradient(135deg, #10271d, #173628 72%, #1e4635);
-}
-.hero-bg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 45%;
-  filter: brightness(0.62) saturate(1.06);
-  transform: scale(1.01);
-}
-.hero-scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, rgba(6, 18, 13, 0.92) 0%, rgba(6, 18, 13, 0.68) 52%, rgba(6, 18, 13, 0.32) 100%);
+  background: linear-gradient(135deg, #0b78b0, #16b7c2);
 }
 .hero-content { position: relative; z-index: 2; max-width: 620px; }
 .hero-eyebrow {
@@ -360,20 +212,18 @@ body[data-theme="light"] .btn {
   gap: 8px;
   font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #f2da9c;
+  color: rgba(255,255,255,.92);
   margin-bottom: 8px;
 }
 .hero h1 {
   font-size: clamp(28px, 4vw, 38px);
   line-height: 1.05;
-  color: #fbf7ee;
+  color: #ffffff;
   margin-bottom: 8px;
 }
 .hero-tagline {
-  font: italic 500 18px/1.35 var(--serif);
-  color: #e6d7b5;
+  font: 500 17px/1.4 var(--serif);
+  color: rgba(255,255,255,.86);
   margin: 0;
 }
 
@@ -386,13 +236,13 @@ body[data-theme="light"] .btn {
   gap: 10px;
   padding: 12px;
   border-radius: 16px;
-  background: rgba(7, 20, 15, 0.78);
+  background: rgba(7,65,88,.34);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(223, 192, 123, 0.28);
+  border: 1px solid rgba(15,150,190,0.28);
   max-width: 620px;
 }
-.avail-field label { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #b8cabf; margin-bottom: 3px; }
+.avail-field label { display: block; font-size: 11px; font-weight: 600; color: rgba(255,255,255,.82); margin-bottom: 3px; }
 .avail-field input {
   width: 100%;
   background: rgba(255, 255, 255, 0.07);
@@ -404,7 +254,7 @@ body[data-theme="light"] .btn {
   color-scheme: dark;
   outline: 0;
 }
-.avail-field input:focus { border-color: #f2da9c; }
+.avail-field input:focus { border-color: rgba(255,255,255,.92); }
 
 /* Compact dashboard alerts */
 .dashboard-alerts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:14px; }
@@ -417,7 +267,7 @@ body[data-theme="light"] .btn {
 
 /* KPI Cards */
 .kpi-card { position: relative; overflow: hidden; }
-.kpi-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+.kpi-label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
 .kpi-value { font: 600 36px/1.08 var(--serif); margin: 8px 0 4px; color: var(--text); }
 .kpi-sub { font-size: 12.5px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
 .kpi-accent { color: var(--gold); }
@@ -454,12 +304,10 @@ body[data-theme="light"] .btn {
 .chip:hover { border-color: var(--border-strong); color: var(--text); }
 .chip.on {
   background: var(--gold);
-  color: #181205;
+  color: #ffffff;
   border-color: var(--gold);
   font-weight: 600;
 }
-body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-color: #143d2d; }
-
 /* Progress Bars */
 .bar { height: 7px; border-radius: 99px; background: var(--bg-input); overflow: hidden; margin-top: 6px; }
 .bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--gold-dim), var(--gold)); transition: width 0.5s ease; }
@@ -492,30 +340,30 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
 .hk-room-item { align-items: center; }
 .hk-room-item .item-main { flex: 1 1 180px; min-width: 150px; }
 .hk-room-actions { display: flex; flex: 0 1 auto; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 7px; min-width: 0; }
-.room-register-paper { color: #20352b; background: #fff; padding: 28px; font: 13px/1.45 Arial, sans-serif; }
-.room-register-header { text-align: center; border-bottom: 2px solid #c9a75c; padding-bottom: 16px; margin-bottom: 18px; }
-.room-register-header h2 { color: #153b2c; font: 700 25px/1.2 Georgia, serif; margin: 7px 0 4px; }
-.room-register-header p { margin: 2px 0; color: #53665c; }
+.room-register-paper { color: #17465c; background: #fff; padding: 28px; font: 13px/1.45 Arial, sans-serif; }
+.room-register-header { text-align: center; border-bottom: 2px solid #16b7c2; padding-bottom: 16px; margin-bottom: 18px; }
+.room-register-header h2 { color: #0b3b52; font: 700 25px/1.2 Georgia, serif; margin: 7px 0 4px; }
+.room-register-header p { margin: 2px 0; color: #3f7488; }
 .room-register-logo { display: block; max-width: 112px; max-height: 72px; object-fit: contain; margin: 0 auto 8px; }
-.room-register-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: #53665c; margin: 14px 0; }
+.room-register-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: #3f7488; margin: 14px 0; }
 .room-register-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0 20px; }
-.room-register-summary > div { border: 1px solid #dce4de; border-radius: 8px; padding: 9px; }
-.room-register-summary strong { display: block; color: #153b2c; font-size: 16px; }
-.room-register-summary span { color: #607168; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
-.room-register-room { border: 1px solid #d8e1da; border-radius: 10px; margin: 14px 0; padding: 13px; break-inside: auto; }
-.room-register-room h3 { color: #153b2c; font: 700 18px Georgia, serif; margin-bottom: 3px; }
-.room-register-room > p { color: #607168; margin: 0 0 10px; font-size: 11px; }
-.room-register-stay { border-top: 1px solid #e2e8e3; padding-top: 10px; margin-top: 10px; }
-.room-register-stay h4 { color: #153b2c; font: 700 14px Arial, sans-serif; margin: 0 0 5px; }
+.room-register-summary > div { border: 1px solid #d4e8ec; border-radius: 8px; padding: 9px; }
+.room-register-summary strong { display: block; color: #0b3b52; font-size: 16px; }
+.room-register-summary span { color: #4f7c8c; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+.room-register-room { border: 1px solid #cfe7ec; border-radius: 10px; margin: 14px 0; padding: 13px; break-inside: auto; }
+.room-register-room h3 { color: #0b3b52; font: 700 18px Georgia, serif; margin-bottom: 3px; }
+.room-register-room > p { color: #4f7c8c; margin: 0 0 10px; font-size: 11px; }
+.room-register-stay { border-top: 1px solid #d4e8ec; padding-top: 10px; margin-top: 10px; }
+.room-register-stay h4 { color: #0b3b52; font: 700 14px Arial, sans-serif; margin: 0 0 5px; }
 .room-register-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 14px; margin: 7px 0; }
 .room-register-lines { width: 100%; border-collapse: collapse; margin-top: 7px; font-size: 11px; }
-.room-register-lines th, .room-register-lines td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #e6ebe7; }
+.room-register-lines th, .room-register-lines td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #d8ecf0; }
 .room-register-lines th:last-child, .room-register-lines td:last-child { text-align: right; white-space: nowrap; }
 .room-register-lines thead { display: table-header-group; }
-.room-register-note { color: #7a5b1e; background: #fff8e8; border: 1px solid #ead9ae; border-radius: 7px; padding: 8px; margin-top: 8px; }
+.room-register-note { color: #8a5a10; background: #fff8e8; border: 1px solid #ead9ae; border-radius: 7px; padding: 8px; margin-top: 8px; }
 .room-register-total { margin: 8px 0 0 auto; max-width: 300px; }
 .room-register-total div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
-@media (max-width: 640px) {
+
   .hk-room-item { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-items: start; }
   .hk-room-item .item-main { min-width: 0; width: 100%; }
   .hk-room-actions { width: 100%; justify-content: flex-start; gap: 6px; }
@@ -552,7 +400,7 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
   .room-register-paper { padding: 14px; }
   .room-register-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .room-register-grid { grid-template-columns: 1fr; }
-}
+
 
 /* Room Grid */
 .room-card {
@@ -584,7 +432,7 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
 }
 .planner-table td { height: 52px; min-width: 52px; cursor: pointer; transition: background 0.14s; }
 .planner-table td.empty-cell:hover { background: var(--gold-soft); }
-.planner-table td.cell-in { background: rgba(223, 192, 123, 0.24); color: var(--text); font-weight: 600; }
+.planner-table td.cell-in { background: rgba(15,150,190,0.24); color: var(--text); font-weight: 600; }
 .planner-table td.cell-res { background: var(--amber-soft); color: var(--amber); font-weight: 600; }
 .planner-cell-lbl { display: block; max-width: 68px; margin: 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; padding: 0 3px; }
 
@@ -629,7 +477,7 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
 /* Tables */
 .data-table-wrap { overflow-x: auto; }
 .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.data-table th { text-align: left; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); padding: 10px 8px; border-bottom: 1px solid var(--border-strong); }
+.data-table th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--text-muted); padding: 10px 8px; border-bottom: 1px solid var(--border-strong); }
 .data-table td { padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .data-table td.num, .data-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .data-table tr.total-row td { font-weight: 700; border-top: 1px solid var(--border-strong); color: var(--gold); }
@@ -669,15 +517,6 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
 .check-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--gold); margin-top: 2px; flex: none; }
 
 /* Toggle Switch */
-.toggle-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 11px 0;
-  border-bottom: 1px dashed var(--border);
-}
-.toggle-row:last-child { border-bottom: 0; }
 .switch {
   width: 44px;
   height: 24px;
@@ -700,14 +539,14 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
   transition: transform 0.2s, background 0.2s;
 }
 .switch.on { background: var(--gold); border-color: var(--gold); }
-.switch.on::after { transform: translateX(20px); background: #161105; }
+.switch.on::after { transform: translateX(20px); background: #ffffff; }
 
 /* Modal / Slide-over Sheet */
 .modal-backdrop {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(3, 10, 7, 0.72);
+  background: rgba(3,4,14,.66);
   backdrop-filter: blur(6px);
   display: none;
   align-items: center;
@@ -749,34 +588,34 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
 
 /* UPI intent and locally generated QR */
 .upi-qr-panel { display:flex; flex-direction:column; align-items:center; gap:6px; margin:12px auto; }
-.upi-qr-canvas { display:block; width: min(256px, 72vw); height:auto; aspect-ratio:1; padding:8px; background:#fff; border:1px solid #d7c394; border-radius:12px; image-rendering:pixelated; }
-.upi-qr-caption { color:#52665a; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+.upi-qr-canvas { display:block; width: min(256px, 72vw); height:auto; aspect-ratio:1; padding:8px; background:#fff; border:1px solid #b6dde4; border-radius:12px; image-rendering:pixelated; }
+.upi-qr-caption { color:#3f7488; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
 .checkout-note { padding:10px 12px; border:1px solid var(--border); border-radius:10px; color:var(--text-muted); font-size:12px; line-height:1.5; background:var(--bg-card-2); }
 /* UPI intent card */
 .upi-intent-card {
-  background: #fffdf8;
-  color: #182920;
-  border: 1px solid #d7c394;
+  background: #ffffff;
+  color: #17465c;
+  border: 1px solid #b6dde4;
   border-radius: 16px;
   padding: 18px;
   text-align: center;
   margin: 14px 0;
 }
 .upi-intent-card .btn.ghost, .upi-intent-card button.btn {
-  color: #17392b !important;
-  background: #f2ead7 !important;
-  border: 1px solid #b99a55 !important;
+  color: #0b3b52 !important;
+  background: #e3f4f6 !important;
+  border: 1px solid #6fc3d0 !important;
   opacity: 1 !important;
   text-shadow: none !important;
 }
 .upi-intent-card .btn:disabled { opacity: .55 !important; }
 /* Invoice & Thermal Receipt */
 .invoice-paper {
-  background: #fffdf8;
-  color: #1f2b24;
+  background: #ffffff;
+  color: #17465c;
   border-radius: 14px;
   padding: 24px;
-  border: 1px solid #e3dac6;
+  border: 1px solid #cfe7ec;
   position: relative;
   overflow: hidden;
   font-family: var(--sans);
@@ -786,11 +625,11 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
   display: block;
   height: 5px;
   margin: -24px -24px 20px;
-  background: linear-gradient(90deg, #133829, #2b674c 60%, #c8a253);
+  background: linear-gradient(90deg, #0b3b52, #0b78b0 60%, #16b7c2);
 }
-.invoice-paper h3 { font-family: var(--serif); font-size: 26px; color: #133829; }
+.invoice-paper h3 { font-family: var(--serif); font-size: 26px; color: #0b3b52; }
 .invoice-table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; }
-.invoice-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #5b6e63; border-bottom: 1px solid #cbd5ce; padding: 8px 4px; }
+.invoice-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #3f7488; border-bottom: 1px solid #c4dfe5; padding: 8px 4px; }
 .invoice-table td { padding: 9px 4px; border-bottom: 1px solid #eeeae0; }
 .invoice-table td:last-child, .invoice-table th:last-child { text-align: right; }
 .paid-stamp {
@@ -801,7 +640,6 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
   border: 3px double #1d7a52;
   color: #1d7a52;
   font: 700 22px var(--serif);
-  letter-spacing: 0.18em;
   padding: 3px 14px;
   border-radius: 8px;
   opacity: 0.45;
@@ -831,7 +669,7 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
   padding: 11px 18px;
   border-radius: 99px;
   background: var(--gold);
-  color: #161105;
+  color: #ffffff;
   font-weight: 600;
   font-size: 13.5px;
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
@@ -847,7 +685,7 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
 .persistence-alert {
   margin: 10px 24px 0;
   padding: 10px 13px;
-  border: 1px solid rgba(223, 124, 112, 0.5);
+  border: 1px solid rgba(255,107,133,0.5);
   border-radius: 12px;
   background: var(--crimson-soft);
   color: var(--crimson);
@@ -857,7 +695,7 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
   overflow-wrap: anywhere;
 }
 .persistence-alert[hidden] { display: none !important; }
-.persistence-alert[data-state="conflict"] { color: var(--crimson); border-color: rgba(223,124,112,.65); background: var(--crimson-soft); }
+.persistence-alert[data-state="conflict"] { color: var(--crimson); border-color: rgba(255,107,133,.65); background: var(--crimson-soft); }
 .persistence-alert[data-state="checking"] { color: var(--sky); border-color: rgba(138,183,232,.45); background: var(--sky-soft); }
 
 .persistence-alert[data-state="warning"], .persistence-alert[data-state="fallback"] {
@@ -874,7 +712,7 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
 .modal-panel.cancellation-modal .fld { min-width: 0; }
 .modal-panel.cancellation-modal input,
 .modal-panel.cancellation-modal select { scroll-margin-block: 22px; }
-@media (max-width: 640px) {
+
   .modal-backdrop:has(.cancellation-modal) {
     top: var(--aurelia-visual-offset-top, 0px);
     height: var(--aurelia-visual-height, 100dvh);
@@ -888,8 +726,8 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
     padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
     border-radius: 24px 24px 0 0;
   }
-}
-@media (max-width: 900px) { .persistence-alert { margin: 6px 14px 0; padding: 8px 10px; font-size: 10.5px; } }
+
+ .persistence-alert { margin: 6px 14px 0; padding: 8px 10px; font-size: 10.5px; } 
 
 /* Mobile Bottom Dock */
 .mobile-new-booking {
@@ -960,7 +798,7 @@ body[data-active-tab="set"] .mobile-new-booking { display: none !important; }
   margin: 12px 0;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: rgba(8, 23, 17, .22);
+  background: rgba(15,150,190,.07);
 }
 .nb-repeat-section-head, .nb-repeat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .nb-repeat-section-head { margin-bottom: 10px; }
@@ -968,14 +806,6 @@ body[data-active-tab="set"] .mobile-new-booking { display: none !important; }
 .nb-repeat-head { margin-bottom: 8px; }
 .nb-repeat-row .grid { gap: 8px; }
 .nb-repeat-row .fld { min-width: 0; }
-
-.empty-state {
-  text-align: center;
-  padding: 32px 16px;
-  color: var(--text-muted);
-  font: italic 500 18px var(--serif);
-}
-
 .chart-box { position: relative; height: 240px; width: 100%; }
 .chart-box-sm { position: relative; height: 210px; width: 100%; }
 .chart-fallback { display:flex; align-items:stretch; justify-content:space-around; gap:10px; height:100%; padding:12px 4px 4px; }
@@ -992,21 +822,16 @@ body[data-active-tab="set"] .mobile-new-booking { display: none !important; }
 .donut-legend i { width:8px; height:8px; flex:none; border-radius:50%; }
 
 /* Responsive Breakpoints */
-@media (max-width: 1040px) {
+
   .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g2-wide { grid-template-columns: 1fr; }
-}
-@media (max-width: 900px) {
-  .sidebar { display: none; }
-  .mobile-brand { display: flex; }
-  .mobile-dock { display: grid; }
+.mobile-dock { display: grid; }
   .mobile-new-booking { display: flex; }
   .topbar { padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px; }
   .main-pad { padding: 16px 14px calc(164px + env(safe-area-inset-bottom, 0px)); }
-  .page-crumb { display: none; }
-  #toast { bottom: calc(148px + env(safe-area-inset-bottom, 0px)); }
-}
-@media (max-width: 640px) {
+#toast { bottom: calc(148px + env(safe-area-inset-bottom, 0px)); }
+
+
   .g2, .g3 { grid-template-columns: 1fr; }
   .hero { padding: 10px; min-height: 0; margin-bottom: 10px; }
   .hero-eyebrow { font-size: 9px; margin-bottom: 2px; }
@@ -1027,7 +852,7 @@ body[data-active-tab="set"] .mobile-new-booking { display: none !important; }
   .avail-bar .btn { grid-column: 1 / -1; width: 100%; }
   .modal-backdrop { align-items: flex-end; padding: 0; }
   .modal-panel { border-radius: 24px 24px 0 0; max-height: 92vh; padding: 20px 16px calc(26px + env(safe-area-inset-bottom, 0px)); }
-}
+
 
 @media print {
   @page { size: auto; margin: 10mm; }
@@ -1099,66 +924,184 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ===== Mobile app shell (phone ratio, folio-checkout look) ===== */
+.shell{max-width:560px;margin:0 auto;min-height:100dvh}
+.topbar{position:sticky;top:0;z-index:25;display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;background:color-mix(in srgb,var(--bg) 76%,transparent);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);border-bottom:1px solid var(--border)}
+.brand-mark{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;background:var(--grad)}
+.brand-mark svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8}
+.topbar-title{flex:1;min-width:0}
+.topbar-title h2{font-size:20px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar-meta{display:flex;gap:8px;align-items:baseline;font-size:12px;color:var(--text-muted)}
+.topbar-meta #mob-property-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar-meta #topbar-clock{flex:none;color:var(--text-dim)}
+.topbar-right{display:flex;gap:8px}
+.icon-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:var(--bg-card-2);color:var(--text);display:grid;place-items:center}
+.icon-btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.main-pad{padding:16px 16px calc(168px + env(safe-area-inset-bottom,0px));outline:0}
+.persistence-alert{margin:8px 16px 0;padding:9px 12px;border:1px solid rgba(255,107,133,.5);border-radius:16px;background:var(--crimson-soft);color:var(--crimson);font-size:12px;font-weight:700;line-height:1.45;overflow-wrap:anywhere}
+
+/* surfaces */
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px;box-shadow:none;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.card-tight{padding:14px 16px}
+.grid{gap:12px}
+.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g2,.g2-wide{grid-template-columns:minmax(0,1fr)}
+.kpi-value{font:800 30px/1.08 var(--sans);letter-spacing:-.04em;margin:6px 0 2px}
+.kpi-label{font-size:13px;font-weight:600}
+.room-card:active{transform:scale(.985)}
+.room-num{font:800 32px/1 var(--sans);letter-spacing:-.04em}
+.hero{background:var(--grad);border:0;border-radius:var(--radius-xl);padding:20px;margin-bottom:14px;box-shadow:none;color:#fff}
+.hero h1{font-size:clamp(30px,9vw,40px);font-weight:800;letter-spacing:-.045em;line-height:1.02;color:#fff;margin-bottom:6px}
+.hero-eyebrow{font-size:13px;font-weight:600;margin-bottom:6px}
+.hero-tagline{display:block;font-size:14px;color:rgba(255,255,255,.86)}
+.avail-bar{grid-template-columns:1fr 1fr;border-radius:20px;border-color:rgba(255,255,255,.3);margin-top:16px}
+.avail-bar .btn{grid-column:1/-1;background:#fff;color:var(--acc1)}
+.avail-field label{font-size:12px;font-weight:600}
+.avail-field input{border-radius:12px;padding:9px 10px;font-size:14px}
+
+/* controls */
+.btn{border-radius:999px;padding:13px 18px;font-size:14.5px;font-weight:700;background:var(--grad);color:#fff;box-shadow:none}
+.btn:active{transform:scale(.97)}
+.btn.sm{padding:9px 15px;font-size:13px;border-radius:999px}
+.btn.xs{padding:6px 11px;font-size:12px;border-radius:999px}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--border-strong)}
+.btn.subtle{background:var(--bg-input)}
+.btn.danger{background:var(--crimson-soft);color:var(--crimson);border:1px solid rgba(255,107,133,.4)}
+.btn.emerald{background:var(--emerald-soft);color:var(--emerald);border:1px solid rgba(56,224,176,.4)}
+.btn.emerald:hover{background:var(--emerald);color:#04241a}
+.chip{padding:8px 15px;font-weight:600}
+.chip.on{background:var(--grad);color:#fff;border-color:transparent}
+.tag{font-weight:700}
+.bar i{background:linear-gradient(90deg,var(--acc1),var(--acc2))}
+.fld input,.fld select,.fld textarea{border-radius:16px;padding:13px 16px;font-size:16px;font-weight:600}
+.fld input:focus,.fld select:focus,.fld textarea:focus{border-color:var(--gold-bright);box-shadow:0 0 0 3px var(--gold-soft)}
+.fld>span{font-size:13px;font-weight:600}
+.check-row{border-radius:16px}
+.switch.on{background:var(--grad);border-color:transparent}
+.switch.on::after{background:#fff}
+.avatar{border-radius:50%;font:800 17px var(--sans)}
+.empty-state{text-align:center;padding:32px 16px;color:var(--text-muted);font:600 15px var(--sans)}
+
+/* bottom dock + new-booking button */
+.mobile-dock{display:grid;left:50%;right:auto;transform:translateX(-50%);width:min(536px,calc(100% - 24px));background:color-mix(in srgb,var(--bg-elev) 86%,transparent);border-radius:999px;padding:6px;box-shadow:var(--shadow)}
+.dock-btn{border-radius:999px;font-weight:700;padding:8px 2px}
+.dock-btn.active{background:var(--grad);color:#fff}
+.mobile-new-booking{display:flex;left:auto;right:max(16px,calc(50% - 264px));width:auto;bottom:calc(86px + env(safe-area-inset-bottom,0px));border-radius:999px;padding:12px 18px;background:var(--grad);color:#fff;box-shadow:var(--shadow)}
+#toast{left:50%;bottom:calc(148px + env(safe-area-inset-bottom,0px));background:var(--text);color:var(--bg);font-weight:700}
+
+/* bottom-sheet modal */
+.modal-backdrop{align-items:flex-end;padding:0}
+.modal-panel{width:min(560px,100%);max-height:92dvh;border-radius:28px 28px 0 0;background:var(--bg-elev);border-bottom:0;padding:22px 16px calc(26px + env(safe-area-inset-bottom,0px))}
+.modal-panel::before{content:"";display:block;width:40px;height:4px;border-radius:4px;background:var(--border-strong);margin:-10px auto 14px}
+.modal-head h2{font-size:22px;color:var(--text)}
+.modal-close{border-radius:50%}
+.data-table th{font-weight:600}
+
+.avail-field{min-width:0}.avail-field input{min-width:0;max-width:100%}
+.dashboard-alerts{grid-template-columns:minmax(0,1fr)}
+.dashboard-alerts .card{padding:14px 16px;gap:12px}
+.dashboard-alerts .card strong{font-size:14px}
+.dashboard-alerts .card .dim{font-size:12px}
+.dashboard-alerts .card .btn{padding:8px 14px;font-size:12.5px}
+/* spacing */.check-row strong{margin-right:8px}
+#toast{border-radius:20px;padding:12px 18px;line-height:1.4}
+
+/* ===== Checkout page ===== */
+.co{display:grid;gap:14px}
+.co-steps{display:flex;gap:6px;padding:5px;border:1px solid var(--border);border-radius:999px;background:var(--bg-card);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.co-steps span{flex:1;text-align:center;padding:8px 4px;border-radius:999px;font-size:13px;font-weight:700;color:var(--text-muted)}
+.co-steps .on{background:var(--grad);color:#fff}
+.co-steps .ok{color:var(--emerald)}
+.co-hero h1{font-size:clamp(30px,9vw,40px);line-height:1.04;letter-spacing:-.045em;margin:6px 0 4px;overflow-wrap:anywhere}
+.co-hero p{margin:0;color:var(--text-muted)}
+.co-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.co-pill{border:1px solid var(--border);background:var(--bg-card-2);border-radius:999px;padding:6px 13px;font-size:13px;font-weight:600;color:var(--text);max-width:100%;overflow-wrap:anywhere;text-align:left}
+.co-pill b{color:var(--text-muted);font-weight:500;margin-right:6px}
+.co-wa{cursor:pointer}.co-wa b{color:var(--emerald);font-weight:700}
+.co-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.co-tile{border:1px solid var(--border);border-radius:22px;padding:14px 16px;background:var(--bg-card);min-width:0}
+.co-tile small{color:var(--text-muted);font-size:13px}
+.co-tile b{display:block;font-size:21px;letter-spacing:-.03em;font-weight:800;overflow-wrap:anywhere}
+.co-tile.hot{grid-column:1/-1;background:var(--grad);border:0;color:#fff}
+.co-tile.hot small{color:rgba(255,255,255,.9)}
+.co-tile.hot b{font-size:34px}
+.co h2{font-size:18px;margin:0 0 10px}
+.co-list,.co-pays{list-style:none;margin:0;padding:0}
+.co-line{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--border)}
+.co-line:first-child{border-top:0}
+.co-line b{display:block;font-weight:700;overflow-wrap:anywhere}
+.co-line small{color:var(--text-muted)}
+.co-tag{font-size:11.5px;font-weight:700;padding:4px 8px;border-radius:999px;text-align:center;background:var(--bg-card-2);border:1px solid var(--border);color:var(--text-muted)}
+.co-money{font-weight:800;white-space:nowrap}
+.co-sum{margin-top:8px;border-top:1px solid var(--border);padding-top:10px}
+.co-sum div{display:flex;justify-content:space-between;gap:10px;padding:4px 0;color:var(--text-muted)}
+.co-sum .t{color:var(--text);font-weight:800;font-size:17px}
+.co-stamp{margin-top:14px;border-radius:20px;padding:14px 16px;background:var(--emerald-soft);border:1px solid var(--emerald);font-weight:800;font-size:17px;color:var(--emerald)}
+.co-stamp small{display:block;font-weight:500;color:var(--text-muted);font-size:13px;margin-top:2px}
+.co-pays li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--border)}
+.co-pays li:first-child{border-top:0}
+.co-pays small{display:block;color:var(--text-muted)}
+.co-bal{font-size:44px;line-height:1.05;font-weight:800;letter-spacing:-.045em;margin:2px 0 14px}
+.co-bal.zero{color:var(--emerald)}
+.co-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:5px;border:1px solid var(--border);border-radius:18px;background:var(--bg-input)}
+.co-seg label{position:relative;cursor:pointer}
+.co-seg input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.co-seg span{display:block;text-align:center;padding:10px 2px;border-radius:13px;font-size:13.5px;font-weight:700;color:var(--text-muted)}
+.co-seg input:checked+span{background:var(--grad);color:#fff}
+.co-seg input:focus-visible+span{outline:2px solid var(--gold-bright);outline-offset:2px}
+.co-quick{display:flex;gap:8px;margin-top:8px}
+.co-quick button{flex:1;border:1px solid var(--border-strong);background:var(--bg-card-2);border-radius:999px;padding:8px;font-size:13px;font-weight:700}
+.co-pay[data-method="upi"] .co-manual,.co-pay[data-method="upi"] .co-ref{display:none}
+.co-pay[data-method="upi"] .co-upi{display:block}
+.co-pay[data-method="cash"] .co-ref,.co-pay[data-method="cash"] .co-upi,.co-pay[data-method="bank"] .co-upi{display:none}
+.co-more summary{cursor:pointer;font-weight:800}
+.co-input{width:100%;padding:12px 14px;border-radius:16px;border:1px solid var(--border);background:var(--bg-input);font-size:16px;font-weight:600;outline:0}
+.co-input:focus{border-color:var(--gold-bright);box-shadow:0 0 0 3px var(--gold-soft)}
+.co .btn:disabled{opacity:.4}
+/* tap-to-WhatsApp */
+.wa-link{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid var(--emerald);background:var(--emerald-soft);color:var(--emerald);font-size:13px;font-weight:700}
+.wa-link svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+body[data-active-tab="checkout"] .mobile-new-booking{display:none !important}
+/* invoice and receipt layout on phone widths */
+.invoice-paper{padding:18px 16px;overflow:hidden}
+.invoice-paper::before{margin:-18px -16px 16px}
+.invoice-paper>.row:first-of-type{flex-direction:column;align-items:flex-start;gap:10px}
+.invoice-paper>.row:first-of-type>div:last-child{text-align:left!important}
+.invoice-paper h3{font-size:22px;overflow-wrap:anywhere}
+.invoice-table{table-layout:fixed}
+.invoice-table th:first-child,.invoice-table td:first-child{width:58%;overflow-wrap:anywhere;text-align:left}
+.invoice-table th:nth-child(2),.invoice-table td:nth-child(2){width:12%;text-align:center}
+.invoice-table th:last-child,.invoice-table td:last-child{width:30%;text-align:right;white-space:nowrap}
+.invoice-paper [style*="max-width:260px"]{max-width:none!important;margin-left:0!important}
+.paid-stamp{top:auto;bottom:90px;right:16px}
+.invoice-paper{width:100%;max-width:100%;min-width:0}
+.invoice-paper>.row:first-of-type>div{width:100%;min-width:0;overflow-wrap:anywhere}
+.invoice-paper .row{min-width:0;gap:8px}
+.invoice-table{width:100%;table-layout:fixed}
+.invoice-table th,.invoice-table td{vertical-align:top;overflow-wrap:anywhere}
+.invoice-table td:nth-child(2){white-space:nowrap}
+.invoice-paper [style*="max-width:260px"]{width:100%;max-width:100%!important;margin-left:0!important}
+@media(max-width:380px){.co-line{grid-template-columns:60px minmax(0,1fr) auto;gap:7px;padding:10px 0;font-size:13px}.co-tag{font-size:10px;padding:4px 6px}.co-money{font-size:12px}.co-pays li{align-items:flex-start;flex-wrap:wrap}}
 </style>
 <link rel="stylesheet" href="./assets/aurelia-upi.css">
 </head>
 <body data-theme="dark">
 
 <div class="shell">
-  <!-- Desktop Navigation Sidebar -->
-  <aside class="sidebar" aria-label="Workspace navigation">
-    <div class="brand-block">
-      <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><path d="M12 2.8 19.2 6v5.4c0 4.6-3 8.2-7.2 9.8-4.2-1.6-7.2-5.2-7.2-9.8V6L12 2.8Z"/><path d="M8.5 14.8 12 8.2l3.5 6.6M9.7 12.6h4.6"/></svg>
-      </div>
-      <div class="brand-copy">
-        <strong>AURELIA PMS</strong>
-        <small id="sb-property-name">Property Workspace</small>
-      </div>
+  <header class="topbar">
+    <div class="brand-mark" aria-hidden="true"></div>
+    <div class="topbar-title">
+      <h2 id="topbar-title">Overview</h2>
+      <div class="topbar-meta"><span id="mob-property-name">Property Workspace</span><span id="topbar-clock">--:--</span></div>
     </div>
-
-    <div class="nav-scroll" id="sidebar-nav"></div>
-
-    <div class="sidebar-footer">
-      <button class="btn full" type="button" id="sb-new-booking">
-        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-        New Reservation
-      </button>
+    <div class="topbar-right">
+      <button class="icon-btn" type="button" id="btn-global-search" aria-label="Search guests, rooms, bookings"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+      <button class="icon-btn" type="button" id="btn-theme-toggle" aria-label="Switch theme"></button>
     </div>
-  </aside>
-
-  <!-- Main Workspace -->
-  <div class="workspace">
-    <header class="topbar">
-      <div class="topbar-left">
-        <div class="mobile-brand">
-          <div class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M12 2.8 19.2 6v5.4c0 4.6-3 8.2-7.2 9.8-4.2-1.6-7.2-5.2-7.2-9.8V6L12 2.8Z"/><path d="M8.5 14.8 12 8.2l3.5 6.6M9.7 12.6h4.6"/></svg>
-          </div>
-          <div>
-            <strong style="font-size:12px;letter-spacing:.12em;color:var(--gold);display:block">AURELIA PMS</strong>
-            <small id="mob-property-name" class="dim">Property Workspace</small>
-          </div>
-        </div>
-        <div class="page-crumb">
-          <h2 id="topbar-title">Overview</h2>
-          <span class="status-dot-pill"><i></i><span id="topbar-rail">INR · Aurelia UPI</span></span>
-        </div>
-      </div>
-
-      <div class="topbar-right">
-        <button class="icon-btn" type="button" id="btn-global-search" title="Search guests, rooms, bookings">
-          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <span>Search</span>
-        </button>
-        <button class="icon-btn" type="button" id="btn-theme-toggle" title="Switch dark/light theme" aria-label="Switch theme"></button>
-        <span class="icon-btn" style="cursor:default" id="topbar-clock">--:--</span>
-      </div>
-    </header>
-
-    <div id="persistence-alert" class="persistence-alert" role="status" aria-live="polite" hidden></div>
-    <main class="main-pad" id="main-view" tabindex="-1"></main>
-  </div>
+  </header>
+  <div id="persistence-alert" class="persistence-alert" role="status" aria-live="polite" hidden></div>
+  <main class="main-pad" id="main-view" tabindex="-1"></main>
 </div>
 
 <button id="mobile-new-booking" class="mobile-new-booking" type="button" aria-label="Create new reservation">
@@ -1167,7 +1110,8 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .
 <nav class="mobile-dock" id="mobile-dock" aria-label="Primary navigation"></nav>
 
 <!-- Modal / Drawer -->
-<div class="modal-backdrop" id="modal-root" role="dialog" aria-modal="true">  <div class="modal-panel" id="modal-panel"></div>
+<div class="modal-backdrop" id="modal-root" role="dialog" aria-modal="true">
+  <div class="modal-panel" id="modal-panel"></div>
 </div>
 
 <!-- Toast -->
@@ -2611,11 +2555,11 @@ module.exports = QRCode;
         { n: "Nandini Rao", ph: "+91 98450 31902", em: "nandini.rao@example.in", idt: "Aadhaar (UIDAI)", idn: "XXXX-XXXX-7740", occ: [], veh: [] }
       ],
       bookings: [
-        { id: 101, g: "Aarav Deshmukh", room: "101", in: -1, out: 2, st: "in", checkInTime: "14:00", checkOutTime: "11:00", actualCheckInAt: nowIso, dc: 0, iv: "INV-2026-0011", ch: [{ l: "Dining · Saffron Thali (x2)", a: 1480, c: "din" }, { l: "Ayurvedic Steam Session", a: 1200, c: "ext" }], pays: [{ a: 5000, m: "Aurelia UPI", r: "UTR433198204112", at: nowIso }], extensionHistory: [] },
-        { id: 102, g: "Priya Kulkarni", room: "103", in: -2, out: 0, st: "in", checkInTime: "13:30", checkOutTime: "11:00", actualCheckInAt: nowIso, dc: 500, iv: "INV-2026-0012", ch: [{ l: "Airport Transfer", a: 1500, c: "ext" }], pays: [{ a: 14000, m: "Aurelia UPI", r: "UTR433110029481", at: nowIso }], extensionHistory: [] },
-        { id: 103, g: "Rohan & Ananya Iyer", room: "202", in: 0, out: 3, st: "in", checkInTime: "14:00", checkOutTime: "11:00", actualCheckInAt: nowIso, dc: 0, iv: "INV-2026-0013", ch: [], pays: [{ a: 8200, m: "Aurelia UPI", r: "UTR433188742100", at: nowIso }], extensionHistory: [] },
-        { id: 104, g: "Vikramaditya Joshi", room: "102", in: 0, out: 2, st: "res", checkInTime: "15:00", checkOutTime: "11:00", dc: 0, ch: [], pays: [], extensionHistory: [] },
-        { id: 105, g: "Nandini Rao", room: "201", in: 1, out: 4, st: "res", checkInTime: "14:00", checkOutTime: "11:00", dc: 0, ch: [], pays: [{ a: 4000, m: "Aurelia UPI", r: "UTR433100991234", at: nowIso }], extensionHistory: [] }
+        { id: 101, roomRate: 4800, g: "Aarav Deshmukh", room: "101", in: -1, out: 2, st: "in", checkInTime: "14:00", checkOutTime: "11:00", actualCheckInAt: nowIso, dc: 0, iv: "INV-2026-0011", ch: [{ l: "Dining · Saffron Thali (x2)", a: 1480, c: "din" }, { l: "Ayurvedic Steam Session", a: 1200, c: "ext" }], pays: [{ a: 5000, m: "Aurelia UPI", r: "UTR433198204112", at: nowIso }], extensionHistory: [] },
+        { id: 102, roomRate: 6500, g: "Priya Kulkarni", room: "103", in: -2, out: 0, st: "in", checkInTime: "13:30", checkOutTime: "11:00", actualCheckInAt: nowIso, dc: 500, iv: "INV-2026-0012", ch: [{ l: "Airport Transfer", a: 1500, c: "ext" }], pays: [{ a: 14000, m: "Aurelia UPI", r: "UTR433110029481", at: nowIso }], extensionHistory: [] },
+        { id: 103, roomRate: 8200, g: "Rohan & Ananya Iyer", room: "202", in: 0, out: 3, st: "in", checkInTime: "14:00", checkOutTime: "11:00", actualCheckInAt: nowIso, dc: 0, iv: "INV-2026-0013", ch: [], pays: [{ a: 8200, m: "Aurelia UPI", r: "UTR433188742100", at: nowIso }], extensionHistory: [] },
+        { id: 104, roomRate: 4800, g: "Vikramaditya Joshi", room: "102", in: 0, out: 2, st: "res", checkInTime: "15:00", checkOutTime: "11:00", dc: 0, ch: [], pays: [], extensionHistory: [] },
+        { id: 105, roomRate: 8200, g: "Nandini Rao", room: "201", in: 1, out: 4, st: "res", checkInTime: "14:00", checkOutTime: "11:00", dc: 0, ch: [], pays: [{ a: 4000, m: "Aurelia UPI", r: "UTR433100991234", at: nowIso }], extensionHistory: [] }
       ],
       cancelled: [],
       financialLedger: [],
@@ -3341,7 +3285,8 @@ module.exports = QRCode;
   const roomSubtotal = b => roomSubtotalForBooking(b, (getRoom(b.room) || {}).r);
   const chargesSubtotal = b => (b.ch || []).reduce((s, x) => s + (Number(x.a) || 0), 0);
   const bookingTotal = b => Math.max(0, roomSubtotal(b) + chargesSubtotal(b) - (Number(b.dc) || 0));
-  const bookingPaid = b => (b.pays || []).reduce((s, x) => s + (x.reversedAt ? 0 : (Number(x.a) || 0)), 0);
+  const isPaymentReversed = p => !!p && (!!p.reversedAt || p.reversed === true);
+  const bookingPaid = b => (b.pays || []).reduce((s, x) => s + (isPaymentReversed(x) ? 0 : (Number(x.a) || 0)), 0);
   const bookingDue = b => Math.max(0, bookingTotal(b) - bookingPaid(b));
   const isRoomFree = (roomNum, start, end, excludeId) => !S.bookings.some(b =>
     Number(b.id) !== Number(excludeId) &&
@@ -3354,32 +3299,6 @@ module.exports = QRCode;
     S.audit.unshift({ a, d, at: new Date().toISOString() });
     if (S.audit.length > 120) S.audit.length = 120;
   };
-
-  async function ensureBookingRateFromRoom(booking) {
-    if (!booking) return false;
-    if (bookingRateIsVerified(booking)) return true;
-    const key = String(booking.id);
-    const pending = bookingRateRecoveryTasks.get(key);
-    if (pending) return pending;
-    const task = (async () => {
-      if (bookingRateIsVerified(booking)) return true;
-      const model = await folioDocumentModelPromise;
-      const resolved = model.resolveRoomRateSnapshot(booking, getRoom(booking.room));
-      if (!resolved) return false;
-      const previousState = JSON.stringify(S);
-      Object.assign(booking, resolved);
-      addAudit("Legacy booking rate recovered from configured room tariff",
-        String(booking.g || "Guest") + " · Room " + String(booking.room) + " · " +
-        fmtMoney(resolved.roomRate) + " per night · current room tariff snapshot");
-      if (!(await persistOrRollback(previousState,
-        "Configured room tariff could not be saved to the booking. Existing folio data was restored."))) return false;
-      return true;
-    })();
-    bookingRateRecoveryTasks.set(key, task);
-    try { return await task; }
-    finally { if (bookingRateRecoveryTasks.get(key) === task) bookingRateRecoveryTasks.delete(key); }
-  }
-
 
   function applyStockAdjustment(item, delta, note) {
     if (!item || !Number.isInteger(delta) || delta === 0) return false;
@@ -3415,7 +3334,6 @@ module.exports = QRCode;
         String(session.utr || "").trim().toUpperCase() === key);
   }
   const businessMutationLocks = new Set();
-  const bookingRateRecoveryTasks = new Map();
 
   const idComplete = g => !!(g && String(g.idn || "").trim());
 
@@ -3610,7 +3528,7 @@ module.exports = QRCode;
       <canvas class="upi-qr-canvas" data-upi-qr="${esc(uri)}" width="256" height="256" role="img" aria-label="Scan to pay ${esc(fmtMoney(amount))} to ${esc(vpa || "configured UPI ID")}"></canvas>
       <div class="upi-qr-caption">Scan with any supported UPI app</div>
     </div>
-    <div class="checkout-note no-print" style="margin-top:10px;text-align:center;color:#294438;background:#edf4ee;border-color:#c9d8c9"><strong>Guest pays on their own device:</strong> Share the link with the guest. They tap it on their phone, choose their own installed UPI app, and approve the prefilled exact amount. Staff must not open a UPI app or initiate payment on the guest’s behalf. Opening the app is not proof of payment.</div>
+    <div class="checkout-note no-print" style="margin-top:10px;text-align:center;color:#17465c;background:#e3f4f6;border-color:#b6dde4"><strong>Guest pays on their own device:</strong> Share the link with the guest. They tap it on their phone, choose their own installed UPI app, and approve the prefilled exact amount. Staff must not open a UPI app or initiate payment on the guest’s behalf. Opening the app is not proof of payment.</div>
     <div class="row-wrap no-print" style="justify-content:center;margin-top:10px">
       <button class="btn sm ghost" type="button" data-action="upi-copy-link" data-uri="${esc(uri)}">Copy UPI Link</button>
       <button class="btn sm ghost" type="button" data-action="upi-share" data-uri="${esc(uri)}" data-amount="${Number(amount)||0}">Share QR / Details</button>
@@ -3659,8 +3577,10 @@ module.exports = QRCode;
   }
 
   function normalizeWhatsAppPhone(value) {
-    const digits = String(value || "").replace(/\D/g, "");
-    return digits.length >= 10 && digits.length <= 15 ? digits : "";
+    let digits = String(value || "").replace(/\D/g, "");
+    if (digits.length === 11 && digits[0] === "0") digits = digits.slice(1);
+    if (digits.length === 10) digits = "91" + digits;
+    return digits.length >= 11 && digits.length <= 15 ? digits : "";
   }
 
   function buildUpiShareMessage(sess, uri) {
@@ -3723,36 +3643,6 @@ module.exports = QRCode;
   }
 
   /* Navigation Structure */
-  const SIDEBAR_GROUPS = [
-    {
-      label: "Front Desk",
-      items: [
-        ["home", "Overview", "home"],
-        ["rooms", "Rooms", "rooms"],
-        ["stays", "Bookings", "stays"],
-        ["dining", "Dining POS", "dining"],
-        ["upi", "Folios & Payments", "upi"]
-      ]
-    },
-    {
-      label: "Operations",
-      items: [
-        ["guests", "Guests", "guests"],
-        ["hk", "Housekeeping", "hk"],
-        ["inv", "Inventory", "inv"],
-        ["exp", "Expenses", "exp"]
-      ]
-    },
-    {
-      label: "Governance",
-      items: [
-        ["rep", "Finance & Reports", "rep"],
-        ["aud", "Audit Log", "aud"],
-        ["set", "Settings & Backup", "set"]
-      ]
-    }
-  ];
-
   const MOBILE_TABS = [
     ["home", "Overview", "home"],
     ["rooms", "Rooms", "rooms"],
@@ -3763,6 +3653,7 @@ module.exports = QRCode;
   ];
 
   const TAB_TITLES = {
+    checkout: "Guest Check-Out",
     home: "Overview",
     rooms: "Rooms",
     stays: "Bookings",
@@ -3806,22 +3697,12 @@ module.exports = QRCode;
       mark.innerHTML = logoMarkup || fallbackMark;
       mark.classList.toggle("has-property-logo", !!logoMarkup);
     });
-    document.getElementById("sb-property-name").textContent = propertyLabel;
     document.getElementById("mob-property-name").textContent = propertyLabel;
     document.getElementById("topbar-title").textContent = TAB_TITLES[S.tab] || "Aurelia PMS";
-    document.getElementById("topbar-rail").textContent = (cur() + " INR · Aurelia UPI");
-    const sb = document.getElementById("sidebar-nav");
-    sb.innerHTML = SIDEBAR_GROUPS.map(g =>
-      '<div class="nav-group-label">' + esc(g.label) + '</div>' +
-      g.items.map(([key, label, icon]) =>
-        `<button class="nav-item ${S.tab === key ? "active" : ""}" type="button" data-nav="${key}">${svgIcon(icon)}<span>${esc(label)}</span>${getNavBadge(key)}</button>`
-      ).join("")
-    ).join("");
-
     const dock = document.getElementById("mobile-dock");
     const settingsChildren = ["guests", "hk", "inv", "exp", "rep", "aud", "set", "more"];
     dock.innerHTML = MOBILE_TABS.map(([key, label, icon]) => {
-      const active = key === "set" ? settingsChildren.includes(S.tab) : S.tab === key;
+      const active = key === "set" ? settingsChildren.includes(S.tab) : key === "stays" ? (S.tab === "stays" || S.tab === "checkout") : S.tab === key;
       return `<button class="dock-btn ${active ? "active" : ""}" type="button" data-nav="${key}" aria-current="${active ? "page" : "false"}">${svgIcon(icon)}<span>${esc(label)}</span></button>`;
     }).join("");
 
@@ -3954,16 +3835,22 @@ module.exports = QRCode;
               <span class="tag clean">${arriving.length} pending</span>
             </div>
             <div class="list-rows">
-              ${arriving.map(b => `
+              ${arriving.map(b => {
+                const guestPhone = getGuest(b.g)?.ph || b.ph || b.phone || "";
+                return `
                 <div class="list-item">
                   <div class="avatar">${esc((b.g || "?")[0])}</div>
                   <div class="item-main">
                     <strong>${esc(b.g)}</strong>
                     <small>Room ${esc(b.room)} · ${fmtDate(b.in)} – ${fmtDate(b.out)} · Planned ${esc(b.checkInTime || "14:00")}</small>
                   </div>
-                  <button class="btn sm" type="button" data-action="checkin" data-id="${b.id}">Check In</button>
+                  <div class="row-wrap" style="justify-content:flex-end;gap:6px">
+                    ${guestPhone ? `<button class="wa-link" type="button" data-action="guest-whatsapp" data-phone="${esc(guestPhone)}" data-name="${esc(b.g)}">${esc(guestPhone)}</button>` : ""}
+                    <button class="btn sm" type="button" data-action="checkin" data-id="${b.id}">Check In</button>
+                  </div>
                 </div>
-              `).join("") || '<div class="empty-state">All scheduled arrivals have checked in.</div>'}
+                `;
+              }).join("") || '<div class="empty-state">All scheduled arrivals have checked in.</div>'}
             </div>
           </div>
 
@@ -3973,16 +3860,22 @@ module.exports = QRCode;
               <span class="tag occ">${departing.length} due out</span>
             </div>
             <div class="list-rows">
-              ${departing.map(b => `
+              ${departing.map(b => {
+                const guestPhone = getGuest(b.g)?.ph || b.ph || b.phone || "";
+                return `
                 <div class="list-item">
                   <div class="avatar">${esc((b.g || "?")[0])}</div>
                   <div class="item-main">
                     <strong>${esc(b.g)}</strong>
                     <small>Room ${esc(b.room)} · Balance ${fmtMoney(bookingDue(b))}</small>
                   </div>
-                  <button class="btn sm ghost" type="button" data-action="folio" data-id="${b.id}">Open Folio</button>
+                  <div class="row-wrap" style="justify-content:flex-end;gap:6px">
+                    ${guestPhone ? `<button class="wa-link" type="button" data-action="guest-whatsapp" data-phone="${esc(guestPhone)}" data-name="${esc(b.g)}">${esc(guestPhone)}</button>` : ""}
+                    <button class="btn sm ghost" type="button" data-action="folio" data-id="${b.id}">Open Folio</button>
+                  </div>
                 </div>
-              `).join("") || '<div class="empty-state">No departures remaining today.</div>'}
+                `;
+              }).join("") || '<div class="empty-state">No departures remaining today.</div>'}
             </div>
           </div>
         </div>
@@ -4111,6 +4004,7 @@ module.exports = QRCode;
           ${list.map(b => {
             const r = getRoom(b.room) || { t: "Suite" };
             const g = getGuest(b.g);
+            const guestPhone = g?.ph || b.ph || b.phone || "";
             const due = bookingDue(b);
             const occupantRecords = (b.oc && b.oc.length) ? b.oc : (g?.occ || []);
             const vehicleRecords = (b.veh && b.veh.length) ? b.veh : (g?.veh || []);
@@ -4135,20 +4029,23 @@ module.exports = QRCode;
                 </div>
                 <div class="row" style="flex-wrap:wrap">
                   <span class="tag ${idComplete(g) ? "ready" : "out"}">${idComplete(g) ? "ID Verified" : "ID Incomplete"}</span>
-                  <div class="row-wrap">
-                    ${g && g.ph ? `<a class="btn xs subtle" href="tel:${esc(g.ph.replace(/[^\d+]/g, ""))}">Call</a>` : ""}
-                    ${b.st === "res" ? `
-                      <button class="btn xs ghost" type="button" data-action="extend-stay" data-id="${b.id}">Dates</button>
-                      <button class="btn xs danger" type="button" data-action="cancel-booking" data-id="${b.id}">Cancel</button>
-                      <button class="btn xs" type="button" data-action="checkin" data-id="${b.id}">Check In</button>
-                    ` : b.st === "in" ? `
-                      <button class="btn xs ghost" type="button" data-action="extend-stay" data-id="${b.id}">Extend</button>
-                      <button class="btn xs ghost" type="button" data-action="folio" data-id="${b.id}">Folio</button>
-                      <button class="btn xs" type="button" data-action="checkout" data-id="${b.id}">Check Out</button>
-                    ` : `
-                      <button class="btn xs ghost" type="button" data-action="invoice" data-id="${b.id}">Invoice</button>
-                    `}
-                  </div>
+                  ${guestPhone ? `<div class="row-wrap"><button class="wa-link" type="button" data-action="guest-whatsapp" data-phone="${esc(guestPhone)}" data-name="${esc(b.g)}" aria-label="Open WhatsApp chat with ${esc(b.g)}">${esc(guestPhone)}</button><a class="btn xs subtle" href="tel:${esc(guestPhone.replace(/[^\d+]/g, ""))}">Call</a></div>` : ""}
+                </div>
+                <div class="row-wrap">
+                  <button class="btn xs ghost" type="button" data-action="invoice" data-id="${b.id}">Invoice</button>
+                  <button class="btn xs ghost" type="button" data-action="thermal-folio" data-id="${b.id}">Thermal receipt</button>
+                  ${(b.pays || []).some(p => !isPaymentReversed(p)) ? `<button class="btn xs ghost" type="button" data-action="payment-receipt" data-id="${b.id}" data-payment-index="${(b.pays || []).map(isPaymentReversed).lastIndexOf(false)}">${b.st === "res" ? "Advance receipt" : "Last payment receipt"}</button>` : ""}
+                </div>
+                <div class="row-wrap">
+                  ${b.st === "res" ? `
+                    <button class="btn xs ghost" type="button" data-action="extend-stay" data-id="${b.id}">Dates</button>
+                    <button class="btn xs danger" type="button" data-action="cancel-booking" data-id="${b.id}">Cancel</button>
+                    <button class="btn xs" type="button" data-action="checkin" data-id="${b.id}">Check In</button>
+                  ` : b.st === "in" ? `
+                    <button class="btn xs ghost" type="button" data-action="extend-stay" data-id="${b.id}">Extend</button>
+                    <button class="btn xs ghost" type="button" data-action="folio" data-id="${b.id}">Folio</button>
+                    <button class="btn xs" type="button" data-action="checkout" data-id="${b.id}">Check Out</button>
+                  ` : ""}
                 </div>
               </div>
             `;
@@ -4657,13 +4554,26 @@ module.exports = QRCode;
             </div>
 
             <div class="card">
+              <h3 style="font-size:22px;margin-bottom:8px">Printer &amp; receipts</h3>
+              <div class="checkout-note">
+                <strong>Connect a thermal printer</strong>
+                <ol style="margin:8px 0 0;padding-left:18px;line-height:1.6">
+                  <li>Switch the printer on. Pair it in Android Settings → Connected devices (Bluetooth), or put it on the same Wi-Fi.</li>
+                  <li>Install your printer maker's Android print plugin or app, then turn it on under Settings → Connected devices → Connection preferences → Printing.</li>
+                  <li>Tap Print test receipt, pick the printer in the Android print dialog, set the paper to 80 mm or 58 mm with no margins, then print.</li>
+                </ol>
+                <p class="dim" style="margin:8px 0 0">Aurelia uses Android Print Service for this connection. Direct ESC/POS Bluetooth pairing inside Aurelia is not currently provided.</p>
+              </div>
+              <button class="btn sm ghost" type="button" style="margin-top:12px" data-action="printer-test">Print test receipt</button>
+            </div>
+
+            <div class="card">
               <h3 style="font-size:22px;margin-bottom:8px">Backup, Restore &amp; Data Care</h3>
               <div class="row-wrap">
                 <span class="checkout-note">Portable browser JSON export is disabled; use the encrypted native device backup.</span>
                 <button class="btn sm ghost" type="button" data-action="backup-device">Create Device Restore Point</button>
                 <button class="btn sm ghost" type="button" data-action="backup-folder">Choose Backup Folder</button>
                 <button class="btn sm ghost" type="button" data-action="backup-recover">Restore Latest Device Backup</button>
-                <label class="btn sm ghost" style="cursor:pointer">Restore JSON<input type="file" accept=".json,application/json" hidden id="restore-json-input"></label>
                 <button class="btn sm ghost" type="button" data-action="health-check">Health Check</button>
                 <button class="btn sm danger" type="button" data-action="reset-demo">Reset Sample Data</button>
               </div>
@@ -4702,7 +4612,7 @@ module.exports = QRCode;
         ["exp", "Expenses", "Operating costs & void tracking", "exp"],
         ["rep", "Finance & Reports", "P&L, balance sheet & CSV exports", "rep"],
         ["aud", "Audit Trail", "Chronological operational log", "aud"],
-        ["set", "Settings & Backup", "Property identity, UPI VPA & JSON backup", "set"]
+        ["set", "Settings & Backup", "Property identity, UPI VPA & encrypted backup", "set"]
       ];
       return `
         <div class="grid g2">
@@ -4764,16 +4674,16 @@ module.exports = QRCode;
     }
 
     const isLight = S.settings.theme === "light";
-    const tickColor = isLight ? "#52665c" : "#9ab0a4";
-    const gridColor = isLight ? "rgba(20,61,45,0.08)" : "rgba(223,192,123,0.1)";
-    const gold = isLight ? "#1b4d38" : "#dfc07b";
+    const tickColor = isLight ? "#52665c" : "#8fb3c0";
+    const gridColor = isLight ? "rgba(20,61,45,0.08)" : "rgba(15,150,190,0.1)";
+    const gold = isLight ? "#0a74a6" : "#0e9aae";
 
     const revCanvas = document.getElementById("home-rev-chart");
     if (revCanvas) {
       const ctx = revCanvas.getContext("2d");
       const grad = ctx.createLinearGradient(0, 0, 0, 220);
-      grad.addColorStop(0, isLight ? "rgba(27,77,56,0.28)" : "rgba(223,192,123,0.34)");
-      grad.addColorStop(1, "rgba(223,192,123,0)");
+      grad.addColorStop(0, isLight ? "rgba(27,77,56,0.28)" : "rgba(15,150,190,0.34)");
+      grad.addColorStop(1, "rgba(15,150,190,0)");
       revenueChartInst = new Chart(ctx, {
         type: "line",
         data: {
@@ -4811,7 +4721,7 @@ module.exports = QRCode;
           labels: ["Rooms", "Dining", "Extras"],
           datasets: [{
             data: [m.rooms, m.dining, m.extras],
-            backgroundColor: [gold, "#3ec48d", "#6ea8fe"],
+            backgroundColor: [gold, "#16b7c2", "#1f86d1"],
             borderWidth: 0
           }]
         },
@@ -5111,8 +5021,6 @@ module.exports = QRCode;
   async function openFolioModal(id) {
     const b = getBooking(id);
     if (!b) return;
-    await ensureBookingRateFromRoom(b);
-
     const rateVerified = bookingRateIsVerified(b);
     const due = bookingDue(b);
     const total = bookingTotal(b);
@@ -5125,7 +5033,7 @@ module.exports = QRCode;
         ${(b.ch || []).map(c => `<div class="list-item"><div class="item-main"><strong>${esc(c.l)}</strong></div><strong>${fmtMoney(c.a)}</strong></div>`).join("")}
         ${b.dc ? `<div class="list-item"><div class="item-main"><strong>Discount</strong></div><strong style="color:var(--emerald)">−${fmtMoney(b.dc)}</strong></div>` : ""}
         <div class="list-item"><div class="item-main"><strong>Payments Received</strong></div><strong style="color:var(--emerald)">−${fmtMoney(paid)}</strong></div>
-        ${(b.pays || []).map((pay, index) => `<div class="list-item"><div class="item-main"><strong>${esc(pay.m || "Payment")}</strong><small>${esc(pay.r || "—")} · ${fmtDateTime(pay.at)}${pay.reversedAt ? " · REVERSED" : ""}</small></div><div class="row-wrap" style="justify-content:flex-end"><strong style="color:var(--emerald)">${fmtMoney(pay.a)}</strong>${pay.reversedAt || pay.reversed === true ? "" : `<button class="btn sm ghost" type="button" data-action="payment-receipt" data-id="${esc(b.id)}" data-payment-index="${index}">Print Receipt</button>`}</div></div>`).join("")}
+        ${(b.pays || []).map((pay, index) => `<div class="list-item"><div class="item-main"><strong>${esc(pay.m || "Payment")}</strong><small>${esc(pay.r || "—")} · ${fmtDateTime(pay.at)}${isPaymentReversed(pay) ? " · REVERSED" : ""}</small></div><div class="row-wrap" style="justify-content:flex-end"><strong style="color:var(--emerald)">${fmtMoney(pay.a)}</strong>${isPaymentReversed(pay) ? "" : `<button class="btn sm ghost" type="button" data-action="payment-receipt" data-id="${esc(b.id)}" data-payment-index="${index}">Print Receipt</button>`}</div></div>`).join("")}
       </div>
 
       <div class="row" style="padding:12px 14px;border-radius:12px;background:var(--bg-card-2);margin-bottom:14px">
@@ -5176,7 +5084,7 @@ module.exports = QRCode;
     const b = getBooking(bookingId);
     if (!b) return;
     openModal("Verify Historical Room Rate", `${esc(b.g)} · Room ${esc(b.room)} · ${nightsOf(b)} night(s)`, `
-      <div class="checkout-note" style="margin-bottom:12px">The saved booking has no rate snapshot. Aurelia will capture the room's currently configured nightly tariff once and record that recovery in the audit trail.</div>
+      <div class="checkout-note" style="margin-bottom:12px">This booking has no saved nightly rate. Enter the original agreed rate from booking evidence. Aurelia never substitutes today's room tariff.</div>
       <label class="fld"><span>Verified original nightly rate (${esc(cur())})</span><input id="legacy-rate-value" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="Enter the original agreed rate"></label>
       <label class="fld"><span>Verification source / reference</span><input id="legacy-rate-source" maxlength="240" placeholder="Booking confirmation, signed register or receipt reference"></label>
       <div class="checkout-note">A source note is required. This correction is audit-logged and persisted before folio collection is re-enabled.</div>
@@ -5238,7 +5146,7 @@ module.exports = QRCode;
 
   async function openManualFolioPaymentModal(bookingId) {
     const b = getBooking(bookingId); if (!b) return;
-    if (!(await ensureBookingRateFromRoom(b))) { toast("A valid configured room rate is unavailable; folio collection remains blocked."); return; }
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
     const due = bookingDue(b); if (!(due > 0)) { toast("This folio has no balance due."); return; }
     openManualPaymentForm("Record Folio Payment", `${esc(b.g)} · Room ${esc(b.room)} · Balance ${fmtMoney(due)}`, due, "folio-record-manual-payment", b.id, true);
   }
@@ -5249,7 +5157,7 @@ module.exports = QRCode;
     businessMutationLocks.add(lockKey);
     try {
     const b = getBooking(bookingId); if (!b) return;
-    if (!(await ensureBookingRateFromRoom(b)) || !bookingRateIsVerified(b)) { toast("A valid configured room rate is unavailable; this operation remains blocked."); return; }
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
     const due = bookingDue(b), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
     const method = document.getElementById("manual-pay-method").value;
     const reference = document.getElementById("manual-pay-reference").value.trim();
@@ -5312,9 +5220,9 @@ module.exports = QRCode;
   async function completeCheckout(bookingId) {
     const b = getBooking(bookingId);
     if (!b || b.st !== "in") { toast("This reservation is not currently checked in."); return; }
-    if (!(await ensureBookingRateFromRoom(b)) || !bookingRateIsVerified(b)) { toast("A valid configured room rate is unavailable; this operation remains blocked."); return; }
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
     const due = bookingDue(b);
-    if (due > 0) { openCheckoutModal(b.id); toast("Settle the remaining balance before checkout."); return; }
+    if (due > 0) { openCheckoutPage(b.id); toast("Settle the remaining balance before checkout."); return; }
     const previousState = JSON.stringify(S);
     b.st = "done";
     b.actualCheckOutAt = new Date().toISOString();
@@ -5325,56 +5233,110 @@ module.exports = QRCode;
     toast(`${b.g} checked out. Room ${b.room} sent to Housekeeping.`);
   }
 
-  async function openCheckoutModal(bookingId) {
+  let checkoutBookingId = null;
+  function openCheckoutPage(bookingId) {
     const b = getBooking(bookingId);
-    if (!b || b.st !== "in") { toast("Only an in-house reservation can be checked out."); return; }
-    if (!(await ensureBookingRateFromRoom(b))) { toast("A valid configured room rate is unavailable. Review the room tariff before checkout."); return; }
-    const due = bookingDue(b);
-    const total = bookingTotal(b), paid = bookingPaid(b);
+    if (!b || (b.st !== "in" && b.st !== "done")) { toast("Only an in-house reservation can be checked out."); return; }
+    if (b.st === "in" && !bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
     if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
-    openModal("Guest Check-Out", `${esc(b.g)} · Room ${esc(b.room)} · Invoice ${esc(b.iv)}`, `
-      <div class="card card-tight" style="margin-bottom:12px;background:var(--bg-card-2)">
-        <div class="row"><span>Folio total</span><strong>${fmtMoney(total)}</strong></div>
-        <div class="row" style="margin-top:5px"><span>Payments received</span><strong style="color:var(--emerald)">${fmtMoney(paid)}</strong></div>
-        <div class="row" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)"><strong>Balance due</strong><strong style="font-size:24px;color:${due > 0 ? "var(--gold)" : "var(--emerald)"}">${fmtMoney(due)}</strong></div>
-      </div>
-      ${due > 0 ? `
-        <div class="stack" style="gap:10px">
-          <label class="fld"><span>Payment Method</span><select id="checkout-method"><option value="upi">Aurelia UPI · Payment Link</option><option value="cash">Cash</option><option value="bank">Bank Transfer</option></select></label>
-          <label class="fld"><span>Amount received (${esc(cur())})</span><input id="checkout-amount" type="number" min="0.01" max="${due.toFixed(2)}" step="0.01" value="${due.toFixed(2)}"></label>
-          <label class="fld"><span>Bank UTR / RRN <small>(Required for bank transfer)</small></span><input id="checkout-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter bank UTR / RRN"></label>
-          <div class="checkout-note" id="checkout-method-note">Aurelia UPI: create an exact-amount request, then verify the bank credit before posting.</div>
-          <label class="check-row"><input id="checkout-payment-confirm" type="checkbox"><span>I confirm this payment was actually received / approved outside Aurelia PMS.</span></label>
-          <button id="checkout-record-payment" class="btn full emerald" type="button" data-action="checkout-record-payment" data-id="${b.id}">Create Aurelia UPI Request</button>
-          <div class="checkout-note"><strong>Card payment unavailable:</strong> Card/POS payments are not supported. Use Aurelia UPI or manually record cash/bank transfer.</div>
-        </div>
-      ` : `
-        <div class="tag ready" style="display:inline-flex;margin-bottom:12px">FOLIO PAID IN FULL</div>
-        <p class="muted">All charges are settled. Complete check-out to release Room ${esc(b.room)} to Housekeeping.</p>
-        <button class="btn full emerald" type="button" data-action="checkout-finish" data-id="${b.id}">Complete Check-Out</button>
-      `}
-      <div class="row-wrap" style="margin-top:12px">
-        <button class="btn sm ghost" type="button" data-action="invoice" data-id="${b.id}">View Invoice</button>
-        <button class="btn sm ghost" type="button" data-action="close-modal">Close</button>
-      </div>
-    `);
-    const method = document.getElementById("checkout-method");
-    if (method) method.addEventListener("change", () => {
-      const note = document.getElementById("checkout-method-note");
-      if (note) note.textContent = ({
-        cash: "Cash: confirm the amount physically received at the front desk.",
-        bank: "Bank transfer: verify the credit in the receiving bank account and enter its unique UTR / RRN.",
-        upi: "Aurelia UPI: create an exact-amount request, share the QR/link with the guest, then verify the bank credit before posting."
-      })[method.value] || "Select an available payment method.";
-      const reference = document.getElementById("checkout-reference");
-      if (reference) {
-        reference.required = method.value === "bank";
-        reference.placeholder = method.value === "bank" ? "Required bank UTR / RRN" : "Not required for cash / UPI";
-      }
-      const submit = document.getElementById("checkout-record-payment");
-      if (submit) submit.textContent = method.value === "upi" ? "Create Aurelia UPI Request" : "Record Payment & Recalculate Balance";
-    });
+    checkoutBookingId = b.id; S.tab = "checkout"; closeModal();
+    window.scrollTo({ top: 0, behavior: "auto" }); render();
   }
+
+  function renderCheckoutView() {
+    const b = getBooking(checkoutBookingId);
+    if (!b) return '<div class="card empty-state">No guest selected for check-out.<div style="margin-top:12px"><button class="btn sm" type="button" data-nav="stays">Back to bookings</button></div></div>';
+    const s = S.settings, g = getGuest(b.g) || {}, room = getRoom(b.room) || {};
+    const verified = bookingRateIsVerified(b), done = b.st === "done";
+    const total = bookingTotal(b), paid = bookingPaid(b), due = bookingDue(b);
+    const nights = nightsOf(b), gst = Number(s.gst) || 0;
+    const taxAmt = gst > 0 ? Math.round((total * gst) / (100 + gst) * 100) / 100 : 0;
+    const vpa = String(s.upi || "").trim();
+    const uri = verified && due > 0 && !done ? buildUpiUri(due, "Invoice " + b.iv, b.iv) : "";
+    const step = done ? 3 : due > 0 ? 2 : 3;
+    const stepCls = n => (done || n < step) ? "ok" : n === step ? "on" : "";
+    const lines = [
+      `<li class="co-line"><span class="co-tag">Room</span><div><b>Room ${esc(b.room)} · ${esc(room.t || "Stay")}</b><small>${nights} night${nights > 1 ? "s" : ""} × ${fmtMoney(b.roomRate)}</small></div><span class="co-money">${fmtMoney(roomSubtotal(b))}</span></li>`,
+      ...(b.ch || []).map(c => `<li class="co-line"><span class="co-tag">${c.c === "din" ? "Dining" : "Extra"}</span><div><b>${esc(c.l)}</b></div><span class="co-money">${fmtMoney(c.a)}</span></li>`),
+      b.dc ? `<li class="co-line"><span class="co-tag">Discount</span><div><b>Guest discount</b></div><span class="co-money" style="color:var(--emerald)">−${fmtMoney(b.dc)}</span></li>` : ""
+    ].join("");
+    const pays = (b.pays || []).map((p, i) => {
+      const rev = isPaymentReversed(p);
+      return `<li><div><b>${esc(p.m || "Payment")}${rev ? " · reversed" : ""}</b><small>${esc(p.r || "—")} · ${fmtDateTime(p.at)}</small></div><div class="row-wrap"><strong style="${rev ? "text-decoration:line-through;opacity:.6" : "color:var(--emerald)"}">${fmtMoney(p.a)}</strong>${rev ? "" : `<button class="btn xs ghost" type="button" data-action="payment-receipt" data-id="${esc(b.id)}" data-payment-index="${i}">Receipt</button>`}</div></li>`;
+    }).join("");
+    const method = vpa.includes("@") ? "upi" : "cash";
+    const payPanel = done ? "" : !verified ? `
+      <div class="card checkout-note" role="status"><strong>Payment is blocked until the original room rate is verified.</strong><p style="margin:6px 0 0">Use the booking evidence review before creating a payment request or recording a payment.</p></div>` : `
+      <div class="card co-pay" data-method="${method}">
+        <div class="muted">Balance due</div>
+        <p class="co-bal ${due <= 0 ? "zero" : ""}">${fmtMoney(due)}</p>
+        ${due > 0 ? `
+        <div class="co-seg" role="radiogroup" aria-label="Payment method">
+          <label><input type="radio" name="co-method" value="upi" ${method === "upi" ? "checked" : ""}><span>UPI</span></label>
+          <label><input type="radio" name="co-method" value="cash" ${method === "cash" ? "checked" : ""}><span>Cash</span></label>
+          <label><input type="radio" name="co-method" value="bank"><span>Bank</span></label>
+        </div>
+        <label class="fld" style="margin-top:14px"><span>Amount (${esc(cur())})</span><input id="checkout-amount" type="number" inputmode="decimal" min="0.01" max="${due.toFixed(2)}" step="0.01" value="${due.toFixed(2)}"></label>
+        <div class="co-quick"><button type="button" data-action="co-quick" data-pct="50">Half</button><button type="button" data-action="co-quick" data-pct="100">Full balance</button></div>
+        <label class="fld co-ref" style="margin-top:12px"><span>Bank UTR / RRN</span><input id="checkout-reference" maxlength="30" autocomplete="off" placeholder="Required for bank transfer"></label>
+        <label class="check-row co-manual"><input id="checkout-payment-confirm" type="checkbox"><span>I confirm this payment was actually received.</span></label>
+        <div class="co-upi">${uri ? upiIntentAction(uri, due, vpa) : '<div class="checkout-note">Add your UPI ID in Settings to show a payment QR here.</div>'}</div>
+        <button id="checkout-record-payment" class="btn full" type="button" style="margin-top:14px" data-action="checkout-record-payment" data-id="${esc(b.id)}">${method === "upi" ? "Create Aurelia UPI request" : "Take payment"}</button>
+        <p class="dim" style="margin:10px 0 0">Card and POS payments are not supported. UPI payments are posted from the Aurelia UPI desk after the bank credit is verified.</p>
+        ` : `<div class="tag ready">Folio paid in full</div>`}
+      </div>`;
+    const adjust = done || !verified ? "" : `
+      <details class="card co-more"><summary>Post a charge or discount</summary>
+        <div class="stack" style="margin-top:12px">
+          <input id="fol-ch-lbl" class="co-input" placeholder="Charge description (e.g. Laundry)" autocomplete="off">
+          <div class="row"><input id="fol-ch-amt" class="co-input" type="number" min="1" inputmode="decimal" placeholder="Amount" style="flex:1;min-width:0"><button class="btn sm ghost" type="button" data-action="folio-add-charge" data-id="${esc(b.id)}">Post charge</button></div>
+          <div class="row"><input id="fol-dc-amt" class="co-input" type="number" min="0" inputmode="decimal" value="${Number(b.dc) || 0}" style="flex:1;min-width:0"><button class="btn sm ghost" type="button" data-action="folio-discount" data-id="${esc(b.id)}">Apply discount</button></div>
+        </div>
+      </details>`;
+    const guestPhone = g?.ph || b.ph || b.phone || "";
+    const waBtn = guestPhone ? `<button class="co-pill co-wa" type="button" data-action="guest-whatsapp" data-phone="${esc(guestPhone)}" data-name="${esc(b.g)}"><b>WhatsApp</b>${esc(guestPhone)}</button>` : "";
+    return `<section class="co" data-booking="${esc(b.id)}">
+      <div class="co-steps" aria-label="Check-out progress"><span class="${stepCls(1)}">Review</span><span class="${stepCls(2)}">Settle</span><span class="${stepCls(3)}">Check out</span></div>
+      <div class="card co-hero">
+        <div class="muted">Tax invoice and folio · ${esc(s.name)}</div>
+        <h1>${esc(b.g)}</h1>
+        <p>Room ${esc(b.room)} · ${fmtDate(b.in)} to ${fmtDate(b.out)} · check-out by ${esc(b.checkOutTime || "11:00")}</p>
+        <div class="co-pills">
+          <span class="co-pill"><b>Invoice</b>${esc(b.iv)}</span>
+          ${waBtn}
+          ${g.idn ? `<span class="co-pill"><b>${esc(g.idt || "ID")}</b>${esc(g.idn)}</span>` : ""}
+          ${s.tax ? `<span class="co-pill"><b>GSTIN</b>${esc(s.tax)}</span>` : ""}
+        </div>
+      </div>
+      <div class="co-tiles">
+        <div class="co-tile"><small>Invoice total</small><b>${verified ? fmtMoney(total) : "—"}</b></div>
+        <div class="co-tile"><small>Paid so far</small><b>${fmtMoney(paid)}</b></div>
+        <div class="co-tile hot"><small>${due > 0 ? "Balance due" : "Settled"}</small><b>${fmtMoney(due)}</b></div>
+      </div>
+      <div class="card"><h2>Charges</h2>
+        <ul class="co-list">${lines}</ul>
+        <div class="co-sum">
+          ${gst > 0 ? `<div><span>Includes GST (${gst}%)</span><span>${fmtMoney(taxAmt)}</span></div>
+          <div><span>Taxable value</span><span>${fmtMoney(total - taxAmt)}</span></div>` : ""}
+          <div class="t"><span>Grand total</span><span>${fmtMoney(total)}</span></div>
+        </div>
+        ${done ? `<div class="co-stamp" role="status">Checked out<small>${b.actualCheckOutAt ? fmtDateTime(b.actualCheckOutAt) : ""} · Room ${esc(b.room)} sent to Housekeeping</small></div>` : ""}
+      </div>
+      ${pays ? `<div class="card"><h2>Payments received</h2><ul class="co-pays">${pays}</ul></div>` : ""}
+      ${payPanel}
+      ${adjust}
+      <div class="card co-actions">
+        ${done ? "" : `<button class="btn full" type="button" data-action="checkout-finish" data-id="${esc(b.id)}" ${due > 0 ? "disabled" : ""}>Check out guest</button>
+        <p class="dim" style="margin:8px 0 12px">${due > 0 ? "Settle the balance to enable check-out." : "All charges are settled. Check out to release the room to Housekeeping."}</p>`}
+        <div class="grid g2" style="gap:10px">
+          <button class="btn ghost" type="button" data-action="invoice" data-id="${esc(b.id)}">A4 invoice</button>
+          <button class="btn ghost" type="button" data-action="thermal-folio" data-id="${esc(b.id)}">Thermal receipt</button>
+        </div>
+        <button class="btn ghost full" type="button" style="margin-top:10px" data-nav="stays">Back to bookings</button>
+      </div>
+    </section>`;
+  }
+  VIEWS.checkout = renderCheckoutView;
 
   async function recordCheckoutPayment(bookingId) {
     const lockKey = "checkout-payment:" + String(bookingId);
@@ -5385,7 +5347,7 @@ module.exports = QRCode;
     if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate using booking evidence; this operation remains blocked."); return; }
     const due = bookingDue(b);
     const amount = Math.round((Number(document.getElementById("checkout-amount")?.value) || 0) * 100) / 100;
-    const method = document.getElementById("checkout-method")?.value || "cash";
+    const method = document.querySelector('input[name="co-method"]:checked')?.value || "cash";
     const reference = document.getElementById("checkout-reference")?.value.trim() || "";
     const confirmed = !!document.getElementById("checkout-payment-confirm")?.checked;
     if (!(amount > 0) || amount > due + 0.009) { toast(`Enter an amount greater than zero and no more than ${fmtMoney(due)}.`); return; }
@@ -5408,7 +5370,7 @@ module.exports = QRCode;
     S.todayRevenue += amount;
     addAudit("Front-desk payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
     if (!(await persistOrRollback(previousState, "Checkout payment was not saved. The folio balance and payment history were restored."))) { render(); return; }
-    closeModal(); render(); openCheckoutModal(b.id);
+    closeModal(); render();
     toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
     } finally {
       businessMutationLocks.delete(lockKey);
@@ -5418,7 +5380,7 @@ module.exports = QRCode;
   async function openInvoiceModal(id) {
     const b = getBooking(id);
     if (!b) return;
-    if (!(await ensureBookingRateFromRoom(b)) || !bookingRateIsVerified(b)) { toast("Invoice blocked: no valid configured room rate is available."); return; }
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
     if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
     const s = S.settings;
     const g = getGuest(b.g) || {};
@@ -5429,24 +5391,24 @@ module.exports = QRCode;
     openModal("Tax Invoice", b.iv, `
       <div class="invoice-paper print-area">
         ${due <= 0 ? '<div class="paid-stamp">PAID</div>' : ""}
-        <div class="row" style="align-items:flex-start;border-bottom:1px solid #dfd6c3;padding-bottom:14px">
+        <div class="row" style="align-items:flex-start;border-bottom:1px solid #cfe7ec;padding-bottom:14px">
           <div>
             ${propertyLogoMarkup("invoice-logo")}
             <h3>${esc(s.name)}</h3>
-            <div style="font-size:12px;color:#55665c">${esc(s.addr)}<br>${esc(s.phone)} · GSTIN ${esc(s.tax || "—")}</div>
+            <div style="font-size:12px;color:#3f7488">${esc(s.addr)}<br>${esc(s.phone)} · GSTIN ${esc(s.tax || "—")}</div>
           </div>
           <div style="text-align:right">
-            <strong style="font:700 22px var(--serif);color:#133829;display:block">INVOICE</strong>
-            <span style="font-size:12px;color:#8a6d32;font-weight:600">${esc(b.iv)}</span>
-            <div style="font-size:11.5px;color:#6a7870">${fmtDateFull(new Date().toISOString())}</div>
+            <strong style="font:700 22px var(--serif);color:#0b3b52;display:block">INVOICE</strong>
+            <span style="font-size:12px;color:#0a74a6;font-weight:600">${esc(b.iv)}</span>
+            <div style="font-size:11.5px;color:#5b8594">${fmtDateFull(new Date().toISOString())}</div>
           </div>
         </div>
 
         <div style="margin:14px 0;font-size:13px">
-          <div style="font-size:11px;text-transform:uppercase;color:#6a7870">Billed To</div>
-          <strong style="font:600 20px var(--serif);color:#133829">${esc(b.g)}</strong>
-          <div style="color:#4b5c52">Room ${esc(b.room)} · ${fmtDate(b.in)} to ${fmtDate(b.out)} (${nightsOf(b)} nights)</div>
-          <div style="font-size:12px;color:#6a7870">${esc(g.ph || "")}${g.idn ? " · " + esc(g.idt) + ": " + esc(g.idn) : ""}</div>
+          <div style="font-size:11px;text-transform:uppercase;color:#5b8594">Billed To</div>
+          <strong style="font:600 20px var(--serif);color:#0b3b52">${esc(b.g)}</strong>
+          <div style="color:#2f6074">Room ${esc(b.room)} · ${fmtDate(b.in)} to ${fmtDate(b.out)} (${nightsOf(b)} nights)</div>
+          <div style="font-size:12px;color:#5b8594">${esc(g.ph || "")}${g.idn ? " · " + esc(g.idt) + ": " + esc(g.idn) : ""}</div>
         </div>
 
         <table class="invoice-table">
@@ -5459,10 +5421,10 @@ module.exports = QRCode;
         </table>
 
         <div style="margin-left:auto;max-width:260px;font-size:13px">
-          ${taxAmt ? `<div class="row" style="padding:4px 0;color:#5b6b62"><span>Incl. GST (${s.gst}%)</span><span>${fmtMoney(taxAmt)}</span></div>` : ""}
-          <div class="row" style="padding:6px 0;font-weight:700;border-top:1px solid #cbd5ce"><span>Grand Total</span><span>${fmtMoney(total)}</span></div>
-          <div class="row" style="padding:4px 0;color:#177d56"><span>Payments Received</span><span>−${fmtMoney(paid)}</span></div>
-          <div class="row" style="padding:7px 0;font:700 18px var(--serif);color:#133829;border-top:1px solid #cbd5ce"><span>Balance Due</span><span>${fmtMoney(due)}</span></div>
+          ${taxAmt ? `<div class="row" style="padding:4px 0;color:#3f7488"><span>Incl. GST (${s.gst}%)</span><span>${fmtMoney(taxAmt)}</span></div>` : ""}
+          <div class="row" style="padding:6px 0;font-weight:700;border-top:1px solid #c4dfe5"><span>Grand Total</span><span>${fmtMoney(total)}</span></div>
+          <div class="row" style="padding:4px 0;color:#0e8f6b"><span>Payments Received</span><span>−${fmtMoney(paid)}</span></div>
+          <div class="row" style="padding:7px 0;font:700 18px var(--serif);color:#0b3b52;border-top:1px solid #c4dfe5"><span>Balance Due</span><span>${fmtMoney(due)}</span></div>
         </div>
 
         ${due > 0 ? `
@@ -5472,23 +5434,29 @@ module.exports = QRCode;
           </div>
         ` : ""}
 
-        <div style="margin-top:16px;padding-top:10px;border-top:1px solid #e6dec9;font-size:11.5px;color:#69786f">
+        <div style="margin-top:16px;padding-top:10px;border-top:1px solid #d8ecf0;font-size:11.5px;color:#5b8594">
           ${esc(s.terms || "")}
         </div>
       </div>
       <div class="row-wrap no-print" style="margin-top:14px">
         <button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button>
+        <button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="${b.id}">Thermal Receipt</button>
         <button class="btn sm ghost" type="button" data-action="copy-invoice" data-id="${b.id}">Copy Summary</button>
       </div>
     `);
   }
 
-  function openThermalModal(title, guest, room, ref, items, total, paid, due) {
+  function thermalTermsBlock() {
+    const terms = String(S.settings.terms || "").trim();
+    return terms ? '<hr class="thermal-rule"><div style="font-weight:700;font-size:10.5px">GUEST TERMS</div><div style="font-size:9.5px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(terms) + '</div>' : "";
+  }
+  function openThermalModal(title, guest, room, ref, items, total, paid, due, bookingId) {
     openModal("Thermal Receipt", "80mm / 58mm roll preview", `
       <div class="row-wrap no-print" style="margin-bottom:12px">
         <button class="chip on" type="button" data-action="thermal-width" data-w="w80">80mm Roll</button>
         <button class="chip" type="button" data-action="thermal-width" data-w="w58">58mm Roll</button>
         <button class="btn sm" type="button" data-action="print-now" style="margin-left:auto">Print Receipt</button>
+        ${bookingId ? `<button class="btn sm ghost" type="button" data-action="invoice" data-id="${esc(bookingId)}">A4 Invoice</button>` : ""}
       </div>
       <div class="thermal-paper w80 print-area" id="thermal-doc">
         <div style="text-align:center">
@@ -5507,6 +5475,7 @@ module.exports = QRCode;
         <div class="row" style="font-weight:700;font-size:14px"><span>TOTAL</span><span>${fmtMoney(total)}</span></div>
         <div class="row"><span>PAID</span><span>${fmtMoney(paid)}</span></div>
         <div class="row"><span>BALANCE</span><span>${fmtMoney(due)}</span></div>
+        ${bookingId ? thermalTermsBlock() : ""}
         <hr class="thermal-rule">
         <div style="text-align:center;font-size:10.5px">Thank you · Aurelia PMS</div>
       </div>
@@ -5559,7 +5528,7 @@ module.exports = QRCode;
         (receipt.folioTotal == null ? 'Not calculated' : receiptMoney(receipt.folioTotal)) + '</strong></div>' +
         '<div class="row"><span>Paid to date</span><strong>' + receiptMoney(receipt.paidToDate) + '</strong></div>' +
         '<div class="row"><span>Balance after payment</span><strong>' + esc(balanceText) + '</strong></div>' +
-        '<hr class="thermal-rule"><div style="text-align:center;font-weight:700">PAYMENT RECEIVED</div>' +
+        thermalTermsBlock() + '<hr class="thermal-rule"><div style="text-align:center;font-weight:700">PAYMENT RECEIVED</div>' +
         '<div style="text-align:center;font-size:10px;margin-top:6px">This receipt confirms only the payment listed above.</div>' +
         '<div style="text-align:center;margin-top:12px">Thank you for staying with us.</div>' +
         '<div style="text-align:center;font-size:10px;margin-top:4px">' + esc(receipt.property.name) + ' · Aurelia PMS</div></div>';
@@ -5614,10 +5583,10 @@ module.exports = QRCode;
     if (!uri) { toast("Set a valid Aurelia UPI ID (name@bank) in Settings first."); return; }
     openModal("UPI Payment Intent", `${esc(s.guestName)} · ${esc(s.id)} · Manual verification required`, `
       <div class="upi-intent-card">
-        <div style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#5b6e63">Exact Amount · INR</div>
-        <div style="font:700 32px var(--serif);color:#133829;margin:4px 0">${fmtMoney(s.amount)}</div>
+        <div style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#3f7488">Exact Amount · INR</div>
+        <div style="font:700 32px var(--serif);color:#0b3b52;margin:4px 0">${fmtMoney(s.amount)}</div>
         ${upiIntentAction(uri, s.amount, S.settings.upi)}
-        <div style="font-size:11.5px;color:#5b6e63;margin-top:8px">${esc(s.note)}</div>
+        <div style="font-size:11.5px;color:#3f7488;margin-top:8px">${esc(s.note)}</div>
       </div>
       <div class="checkout-note" style="margin:10px 0">Opening the UPI app or seeing a guest screenshot does not confirm payment. Verify the exact credit in the receiving bank account and enter its unique UTR / RRN before posting to the folio.</div>
       <div class="row-wrap">
@@ -5776,7 +5745,7 @@ module.exports = QRCode;
       closeModal();
       render();
       toast(`${fmtMoney(s.amount)} bank credit verified and posted.`);
-      if (checkoutBookingId) openCheckoutModal(checkoutBookingId);
+      if (checkoutBookingId) openCheckoutPage(checkoutBookingId);
     }).catch(error => {
       try { normalizeLoadedState(JSON.parse(before)); render(); }
       catch (_) { setPersistenceState("unavailable", "NOT SAVED — verification could not be committed. Restore a verified backup before further changes."); }
@@ -6027,8 +5996,18 @@ module.exports = QRCode;
     if (act === "folio-record-manual-payment") { recordManualFolioPayment(actEl.dataset.id); return; }
     if (act === "dining-manual-settle") { openManualDiningPaymentModal(); return; }
     if (act === "dining-record-manual-payment") { recordManualDiningPayment(actEl.dataset.id); return; }
-    if (act === "checkout") { openCheckoutModal(actEl.dataset.id); return; }
+    if (act === "checkout") { openCheckoutPage(actEl.dataset.id); return; }
     if (act === "checkout-record-payment") { recordCheckoutPayment(actEl.dataset.id); return; }
+    if (act === "co-quick") {
+      const dueNow = bookingDue(getBooking(checkoutBookingId) || {});
+      const el = document.getElementById("checkout-amount");
+      if (el) el.value = (Math.round(dueNow * Number(actEl.dataset.pct)) / 100).toFixed(2);
+      return;
+    }
+    if (act === "printer-test") {
+      openThermalModal("PRINTER TEST", "Test print", "", "TEST-" + Date.now().toString(36).toUpperCase(), [["Sample line item", 1000], ["Long description to check clipping on the roll", 250]], 1250, 1250, 0);
+      return;
+    }
     if (act === "checkout-finish") { completeCheckout(actEl.dataset.id); return; }
     if (act === "upi-copy-link") { copyText(actEl.dataset.uri || "", "UPI payment link copied"); return; }
     if (act === "upi-share") { shareUpiPayment(actEl.dataset.uri || "", Number(actEl.dataset.amount) || 0); return; }
@@ -6049,7 +6028,7 @@ module.exports = QRCode;
       if (!b) return;
       if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate using booking evidence; this operation remains blocked."); return; }
       const items = [[`Room ${b.room} (${nightsOf(b)}n)`, roomSubtotal(b)], ...(b.ch || []).map(c => [c.l, c.a])];
-      openThermalModal("GUEST FOLIO", b.g, b.room, b.iv || ("BK-" + b.id), items, bookingTotal(b), bookingPaid(b), bookingDue(b));
+      openThermalModal("GUEST FOLIO", b.g, b.room, b.iv || ("BK-" + b.id), items, bookingTotal(b), bookingPaid(b), bookingDue(b), b.id);
       return;
     }
 
@@ -6076,7 +6055,7 @@ module.exports = QRCode;
       b.ch.push({ l, a, c: "ext" });
       addAudit("Folio charge", `${l} · ${fmtMoney(a)} · Room ${b.room}`);
       if (!(await persistOrRollback(previousState, "Folio charge was not saved. The previous folio was restored."))) { render(); return; }
-      render(); openFolioModal(b.id); toast("Charge added to folio");
+      render(); if (S.tab !== "checkout") openFolioModal(b.id); toast("Charge added to folio");
       return;
     }
 
@@ -6088,7 +6067,7 @@ module.exports = QRCode;
       b.dc = dc;
       addAudit("Folio discount", `${fmtMoney(dc)} · Room ${b.room}`);
       if (!(await persistOrRollback(previousState, "Folio discount was not saved. The previous folio was restored."))) { render(); return; }
-      render(); openFolioModal(b.id); toast("Discount updated");
+      render(); if (S.tab !== "checkout") openFolioModal(b.id); toast("Discount updated");
       return;
     }
 
@@ -7021,7 +7000,6 @@ module.exports = QRCode;
 
     if (act === "room-register-export") { openRoomRegisterExportModal(); return; }
     if (act === "room-register-generate") { generateRoomRegisterExport().catch(error => toast(error?.message || "Room-wise report could not be generated.")); return; }
-    if (act === "backup-download") { downloadVerifiedBackup(); return; }
     if (act === "backup-device") { createNativeDeviceBackup(); return; }
     if (act === "backup-folder") { chooseNativeBackupFolder(); return; }
     if (act === "backup-recover") { recoverLatestNativeBackup(); return; }
@@ -7079,6 +7057,15 @@ module.exports = QRCode;
 
   /* Change Handlers (Room Link, Guest Photo Capture and JSON Restore) */
   document.addEventListener("change", async e => {
+    if (e.target.name === "co-method") {
+      const panel = e.target.closest(".co-pay");
+      if (panel) {
+        panel.dataset.method = e.target.value;
+        const submit = document.getElementById("checkout-record-payment");
+        if (submit) submit.textContent = e.target.value === "upi" ? "Create Aurelia UPI request" : "Take payment";
+      }
+      return;
+    }
     if (e.target.id === "gp-photo-input") {
       const input = e.target;
       const file = input.files && input.files[0];
@@ -7136,15 +7123,9 @@ module.exports = QRCode;
       return;
     }
 
-    if (e.target.id === "restore-json-input") {
-      e.target.value = "";
-      toast("Legacy JSON restore is disabled. Use the native encrypted SQLCipher restore from your selected Android backup folder.");
-      return;
-    }
   });
 
-  /* Static Header & Sidebar Listeners */
-  document.getElementById("sb-new-booking").addEventListener("click", () => openNewBookingModal());
+  /* Static header listeners */
   document.getElementById("mobile-new-booking").addEventListener("click", () => openNewBookingModal());
   document.getElementById("btn-global-search").addEventListener("click", openGlobalSearch);
   document.getElementById("btn-theme-toggle").addEventListener("click", async () => {
@@ -7440,7 +7421,7 @@ module.exports = QRCode;
       '<div class="room-register-meta"><span><strong>Report period:</strong> ' + esc(ymd(report.fromDay)) + ' to ' + esc(ymd(report.toDay)) + '</span><span><strong>Generated:</strong> ' + esc(fmtDateTime(report.generatedAt)) + '</span></div>' +
       '<div class="room-register-summary"><div><span>Rooms</span><strong>' + report.roomCount + '</strong></div><div><span>Stay records</span><strong>' + report.stayCount + '</strong></div><div><span>Verified folio value</span><strong>' + fmtMoney(report.verifiedRoomRevenue) + '</strong></div><div><span>Payments recorded</span><strong>' + fmtMoney(report.recordedPaymentsReceived) + '</strong></div><div><span>Verified balance due</span><strong>' + fmtMoney(report.verifiedBalanceDue) + '</strong></div><div><span>Unverified rates</span><strong>' + report.unverifiedRateCount + '</strong></div></div>' +
       '<p class="dim">Each folio is shown at its full booking value when any occupied night overlaps the selected report period; folios are not prorated to the selected dates. Verified-rate folio value and balances exclude bookings whose historical room rate is unverified. Payments are shown as recorded; reversed entries are identified. This is an operational report, not a tax invoice.</p>' +
-      roomMarkup + '<footer style="border-top:1px solid #dce4de;margin-top:18px;padding-top:10px;text-align:center;color:#607168;font-size:10px">Confidential property operations record · ' + esc(property.name) + '</footer></div>';
+      roomMarkup + '<footer style="border-top:1px solid #d4e8ec;margin-top:18px;padding-top:10px;text-align:center;color:#4f7c8c;font-size:10px">Confidential property operations record · ' + esc(property.name) + '</footer></div>';
   }
 
   async function generateRoomRegisterExport() {
@@ -7471,9 +7452,6 @@ module.exports = QRCode;
       '<div class="row-wrap no-print" style="margin-top:14px"><button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button><button class="btn sm ghost" type="button" data-action="close-modal">Close</button></div>');
   }
 
-  async function downloadVerifiedBackup() {
-    toast("Portable browser backup is disabled. Use the encrypted native backup folder in the installed Android app.");
-  }
   async function createNativeDeviceBackup() {
     if (!nativeActionsAvailable()) { toast("Encrypted SQLCipher backup is available in the installed Android app."); return; }
     if (pendingDeviceBackup) return;
@@ -7598,7 +7576,7 @@ module.exports = QRCode;
             String(existing.payment.r || "").toUpperCase() !== reference) {
           throw new Error("This collection is already posted with a different folio, amount or UTR. Manual reconciliation is required.");
         }
-        if (existing.payment.reversedAt) throw new Error("This collection payment was reversed and cannot be reposted.");
+        if (isPaymentReversed(existing.payment)) throw new Error("This collection payment was reversed and cannot be reposted.");
         return true;
       }
       if (paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
@@ -7676,7 +7654,7 @@ module.exports = QRCode;
   window.openAureliaUpiForFolio = async function (id, requestedAmount) {
     const booking = getBooking(id);
     if (!booking) { toast("Guest folio not found."); return; }
-    if (!(await ensureBookingRateFromRoom(booking))) { toast("A valid configured room rate is unavailable; UPI collection was not created."); return; }
+    if (!bookingRateIsVerified(booking)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
     const due = bookingDue(booking);
     const amount = requestedAmount == null ? due : Number(requestedAmount);
     if (!(amount > 0) || amount > due + 0.009) { toast("Enter an amount within the current folio balance."); return; }
