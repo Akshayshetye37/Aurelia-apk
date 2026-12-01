@@ -61,7 +61,7 @@ test('modal subtitles and folio identifiers are escaped before entering HTML att
 });
 
 test('Google Mode uses native Credential Manager and Firebase Auth while Local Mode remains offline-capable', () => {
-  assert.match(googleIdentity, /GetGoogleIdOption/);
+  assert.match(googleIdentity, /GetSignInWithGoogleOption/);
   assert.match(googleIdentity, /GoogleIdTokenCredential\.createFrom/);
   assert.match(googleIdentity, /GoogleAuthProvider\.getCredential/);
   assert.match(googleIdentity, /signInWithCredential/);
