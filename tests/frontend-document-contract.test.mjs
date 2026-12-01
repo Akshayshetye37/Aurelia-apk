@@ -25,8 +25,8 @@ test('document head declares Aurelia PMS identity, viewport, privacy and restric
 });
 
 test('application shell loads the uploaded PMS design and local UPI assets', () => {
-  assert.match(html, /--bg:\s*#081711/);
-  assert.match(html, /--gold:\s*#e2c783/);
+  assert.match(html, /--bg:\s*#04202b/);
+  assert.match(html, /--gold:\s*#5fd3e6/);
   assert.match(html, /href="\.\/assets\/aurelia-upi\.css"/);
   assert.match(html, /src="\.\/assets\/qrcode\.min\.js"/);
   assert.match(html, /src="\.\/src\/aurelia-upi\/app\.mjs"/);
