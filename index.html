@@ -2880,6 +2880,11 @@ module.exports = QRCode;
         : item)
     }));
 
+    const audit = (Array.isArray(value.aud) ? value.aud : []).map(entry => ({
+      action: String(entry.action || entry.a || "Previous PMS event"),
+      detail: String(entry.detail || entry.d || ""),
+      at: entry.at || now
+    }));
     return {
       ...defaults,
       tab: ["home", "rooms", "stays", "upi", "dining", "guests", "hk", "inv", "exp", "rep", "aud", "set"].includes(value.tab) ? value.tab : "home",
