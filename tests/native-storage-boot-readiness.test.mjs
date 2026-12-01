@@ -93,7 +93,10 @@ test('PMS whole-workspace rollback is serialized and restores the latest committ
   assert.match(rollback, /awaitLatestPendingWrite/);
   assert.match(rollback, /nativePmsPlugin\.getWorkspaceState\(\)/);
   assert.match(rollback, /nativeWorkspaceVersion = version/);
-  assert.doesNotMatch(rollback, /normalizeLoadedState\(JSON\.parse\(previousState\)\)/);
+  const nativeRestore = rollback.slice(rollback.indexOf('if (nativeStorageActive && nativePmsPlugin)'), rollback.indexOf('} else {', rollback.indexOf('if (nativeStorageActive && nativePmsPlugin)')));
+  assert.match(nativeRestore, /getWorkspaceState\(\)/);
+  assert.match(nativeRestore, /normalizeLoadedState\(JSON\.parse\(workspace\.raw\)\)/);
+  assert.doesNotMatch(nativeRestore, /previousState/);
 });
 
 test('Android build patcher packages an instrumented SQLCipher migration and UPI-list test', async () => {
