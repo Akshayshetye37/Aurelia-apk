@@ -144,5 +144,5 @@ test('copy-first workspace migration preserves pre-existing native UPI entities 
   assert.doesNotMatch(migration, /SELECT COUNT\(\*\) FROM pms_entities["']/);
   assert.match(migration, /native_workspace_entity_already_exists/);
   assert.doesNotMatch(migration, /DELETE FROM pms_entities|DROP TABLE pms_entities/);
-  assert.match(migration, /insertOrThrow\("pms_entities", null, workspace\)/);
+  assert.ok(migration.includes('insertOrThrow("pms_entities", null, workspace)'));
 });
