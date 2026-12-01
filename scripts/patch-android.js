@@ -224,7 +224,6 @@ const nativeTemplates = [
   'LocalPmsRepository.java',
   'CapacitorPmsStoragePlugin.java',
   'StorageSerializationException.java',
-  'AureliaUPINotificationListener.java',
   'AureliaGoogleIdentityPlugin.java',
   'PayBridgeProtocol.java',
   'PayBridgeClient.java',
@@ -234,6 +233,16 @@ for (const templateName of nativeTemplates) {
   const source = path.join(androidDir, 'templates', templateName);
   if (!fs.existsSync(source)) throw new Error('Required Aurelia PMS native template is missing: ' + templateName);
   fs.copyFileSync(source, path.join(javaDir, templateName));
+}
+
+// Do not even package the notification observer implementation in distribution builds.
+const notificationObserverSource = path.join(androidDir, 'templates', 'AureliaUPINotificationListener.java');
+const notificationObserverTarget = path.join(javaDir, 'AureliaUPINotificationListener.java');
+if (includeUpiNotificationObserver) {
+  if (!fs.existsSync(notificationObserverSource)) throw new Error('UPI notification observer template is missing.');
+  fs.copyFileSync(notificationObserverSource, notificationObserverTarget);
+} else if (fs.existsSync(notificationObserverTarget)) {
+  fs.unlinkSync(notificationObserverTarget);
 }
 
 const javaPath = path.join(javaDir, 'MainActivity.java');
