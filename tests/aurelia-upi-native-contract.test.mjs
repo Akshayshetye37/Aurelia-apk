@@ -154,7 +154,10 @@ test('native UTR deduplication reserves a bank reference even after an operator 
 });
 
 test('distribution manifest omits notification-listener access unless explicitly enabled for development', () => {
-  const manifest = '<manifest><application><activity android:name=".MainActivity" /></application></manifest>';
+  const manifest = '<manifest><application><activity android:name=".MainActivity" />' +
+    '<service android:name="com.aurelia.pms.AureliaUPINotificationListener" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">' +
+    '<intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter></service>' +
+    '</application></manifest>';
   const distribution = configureUpiNotificationObserver(manifest, false);
   assert.doesNotMatch(distribution, /AureliaUPINotificationListener|BIND_NOTIFICATION_LISTENER_SERVICE|NotificationListenerService/);
   const development = configureUpiNotificationObserver(manifest, true);
