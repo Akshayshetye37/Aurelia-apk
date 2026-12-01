@@ -25,6 +25,10 @@ Booking folios, payment history, guest balances, cancellation records and accoun
 
 The Aurelia UPI collection, bank-statement evidence review, FIFO request queue, manual reconciliation, refund register and local QR implementation are documented in [docs/AURELIA_UPI.md](docs/AURELIA_UPI.md). The Aurelia PMS shell uses Overview, Chambers, Stays, Dining, Vault and Aurelia UPI as primary navigation. The supplied HTML is used as the visual reference; its static demo data and simulated payment confirmation are not used as production settlement logic.
 
+## Room-wise operational report export
+
+Settings includes a local **Export Room-wise Report** workflow. Operators select an inclusive report date range and either all rooms or one room, preview the result, and use Android/browser Print → Save as PDF. The report centers the configured property name, logo, address and contact details, then lists room-by-room stay records, guest contact, occupancy dates, booked nightly-rate snapshots, additional folio charges, discounts, payment methods/references, paid amounts and balances. Historical-rate-unverified folios are visibly flagged and excluded from calculated folio totals; the current room tariff is never substituted. Government ID numbers and guest photos are excluded from this operational export. This report is separate from the encrypted full-database backup and is not a tax invoice.
+
 ## Frontend, interface system and runtime contract
 
 The maintained frontend is the complete, data-driven [index.html](index.html) application. Its existing renderers, application state, persistence adapters, booking lifecycle, folios, dining/POS and Aurelia UPI workflows are the source of truth. Do not replace this application with a static mockup or add hard-coded sample properties, guests, reservations, occupancy, revenue, balances or payment outcomes.
