@@ -5518,8 +5518,9 @@ module.exports = QRCode;
           gstin: S.settings.tax, logoDataUrl: S.settings.logoDataUrl
         }
       });
+      const receiptMoney = value => cur() + Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const balanceText = receipt.balanceAfterPayment == null
-        ? "Pending room-rate recovery" : fmtMoney(receipt.balanceAfterPayment);
+        ? "Pending room-rate recovery" : receiptMoney(receipt.balanceAfterPayment);
       const body = '<div class="row-wrap no-print" style="margin-bottom:12px">' +
         '<button class="chip on" type="button" data-action="thermal-width" data-w="w80">80mm Roll</button>' +
         '<button class="chip" type="button" data-action="thermal-width" data-w="w58">58mm Roll</button>' +
@@ -5538,12 +5539,12 @@ module.exports = QRCode;
         '<div>Room: ' + esc(receipt.roomNumber) + '</div>' +
         '<div>Stay: ' + esc(fmtDate(receipt.checkIn)) + ' – ' + esc(fmtDate(receipt.checkOut)) + '</div>' +
         '<hr class="thermal-rule"><div style="font-weight:700">PAYMENT DETAILS</div>' +
-        '<div class="row"><span>Amount received</span><strong>' + fmtMoney(receipt.amountReceived) + '</strong></div>' +
+        '<div class="row"><span>Amount received</span><strong>' + receiptMoney(receipt.amountReceived) + '</strong></div>' +
         '<div class="row"><span>Method</span><strong>' + esc(receipt.paymentMethod) + '</strong></div>' +
         (receipt.paymentReference ? '<div>Reference: ' + esc(receipt.paymentReference) + '</div>' : '') +
         '<hr class="thermal-rule"><div class="row"><span>Folio total</span><strong>' +
-        (receipt.folioTotal == null ? 'Not calculated' : fmtMoney(receipt.folioTotal)) + '</strong></div>' +
-        '<div class="row"><span>Paid to date</span><strong>' + fmtMoney(receipt.paidToDate) + '</strong></div>' +
+        (receipt.folioTotal == null ? 'Not calculated' : receiptMoney(receipt.folioTotal)) + '</strong></div>' +
+        '<div class="row"><span>Paid to date</span><strong>' + receiptMoney(receipt.paidToDate) + '</strong></div>' +
         '<div class="row"><span>Balance after payment</span><strong>' + esc(balanceText) + '</strong></div>' +
         '<hr class="thermal-rule"><div style="text-align:center;font-weight:700">PAYMENT RECEIVED</div>' +
         '<div style="text-align:center;font-size:10px;margin-top:6px">This receipt confirms only the payment listed above.</div>' +
