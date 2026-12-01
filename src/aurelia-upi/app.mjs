@@ -100,6 +100,7 @@ function audit(action, detail) {
 async function refreshData() {
   if (state.loading) return;
   if (repository.isNative && (!nativeStorageReady || nativeStorageBlocked)) return;
+  const previousStorageError = state.storageError;
   state.loading = true;
   try {
     const [sessions, evidence, payments, refunds, auditRows] = await Promise.all([
@@ -141,6 +142,7 @@ async function refreshData() {
     state.loading = false;
     state.loaded = true;
     state.mode = repository.isNative ? "NATIVE" : "PREVIEW";
+    if (state.storageError !== previousStorageError) rerender();
   }
 }
 
@@ -854,13 +856,17 @@ function render(ctx) {
 function renderView() {
   const mode = repository.isNative ? "Encrypted device" : "Preview only";
   let body;
-  switch (state.view) {
-    case "collect": body = renderCollect(); break;
-    case "activity": body = renderActivity(); break;
-    case "review": body = renderReview(); break;
-    case "refunds": body = renderRefundsWithForm(); break;
-    case "controls": body = renderControls(); break;
-    default: body = renderOverview();
+  if (repository.isNative && (nativeStorageBlocked || state.storageError)) {
+    body = '<section class="au-panel"><div class="au-empty"><strong>Encrypted payment storage is unavailable</strong><p>Collection, reconciliation, refunds and payment writes are disabled until native PMS storage passes its SQLCipher checks. Existing payment records have not been replaced with preview data.</p></div></section>';
+  } else {
+    switch (state.view) {
+      case "collect": body = renderCollect(); break;
+      case "activity": body = renderActivity(); break;
+      case "review": body = renderReview(); break;
+      case "refunds": body = renderRefundsWithForm(); break;
+      case "controls": body = renderControls(); break;
+      default: body = renderOverview();
+    }
   }
   return '<div class="au-shell"><header class="au-header"><div class="au-brand"><span class="au-monogram">A</span><div><span class="au-kicker">AURELIA PAYMENT DESK</span><h2>Aurelia UPI</h2></div></div><div class="au-header-right"><span class="au-mode">' + esc(mode) + '</span><span class="au-rail">DIRECT · INR</span></div></header>' + renderTabs() +
     (state.storageError ? '<div class="au-storage-warning" role="status">' + esc(state.storageError) + '</div>' : "") + body + '</div>';
