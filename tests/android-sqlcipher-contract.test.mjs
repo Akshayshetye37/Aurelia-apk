@@ -304,3 +304,23 @@ test('legacy key migration cannot be bypassed by a concurrent unlock call', () =
   const method = plugin.slice(start, end);
   assert.ok(method.indexOf('if (databaseAuthInFlight)') < method.indexOf('if (PmsUnlockManager.isUnlocked())'));
 });
+
+test('native business and outbox writes require canonical workspace authority even if the web readiness promise is bypassed', async () => {
+  const repository = await read('android/templates/LocalPmsRepository.java');
+  assert.match(repository, /private static void requireCanonicalAuthority\(SQLiteDatabase db\)/);
+  assert.match(repository, /SELECT state FROM pms_authority WHERE singleton=1/);
+  assert.match(repository, /"canonical"\.equals\(c\.getString\(0\)\)/);
+  for (const signature of [
+    'synchronized JSONObject transactBusinessChange',
+    'synchronized JSONArray transactBusinessBatch',
+    'synchronized JSONArray claimOutboxBatch',
+    'synchronized JSONObject acknowledgeOutbox',
+    'private boolean updateLeasedEvent'
+  ]) {
+    const start = repository.indexOf(signature);
+    assert.ok(start >= 0, signature + ' exists');
+    const next = repository.indexOf('\n  synchronized ', start + signature.length);
+    const method = repository.slice(start, next < 0 ? repository.length : next);
+    assert.match(method, /requireCanonicalAuthority\(db\)/, signature + ' checks canonical authority');
+  }
+});
