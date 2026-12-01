@@ -131,22 +131,5 @@ export function createAureliaUPIRepository({ plugin = nativePlugin() } = {}) {
         action: entry.action || "UNKNOWN"
       }),
     listAudit: () => list(ENTITY_TYPES.AUDIT),
-    getUpiObserverStatus: async () => {
-      if (!isNative || typeof plugin.getUpiObserverStatus !== "function") {
-        return { available: false, notificationAccessEnabled: false, listenerConnected: false, lastConnectedAt: 0 };
-      }
-      return plugin.getUpiObserverStatus();
-    },
-    listNativeNotificationEvidence: async () => {
-      if (!isNative || typeof plugin.listUpiEvidence !== "function") return [];
-      const result = await plugin.listUpiEvidence();
-      return Array.isArray(result?.evidence) ? result.evidence : [];
-    },
-    updateNativeNotificationEvidence: async (id, status, note = "") => {
-      if (!isNative || typeof plugin.updateUpiEvidence !== "function") {
-        throw new Error("Native Aurelia UPI notification evidence is unavailable.");
-      }
-      return plugin.updateUpiEvidence({ evidenceId: id, status, reviewNote: note, manualVerified: status === "CONFIRMED" });
-    }
   });
 }

@@ -5,10 +5,12 @@ on:
     branches:
       - fix/aurelia-pms-native-operational-integrity
       - fix/play-protect-distribution-profile
+      - fix/aurelia-remove-upi-observer-auto-folio-announcement
   pull_request:
     branches:
       - main
       - fix/aurelia-pms-native-operational-integrity
+      - fix/play-protect-distribution-profile
   workflow_dispatch:
 
 concurrency:

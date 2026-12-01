@@ -30,7 +30,7 @@ test('Android rebuild packages the PayBridge boundary alongside approved native 
   assert.match(patch, /registerPlugin\(CapacitorPmsStoragePlugin\.class\)/);
   assert.match(patch, /registerPlugin\(AureliaNativeActionsPlugin\.class\)/);
   assert.match(patch, /registerPlugin\(AureliaPayBridgePlugin\.class\)/);
-  assert.match(patch, /AureliaUPINotificationListener\.java/);
+  assert.doesNotMatch(patch, /AureliaUPINotificationListener\.java|NotificationListenerService|openNotificationAccessSettings/);
   assert.match(patch, /PayBridgeClient/);
   assert.match(patch, /PayBridgeProtocol/);
 });
@@ -56,7 +56,7 @@ test('payment collection excludes external gateways and retains only approved ma
   assert.doesNotMatch(html, /card gateway|online card gateway|card-acquiring gateway|provider gateway/i);
   assert.match(html, /enabledMethods: Object\.freeze\(\["AURELIA_UPI", "CASH", "BANK_TRANSFER"\]\)/);
   assert.match(html, /manualConfirmationRequired: true/);
-  assert.match(html, /notificationEvidenceCanSettle: false/);
+  assert.match(upiDomain, /automaticSettlement: false/);
   assert.match(upiDomain, /enabledRails: Object\.freeze\(\["AURELIA_UPI"\]\)/);
   assert.match(upiDomain, /externalPaymentGateways: false/);
   assert.match(upiDomain, /manualVerified !== true/);
@@ -65,7 +65,7 @@ test('payment collection excludes external gateways and retains only approved ma
 test('README makes gateway-provider exclusion and settlement rules explicit', () => {
   assert.match(readme, /Aurelia PMS retains the native PayBridge client, protocol and Capacitor plugin/);
   assert.match(readme, /future Aurelia Gateway app is a separate product/);
-  assert.match(readme, /A QR scan, UPI app return, customer claim, notification or device callback is not proof of settlement/);
+  assert.match(readme, /A QR scan, UPI app return or customer claim is not proof of settlement/);
   assert.match(readme, /gateway-provider implementations, provider selection, SDKs, credentials, onboarding, checkout, webhooks and provider-specific settlement remain outside Aurelia PMS/);
 });
 

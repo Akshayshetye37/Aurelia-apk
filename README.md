@@ -13,7 +13,7 @@ Aurelia PMS is the property-management application maintained in this repository
 
 **Gateway-provider implementations remain outside Aurelia PMS.** Aurelia retains PayBridge: a narrowly scoped, user-consented and signature-verified IPC client for a separate future Aurelia Gateway app. That companion app will own provider discovery/selection, onboarding, provider SDKs and credentials, routing, checkout, webhooks and gateway processing.
 
-Aurelia UPI is the only electronic payment-request rail: locally generated exact-amount UPI QR codes and payment links. A QR scan, UPI app return, customer claim, notification or device callback is not proof of settlement. A payment is posted only after the operator verifies the credit in the receiving bank/UPI account through the Aurelia UPI review flow.
+Aurelia UPI is the only electronic payment-request rail: locally generated exact-amount UPI QR codes and payment links. A QR scan, UPI app return or customer claim is not proof of settlement. A payment is posted only after the operator verifies the credit in the receiving bank/UPI account through the Aurelia UPI review flow.
 
 Cash and bank-transfer receipts, where exposed by the PMS folio/dining workflow, are operator-entered records and require explicit manual confirmation. They are not electronic gateway rails. Card/POS acquiring, third-party mobile-money rails and online gateway checkout are not part of Aurelia.
 
@@ -23,7 +23,7 @@ Booking folios, payment history, guest balances, cancellation records and accoun
 
 ## Aurelia UPI workspace
 
-The Aurelia UPI collection, notification evidence, FIFO queue, manual reconciliation, refund register and local QR implementation are documented in [docs/AURELIA_UPI.md](docs/AURELIA_UPI.md). The Aurelia PMS shell uses Overview, Chambers, Stays, Dining, Vault and Aurelia UPI as primary navigation. The supplied HTML is used as the visual reference; its static demo data and simulated payment confirmation are not used as production settlement logic.
+The Aurelia UPI collection, bank-statement evidence review, FIFO request queue, manual reconciliation, refund register and local QR implementation are documented in [docs/AURELIA_UPI.md](docs/AURELIA_UPI.md). The Aurelia PMS shell uses Overview, Chambers, Stays, Dining, Vault and Aurelia UPI as primary navigation. The supplied HTML is used as the visual reference; its static demo data and simulated payment confirmation are not used as production settlement logic.
 
 ## Frontend, interface system and runtime contract
 
@@ -37,7 +37,7 @@ The visual system is maintained in [assets/aurelia-sovereign-theme.css](assets/a
 - Invoice capture loads `html2canvas@1.4.1` only when that feature is invoked, from its exact jsDelivr URL with a fixed SHA-256 Subresource Integrity hash and anonymous CORS. If the dependency is upgraded, update the URL, integrity hash, CSP allowlist and relevant tests together. Do not load arbitrary script URLs.
 - Inline scripts and inline event handlers remain in the legacy application, so the current CSP still requires `'unsafe-inline'`. This is a known hardening boundary, not a claim of strict nonce/hash-based CSP. Migrate inline code in a separately tested security change before removing that directive.
 - Keep all business values sourced from the existing application state and durable storage. A failed or unavailable storage write must remain visible and fail closed; never fall back silently to volatile in-memory data or report an unsaved mutation as successful.
-- A UPI QR/intent, customer claim, notification or client-side response is not proof of settlement. Keep payment posting behind the existing Aurelia UPI evidence-review and manual-confirmation flow.
+- A UPI QR/intent, customer claim or client-side response is not proof of settlement. Keep payment posting behind the existing Aurelia UPI evidence-review and manual-confirmation flow.
 - The HTML shell exposes a skip link, a named main landmark and a labelled primary navigation landmark. Preserve keyboard access, semantic controls, focus visibility and reduced-motion behavior when changing the interface.
 
 ### Build and verification
@@ -98,13 +98,9 @@ On the Android feature branch, native SQLCipher becomes the canonical PMS store 
 
 This repository is a source project, not a declaration of production readiness. Review [docs/SECURITY.md](docs/SECURITY.md), verify the exact release build and test on supported physical devices before distribution. Do not place provider secrets in browser storage, source files, APK resources or client-side configuration.
 
-## Android distribution profile and notification access
+## Android distribution payment boundary
 
-Android distribution builds omit the UPI notification-listener service from the merged application manifest by default. Google Play Protect explicitly blocks internet-sideloaded apps that declare `NOTIFICATION_LISTENER` because it is a high-risk capability. The notification observer remains available in source for controlled development builds only, enabled with `AURELIA_ENABLE_UPI_NOTIFICATION_OBSERVER=true` when running `scripts/patch-android.js`. Do not enable it in a Play-distributed or generally sideloaded release unless Google has reviewed and accepted the declared use. The native status API checks whether the service is actually packaged and reports `available=false` when it is absent; the app must not send users to notification-access settings in that state.
-
-The distribution build retains manual UPI reconciliation: QR/UPI intent creation, payment request sharing, and operator verification against the receiving bank account. Notifications are not required to post or settle payments. A notification, if available in a separately reviewed development build, is evidence only and never settlement authority.
-
-A successful local build or valid signing certificate does not imply Play Protect approval. Production distribution still requires a release signing configuration, Play Console policy declarations/review for any sensitive capability, privacy disclosures, and Google Play testing/review. Never instruct users to disable Play Protect.
+Aurelia does not capture Android bank/UPI notifications or parse bank/UPI notification messages. Notification-driven folio matching/posting and spoken payment announcements are not implemented. Bank-statement CSV evidence can be imported for review; the operator must independently verify the receiving-bank credit and manually confirm every folio/dining posting. Direct UPI QR/payment links are request tools only.
 
 ## Payment policy verification
 
@@ -113,7 +109,7 @@ The application must satisfy these checks before release:
 1. Aurelia UPI is the only electronic payment-request rail and uses local QR/UPI-intent generation.
 2. Cash and bank-transfer receipts, where exposed in folio/dining workflows, are manual records and require explicit operator confirmation.
 3. PayBridge IPC to the separate Gateway companion app is retained; gateway-provider implementations, provider selection, SDKs, credentials, onboarding, checkout, webhooks and provider-specific settlement remain outside Aurelia PMS.
-4. QR scans, UPI app returns, customer claims and notifications cannot settle a payment.
+4. QR scans, UPI app returns and customer claims cannot settle a payment.
 5. Existing folio and accounting records remain intact.
 
 
@@ -121,7 +117,7 @@ The application must satisfy these checks before release:
 
 The active `index.html` now uses the uploaded emerald-and-champagne Aurelia PMS workspace as its application shell. It retains the workspace's room, reservation, folio, dining, guest, housekeeping, inventory, expense, reporting, audit and settings flows.
 
-The Folios destination mounts the repository-backed Aurelia UPI payment desk from `src/aurelia-upi` and the local QR bundle. UPI requests are created with exact INR amounts, guest/folio references and saved guest phone numbers; WhatsApp uses the universal `wa.me` link so Android can route to WhatsApp Personal or Business. Staff must still send the prefilled message and verify receiving-bank credit before PMS posting. Incoming notification evidence is review-only.
+The Folios destination mounts the repository-backed Aurelia UPI payment desk from `src/aurelia-upi` and the local QR bundle. UPI requests are created with exact INR amounts, guest/folio references and saved guest phone numbers; WhatsApp uses the universal `wa.me` link so Android can route to WhatsApp Personal or Business. Staff must still send the prefilled message, import bank-statement evidence where available, verify receiving-bank credit and manually enter the UTR/RRN before PMS posting. Android notification capture, notification-message parsing, automatic folio matching/posting and spoken payment announcements are not part of Aurelia.
 
 Cash and bank transfer remain available for room folios and dining tickets. Cash/bank receipts require operator confirmation. Card/POS and external payment gateways are not enabled.
 
