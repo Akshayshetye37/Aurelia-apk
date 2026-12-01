@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - fix/aurelia-pms-native-operational-integrity
+  pull_request:
+    branches:
+      - main
+      - fix/aurelia-pms-native-operational-integrity
   workflow_dispatch:
 
 concurrency:
