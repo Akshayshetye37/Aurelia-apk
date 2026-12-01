@@ -391,7 +391,17 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
   }
   @PluginMethod public void listEntities(PluginCall call) {
     String type=call.getString("entityType");if(empty(type)){call.reject("entityType is required","PMS_INVALID_IDENTITY");return;}
-    io.execute(() -> {try{JSObject r=new JSObject();r.put("entities",repository().listEntities(type));call.resolve(r);}catch(Exception e){call.reject("Native SQLite list failed",storageErrorCode(e,"PMS_SQLITE_LIST_FAILED"),e);}});
+    io.execute(() -> {
+      try {
+        JSObject result = new JSObject();
+        result.put("entities", repository().listEntities(type));
+        call.resolve(result);
+      } catch(Exception error) {
+        String code = storageErrorCode(error, "PMS_SQLITE_LIST_FAILED");
+        android.util.Log.e("AureliaPmsStorage", "listEntities failed for entityType=" + type + " code=" + code, error);
+        call.reject("Native SQLite list failed (" + type + ")", code, error);
+      }
+    });
   }
   @PluginMethod public void transactBusinessChange(PluginCall call) {
     String type=call.getString("entityType"),id=call.getString("entityId");Long version=call.getLong("expectedVersion");JSObject data=call.getObject("data"),event=call.getObject("event");
@@ -448,8 +458,13 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
   @PluginMethod public void storageGetAuthority(PluginCall call) { io.execute(()->{try{call.resolve(new JSObject(repository().storageAuthority().toString()));}catch(Exception e){call.reject("Storage authority read failed",storageErrorCode(e,"PMS_AUTHORITY_READ_FAILED"),e);}}); }
   private static String storageErrorCode(Throwable error,String fallback) {
     for(Throwable current=error;current!=null;current=current.getCause()) {
-      if(current instanceof SQLiteFullException) return "STORAGE_FULL";
+      if(current instanceof SQLiteFullException || "SQLiteFullException".equals(current.getClass().getSimpleName())) return "STORAGE_FULL";
       if(current instanceof StorageSerializationException) return "PMS_STORAGE_SERIALIZATION_FAILED";
+      if(current instanceof SecurityException) return "PMS_DEVICE_AUTH_REQUIRED";
+      String type = current.getClass().getSimpleName();
+      if("SQLiteDatabaseLockedException".equals(type) || "SQLiteBusyException".equals(type)) return "PMS_SQLITE_BUSY";
+      if("SQLiteCantOpenDatabaseException".equals(type)) return "PMS_SQLITE_OPEN_FAILED";
+      if(type.startsWith("SQLite") || current instanceof android.database.sqlite.SQLiteException) return "PMS_SQLITE_OPERATION_FAILED";
     }
     return fallback;
   }

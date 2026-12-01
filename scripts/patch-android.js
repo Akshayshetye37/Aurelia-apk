@@ -98,6 +98,16 @@ if (fs.existsSync(appGradleGroovy)) {
     gradle = gradle.replace(/dependencies\s*\{/, match =>
       match + "\n    implementation 'androidx.biometric:biometric:1.1.0'");
   }
+  if (!gradle.includes('androidx.test:runner:1.6.2')) {
+    gradle = gradle.replace(/dependencies\s*\{/, match => match +
+      "\n    androidTestImplementation 'androidx.test:runner:1.6.2'" +
+      "\n    androidTestImplementation 'androidx.test:core:1.6.1'" +
+      "\n    androidTestImplementation 'androidx.test.ext:junit:1.2.1'");
+  }
+  if (!gradle.includes('testInstrumentationRunner')) {
+    gradle = gradle.replace(/defaultConfig\s*\{/, match =>
+      match + '\n        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"');
+  }
   if (!gradle.includes('com.google.firebase:firebase-bom:')) {
     gradle = gradle.replace(/dependencies\s*\{/, match => match +
       "\n    implementation platform('com.google.firebase:firebase-bom:34.19.0')" +
@@ -113,6 +123,10 @@ if (fs.existsSync(appGradleGroovy)) {
   if (!gradle.includes('net.zetetic:sqlcipher-android:4.20.0@aar') ||
       !gradle.includes('androidx.sqlite:sqlite:2.7.0') ||
       !gradle.includes('androidx.biometric:biometric:1.1.0') ||
+      !gradle.includes('androidx.test:runner:1.6.2') ||
+      !gradle.includes('androidx.test:core:1.6.1') ||
+      !gradle.includes('androidx.test.ext:junit:1.2.1') ||
+      !gradle.includes('testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"') ||
       !gradle.includes('com.google.crypto.tink:tink-android:1.24.0') ||
       !gradle.includes("com.google.firebase:firebase-auth") ||
       !gradle.includes("androidx.credentials:credentials:1.5.0") ||
@@ -228,6 +242,12 @@ for (const templateName of nativeTemplates) {
   if (!fs.existsSync(source)) throw new Error('Required Aurelia PMS native template is missing: ' + templateName);
   fs.copyFileSync(source, path.join(javaDir, templateName));
 }
+
+const instrumentationTemplate = path.join(androidDir, 'templates', 'tests', 'LocalPmsRepositorySqlCipherTest.java');
+if (!fs.existsSync(instrumentationTemplate)) throw new Error('Required SQLCipher instrumentation test template is missing.');
+const instrumentationDir = path.join(androidDir, 'app', 'src', 'androidTest', 'java', 'com', 'aurelia', 'pms');
+fs.mkdirSync(instrumentationDir, { recursive: true });
+fs.copyFileSync(instrumentationTemplate, path.join(instrumentationDir, 'LocalPmsRepositorySqlCipherTest.java'));
 
 const javaPath = path.join(javaDir, 'MainActivity.java');
 const java = String.raw`

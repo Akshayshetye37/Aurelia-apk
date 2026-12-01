@@ -2690,6 +2690,7 @@ module.exports = QRCode;
   let persistenceLoadBlocked = false;
   let persistentStorageGranted = null;
   let pendingWrite = Promise.resolve();
+  let persistedMutationInFlight = false;
   let nativeStorageRequired = false;
   let nativeStorageActive = false;
   let nativeStorageMigrationPending = false;
@@ -2704,6 +2705,7 @@ module.exports = QRCode;
   function setPersistenceState(state, message) {
     persistenceState = state;
     persistenceMessage = message || "";
+    if (state === "unavailable" && persistenceMessage) window.AureliaPmsBootError = persistenceMessage;
     const alert = document.getElementById("persistence-alert");
     if (!alert) return;
     alert.hidden = state === "verified";
@@ -3164,19 +3166,23 @@ module.exports = QRCode;
   }
 
   function saveState(forceAfterValidatedRestore = false) {
-    if (nativeStorageRequired && !nativeStorageActive) {
-      setPersistenceState("unavailable", "NATIVE_SQLCIPHER — PMS writes are blocked until the encrypted native workspace has been migrated and verified.");
-      return Promise.resolve(false);
-    }
-    if (nativeDomainBootstrapFailed) {
-      setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION — PMS writes are blocked because canonical domain records could not be verified.");
-      return Promise.resolve(false);
-    }
     if (persistenceLoadBlocked && !forceAfterValidatedRestore) {
       // Preserve the original load/migration failure so render() cannot hide the
       // actionable storage diagnostic behind a generic save-blocked message.
       if (!persistenceMessage) {
         setPersistenceState("unavailable", "SAVE BLOCKED — existing device data could not be read safely. Restore a verified backup before making further changes.");
+      }
+      return Promise.resolve(false);
+    }
+    if (nativeStorageRequired && !nativeStorageActive) {
+      if (!persistenceMessage) {
+        setPersistenceState("unavailable", "NATIVE_SQLCIPHER — PMS writes are blocked until the encrypted native workspace has been migrated and verified.");
+      }
+      return Promise.resolve(false);
+    }
+    if (nativeDomainBootstrapFailed) {
+      if (!persistenceMessage) {
+        setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION — PMS writes are blocked because canonical domain records could not be verified.");
       }
       return Promise.resolve(false);
     }
@@ -3253,17 +3259,73 @@ module.exports = QRCode;
     return true;
   }
 
-  async function persistOrRollback(previousState, failureMessage) {
-    if (await saveState()) return true;
-    try {
-      normalizeLoadedState(JSON.parse(previousState));
-    } catch (rollbackError) {
-      persistenceLoadBlocked = true;
-      setPersistenceState("unavailable", "SAVE FAILED — the previous in-memory state could not be restored safely. Stop editing and restore a verified backup.");
-      console.error("PMS mutation rollback failed", rollbackError);
+  async function awaitLatestPendingWrite() {
+    while (true) {
+      const queued = pendingWrite;
+      const result = await queued.catch(() => false);
+      if (queued === pendingWrite) return result === true;
     }
-    toast(failureMessage || "NOT SAVED — the change was rolled back in memory. Existing saved records were preserved.");
-    return false;
+  }
+
+  async function persistOrRollback(previousState, failureMessage) {
+    if (persistedMutationInFlight) {
+      try {
+        normalizeLoadedState(JSON.parse(previousState));
+      } catch (rollbackError) {
+        persistenceLoadBlocked = true;
+        setPersistenceState("unavailable", "CONCURRENT MUTATION BLOCKED — the previous in-memory snapshot could not be restored safely. Stop editing and preserve this installation.");
+        console.error("PMS concurrent mutation rollback failed", rollbackError);
+      }
+      toast("Another PMS change is still being saved. This action was not applied; retry after it completes.");
+      return false;
+    }
+
+    persistedMutationInFlight = true;
+    try {
+      const previousWrite = pendingWrite;
+      const savePromise = saveState();
+      const saveWasQueued = pendingWrite !== previousWrite;
+      const saved = await savePromise;
+      if (saved) return true;
+
+      // A later queued snapshot may contain this mutation plus a concurrent
+      // change. Treat that final verified commit as authoritative.
+      if (saveWasQueued && await awaitLatestPendingWrite()) return true;
+
+      if (nativeStorageActive && nativePmsPlugin) {
+        try {
+          const readback = await nativePmsPlugin.getWorkspaceState();
+          const workspace = readback?.workspace;
+          const version = Number(workspace?.version);
+          if (!workspace || typeof workspace.raw !== "string" ||
+              !Number.isSafeInteger(version) || version < 1) {
+            throw new Error("SQLCipher did not return a valid last-committed workspace snapshot.");
+          }
+          normalizeLoadedState(JSON.parse(workspace.raw));
+          nativeWorkspaceVersion = version;
+          markDeviceSaved();
+        } catch (rollbackError) {
+          // Never restore a stale browser snapshot over the encrypted database.
+          // Keep the current in-memory data visible but block further writes.
+          persistenceLoadBlocked = true;
+          setPersistenceState("unavailable", "SAVE FAILED — SQLCipher could not verify the last committed workspace. Current in-memory changes are unverified; stop editing and preserve this installation. " + String(rollbackError.message || "Read-back failed").slice(0, 140));
+          console.error("PMS canonical workspace read-back failed", rollbackError);
+        }
+      } else {
+        try {
+          normalizeLoadedState(JSON.parse(previousState));
+        } catch (rollbackError) {
+          persistenceLoadBlocked = true;
+          setPersistenceState("unavailable", "SAVE FAILED — the previous in-memory state could not be restored safely. Stop editing and restore a verified backup.");
+          console.error("PMS mutation rollback failed", rollbackError);
+        }
+      }
+
+      toast(failureMessage || "NOT SAVED — the last committed state was restored where it could be verified.");
+      return false;
+    } finally {
+      persistedMutationInFlight = false;
+    }
   }
 
   /* Core Calculations */
@@ -3346,6 +3408,7 @@ module.exports = QRCode;
         String(session.utr || "").trim().toUpperCase() === key);
   }
   const businessMutationLocks = new Set();
+  const upiSessionCreationInFlight = new Set();
 
   const idComplete = g => !!(g && String(g.idn || "").trim());
 
@@ -5478,7 +5541,7 @@ module.exports = QRCode;
     if (!Number.isFinite(numericAmount) || numericAmount <= 0 || Math.round(numericAmount * 100) !== numericAmount * 100) {
       toast("Enter a valid positive amount with no more than two decimal places."); return null;
     }
-    if (!/^[^\s@]+@[^\s@]+$/.test(String(S.settings.upi || "").trim())) {
+    if (!/^[^\\s@]+@[^\\s@]+$/.test(String(S.settings.upi || "").trim())) {
       toast("Configure a valid receiving UPI ID in Settings before creating a guest payment link."); return null;
     }
     const linkedBooking = bookingId ? getBooking(bookingId) : null;
@@ -5487,6 +5550,13 @@ module.exports = QRCode;
     const guestRecord = S.guests.find(x => x.n === resolvedGuestName);
     const guestPhone = String((linkedBooking && (linkedBooking.phone || linkedBooking.ph)) ||
       (linkedTable && linkedTable.phone) || (guestRecord && (guestRecord.ph || guestRecord.phone)) || "").trim();
+    const lockKey = [kind || "general", bookingId || "", tableId || "", kind === "standalone" ? resolvedGuestName.toLowerCase() : ""].join(":");
+    if (upiSessionCreationInFlight.has(lockKey)) {
+      toast("A UPI request for this folio or table is already being saved.");
+      return null;
+    }
+    upiSessionCreationInFlight.add(lockKey);
+    const previousState = JSON.stringify(S);
     const sess = {
       id: "UPI-" + Date.now().toString(36).toUpperCase() + "-" + Math.random().toString(36).slice(2, 7).toUpperCase(),
       kind,
@@ -5503,11 +5573,14 @@ module.exports = QRCode;
     };
     S.upiSessions.unshift(sess);
     addAudit("Aurelia UPI session created", `${sess.id} · ${sess.guestName} · ${fmtMoney(sess.amount)}`);
-    persistMutation().then(saved => {
-      if (!saved) return;
-      render();
-      openUpiIntentModal(sess.id);
-    });
+    persistOrRollback(previousState, "UPI request was not saved. The previous collection list was restored.")
+      .then(saved => {
+        if (!saved) return;
+        render();
+        openUpiIntentModal(sess.id);
+      })
+      .catch(error => toast(error?.message || "UPI request could not be saved."))
+      .finally(() => upiSessionCreationInFlight.delete(lockKey));
     return sess;
   }
 
@@ -5593,23 +5666,22 @@ module.exports = QRCode;
     s.utr = reference;
     s.verifiedAt = now;
     upiVerificationInFlight.add(sessionId);
-    Promise.resolve().then(() => persistMutation()).then(saved => {
-      if (!saved) {
-        try { normalizeLoadedState(JSON.parse(before)); render(); openUpiIntentModal(sessionId); }
-        catch (_) { setPersistenceState("unavailable", "NOT SAVED — verification could not be committed. Restore a verified backup before further changes."); }
-        return;
-      }
-      closeModal();
-      render();
-      toast(`${fmtMoney(s.amount)} bank credit verified and posted.`);
-      if (checkoutBookingId) openCheckoutModal(checkoutBookingId);
-    }).catch(error => {
-      try { normalizeLoadedState(JSON.parse(before)); render(); }
-      catch (_) { setPersistenceState("unavailable", "NOT SAVED — verification could not be committed. Restore a verified backup before further changes."); }
-      toast(error?.message || "Payment could not be saved. No settlement was committed.");
-    }).finally(() => {
-      upiVerificationInFlight.delete(sessionId);
-    });
+    persistOrRollback(before, "UPI payment was not saved. The last committed records were restored.")
+      .then(saved => {
+        if (!saved) {
+          render();
+          openUpiIntentModal(sessionId);
+          return;
+        }
+        closeModal();
+        render();
+        toast(`${fmtMoney(s.amount)} bank credit verified and posted.`);
+        if (checkoutBookingId) openCheckoutModal(checkoutBookingId);
+      })
+      .catch(error => toast(error?.message || "Payment could not be saved. No settlement was committed."))
+      .finally(() => {
+        upiVerificationInFlight.delete(sessionId);
+      });
   }
   function downloadCsv(filename, rows) {
     const csv = "\uFEFF" + rows.map(r => r.map(v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"').join(",")).join("\r\n");
@@ -7425,12 +7497,11 @@ module.exports = QRCode;
       }
       if (paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
       if (amount > bookingDue(booking) + 0.009) throw new Error("The folio balance changed. Refresh the collection before posting.");
-      const beforePays = booking.pays.slice(), beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
+      const beforeState = JSON.stringify(S);
       booking.pays.push({ a: amount, m: "Aurelia UPI", r: reference, sessionId: session.id, at: new Date().toISOString(), source: "AURELIA_UPI", reversedAt: null });
-      S.todayRevenue = beforeRevenue + amount;
-      addAudit("Aurelia UPI payment posted", booking.g + " · Room " + booking.room + " · " + fmtMoney(amount) + " · " + (reference || "Bank credit verified"));
-      if (!(await persistMutation())) {
-        booking.pays = beforePays; S.todayRevenue = beforeRevenue; S.audit = beforeAudit;
+      S.todayRevenue = (Number(S.todayRevenue) || 0) + amount;
+      addAudit("Aurelia UPI payment posted", booking.g + " · Room " + booking.room + " · " + fmtMoney(amount) + " · " + reference);
+      if (!(await persistOrRollback(beforeState, "PMS folio payment was not saved. The last committed records were restored."))) {
         throw new Error("PMS folio payment was not saved. The verified Aurelia UPI payment remains pending posting for a safe retry.");
       }
       render();
@@ -7456,8 +7527,8 @@ module.exports = QRCode;
       const current = table.o.reduce((sum, item) => sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
       if (paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
       if (!(amount > 0) || Math.abs(current - amount) > 0.009) throw new Error("The dining bill changed. Refresh the ticket before posting.");
-      const beforeOrders = table.o.map(item => ({ ...item })), beforeSales = S.sales.slice();
-      const beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
+      const beforeState = JSON.stringify(S);
+      const beforeOrders = table.o.map(item => ({ ...item }));
       const now = new Date().toISOString();
       const sale = {
         id: "RS-UPI-" + String(session.id).replace(/[^A-Za-z0-9_-]/g, "").slice(-48),
@@ -7467,10 +7538,9 @@ module.exports = QRCode;
         ref: reference,
         aureliaUpiSessionId: session.id, at: now, status: "paid", postedToHotel: false
       };
-      S.sales.push(sale); table.o = []; S.todayRevenue = beforeRevenue + amount;
+      S.sales.push(sale); table.o = []; S.todayRevenue = (Number(S.todayRevenue) || 0) + amount;
       addAudit("Dining Aurelia UPI payment posted", sale.guest + " · Table " + table.n + " · " + fmtMoney(amount));
-      if (!(await persistMutation())) {
-        table.o = beforeOrders; S.sales = beforeSales; S.todayRevenue = beforeRevenue; S.audit = beforeAudit;
+      if (!(await persistOrRollback(beforeState, "Dining payment was not saved. The last committed records were restored."))) {
         throw new Error("Dining payment was not saved. The verified Aurelia UPI payment remains pending posting for a safe retry.");
       }
       render();
@@ -7536,15 +7606,21 @@ module.exports = QRCode;
     qrGeneration: "LOCAL", currency: "INR"
   });
 
-  /* Boot only after the durable store has been checked and any legacy data migrated. */
-  loadState().then(async loaded => {
-    if (!loaded) return loaded;
+  /* Feature modules wait for this promise before touching canonical native storage. */
+  window.AureliaPmsBootError = "";
+  window.AureliaPmsReady = loadState().then(async loaded => {
+    if (!loaded) {
+      window.AureliaPmsBootError = persistenceMessage || "PMS storage did not complete its verified startup checks.";
+      return false;
+    }
     if (nativeStorageMigrationPending) {
       try { await migrateNativeWorkspace(); }
       catch (migrationError) {
         persistenceLoadBlocked = true;
         nativeStorageActive = false;
-        setPersistenceState("unavailable", "NATIVE_SQLCIPHER MIGRATION BLOCKED — original browser records were retained and no canonical cutover was accepted. " + String(migrationError.message || "Migration verification failed").slice(0, 160));
+        const diagnostic = "NATIVE_SQLCIPHER MIGRATION BLOCKED — original browser records were retained and no canonical cutover was accepted. " + String(migrationError.message || "Migration verification failed").slice(0, 160);
+        window.AureliaPmsBootError = diagnostic;
+        setPersistenceState("unavailable", diagnostic);
         return false;
       }
     }
@@ -7557,12 +7633,22 @@ module.exports = QRCode;
       } catch (bootstrapError) {
         persistenceLoadBlocked = true;
         nativeDomainBootstrapFailed = true;
-        setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION BLOCKED — the workspace remains in SQLCipher, but domain/outbox verification failed. No browser fallback or domain read cutover was accepted. " + String(bootstrapError.message || "Domain bootstrap failed").slice(0, 160));
+        const diagnostic = "NATIVE_SQLCIPHER DOMAIN PROJECTION BLOCKED — the workspace remains in SQLCipher, but domain/outbox verification failed. No browser fallback or domain read cutover was accepted. " + String(bootstrapError.message || "Domain bootstrap failed").slice(0, 160);
+        window.AureliaPmsBootError = diagnostic;
+        setPersistenceState("unavailable", diagnostic);
         return false;
       }
     }
+    window.AureliaPmsBootError = "";
     return true;
-  }).finally(async () => {
+  }).catch(bootError => {
+    persistenceLoadBlocked = true;
+    const diagnostic = "NATIVE_SQLCIPHER BOOT FAILED — " + String(bootError?.message || "Native PMS startup failed").slice(0, 200);
+    window.AureliaPmsBootError = diagnostic;
+    setPersistenceState("unavailable", diagnostic);
+    return false;
+  });
+  window.AureliaPmsReady.finally(async () => {
     S.deviceBackup = S.deviceBackup && typeof S.deviceBackup === "object" ? S.deviceBackup : { folder: false, verified: false, last: null };
     S.deviceBackup.driveFull = !!S.deviceBackup.driveFull;
     S.deviceBackup.textOnlyMode = !!S.deviceBackup.driveFull;
