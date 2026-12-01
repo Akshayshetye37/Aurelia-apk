@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const read = async path => readFile(new URL(path, import.meta.url), 'utf8');
+
+test('native first launch requires explicit Google or Local Mode before SQLCipher opens', async () => {
+  const html = await read('../index.html');
+  assert.match(html, /function renderAccessGate\(/);
+  assert.match(html, /data-action="google-sign-in"/);
+  assert.match(html, /data-action="choose-local-mode"/);
+  assert.match(html, /function prepareAccessMode\(/);
+  assert.match(html, /prepareAccessMode\(\)\.then\(\(\) => loadState\(\)\)/);
+  assert.doesNotMatch(html, /const pmsStorageReady = loadState\(\)/);
+  assert.match(html, /Local Mode works offline without an account/);
+});
+
+test('Google Mode cannot silently fall back to Local Mode after session loss', async () => {
+  const html = await read('../index.html');
+  assert.match(html, /stored === "google" && !googleIdentityState\.signedIn/);
+  assert.match(html, /Your Google session is no longer connected/);
+});
+
+test('theme preference is saved independently of SQLCipher business data', async () => {
+  const html = await read('../index.html');
+  assert.match(html, /aurelia_ui_theme_v1/);
+  assert.match(html, /saveUiThemePreference\(nextTheme\)/);
+  const start = html.indexOf('document.getElementById("btn-theme-toggle").addEventListener');
+  const end = html.indexOf('document.addEventListener("keydown"', start);
+  assert.ok(start >= 0 && end > start);
+  assert.doesNotMatch(html.slice(start,end), /persistOrRollback|saveState/);
+});
+
+test('arriving reservations can change both dates with conflict checks and preserve financial fields', async () => {
+  const html = await read('../index.html');
+  assert.match(html, /function openReservationDatesModal\(id\)/);
+  assert.match(html, /id="res-date-in"/);
+  assert.match(html, /id="res-date-out"/);
+  assert.match(html, /data-action="submit-reservation-dates"/);
+  assert.match(html, /isRoomFree\(b\.room, start, end, b\.id\)/);
+  const start = html.indexOf('if (act === "submit-reservation-dates")');
+  const end = html.indexOf('if (act === "submit-extend")',start);
+  const submit = html.slice(start,end);
+  assert.doesNotMatch(submit, /b\.pays\s*=|b\.roomRate\s*=|b\.st\s*=/);
+  assert.match(submit, /Arriving reservation dates changed/);
+});
+
+test('Google Credential Manager and Firebase failures expose safe diagnostic codes only', async () => {
+  const plugin = await read('../android/templates/AureliaGoogleIdentityPlugin.java');
+  assert.match(plugin, /error\.getType\(\)/);
+  assert.match(plugin, /FirebaseAuthException/);
+  assert.match(plugin, /getErrorCode\(\)/);
+  assert.match(plugin, /Credential Manager failed \(/);
+  assert.match(plugin, /Firebase Google account verification failed \(/);
+  assert.doesNotMatch(plugin, /call\.resolve\([^\n]*idToken/);
+});
+
+test('native SQLCipher DEK unwrap failure logs exception type without logging key material', async () => {
+  const plugin = await read('../android/templates/CapacitorPmsStoragePlugin.java');
+  assert.match(plugin, /Device credential succeeded but SQLCipher DEK envelope unwrap failed/);
+  assert.match(plugin, /root\.getClass\(\)\.getSimpleName\(\)/);
+  assert.match(plugin, /PMS_DEVICE_AUTH_CRYPTO_FAILED/);
+});
