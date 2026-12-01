@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { awaitPmsStorageReady } from '../src/aurelia-upi/storage-readiness.mjs';
+
+const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
+
+test('browser preview may continue when no native PMS boot barrier is installed', async () => {
+  assert.equal(await awaitPmsStorageReady(undefined, ''), true);
+});
+
+test('native UPI reads wait for successful SQLCipher migration and domain bootstrap', async () => {
+  let released = false;
+  const barrier = new Promise(resolve => setTimeout(() => { released = true; resolve(true); }, 5));
+  assert.equal(await awaitPmsStorageReady(barrier, ''), true);
+  assert.equal(released, true);
+});
+
+test('failed PMS boot rejects UPI reads with the original actionable diagnostic', async () => {
+  const message = 'NATIVE_SQLCIPHER MIGRATION BLOCKED — SQLCipher read-back mismatch';
+  await assert.rejects(awaitPmsStorageReady(Promise.resolve(false), message), error => {
+    assert.match(error.message, /SQLCipher read-back mismatch/);
+    return true;
+  });
+});
+
+test('rejected native boot errors propagate without starting a browser or memory fallback', async () => {
+  const failure = new Error('Android device authentication was cancelled');
+  await assert.rejects(awaitPmsStorageReady(Promise.reject(failure), 'fallback'), error => error === failure);
+});
+
+test('UPI refresh awaits PMS readiness before issuing any native SQLite list calls', async () => {
+  const app = await read('src/aurelia-upi/app.mjs');
+  const refresh = app.slice(app.indexOf('async function refreshData'), app.indexOf('async function ensureLoaded'));
+  assert.ok(refresh.indexOf('await awaitPmsStorageReady()') >= 0);
+  assert.ok(refresh.indexOf('await awaitPmsStorageReady()') < refresh.indexOf('repository.listSessions()'));
+  assert.match(app, /import \{ awaitPmsStorageReady \} from "\.\/storage-readiness\.mjs"/);
+});
+
+test('native UPI repository fails closed on malformed list results instead of rendering empty history', async () => {
+  const repository = await read('src/aurelia-upi/repository.mjs');
+  assert.match(repository, /Native SQLite returned an invalid entity list/);
+  assert.match(repository, /error\?\.code/);
+});
+
+test('native boot promise is published before the UPI module can register focus refresh handlers', async () => {
+  const html = await read('index.html');
+  const boot = html.indexOf('window.AureliaPmsReady =');
+  const upiScript = html.indexOf('<script type="module" src="./src/aurelia-upi/app.mjs"></script>');
+  assert.ok(boot >= 0 && upiScript > boot);
+  assert.match(html, /window\.AureliaPmsBootError/);
+});
+
+test('save attempts preserve the detailed native migration failure instead of overwriting it', async () => {
+  const html = await read('index.html');
+  const save = html.slice(html.indexOf('function saveState('), html.indexOf('function ', html.indexOf('function saveState(') + 20));
+  const blocked = save.indexOf('if (persistenceLoadBlocked');
+  const native = save.indexOf('if (nativeStorageRequired && !nativeStorageActive)');
+  assert.ok(blocked >= 0 && native > blocked);
+});
+
+test('native SQLite list failures log entity type and retain a classified storage error code', async () => {
+  const plugin = await read('android/templates/CapacitorPmsStoragePlugin.java');
+  const start = plugin.indexOf('@PluginMethod public void listEntities');
+  const end = plugin.indexOf('@PluginMethod public void transactBusinessChange', start);
+  const method = plugin.slice(start, end);
+  assert.match(method, /Log\.e\("AureliaPmsStorage", "listEntities failed for entityType=" \+ type/);
+  assert.match(method, /storageErrorCode\(e, "PMS_SQLITE_LIST_FAILED"\)/);
+  assert.match(plugin, /SQLiteDatabaseLockedException/);
+  assert.match(plugin, /SQLiteCantOpenDatabaseException/);
+});
