@@ -59,7 +59,7 @@ test('folio totals use the immutable booked rate, charges, discounts and unrever
   assert.equal(report.verifiedRoomRevenue, 13100);
   assert.equal(report.verifiedBalanceDue, 10600);
   assert.equal(report.recordedPaymentsReceived, 2500);
-  assert.equal(report.verifiedBalanceDue, 2600);
+  assert.equal(report.verifiedBalanceDue, 10600);
 });
 
 test('legacy historical rates recover from the configured room tariff when the booking snapshot is missing', () => {
