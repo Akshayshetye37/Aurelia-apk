@@ -7497,12 +7497,11 @@ module.exports = QRCode;
       }
       if (paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
       if (amount > bookingDue(booking) + 0.009) throw new Error("The folio balance changed. Refresh the collection before posting.");
-      const beforePays = booking.pays.slice(), beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
+      const beforeState = JSON.stringify(S);
       booking.pays.push({ a: amount, m: "Aurelia UPI", r: reference, sessionId: session.id, at: new Date().toISOString(), source: "AURELIA_UPI", reversedAt: null });
-      S.todayRevenue = beforeRevenue + amount;
-      addAudit("Aurelia UPI payment posted", booking.g + " · Room " + booking.room + " · " + fmtMoney(amount) + " · " + (reference || "Bank credit verified"));
-      if (!(await persistMutation())) {
-        booking.pays = beforePays; S.todayRevenue = beforeRevenue; S.audit = beforeAudit;
+      S.todayRevenue = (Number(S.todayRevenue) || 0) + amount;
+      addAudit("Aurelia UPI payment posted", booking.g + " · Room " + booking.room + " · " + fmtMoney(amount) + " · " + reference);
+      if (!(await persistOrRollback(beforeState, "PMS folio payment was not saved. The last committed records were restored."))) {
         throw new Error("PMS folio payment was not saved. The verified Aurelia UPI payment remains pending posting for a safe retry.");
       }
       render();
@@ -7528,8 +7527,8 @@ module.exports = QRCode;
       const current = table.o.reduce((sum, item) => sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
       if (paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
       if (!(amount > 0) || Math.abs(current - amount) > 0.009) throw new Error("The dining bill changed. Refresh the ticket before posting.");
-      const beforeOrders = table.o.map(item => ({ ...item })), beforeSales = S.sales.slice();
-      const beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
+      const beforeState = JSON.stringify(S);
+      const beforeOrders = table.o.map(item => ({ ...item }));
       const now = new Date().toISOString();
       const sale = {
         id: "RS-UPI-" + String(session.id).replace(/[^A-Za-z0-9_-]/g, "").slice(-48),
@@ -7539,10 +7538,9 @@ module.exports = QRCode;
         ref: reference,
         aureliaUpiSessionId: session.id, at: now, status: "paid", postedToHotel: false
       };
-      S.sales.push(sale); table.o = []; S.todayRevenue = beforeRevenue + amount;
+      S.sales.push(sale); table.o = []; S.todayRevenue = (Number(S.todayRevenue) || 0) + amount;
       addAudit("Dining Aurelia UPI payment posted", sale.guest + " · Table " + table.n + " · " + fmtMoney(amount));
-      if (!(await persistMutation())) {
-        table.o = beforeOrders; S.sales = beforeSales; S.todayRevenue = beforeRevenue; S.audit = beforeAudit;
+      if (!(await persistOrRollback(beforeState, "Dining payment was not saved. The last committed records were restored.")) {
         throw new Error("Dining payment was not saved. The verified Aurelia UPI payment remains pending posting for a safe retry.");
       }
       render();
