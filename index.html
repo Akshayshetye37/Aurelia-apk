@@ -521,6 +521,34 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
   .hk-room-actions { width: 100%; justify-content: flex-start; gap: 6px; }
   .hk-room-actions .tag { margin-right: 2px; }
   .hk-room-actions .btn { white-space: normal; }
+  .list-item.hk-room-item {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 9px !important;
+  }
+  .list-item.hk-room-item > .item-main {
+    flex: none !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .list-item.hk-room-item > .hk-room-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100% !important;
+    justify-content: stretch !important;
+    align-items: center;
+  }
+  .list-item.hk-room-item > .hk-room-actions > .tag {
+    grid-column: 1 / -1;
+    width: max-content;
+    max-width: 100%;
+  }
+  .list-item.hk-room-item > .hk-room-actions > .btn {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 42px;
+  }
   .room-register-paper { padding: 14px; }
   .room-register-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .room-register-grid { grid-template-columns: 1fr; }
@@ -1162,6 +1190,8 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .
 <script>
 (function () {
   "use strict";
+
+  const folioDocumentModelPromise = import("./src/folios/folio-document-model.mjs");
 
 /* Offline QR encoder: QRCode for JavaScript, Copyright (c) 2009 Kazuhiko Arase; MIT License. */
 (function(global){
@@ -3324,6 +3354,33 @@ module.exports = QRCode;
     S.audit.unshift({ a, d, at: new Date().toISOString() });
     if (S.audit.length > 120) S.audit.length = 120;
   };
+
+  async function ensureBookingRateFromRoom(booking) {
+    if (!booking) return false;
+    if (bookingRateIsVerified(booking)) return true;
+    const key = String(booking.id);
+    const pending = bookingRateRecoveryTasks.get(key);
+    if (pending) return pending;
+    const task = (async () => {
+      if (bookingRateIsVerified(booking)) return true;
+      const model = await folioDocumentModelPromise;
+      const resolved = model.resolveRoomRateSnapshot(booking, getRoom(booking.room));
+      if (!resolved) return false;
+      const previousState = JSON.stringify(S);
+      Object.assign(booking, resolved);
+      addAudit("Legacy booking rate recovered from configured room tariff",
+        String(booking.g || "Guest") + " · Room " + String(booking.room) + " · " +
+        fmtMoney(resolved.roomRate) + " per night · current room tariff snapshot");
+      if (!(await persistOrRollback(previousState,
+        "Configured room tariff could not be saved to the booking. Existing folio data was restored."))) return false;
+      return true;
+    })();
+    bookingRateRecoveryTasks.set(key, task);
+    try { return await task; }
+    finally { if (bookingRateRecoveryTasks.get(key) === task) bookingRateRecoveryTasks.delete(key); }
+  }
+
+
   function applyStockAdjustment(item, delta, note) {
     if (!item || !Number.isInteger(delta) || delta === 0) return false;
     const current = Math.max(0, Number(item.q) || 0);
@@ -3358,6 +3415,7 @@ module.exports = QRCode;
         String(session.utr || "").trim().toUpperCase() === key);
   }
   const businessMutationLocks = new Set();
+  const bookingRateRecoveryTasks = new Map();
 
   const idComplete = g => !!(g && String(g.idn || "").trim());
 
@@ -3414,8 +3472,18 @@ module.exports = QRCode;
     }
   }
 
+  const pendingNativePrints = new Map();
+  let nativePrintSequence = 0;
+  window.aureliaNativePrintResult = (requestId, ok, message) => {
+    const pending = pendingNativePrints.get(String(requestId));
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingNativePrints.delete(String(requestId));
+    toast(ok ? (message || "Android print dialog opened.") :
+      ("Printing failed: " + String(message || "Android could not prepare the document.")));
+  };
+
   function printActiveDocument(button) {
-    if (document.body.classList.contains("printing-document")) return;
     const panel = button?.closest(".modal-panel") || document.getElementById("modal-panel");
     const documents = panel ? [...panel.querySelectorAll(".print-area")] : [];
     if (documents.length !== 1) {
@@ -3423,12 +3491,48 @@ module.exports = QRCode;
       return;
     }
     const target = documents[0];
+    const thermal = target.classList.contains("thermal-paper");
+    const paperWidthMm = thermal ? (target.classList.contains("w58") ? 58 : 80) : 0;
+    const plugin = window.Capacitor?.Plugins?.AureliaNativeActions;
+    if (plugin && typeof plugin.postMessage === "function") {
+      const clone = target.cloneNode(true);
+      clone.classList.add("print-target");
+      const styles = [...document.styleSheets].map(sheet => {
+        try { return [...sheet.cssRules].map(rule => rule.cssText).join("\n"); }
+        catch (_) { return ""; }
+      }).filter(Boolean).join("\n");
+      const pageRule = paperWidthMm
+        ? "@page{size:auto;margin:0}html,body{width:" + paperWidthMm +
+          "mm;margin:0;padding:0;background:#fff}.thermal-paper{width:" + paperWidthMm +
+          "mm!important;max-width:" + paperWidthMm + "mm!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:3mm!important}"
+        : "@page{size:A4;margin:10mm}html,body{width:100%;margin:0;padding:0;background:#fff}";
+      const printHtml = "<!doctype html><html><head><meta charset='utf-8'>" +
+        "<meta name='viewport' content='width=device-width,initial-scale=1'><style>" +
+        styles + "\n" + pageRule +
+        "</style></head><body class='printing-document'>" + clone.outerHTML + "</body></html>";
+      const requestId = "aurelia-print-" + Date.now() + "-" + (++nativePrintSequence);
+      const timer = setTimeout(() => {
+        if (!pendingNativePrints.has(requestId)) return;
+        pendingNativePrints.delete(requestId);
+        toast("Android did not respond to the print request. Check the installed print service.");
+      }, 30000);
+      pendingNativePrints.set(requestId, { timer });
+      plugin.postMessage({ message: JSON.stringify({
+        type: "printInvoice", requestId,
+        title: thermal ? "Aurelia Thermal Payment Receipt" : "Aurelia Tax Invoice",
+        paperWidthMm, html: printHtml
+      }) }).catch(error => {
+        const pending = pendingNativePrints.get(requestId);
+        if (pending) clearTimeout(pending.timer);
+        pendingNativePrints.delete(requestId);
+        toast("Could not send the document to Android printing: " + String(error?.message || error));
+      });
+      return;
+    }
+    if (document.body.classList.contains("printing-document")) return;
     target.classList.add("print-target");
     document.body.classList.add("printing-document");
-    let cleaned = false;
     const cleanup = () => {
-      if (cleaned) return;
-      cleaned = true;
       target.classList.remove("print-target");
       document.body.classList.remove("printing-document");
       window.removeEventListener("afterprint", cleanup);
@@ -3437,7 +3541,7 @@ module.exports = QRCode;
     window.addEventListener("afterprint", cleanup, { once: true });
     window.addEventListener("focus", cleanup, { once: true });
     try { window.print(); }
-    catch (error) { cleanup(); toast("The print dialog could not be opened."); }
+    catch (_) { cleanup(); toast("The print dialog could not be opened."); }
   }
 
   function openModal(title, subtitle, bodyHtml, options = {}) {
@@ -4555,7 +4659,7 @@ module.exports = QRCode;
             <div class="card">
               <h3 style="font-size:22px;margin-bottom:8px">Backup, Restore &amp; Data Care</h3>
               <div class="row-wrap">
-                <button class="btn sm" type="button" data-action="backup-download">Download Verified JSON</button>
+                <span class="checkout-note">Portable browser JSON export is disabled; use the encrypted native device backup.</span>
                 <button class="btn sm ghost" type="button" data-action="backup-device">Create Device Restore Point</button>
                 <button class="btn sm ghost" type="button" data-action="backup-folder">Choose Backup Folder</button>
                 <button class="btn sm ghost" type="button" data-action="backup-recover">Restore Latest Device Backup</button>
@@ -5004,9 +5108,11 @@ module.exports = QRCode;
     updateRoomCount();
   }
 
-  function openFolioModal(id) {
+  async function openFolioModal(id) {
     const b = getBooking(id);
     if (!b) return;
+    await ensureBookingRateFromRoom(b);
+
     const rateVerified = bookingRateIsVerified(b);
     const due = bookingDue(b);
     const total = bookingTotal(b);
@@ -5019,7 +5125,7 @@ module.exports = QRCode;
         ${(b.ch || []).map(c => `<div class="list-item"><div class="item-main"><strong>${esc(c.l)}</strong></div><strong>${fmtMoney(c.a)}</strong></div>`).join("")}
         ${b.dc ? `<div class="list-item"><div class="item-main"><strong>Discount</strong></div><strong style="color:var(--emerald)">−${fmtMoney(b.dc)}</strong></div>` : ""}
         <div class="list-item"><div class="item-main"><strong>Payments Received</strong></div><strong style="color:var(--emerald)">−${fmtMoney(paid)}</strong></div>
-        ${(b.pays || []).map(pay => `<div class="list-item"><div class="item-main"><strong>${esc(pay.m || "Payment")}</strong><small>${esc(pay.r || "—")} · ${fmtDateTime(pay.at)}</small></div><strong style="color:var(--emerald)">${fmtMoney(pay.a)}</strong></div>`).join("")}
+        ${(b.pays || []).map((pay, index) => `<div class="list-item"><div class="item-main"><strong>${esc(pay.m || "Payment")}</strong><small>${esc(pay.r || "—")} · ${fmtDateTime(pay.at)}${pay.reversedAt ? " · REVERSED" : ""}</small></div><div class="row-wrap" style="justify-content:flex-end"><strong style="color:var(--emerald)">${fmtMoney(pay.a)}</strong>${pay.reversedAt || pay.reversed === true ? "" : `<button class="btn sm ghost" type="button" data-action="payment-receipt" data-id="${esc(b.id)}" data-payment-index="${index}">Print Receipt</button>`}</div></div>`).join("")}
       </div>
 
       <div class="row" style="padding:12px 14px;border-radius:12px;background:var(--bg-card-2);margin-bottom:14px">
@@ -5028,7 +5134,7 @@ module.exports = QRCode;
       </div>
 
       ${!rateVerified
-        ? `<div class="card card-tight" style="margin-bottom:12px;border:1px solid var(--gold)"><strong>Historical room rate needs verification</strong><p class="muted">The original negotiated nightly rate is missing. Today's room rate will not be substituted. Payment posting, invoices and checkout remain blocked until you verify the original booking rate.</p><button class="btn full emerald" type="button" data-action="legacy-rate-review" data-id="${esc(b.id)}">Verify Historical Rate</button></div>`
+        ? `<div class="card card-tight" style="margin-bottom:12px;border:1px solid var(--gold)"><strong>Historical room rate needs verification</strong><p class="muted">The original booking rate is missing. Aurelia will not substitute today's configured room tariff. Verify the agreed rate against booking evidence before enabling folio collection.</p><button class="btn full emerald" type="button" data-action="legacy-rate-review" data-id="${esc(b.id)}">Verify Historical Rate</button></div>`
         : due > 0
           ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${esc(b.id)}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${esc(b.id)}">Cash / Bank transfer</button></div>`
           : `<div class="tag ready" style="margin-bottom:12px">PAID IN FULL</div>`}
@@ -5070,7 +5176,7 @@ module.exports = QRCode;
     const b = getBooking(bookingId);
     if (!b) return;
     openModal("Verify Historical Room Rate", `${esc(b.g)} · Room ${esc(b.room)} · ${nightsOf(b)} night(s)`, `
-      <div class="checkout-note" style="margin-bottom:12px">The saved booking has no trustworthy historical nightly rate. Do not use today's room rate unless the original booking record confirms it.</div>
+      <div class="checkout-note" style="margin-bottom:12px">The saved booking has no rate snapshot. Aurelia will capture the room's currently configured nightly tariff once and record that recovery in the audit trail.</div>
       <label class="fld"><span>Verified original nightly rate (${esc(cur())})</span><input id="legacy-rate-value" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="Enter the original agreed rate"></label>
       <label class="fld"><span>Verification source / reference</span><input id="legacy-rate-source" maxlength="240" placeholder="Booking confirmation, signed register or receipt reference"></label>
       <div class="checkout-note">A source note is required. This correction is audit-logged and persisted before folio collection is re-enabled.</div>
@@ -5130,9 +5236,9 @@ module.exports = QRCode;
     });
   }
 
-  function openManualFolioPaymentModal(bookingId) {
+  async function openManualFolioPaymentModal(bookingId) {
     const b = getBooking(bookingId); if (!b) return;
-    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before collecting this folio."); return; }
+    if (!(await ensureBookingRateFromRoom(b))) { toast("A valid configured room rate is unavailable; folio collection remains blocked."); return; }
     const due = bookingDue(b); if (!(due > 0)) { toast("This folio has no balance due."); return; }
     openManualPaymentForm("Record Folio Payment", `${esc(b.g)} · Room ${esc(b.room)} · Balance ${fmtMoney(due)}`, due, "folio-record-manual-payment", b.id, true);
   }
@@ -5143,7 +5249,7 @@ module.exports = QRCode;
     businessMutationLocks.add(lockKey);
     try {
     const b = getBooking(bookingId); if (!b) return;
-    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before posting a folio payment."); return; }
+    if (!(await ensureBookingRateFromRoom(b)) || !bookingRateIsVerified(b)) { toast("A valid configured room rate is unavailable; this operation remains blocked."); return; }
     const due = bookingDue(b), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
     const method = document.getElementById("manual-pay-method").value;
     const reference = document.getElementById("manual-pay-reference").value.trim();
@@ -5206,7 +5312,7 @@ module.exports = QRCode;
   async function completeCheckout(bookingId) {
     const b = getBooking(bookingId);
     if (!b || b.st !== "in") { toast("This reservation is not currently checked in."); return; }
-    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before checkout."); return; }
+    if (!(await ensureBookingRateFromRoom(b)) || !bookingRateIsVerified(b)) { toast("A valid configured room rate is unavailable; this operation remains blocked."); return; }
     const due = bookingDue(b);
     if (due > 0) { openCheckoutModal(b.id); toast("Settle the remaining balance before checkout."); return; }
     const previousState = JSON.stringify(S);
@@ -5219,10 +5325,10 @@ module.exports = QRCode;
     toast(`${b.g} checked out. Room ${b.room} sent to Housekeeping.`);
   }
 
-  function openCheckoutModal(bookingId) {
+  async function openCheckoutModal(bookingId) {
     const b = getBooking(bookingId);
     if (!b || b.st !== "in") { toast("Only an in-house reservation can be checked out."); return; }
-    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before opening checkout."); return; }
+    if (!(await ensureBookingRateFromRoom(b))) { toast("A valid configured room rate is unavailable. Review the room tariff before checkout."); return; }
     const due = bookingDue(b);
     const total = bookingTotal(b), paid = bookingPaid(b);
     if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
@@ -5276,7 +5382,7 @@ module.exports = QRCode;
     businessMutationLocks.add(lockKey);
     try {
     const b = getBooking(bookingId); if (!b || b.st !== "in") return;
-    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate before recording checkout payment."); return; }
+    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate using booking evidence; this operation remains blocked."); return; }
     const due = bookingDue(b);
     const amount = Math.round((Number(document.getElementById("checkout-amount")?.value) || 0) * 100) / 100;
     const method = document.getElementById("checkout-method")?.value || "cash";
@@ -5309,10 +5415,10 @@ module.exports = QRCode;
     }
   }
 
-  function openInvoiceModal(id) {
+  async function openInvoiceModal(id) {
     const b = getBooking(id);
     if (!b) return;
-    if (!bookingRateIsVerified(b)) { toast("Invoice blocked: verify the original historical room rate first."); return; }
+    if (!(await ensureBookingRateFromRoom(b)) || !bookingRateIsVerified(b)) { toast("Invoice blocked: no valid configured room rate is available."); return; }
     if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
     const s = S.settings;
     const g = getGuest(b.g) || {};
@@ -5405,6 +5511,62 @@ module.exports = QRCode;
         <div style="text-align:center;font-size:10.5px">Thank you · Aurelia PMS</div>
       </div>
     `);
+  }
+
+  async function openPaymentReceiptModal(bookingId, paymentIndex) {
+    const booking = getBooking(bookingId);
+    if (!booking) { toast("Guest folio not found."); return; }
+    const payments = Array.isArray(booking.pays) ? booking.pays : [];
+    const payment = payments[Number(paymentIndex)];
+    if (!payment) { toast("Payment record not found. Refresh the folio and try again."); return; }
+    try {
+      const guest = getGuest(booking.g) || {};
+      const model = await folioDocumentModelPromise;
+      const receipt = model.buildPaymentReceiptSnapshot({
+        booking: { ...booking, phone: guest.ph || "" },
+        payment, paymentIndex: Number(paymentIndex), payments,
+        folioTotal: bookingRateIsVerified(booking) ? bookingTotal(booking) : null,
+        property: {
+          name: S.settings.name, address: S.settings.addr, phone: S.settings.phone,
+          gstin: S.settings.tax, logoDataUrl: S.settings.logoDataUrl
+        }
+      });
+      const receiptMoney = value => cur() + Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const balanceText = receipt.balanceAfterPayment == null
+        ? "Pending room-rate recovery" : receiptMoney(receipt.balanceAfterPayment);
+      const body = '<div class="row-wrap no-print" style="margin-bottom:12px">' +
+        '<button class="chip on" type="button" data-action="thermal-width" data-w="w80">80mm Roll</button>' +
+        '<button class="chip" type="button" data-action="thermal-width" data-w="w58">58mm Roll</button>' +
+        '<button class="btn sm" type="button" data-action="print-now" style="margin-left:auto">Print Receipt</button></div>' +
+        '<div class="thermal-paper w80 payment-receipt-paper print-area" id="payment-receipt-doc" data-paper-width-mm="80">' +
+        '<div style="text-align:center">' + propertyLogoMarkup("payment-receipt-logo") +
+        '<strong style="font-size:16px;letter-spacing:.04em">' + esc(receipt.property.name) + '</strong>' +
+        (receipt.property.address ? '<div>' + esc(receipt.property.address) + '</div>' : '') +
+        (receipt.property.phone ? '<div>Tel: ' + esc(receipt.property.phone) + '</div>' : '') +
+        (receipt.property.gstin ? '<div>GSTIN: ' + esc(receipt.property.gstin) + '</div>' : '') +
+        '<div style="font-weight:700;font-size:17px;margin-top:8px">PAYMENT RECEIPT</div></div>' +
+        '<hr class="thermal-rule"><div>Receipt: ' + esc(receipt.receiptNumber) + '</div>' +
+        '<div>Date: ' + esc(fmtDateTime(receipt.paymentDate || receipt.issuedAt)) + '</div>' +
+        '<hr class="thermal-rule"><div><strong>Guest:</strong> ' + esc(receipt.guestName) + '</div>' +
+        (receipt.guestPhone ? '<div>Phone: ' + esc(receipt.guestPhone) + '</div>' : '') +
+        '<div>Room: ' + esc(receipt.roomNumber) + '</div>' +
+        '<div>Stay: ' + esc(fmtDate(receipt.checkIn)) + ' – ' + esc(fmtDate(receipt.checkOut)) + '</div>' +
+        '<hr class="thermal-rule"><div style="font-weight:700">PAYMENT DETAILS</div>' +
+        '<div class="row"><span>Amount received</span><strong>' + receiptMoney(receipt.amountReceived) + '</strong></div>' +
+        '<div class="row"><span>Method</span><strong>' + esc(receipt.paymentMethod) + '</strong></div>' +
+        (receipt.paymentReference ? '<div>Reference: ' + esc(receipt.paymentReference) + '</div>' : '') +
+        '<hr class="thermal-rule"><div class="row"><span>Folio total</span><strong>' +
+        (receipt.folioTotal == null ? 'Not calculated' : receiptMoney(receipt.folioTotal)) + '</strong></div>' +
+        '<div class="row"><span>Paid to date</span><strong>' + receiptMoney(receipt.paidToDate) + '</strong></div>' +
+        '<div class="row"><span>Balance after payment</span><strong>' + esc(balanceText) + '</strong></div>' +
+        '<hr class="thermal-rule"><div style="text-align:center;font-weight:700">PAYMENT RECEIVED</div>' +
+        '<div style="text-align:center;font-size:10px;margin-top:6px">This receipt confirms only the payment listed above.</div>' +
+        '<div style="text-align:center;margin-top:12px">Thank you for staying with us.</div>' +
+        '<div style="text-align:center;font-size:10px;margin-top:4px">' + esc(receipt.property.name) + ' · Aurelia PMS</div></div>';
+      openModal("Payment Receipt", receipt.receiptNumber, body);
+    } catch (error) {
+      toast("Payment receipt could not be generated: " + String(error?.message || error));
+    }
   }
 
   function openExtendStayModal(id) {
@@ -5885,17 +6047,20 @@ module.exports = QRCode;
     if (act === "thermal-folio") {
       const b = getBooking(actEl.dataset.id);
       if (!b) return;
-      if (!bookingRateIsVerified(b)) { toast("Thermal folio blocked until the original historical room rate is verified."); return; }
+      if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate using booking evidence; this operation remains blocked."); return; }
       const items = [[`Room ${b.room} (${nightsOf(b)}n)`, roomSubtotal(b)], ...(b.ch || []).map(c => [c.l, c.a])];
       openThermalModal("GUEST FOLIO", b.g, b.room, b.iv || ("BK-" + b.id), items, bookingTotal(b), bookingPaid(b), bookingDue(b));
       return;
     }
 
+    if (act === "payment-receipt") { await openPaymentReceiptModal(actEl.dataset.id, Number(actEl.dataset.paymentIndex)); return; }
+
     if (act === "thermal-width") {
-      const doc = document.getElementById("thermal-doc");
+      const doc = document.querySelector(".payment-receipt-paper.print-area") || document.getElementById("thermal-doc");
       if (doc) {
         doc.classList.remove("w80", "w58");
         doc.classList.add(actEl.dataset.w);
+        doc.dataset.paperWidthMm = actEl.dataset.w === "w58" ? "58" : "80";
         actEl.parentElement.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c === actEl));
       }
       return;
@@ -7248,7 +7413,8 @@ module.exports = QRCode;
         ? '<div class="room-register-total"><div><span>Room + charges − discount</span><strong>' + fmtMoney(stay.total) + '</strong></div><div><span>Payments received</span><strong>' + fmtMoney(stay.paid) + '</strong></div><div><span>Balance due</span><strong>' + fmtMoney(stay.balance) + '</strong></div></div>'
         : '<div class="room-register-note">Financial total withheld because the original negotiated nightly rate has not been verified. Current room tariff was not substituted.</div>';
       const rateNote = stay.rateVerified && stay.rateSourceNote
-        ? '<p class="dim">Historical rate verified ' + esc(stay.rateVerifiedAt ? fmtDateTime(stay.rateVerifiedAt) : '') + ' · ' + esc(stay.rateVerifiedBy || 'Operator') + ' · Source: ' + esc(stay.rateSourceNote) + '</p>' : "";
+        ? '<p class="dim">Historical rate verified ' + esc(stay.rateVerifiedAt ? fmtDateTime(stay.rateVerifiedAt) : '') +
+          ' · ' + esc(stay.rateVerifiedBy || 'Operator') + ' · Source: ' + esc(stay.rateSourceNote) + '</p>' : "";
       return '<article class="room-register-stay"><h4>' + esc(stay.guestName) + ' · Booking #' + esc(stay.bookingId) + '</h4>' +
         '<div class="room-register-grid"><div><strong>Stay:</strong> ' + esc(fmtDate(stay.checkInDay)) + ' → ' + esc(fmtDate(stay.checkOutDay)) + ' (' + stay.nights + ' nights)</div>' +
         '<div><strong>Status:</strong> ' + esc(statusLabel(stay.status)) + '</div>' +
@@ -7510,7 +7676,7 @@ module.exports = QRCode;
   window.openAureliaUpiForFolio = async function (id, requestedAmount) {
     const booking = getBooking(id);
     if (!booking) { toast("Guest folio not found."); return; }
-    if (!bookingRateIsVerified(booking)) { toast("Verify the original historical room rate before creating a UPI collection request."); return; }
+    if (!(await ensureBookingRateFromRoom(booking))) { toast("A valid configured room rate is unavailable; UPI collection was not created."); return; }
     const due = bookingDue(booking);
     const amount = requestedAmount == null ? due : Number(requestedAmount);
     if (!(amount > 0) || amount > due + 0.009) { toast("Enter an amount within the current folio balance."); return; }

@@ -707,8 +707,17 @@ public class MainActivity extends BridgeActivity {
     }
   }
 
-  private void printHtmlDocument(String html, String title) {
+  private void printHtmlDocument(String html, String title, int paperWidthMm, String requestId) {
+    final String safeRequestId = requestId == null ? "" : requestId;
+    final String safeTitle = title == null || title.trim().isEmpty()
+      ? "Aurelia PMS document" : title.replaceAll("[\\\\p{Cntrl}]", " ").trim();
     try {
+      if (html == null || html.isEmpty() || html.length() > 8 * 1024 * 1024) {
+        throw new IllegalArgumentException("The print document is empty or exceeds the 8 MB safety limit.");
+      }
+      if (paperWidthMm != 0 && paperWidthMm != 58 && paperWidthMm != 80) {
+        throw new IllegalArgumentException("Unsupported thermal paper width.");
+      }
       android.webkit.WebView printView = new android.webkit.WebView(MainActivity.this);
       android.webkit.WebSettings printSettings = printView.getSettings();
       printSettings.setJavaScriptEnabled(false);
@@ -722,19 +731,55 @@ public class MainActivity extends BridgeActivity {
           try {
             android.print.PrintManager manager = (android.print.PrintManager) getSystemService(PRINT_SERVICE);
             if (manager == null) throw new IllegalStateException("Android print service is unavailable.");
-            android.print.PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(title);
-            android.print.PrintJob job = manager.print(title, adapter, new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).setResolution(new android.print.PrintAttributes.Resolution("aurelia", "Aurelia", 300, 300)).setMinMargins(android.print.PrintAttributes.Margins.NO_MARGINS).build());
-            if (job == null) throw new IllegalStateException("Android did not create the invoice print job.");
+            android.print.PrintAttributes.MediaSize mediaSize = android.print.PrintAttributes.MediaSize.ISO_A4;
+            if (paperWidthMm == 80 || paperWidthMm == 58) {
+              int widthMils = paperWidthMm == 80 ? 3150 : 2283;
+              int contentHeightMils = Math.max(2500,
+                Math.min(120000, Math.round(view.getContentHeight() * 1000f / 96f) + 500));
+              String paperId = paperWidthMm == 80 ? "AURELIA_80MM_ROLL" : "AURELIA_58MM_ROLL";
+              String paperLabel = paperWidthMm == 80 ? "80 mm Thermal Roll" : "58 mm Thermal Roll";
+              mediaSize = new android.print.PrintAttributes.MediaSize(paperId, paperLabel, widthMils, contentHeightMils);
+            }
+            android.print.PrintAttributes attributes = new android.print.PrintAttributes.Builder()
+              .setMediaSize(mediaSize)
+              .setResolution(new android.print.PrintAttributes.Resolution("aurelia", "Aurelia", 300, 300))
+              .setMinMargins(android.print.PrintAttributes.Margins.NO_MARGINS)
+              .build();
+            android.print.PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(safeTitle);
+            android.print.PrintJob job = manager.print(safeTitle, adapter, attributes);
+            if (job == null) throw new IllegalStateException("Android did not create the print job.");
+            if (!safeRequestId.isEmpty()) {
+              js("window.aureliaNativePrintResult && window.aureliaNativePrintResult(" +
+                q(safeRequestId) + ",true," + q("Android print dialog opened.") + ")");
+            }
           } catch (Exception error) {
-            android.util.Log.e("AureliaPrint", "Unable to create invoice print job", error);
-            android.widget.Toast.makeText(MainActivity.this, "Could not open the invoice print dialog.", android.widget.Toast.LENGTH_LONG).show();
+            android.util.Log.e("AureliaPrint", "Unable to create print job", error);
+            if (!safeRequestId.isEmpty()) {
+              js("window.aureliaNativePrintResult && window.aureliaNativePrintResult(" +
+                q(safeRequestId) + ",false," + q("Could not open Android print dialog.") + ")");
+            }
+            android.widget.Toast.makeText(MainActivity.this, "Could not open the print dialog.", android.widget.Toast.LENGTH_LONG).show();
+          }
+        }
+        @Override public void onReceivedError(android.webkit.WebView view, android.webkit.WebResourceRequest request, android.webkit.WebResourceError error) {
+          if (request != null && request.isForMainFrame() && printDispatched.compareAndSet(false, true)) {
+            String message = error == null ? "Print document failed to load." : String.valueOf(error.getDescription());
+            android.util.Log.e("AureliaPrint", message);
+            if (!safeRequestId.isEmpty()) {
+              js("window.aureliaNativePrintResult && window.aureliaNativePrintResult(" +
+                q(safeRequestId) + ",false," + q("Print document failed to load.") + ")");
+            }
           }
         }
       });
-      printView.loadDataWithBaseURL(null, "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{font-family:Arial,sans-serif;color:#222;margin:18px}img{max-width:100%;height:auto}table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px solid #ddd;text-align:left} .noprint,button{display:none!important}</style></head><body>" + html + "</body></html>", "text/html", "UTF-8", null);
+      printView.loadDataWithBaseURL("https://aurelia.local/", html, "text/html", "UTF-8", null);
     } catch (Exception error) {
-      android.util.Log.e("AureliaPrint", "Unable to prepare invoice print view", error);
-      android.widget.Toast.makeText(MainActivity.this, "Could not prepare the invoice for printing.", android.widget.Toast.LENGTH_LONG).show();
+      android.util.Log.e("AureliaPrint", "Unable to prepare print view", error);
+      if (!safeRequestId.isEmpty()) {
+        js("window.aureliaNativePrintResult && window.aureliaNativePrintResult(" +
+          q(safeRequestId) + ",false," + q("Could not prepare the document for printing.") + ")");
+      }
+      android.widget.Toast.makeText(MainActivity.this, "Could not prepare the document for printing.", android.widget.Toast.LENGTH_LONG).show();
     }
   }
 
@@ -932,7 +977,9 @@ public class MainActivity extends BridgeActivity {
           runOnUiThread(() -> { try { Intent intent = new Intent(Intent.ACTION_SEND); intent.setType("text/plain"); intent.putExtra(Intent.EXTRA_TEXT, text); startActivity(Intent.createChooser(intent, title)); } catch (Exception e) { js("window.aureliaNativeActionResult && window.aureliaNativeActionResult(" + q(requestId) + ",false," + q("Sharing is unavailable") + ")"); } });
         } else if ("printInvoice".equals(type)) {
           String html = obj.optString("html", "");
-          runOnUiThread(() -> printHtmlDocument(html, obj.optString("title", "Aurelia PMS invoice")));
+          String title = obj.optString("title", "Aurelia PMS document");
+          int paperWidthMm = obj.optInt("paperWidthMm", 0);
+          runOnUiThread(() -> printHtmlDocument(html, title, paperWidthMm, requestId));
         } else if ("shareInvoicePng".equals(type) || "shareImage".equals(type)) {
           String name = obj.optString("name", "invoice.png");
           String mime = obj.optString("mime", "image/png");

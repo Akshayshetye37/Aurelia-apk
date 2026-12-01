@@ -11,11 +11,13 @@ on:
       - fix/play-protect-distribution-profile
       - fix/aurelia-remove-upi-observer-auto-folio-announcement
       - fix/aurelia-folio-housekeeping-room-export
+      - fix/aurelia-historical-rate-thermal-receipts
   pull_request:
     branches:
       - main
       - fix/aurelia-pms-native-operational-integrity
       - fix/play-protect-distribution-profile
+      - fix/aurelia-folio-housekeeping-room-export
   workflow_dispatch:
 
 concurrency:
