@@ -2703,6 +2703,12 @@ module.exports = QRCode;
   const NATIVE_STORAGE_BLOCKED_MESSAGE = "NATIVE_SQLCIPHER — PMS writes are blocked until the encrypted native workspace has been migrated and verified.";
   const NATIVE_DOMAIN_BLOCKED_MESSAGE = "NATIVE_SQLCIPHER DOMAIN PROJECTION — PMS writes are blocked because canonical domain records could not be verified.";
 
+  function describeNativeError(error, fallback) {
+    const message = String(error?.message || fallback).slice(0, 160);
+    const code = typeof error?.code === "string" && /^[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "";
+    return code ? message + " [" + code + "]" : message;
+  }
+
   function setPersistenceState(state, message) {
     persistenceState = state;
     persistenceMessage = message || "";
@@ -3027,7 +3033,7 @@ module.exports = QRCode;
       if (nativeStatus === "loaded") return true;
     } catch (nativeError) {
       persistenceLoadBlocked = true;
-      setPersistenceState("unavailable", "NATIVE_SQLCIPHER — encrypted PMS storage could not be unlocked or verified. Existing browser records were not modified. " + String(nativeError.message || "Native storage unavailable").slice(0, 160));
+      setPersistenceState("unavailable", "NATIVE_SQLCIPHER — encrypted PMS storage could not be unlocked or verified. Existing browser records were not modified. " + describeNativeError(nativeError, "Native storage unavailable"));
       return false;
     }
     const legacy = readLegacyStorage();
@@ -7550,7 +7556,7 @@ module.exports = QRCode;
       catch (migrationError) {
         persistenceLoadBlocked = true;
         nativeStorageActive = false;
-        setPersistenceState("unavailable", "NATIVE_SQLCIPHER MIGRATION BLOCKED — original browser records were retained and no canonical cutover was accepted. " + String(migrationError.message || "Migration verification failed").slice(0, 160));
+        setPersistenceState("unavailable", "NATIVE_SQLCIPHER MIGRATION BLOCKED — original browser records were retained and no canonical cutover was accepted. " + describeNativeError(migrationError, "Migration verification failed"));
         return false;
       }
     }
@@ -7563,14 +7569,14 @@ module.exports = QRCode;
       } catch (bootstrapError) {
         persistenceLoadBlocked = true;
         nativeDomainBootstrapFailed = true;
-        setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION BLOCKED — the workspace remains in SQLCipher, but domain/outbox verification failed. No browser fallback or domain read cutover was accepted. " + String(bootstrapError.message || "Domain bootstrap failed").slice(0, 160));
+        setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION BLOCKED — the workspace remains in SQLCipher, but domain/outbox verification failed. No browser fallback or domain read cutover was accepted. " + describeNativeError(bootstrapError, "Domain bootstrap failed"));
         return false;
       }
     }
     return true;
   }).catch(bootError => {
     persistenceLoadBlocked = true;
-    const reason = String(bootError?.message || "PMS storage initialization failed").slice(0, 180);
+    const reason = describeNativeError(bootError, "PMS storage initialization failed");
     setPersistenceState("unavailable", "NATIVE_SQLCIPHER BOOT FAILED — existing records were not modified. " + reason);
     return false;
   });
