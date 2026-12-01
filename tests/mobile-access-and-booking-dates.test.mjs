@@ -104,5 +104,8 @@ test('secure storage lock screen exposes an in-app diagnostic share action', asy
   assert.ok(plugin.includes('saveStorageDiagnostic("device-auth-dek-unlock", e)'));
   assert.ok(plugin.includes('saveStorageDiagnostic("device-auth-preparation", e)'));
   assert.ok(plugin.includes('getLastStorageDiagnostic'));
+  const google = await read('../android/templates/AureliaGoogleIdentityPlugin.java');
+  assert.ok(google.includes('new GetSignInWithGoogleOption.Builder(webClientId)'));
+  assert.ok(!google.includes('new GetSignInWithGoogleOption.Builder()'));
   assert.ok(plugin.includes('aurelia_storage_diagnostics_v1'));
 });
