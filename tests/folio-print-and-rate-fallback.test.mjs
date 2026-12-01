@@ -27,6 +27,8 @@ test('payment receipt snapshot represents one unreversed transaction and cumulat
 
 test('reversed payments and mismatched transaction selections cannot produce a receipt', () => {
   assert.throws(() => buildPaymentReceiptSnapshot({
+    booking: { id: 9 }, payment: { a: 1500, reversedAt: '2026-12-02T10:00:00Z' },
+    paymentIndex: 0, payments: [{ a: 1500, reversedAt: '2026-12-02T10:00:00Z' }], folioTotal: 2000
   }), /reversed/);
   assert.throws(() => buildPaymentReceiptSnapshot({
     booking: { id: 9 }, payment: { a: 1500 }, paymentIndex: 1,
