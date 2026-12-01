@@ -451,7 +451,7 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
         }
         String enabledListeners = available
           ? Settings.Secure.getString(getContext().getContentResolver(), "enabled_notification_listeners") : null;
-        String component = getContext().getPackageName() + "/" + AureliaUPINotificationListener.class.getName();
+        String component = getContext().getPackageName() + "/com.aurelia.pms.AureliaUPINotificationListener";
         boolean accessEnabled = available && enabledListeners != null && enabledListeners.contains(component);
         SharedPreferences prefs = getContext().getSharedPreferences("aurelia_upi_observer", 0);
         JSObject out = new JSObject();
