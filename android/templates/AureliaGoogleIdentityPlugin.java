@@ -85,8 +85,7 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
       // account chooser can add or re-authenticate an account when the
       // bottom-sheet flow has no eligible signed-in credential.
       GetSignInWithGoogleOption googleOption =
-          new GetSignInWithGoogleOption.Builder()
-              .setServerClientId(webClientId)
+          new GetSignInWithGoogleOption.Builder(webClientId)
               .build();
       request = new GetCredentialRequest.Builder()
           .addCredentialOption(googleOption)
