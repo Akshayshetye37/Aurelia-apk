@@ -978,7 +978,6 @@ public class MainActivity extends BridgeActivity {
         } else if ("printInvoice".equals(type)) {
           String html = obj.optString("html", "");
           String title = obj.optString("title", "Aurelia PMS document");
-          String requestId = obj.optString("requestId", "");
           int paperWidthMm = obj.optInt("paperWidthMm", 0);
           runOnUiThread(() -> printHtmlDocument(html, title, paperWidthMm, requestId));
         } else if ("shareInvoicePng".equals(type) || "shareImage".equals(type)) {
