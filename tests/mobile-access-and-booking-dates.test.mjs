@@ -79,3 +79,18 @@ test('native storage failure hides demo/default bookings and exposes only a secu
   assert.match(html, /body\.storage-locked \.mobile-dock/);
   assert.doesNotMatch(html, /pmsStorageReady\.finally\(async \(\) => \{[\s\S]*?render\(\);/);
 });
+
+test('explicit Google sign-in button uses GetSignInWithGoogleOption account-add and reauthentication flow', async () => {
+  const plugin = await read('../android/templates/AureliaGoogleIdentityPlugin.java');
+  assert.match(plugin, /GetSignInWithGoogleOption/);
+  assert.match(plugin, /new GetSignInWithGoogleOption\.Builder\(\)/);
+  assert.match(plugin, /setServerClientId\(webClientId\)/);
+  assert.doesNotMatch(plugin, /new GetGoogleIdOption\.Builder\(\)/);
+});
+
+test('first-run Google error details wrap instead of overflowing the mobile viewport', async () => {
+  const html = await read('../index.html');
+  assert.match(html, /access-gate-error[\s\S]*?overflow-wrap:anywhere/);
+  assert.match(html, /word-break:break-word/);
+  assert.match(html, /renderAccessGate\(detail \+ " No PMS data was changed\."/);
+});
