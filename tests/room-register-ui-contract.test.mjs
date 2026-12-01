@@ -32,6 +32,13 @@ test('housekeeping actions move below room details on narrow screens instead of 
   assert.match(html, /\.hk-room-actions \{ width: 100%; justify-content: flex-start/);
 });
 
+test('floating New Reservation CTA is hidden on UPI, dining, guest, housekeeping, reports and settings forms', () => {
+  assert.match(html, /document\.body\.dataset\.activeTab = S\.tab/);
+  for (const tab of ['upi', 'dining', 'guests', 'hk', 'inv', 'exp', 'rep', 'aud', 'set']) {
+    assert.match(html, new RegExp('body\\[data-active-tab="' + tab + '"\\] \\.mobile-new-booking'));
+  }
+});
+
 test('Android web preparation copies and verifies the dynamically imported room report module', () => {
   assert.match(prepareWeb, /src', 'reports/);
   assert.match(prepareWeb, /reports', 'room-register\.mjs/);
