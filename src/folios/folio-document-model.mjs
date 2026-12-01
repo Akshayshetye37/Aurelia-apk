@@ -63,24 +63,3 @@ export function buildPaymentReceiptSnapshot({
     }
   };
 }
-
-
-/**
- * Snapshot the room's currently configured nightly tariff for a legacy booking
- * that has no saved rate. This is an explicit fallback, not a claim that the
- * tariff is the originally negotiated historical price.
- */
-export function resolveRoomRateSnapshot(booking, room) {
-  if (!booking || typeof booking !== "object" || !room || typeof room !== "object") return null;
-  const existing = Number(booking.roomRate);
-  if (booking.legacyRateReviewRequired !== true && Number.isFinite(existing) && existing > 0) return null;
-  const rate = Number(room.r);
-  if (!Number.isFinite(rate) || rate <= 0 || Math.abs(rate * 100 - Math.round(rate * 100)) > 1e-7) return null;
-  return {
-    roomRate: Math.round(rate * 100) / 100,
-    legacyRateReviewRequired: false,
-    legacyRateRecoveredFromRoomRate: true,
-    legacyRateRecoveredAt: new Date().toISOString(),
-    legacyRateSourceNote: "Configured room tariff applied automatically at recovery time"
-  };
-}
