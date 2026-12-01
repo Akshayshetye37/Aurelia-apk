@@ -5626,6 +5626,10 @@ module.exports = QRCode;
       if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
         box.textContent = "Departure must be at least one night after arrival."; button.disabled = true; return;
       }
+      if (start < 0) {
+        box.textContent = "Arrival cannot be earlier than today. Use support-assisted correction for historical records.";
+        button.disabled = true; return;
+      }
       const conflict = S.bookings.find(x => Number(x.id) !== Number(b.id) && String(x.room) === String(b.room) && x.st !== "done" && Number(x.in) < end && Number(x.out) > start);
       if (conflict) {
         box.innerHTML = `<span style="color:var(--crimson)">Room conflict: ${esc(conflict.g)} already occupies Room ${esc(b.room)} from ${fmtDate(conflict.in)} to ${fmtDate(conflict.out)}.</span>`;
@@ -6195,6 +6199,8 @@ module.exports = QRCode;
       if (!isRoomFree(b.room, start, end, b.id)) { toast("This room is already reserved during the selected dates."); return; }
       const previousState = JSON.stringify(S);
       const oldIn = b.in, oldOut = b.out;
+      b.dateChangeHistory = Array.isArray(b.dateChangeHistory) ? b.dateChangeHistory : [];
+      b.dateChangeHistory.push({ from: { in: oldIn, out: oldOut }, to: { in: start, out: end }, at: new Date().toISOString() });
       b.in = start; b.out = end;
       b.checkInTime = document.getElementById("res-time-in")?.value || "14:00";
       b.checkOutTime = document.getElementById("res-time-out")?.value || "11:00";
