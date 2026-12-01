@@ -77,43 +77,43 @@ export function createAureliaUPIRepository({ plugin = nativePlugin() } = {}) {
       return record;
     }
     const device = await identity();
-    let lastError;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const current = await get(type, id);
-      const expectedVersion = Number(current?.version || 0);
-      const event = {
-        eventId: randomId("evt"),
-        tenantId: device.tenantId,
-        propertyId: device.propertyId,
-        deviceId: device.deviceId,
+    const current = await get(type, id);
+    const expectedVersion = Number(current?.version || 0);
+    const event = {
+      eventId: randomId("evt"),
+      tenantId: device.tenantId,
+      propertyId: device.propertyId,
+      deviceId: device.deviceId,
+      entityType: type,
+      entityId: id,
+      sequence: expectedVersion + 1,
+      eventType,
+      schemaVersion: 1,
+      occurredAt: new Date().toISOString(),
+      payload: {
+        rail: "AURELIA_UPI",
+        entityId: id,
+        ...payload
+      }
+    };
+    try {
+      return await plugin.transactBusinessChange({
         entityType: type,
         entityId: id,
-        sequence: expectedVersion + 1,
-        eventType,
-        schemaVersion: 1,
-        occurredAt: new Date().toISOString(),
-        payload: {
-          rail: "AURELIA_UPI",
-          entityId: id,
-          ...payload
-        }
-      };
-      try {
-        return await plugin.transactBusinessChange({
-          entityType: type,
-          entityId: id,
-          expectedVersion,
-          data,
-          event
-        });
-      } catch (error) {
-        lastError = error;
-        if (error?.code !== "ENTITY_VERSION_CONFLICT" && !String(error?.message || "").includes("ENTITY_VERSION_CONFLICT")) {
-          throw error;
-        }
+        expectedVersion,
+        data,
+        event
+      });
+    } catch (error) {
+      if (error?.code === "ENTITY_VERSION_CONFLICT" ||
+          String(error?.message || "").includes("ENTITY_VERSION_CONFLICT")) {
+        const conflict = new Error("This UPI record changed while it was being saved. The stale snapshot was not retried. Refresh the UPI screen and review the latest record before trying again.");
+        conflict.code = "ENTITY_VERSION_CONFLICT";
+        conflict.cause = error;
+        throw conflict;
       }
+      throw error;
     }
-    throw lastError || new Error("Aurelia UPI could not commit after a version conflict.");
   }
 
   return Object.freeze({
