@@ -5299,7 +5299,7 @@ module.exports = QRCode;
   async function completeCheckout(bookingId) {
     const b = getBooking(bookingId);
     if (!b || b.st !== "in") { toast("This reservation is not currently checked in."); return; }
-    if (!(await ensureBookingRateFromRoom(b))) { toast("A valid configured room rate is unavailable; checkout remains blocked."); return; }
+    if (!(await ensureBookingRateFromRoom(b)) || !bookingRateIsVerified(b)) { toast("A valid configured room rate is unavailable; checkout remains blocked."); return; }
     const due = bookingDue(b);
     if (due > 0) { openCheckoutModal(b.id); toast("Settle the remaining balance before checkout."); return; }
     const previousState = JSON.stringify(S);
@@ -5369,7 +5369,7 @@ module.exports = QRCode;
     businessMutationLocks.add(lockKey);
     try {
     const b = getBooking(bookingId); if (!b || b.st !== "in") return;
-    if (!(await ensureBookingRateFromRoom(b))) { toast("A valid configured room rate is unavailable; payment was not posted."); return; }
+    if (!(await ensureBookingRateFromRoom(b)) || !bookingRateIsVerified(b)) { toast("A valid configured room rate is unavailable; payment was not posted."); return; }
     const due = bookingDue(b);
     const amount = Math.round((Number(document.getElementById("checkout-amount")?.value) || 0) * 100) / 100;
     const method = document.getElementById("checkout-method")?.value || "cash";
@@ -5405,7 +5405,7 @@ module.exports = QRCode;
   async function openInvoiceModal(id) {
     const b = getBooking(id);
     if (!b) return;
-    if (!(await ensureBookingRateFromRoom(b))) { toast("Invoice blocked: no valid configured room rate is available."); return; }
+    if (!(await ensureBookingRateFromRoom(b)) || !bookingRateIsVerified(b)) { toast("Invoice blocked: no valid configured room rate is available."); return; }
     if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
     const s = S.settings;
     const g = getGuest(b.g) || {};
