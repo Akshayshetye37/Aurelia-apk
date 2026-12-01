@@ -46,6 +46,9 @@ test('UPI native reads wait for the main SQLCipher migration and domain projecti
   const app = await read('src/aurelia-upi/app.mjs');
   assert.match(html, /const pmsStorageReady = loadState\(\)\.then/);
   assert.match(html, /window\.AureliaPmsStorageReady = pmsStorageReady/);
+  assert.match(html, /Object\.defineProperty\(window, "AureliaPmsStorageReady"/);
+  assert.match(html, /writable: false/);
+  assert.match(html, /configurable: false/);
   assert.match(html, /nativeDomainPersistence = await bootstrapNativePmsDomains/);
   assert.match(app, /globalThis\.AureliaPmsStorageReady/);
   assert.match(app, /nativeStorageReady = \(await readiness\) === true/);
