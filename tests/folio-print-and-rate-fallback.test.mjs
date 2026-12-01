@@ -116,6 +116,7 @@ test('folio payments expose transaction-specific branded thermal receipts and hi
   assert.match(html, /buildPaymentReceiptSnapshot/);
   assert.match(html, /PAYMENT RECEIPT/);
   assert.match(html, /Amount received/);
+  assert.match(html, /minimumFractionDigits: 2, maximumFractionDigits: 2/);
   assert.match(html, /Balance after payment/);
   assert.match(html, /data-paper-width-mm="80"/);
   assert.match(html, /data-action="thermal-width" data-w="w58"/);
