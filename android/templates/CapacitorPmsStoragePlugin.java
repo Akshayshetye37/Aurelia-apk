@@ -444,7 +444,7 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
         boolean available;
         try {
           getContext().getPackageManager().getServiceInfo(
-            new ComponentName(getContext(), AureliaUPINotificationListener.class), 0);
+            new ComponentName(getContext().getPackageName(), "com.aurelia.pms.AureliaUPINotificationListener"), 0);
           available = true;
         } catch (PackageManager.NameNotFoundException notPackaged) {
           available = false;
