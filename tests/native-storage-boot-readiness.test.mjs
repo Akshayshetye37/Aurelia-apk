@@ -64,7 +64,7 @@ test('Android build patcher packages an instrumented SQLCipher migration and UPI
   const testTemplate = await read('android/templates/tests/LocalPmsRepositorySqlCipherTest.java');
   assert.match(patcher, /androidTestImplementation 'androidx\.test:runner:1\.6\.2'/);
   assert.match(patcher, /testInstrumentationRunner "androidx\.test\.runner\.AndroidJUnitRunner"/);
-  assert.match(patcher, /androidTest\/java\/com\/aurelia\/pms/);
+  assert.match(patcher, /'androidTest', 'java', 'com', 'aurelia', 'pms'/);
   assert.match(testTemplate, /freshEncryptedWorkspaceMigratesAndListsUpiEntitiesAfterReopen/);
   assert.match(testTemplate, /PRAGMA|storageIntegrityCheck/);
 });
