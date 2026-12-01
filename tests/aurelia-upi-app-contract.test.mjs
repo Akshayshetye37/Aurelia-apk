@@ -160,3 +160,17 @@ test('UPI controls remain wired and legacy v2 migration preserves audit rows', a
   assert.match(html, /const audit = \(Array\.isArray\(value\.aud\)/);
   assert.match(html, /      audit,/);
 });
+
+test('native UPI becomes read-only when encrypted storage is blocked or a native read fails, then recovers after a successful refresh', async () => {
+  const app = await read('src/aurelia-upi/app.mjs');
+  const refreshStart = app.indexOf('async function refreshData');
+  const refreshEnd = app.indexOf('async function ensureLoaded', refreshStart);
+  const refresh = app.slice(refreshStart, refreshEnd);
+  const renderStart = app.indexOf('function renderView()');
+  const renderEnd = app.indexOf('function normalizeWhatsAppNumber', renderStart);
+  const view = app.slice(renderStart, renderEnd);
+  assert.match(refresh, /const previousStorageError = state\.storageError/);
+  assert.match(refresh, /if \(state\.storageError !== previousStorageError\) rerender\(\)/);
+  assert.match(view, /if \(repository\.isNative && \(nativeStorageBlocked \|\| state\.storageError\)\)/);
+  assert.match(view, /Collection, reconciliation, refunds and payment writes are disabled/);
+});
