@@ -140,9 +140,9 @@ test('copy-first workspace migration preserves pre-existing native UPI entities 
   const migrationEnd = repository.indexOf('private static void verifyOptionalMigrationSource', migrationStart);
   assert.ok(migrationStart >= 0 && migrationEnd > migrationStart, 'workspace migration method is present');
   const migration = repository.slice(migrationStart, migrationEnd);
-  assert.match(migration, /SELECT COUNT\\(\\*\\) FROM pms_entities WHERE entity_type='workspace'/);
-  assert.doesNotMatch(migration, /SELECT COUNT\\(\\*\\) FROM pms_entities["']/);
+  assert.match(migration, /SELECT COUNT\(\*\) FROM pms_entities WHERE entity_type='workspace'/);
+  assert.doesNotMatch(migration, /SELECT COUNT\(\*\) FROM pms_entities["']/);
   assert.match(migration, /native_workspace_entity_already_exists/);
   assert.doesNotMatch(migration, /DELETE FROM pms_entities|DROP TABLE pms_entities/);
-  assert.match(migration, /insertOrThrow\\("pms_entities", null, workspace\\)/);
+  assert.match(migration, /insertOrThrow\\("pms_entities", null, workspace\)/);
 });
