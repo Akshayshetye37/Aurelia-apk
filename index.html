@@ -7399,7 +7399,10 @@ module.exports = QRCode;
         ? '<div class="room-register-total"><div><span>Room + charges − discount</span><strong>' + fmtMoney(stay.total) + '</strong></div><div><span>Payments received</span><strong>' + fmtMoney(stay.paid) + '</strong></div><div><span>Balance due</span><strong>' + fmtMoney(stay.balance) + '</strong></div></div>'
         : '<div class="room-register-note">Financial total withheld because the original negotiated nightly rate has not been verified. Current room tariff was not substituted.</div>';
       const rateNote = stay.rateVerified && stay.rateSourceNote
-        ? '<p class="dim">Historical rate verified ' + esc(stay.rateVerifiedAt ? fmtDateTime(stay.rateVerifiedAt) : '') + ' · ' + esc(stay.rateVerifiedBy || 'Operator') + ' · Source: ' + esc(stay.rateSourceNote) + '</p>' : "";
+        ? '<p class="dim">' + (stay.rateSource === "ROOM_RATE_CONFIGURATION_FALLBACK"
+          ? 'Rate recovered from configured room tariff'
+          : 'Historical rate verified ' + esc(stay.rateVerifiedAt ? fmtDateTime(stay.rateVerifiedAt) : '') + ' · ' + esc(stay.rateVerifiedBy || 'Operator')) +
+          ' · Source: ' + esc(stay.rateSourceNote) + '</p>' : "";
       return '<article class="room-register-stay"><h4>' + esc(stay.guestName) + ' · Booking #' + esc(stay.bookingId) + '</h4>' +
         '<div class="room-register-grid"><div><strong>Stay:</strong> ' + esc(fmtDate(stay.checkInDay)) + ' → ' + esc(fmtDate(stay.checkOutDay)) + ' (' + stay.nights + ' nights)</div>' +
         '<div><strong>Status:</strong> ' + esc(statusLabel(stay.status)) + '</div>' +
