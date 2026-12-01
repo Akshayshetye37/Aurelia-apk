@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { configureUpiNotificationObserver } from '../scripts/android-manifest-security.cjs';
+import manifestSecurity from '../scripts/android-manifest-security.cjs';
+const { configureUpiNotificationObserver } = manifestSecurity;
 
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
