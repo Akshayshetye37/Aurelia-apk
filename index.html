@@ -4822,6 +4822,13 @@ module.exports = QRCode;
   function render() {
     const savedUiTheme = readUiThemePreference();
     if (savedUiTheme && S.settings) S.settings.theme = savedUiTheme;
+    // A later UI event (including the theme toggle) must never render in-memory
+    // defaults or stale browser records after canonical storage failed to unlock.
+    if (persistenceLoadBlocked || (nativeStorageRequired && !nativeStorageActive)) {
+      document.body.dataset.theme = S.settings && S.settings.theme === "light" ? "light" : "dark";
+      renderStorageBlocked();
+      return;
+    }
     // Render never blocks the UI on a write; callers that commit business mutations
     // must await persistMutation() before showing a success state.
     saveState();
