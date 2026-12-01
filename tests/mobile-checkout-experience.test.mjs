@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const read = async path => readFile(new URL(path, import.meta.url), 'utf8');
+
+test('mobile folio checkout is a dedicated view and retains the UPI collection handoff', async () => {
+  const html = await read('../index.html');
+  const checkout = html.slice(html.indexOf('function renderCheckoutView()'), html.indexOf('async function recordCheckoutPayment'));
+  assert.match(html, /VIEWS\.checkout = renderCheckoutView/);
+  assert.match(checkout, /upiIntentAction\(uri, due, vpa\)/);
+  assert.match(checkout, /data-action="checkout-record-payment"/);
+  assert.match(checkout, /data-action="checkout-finish"/);
+  assert.match(checkout, /data-action="invoice"/);
+  assert.match(checkout, /data-action="thermal-folio"/);
+  assert.match(html, /window\.openAureliaUpiForFolio\(b\.id, amount\)/);
+  assert.match(html, /\.co-pay\[data-method="upi"\] \.co-upi\{display:block\}/);
+  assert.doesNotMatch(html, /\.co-upi,\.co-pay\[data-method="bank"\] \.co-upi\{display:none\}/);
+});
+
+test('checkout blocks UPI QR, payments and charge adjustments until the original room rate is verified', async () => {
+  const html = await read('../index.html');
+  const checkout = html.slice(html.indexOf('function renderCheckoutView()'), html.indexOf('async function recordCheckoutPayment'));
+  assert.match(checkout, /const uri = verified && due > 0 && !done/);
+  assert.match(checkout, /Payment is blocked until the original room rate is verified/);
+  assert.match(checkout, /const adjust = done \|\| !verified/);
+  assert.match(html, /if \(!bookingRateIsVerified\(b\)\) \{ toast\("Verify the original historical room rate using booking evidence/);
+});
+
+test('arrivals, in-house stays and departures expose tap-to-WhatsApp phone actions', async () => {
+  const html = await read('../index.html');
+  const homeStart = html.indexOf('Arriving Today');
+  const staysStart = html.indexOf('stays() {');
+  const staysEnd = html.indexOf('dining() {', staysStart);
+  const stays = html.slice(staysStart, staysEnd);
+  assert.match(html.slice(homeStart, staysStart), /data-action="guest-whatsapp"/);
+  assert.match(stays, /statusMap = \{ in:.*res:.*done:/);
+  assert.match(stays, /const guestPhone = g\?\.ph \|\| b\.ph \|\| b\.phone \|\| ""/);
+  assert.match(stays, /data-action="guest-whatsapp" data-phone="\$\{esc\(guestPhone\)\}"/);
+  assert.match(stays, /href="tel:\$\{esc\(guestPhone\.replace/);
+});
+
+test('guest terms are included in advance-payment invoices, folio thermal receipts and payment receipts', async () => {
+  const html = await read('../index.html');
+  const invoice = html.slice(html.indexOf('async function openInvoiceModal'), html.indexOf('function thermalTermsBlock'));
+  const thermal = html.slice(html.indexOf('function openThermalModal'), html.indexOf('async function openPaymentReceiptModal'));
+  const paymentReceipt = html.slice(html.indexOf('async function openPaymentReceiptModal'), html.indexOf('function openExtendStayModal'));
+  assert.match(invoice, /esc\(s\.terms \|\| ""\)/);
+  assert.match(thermal, /bookingId \? thermalTermsBlock\(\) : ""/);
+  assert.match(paymentReceipt, /thermalTermsBlock\(\)/);
+});
+
+test('each folio invoice entry point has a thermal receipt action', async () => {
+  const html = await read('../index.html');
+  const invoiceButtons = html.match(/data-action="invoice"/g) || [];
+  const thermalButtons = html.match(/data-action="thermal-folio"/g) || [];
+  assert.equal(invoiceButtons.length, thermalButtons.length);
+  assert.ok(invoiceButtons.length >= 4);
+});
+
+test('light theme uses the seaside palette and invoice layout is constrained to phone width', async () => {
+  const html = await read('../index.html');
+  const light = html.match(/body\[data-theme="light"\]\s*\{([\s\S]*?)\}/)?.[1] || '';
+  assert.match(light, /--bg:#eef8f7/);
+  assert.match(light, /--text:#164457/);
+  assert.doesNotMatch(light, /--(?:bg|text):#(?:000|111|222|333|444|555|666|777)\b/i);
+  assert.match(html, /\.invoice-paper\{width:100%;max-width:100%;min-width:0\}/);
+  assert.match(html, /\.invoice-table\{width:100%;table-layout:fixed\}/);
+  assert.match(html, /@media\(max-width:380px\)/);
+});
+
+test('local UPI and folio modules are required in the production web package', async () => {
+  const [html, prepare] = await Promise.all([read('../index.html'), read('../scripts/prepare-web.js')]);
+  assert.match(html, /import\("\.\/src\/folios\/folio-document-model\.mjs"\)/);
+  assert.match(html, /script type="module" src="\.\/src\/aurelia-upi\/app\.mjs"/);
+  assert.match(prepare, /copyDirectory\(path\.join\(root, 'src', 'folios'\)/);
+  assert.match(prepare, /path\.join\(sourceModules, 'folios', 'folio-document-model\.mjs'\)/);
+  assert.match(prepare, /path\.join\(outputDir, 'src', 'aurelia-upi', 'app\.mjs'\)/);
+});
+
+test('printer setup explains Android Print Service and provides a physical test receipt action', async () => {
+  const html = await read('../index.html');
+  assert.match(html, /Android Settings → Connected devices \(Bluetooth\)/);
+  assert.match(html, /Direct ESC\/POS Bluetooth pairing inside Aurelia is not currently provided/);
+  assert.match(html, /data-action="printer-test"/);
+});
