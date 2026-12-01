@@ -2685,6 +2685,7 @@ module.exports = QRCode;
         <p class="dim">Aurelia could not authenticate and verify the canonical encrypted PMS database. Business records, bookings, folios and payment actions are hidden. No demo or browser fallback data is being presented as the live property workspace.</p>
         <div class="storage-locked-detail">${esc(persistenceMessage || "Native SQLCipher storage is unavailable.")}</div>
         <p class="dim">Your existing encrypted database and browser source records have not been deleted or replaced. Do not clear app data or reinstall the app while this issue is being investigated.</p>
+        <button class="btn full ghost" type="button" data-action="share-storage-diagnostic">Share diagnostic report</button>
         <button class="btn full" type="button" data-action="retry-storage-unlock">Retry secure startup</button>
       </section>`;
   }
@@ -5960,6 +5961,21 @@ module.exports = QRCode;
     const act = actEl.dataset.action;
 
     if (act === "close-modal") { closeModal(); return; }
+    if (act === "share-storage-diagnostic") {
+      try {
+        const result = await nativePmsPlugin?.getLastStorageDiagnostic?.();
+        const payload = "Aurelia secure storage diagnostic\n" + String(result?.report || "No native diagnostic report is available yet.") +
+          "\n\nPMS business records and encryption keys are not included in this report.";
+        if (navigator.share) await navigator.share({ title: "Aurelia secure storage diagnostic", text: payload });
+        else if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(payload);
+          toast("Diagnostic copied. Paste it into this chat.");
+        } else throw new Error("Android sharing is unavailable in this app build.");
+      } catch (error) {
+        if (error?.name !== "AbortError") toast("Could not share diagnostic report: " + String(error?.message || "unknown error"));
+      }
+      return;
+    }
     if (act === "retry-storage-unlock") { window.location.reload(); return; }
     if (act === "choose-local-mode") {
       completeAccessGate("local");
