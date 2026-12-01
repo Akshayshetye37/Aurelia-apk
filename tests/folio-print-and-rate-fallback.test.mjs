@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as folioModel from '../src/folios/folio-document-model.mjs';
 import { buildPaymentReceiptSnapshot } from '../src/folios/folio-document-model.mjs';
 import { readFile } from 'node:fs/promises';
 
@@ -55,19 +56,23 @@ test('payment receipt remains printable when historical folio total is unresolve
   assert.equal(snapshot.balanceAfterPayment, null);
 });
 
-test('legacy booking rate is snapshotted from configured room tariff before folio operations', async () => {
+test('legacy room rates require explicit operator evidence; current room tariffs are never substituted', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /function openLegacyRateReviewModal\(bookingId\)/);
-  assert.match(html, /resolveRoomRateSnapshot\(booking, getRoom\(booking\.room\)\)/);
-  assert.match(html, /Verification source \/ reference/);
-  assert.match(html, /async function saveLegacyRateReview\(bookingId\)/);
+  assert.match(html, /const bookingRateIsVerified = booking =>/);
+  assert.match(html, /This booking has no saved nightly rate\. Enter the original agreed rate from booking evidence/);
   assert.match(html, /sourceNote\.length < 8/);
-  assert.match(html, /legacyRateVerifiedBy = "LOCAL_OPERATOR"/);
-  assert.match(html, /persistOrRollback\(previousState/);
-  assert.match(html, /Legacy booking rate recovered from configured room tariff/);
-  assert.match(html, /function openCheckoutModal[\s\S]*?bookingRateIsVerified\(b\)/);
-  assert.match(html, /function openInvoiceModal[\s\S]*?bookingRateIsVerified\(b\)/);
-  assert.match(html, /function openManualFolioPaymentModal[\s\S]*?bookingRateIsVerified\(b\)/);
+  assert.match(html, /legacyRateSourceNote = sourceNote/);
+  assert.doesNotMatch(html, /ensureBookingRateFromRoom/);
+  assert.doesNotMatch(html, /resolveRoomRateSnapshot/);
+  assert.match(html, /function openCheckoutPage\(bookingId\)[\s\S]*?bookingRateIsVerified\(b\)/);
+  assert.match(html, /async function recordCheckoutPayment\(bookingId\)[\s\S]*?bookingRateIsVerified\(b\)/);
+  assert.match(html, /async function openInvoiceModal\(id\)[\s\S]*?bookingRateIsVerified\(b\)/);
+  assert.match(html, /async function openManualFolioPaymentModal\(bookingId\)[\s\S]*?bookingRateIsVerified\(b\)/);
+  assert.match(html, /window\.openAureliaUpiForFolio = async function[\s\S]*?bookingRateIsVerified\(booking\)/);
+});
+
+test('the folio document model does not expose the rejected tariff-substitution helper', () => {
+  assert.equal('resolveRoomRateSnapshot' in folioModel, false);
 });
 
 test('invoice and receipt printing dispatch through the Android native print bridge with browser fallback', async () => {
@@ -104,17 +109,4 @@ test('Settings no longer advertises the disabled portable JSON download action',
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /data-action="backup-download"/);
   assert.match(html, /Portable browser JSON export is disabled/);
-});
-
-
-test('room tariff recovery snapshots a valid configured rate once and refuses invalid tariffs', async () => {
-  const { resolveRoomRateSnapshot } = await import('../src/folios/folio-document-model.mjs');
-  const recovered = resolveRoomRateSnapshot({ roomRate: null, legacyRateReviewRequired: true }, { r: 4800 });
-  assert.equal(recovered.roomRate, 4800);
-  assert.equal(recovered.legacyRateReviewRequired, false);
-  assert.equal(recovered.legacyRateRecoveredFromRoomRate, true);
-  assert.match(recovered.legacyRateSourceNote, /configured room tariff/i);
-  assert.equal(resolveRoomRateSnapshot({ roomRate: 1500 }, { r: 4800 }), null);
-  assert.equal(resolveRoomRateSnapshot({ roomRate: null }, { r: 0 }), null);
-  assert.equal(resolveRoomRateSnapshot({ roomRate: null }, null), null);
 });
