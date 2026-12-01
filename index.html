@@ -3358,17 +3358,26 @@ module.exports = QRCode;
   async function ensureBookingRateFromRoom(booking) {
     if (!booking) return false;
     if (bookingRateIsVerified(booking)) return true;
-    const model = await folioDocumentModelPromise;
-    const resolved = model.resolveRoomRateSnapshot(booking, getRoom(booking.room));
-    if (!resolved) return false;
-    const previousState = JSON.stringify(S);
-    Object.assign(booking, resolved);
-    addAudit("Legacy booking rate recovered from configured room tariff",
-      String(booking.g || "Guest") + " · Room " + String(booking.room) + " · " +
-      fmtMoney(resolved.roomRate) + " per night · current room tariff snapshot");
-    if (!(await persistOrRollback(previousState,
-      "Configured room tariff could not be saved to the booking. Existing folio data was restored."))) return false;
-    return true;
+    const key = String(booking.id);
+    const pending = bookingRateRecoveryTasks.get(key);
+    if (pending) return pending;
+    const task = (async () => {
+      if (bookingRateIsVerified(booking)) return true;
+      const model = await folioDocumentModelPromise;
+      const resolved = model.resolveRoomRateSnapshot(booking, getRoom(booking.room));
+      if (!resolved) return false;
+      const previousState = JSON.stringify(S);
+      Object.assign(booking, resolved);
+      addAudit("Legacy booking rate recovered from configured room tariff",
+        String(booking.g || "Guest") + " · Room " + String(booking.room) + " · " +
+        fmtMoney(resolved.roomRate) + " per night · current room tariff snapshot");
+      if (!(await persistOrRollback(previousState,
+        "Configured room tariff could not be saved to the booking. Existing folio data was restored."))) return false;
+      return true;
+    })();
+    bookingRateRecoveryTasks.set(key, task);
+    try { return await task; }
+    finally { if (bookingRateRecoveryTasks.get(key) === task) bookingRateRecoveryTasks.delete(key); }
   }
 
 
@@ -3406,6 +3415,7 @@ module.exports = QRCode;
         String(session.utr || "").trim().toUpperCase() === key);
   }
   const businessMutationLocks = new Set();
+  const bookingRateRecoveryTasks = new Map();
 
   const idComplete = g => !!(g && String(g.idn || "").trim());
 
