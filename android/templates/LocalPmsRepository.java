@@ -465,6 +465,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     validateEvent(event,type,id,expectedVersion+1);
     SQLiteDatabase db=getWritableDatabase(); db.beginTransactionNonExclusive();
     try {
+      requireCanonicalAuthority(db);
       long actual=entityVersion(db,type,id);
       if(actual!=expectedVersion)throw conflict("ENTITY_VERSION_CONFLICT");
       long now=System.currentTimeMillis(); ContentValues entity=new ContentValues();
@@ -486,6 +487,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     } catch(RuntimeException e){throw e;}catch(Exception e){throw failure("invalid_business_batch",e);}
     SQLiteDatabase db=getWritableDatabase();db.beginTransactionNonExclusive();
     try {
+      requireCanonicalAuthority(db);
       JSONArray results=new JSONArray();long now=System.currentTimeMillis();
       for(int i=0;i<changes.length();i++){JSONObject c=changes.getJSONObject(i),event=c.getJSONObject("event");String type=c.getString("entityType"),id=c.getString("entityId");long expected=c.getLong("expectedVersion"),actual=entityVersion(db,type,id);if(actual!=expected)throw conflict("ENTITY_VERSION_CONFLICT");}
       for(int i=0;i<changes.length();i++){JSONObject c=changes.getJSONObject(i),event=c.getJSONObject("event");String type=c.getString("entityType"),id=c.getString("entityId");long version=c.getLong("expectedVersion")+1;JSONObject data=c.getJSONObject("data");ContentValues entity=new ContentValues();entity.put("entity_type",type);entity.put("entity_id",id);entity.put("version",version);entity.put("data_json",data.toString());entity.put("updated_at",now);db.insertWithOnConflict("pms_entities",null,entity,SQLiteDatabase.CONFLICT_REPLACE);
@@ -575,6 +577,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     validateIdentity(deviceId,"device ID");if(limit<1||limit>100||leaseMs<1000||leaseMs>3600000)throw new IllegalArgumentException("invalid_outbox_lease");
     SQLiteDatabase db=getWritableDatabase();db.beginTransactionNonExclusive();
     try {
+      requireCanonicalAuthority(db);
       long now=System.currentTimeMillis(),until=now+leaseMs;
       JSONArray rows=new JSONArray();
       try(Cursor c=db.rawQuery("SELECT event_id,tenant_id,property_id,device_id,entity_type,entity_id,sequence,event_type,schema_version,occurred_at,payload_json,status,attempts,retry_at_ms,lease_owner,lease_until,last_error_code,created_at,acknowledged_at FROM pms_outbox WHERE status='PENDING' OR (status='RETRY' AND (retry_at_ms IS NULL OR retry_at_ms<=?)) OR (status='IN_FLIGHT' AND lease_until<=?) ORDER BY created_at ASC,sequence ASC LIMIT ?",new String[]{String.valueOf(now),String.valueOf(now),String.valueOf(limit)})) {
@@ -592,6 +595,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     validateIdentity(deviceId,"device ID");if(acknowledgements==null||acknowledgements.length()<1||acknowledgements.length()>100)throw new IllegalArgumentException("invalid_acknowledgements");
     SQLiteDatabase db=getWritableDatabase();db.beginTransactionNonExclusive();
     try {
+      requireCanonicalAuthority(db);
       for(int i=0;i<acknowledgements.length();i++){JSONObject a=acknowledgements.getJSONObject(i);String id=a.getString("eventId");long seq=a.getLong("sequence");ContentValues v=new ContentValues();v.put("status","ACKNOWLEDGED");v.put("acknowledged_at",System.currentTimeMillis());v.put("lease_owner",(String)null);v.put("lease_until",(Long)null);v.putNull("retry_at_ms");v.put("last_error_code",(String)null);int changed=db.update("pms_outbox",v,"event_id=? AND sequence=? AND status='IN_FLIGHT' AND lease_owner=? AND lease_until>?",new String[]{id,String.valueOf(seq),deviceId,String.valueOf(System.currentTimeMillis())});if(changed!=1)throw new IllegalStateException("OUTBOX_LEASE_MISMATCH");}
       db.setTransactionSuccessful();JSONObject result=new JSONObject();result.put("acknowledged",acknowledgements.length());return result;
     } catch(Exception e){throw e instanceof RuntimeException?(RuntimeException)e:failure("outbox_ack_failed",e);}
@@ -608,7 +612,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     validateIdentity(deviceId,"device ID");validateIdentity(eventId,"event ID");validateIdentity(errorCode,"error code");
     if("RETRY".equals(status)&& (retryAt==null||!Double.isFinite(parseDate(retryAt))))throw new IllegalArgumentException("invalid_retry_timestamp");
     SQLiteDatabase db=getWritableDatabase();db.beginTransactionNonExclusive();
-    try {ContentValues v=new ContentValues();v.put("status",status);if(retryAt==null){v.putNull("retry_at_ms");}else{double retryAtMs=parseDate(retryAt);if(!Double.isFinite(retryAtMs)||retryAtMs<0d||retryAtMs>9007199254740991d)throw new IllegalArgumentException("invalid_retry_at");v.put("retry_at_ms",(long)retryAtMs);}v.put("last_error_code",errorCode);v.put("lease_owner",(String)null);v.put("lease_until",(Long)null);int changed=db.update("pms_outbox",v,"event_id=? AND status='IN_FLIGHT' AND lease_owner=? AND lease_until>?",new String[]{eventId,deviceId,String.valueOf(System.currentTimeMillis())});if(changed!=1)throw new IllegalStateException("OUTBOX_LEASE_MISMATCH");db.setTransactionSuccessful();return true;}
+    try {requireCanonicalAuthority(db);ContentValues v=new ContentValues();v.put("status",status);if(retryAt==null){v.putNull("retry_at_ms");}else{double retryAtMs=parseDate(retryAt);if(!Double.isFinite(retryAtMs)||retryAtMs<0d||retryAtMs>9007199254740991d)throw new IllegalArgumentException("invalid_retry_at");v.put("retry_at_ms",(long)retryAtMs);}v.put("last_error_code",errorCode);v.put("lease_owner",(String)null);v.put("lease_until",(Long)null);int changed=db.update("pms_outbox",v,"event_id=? AND status='IN_FLIGHT' AND lease_owner=? AND lease_until>?",new String[]{eventId,deviceId,String.valueOf(System.currentTimeMillis())});if(changed!=1)throw new IllegalStateException("OUTBOX_LEASE_MISMATCH");db.setTransactionSuccessful();return true;}
     finally{db.endTransaction();}
   }
 
@@ -732,6 +736,14 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   private static String sha256Hex(String value) { try { byte[] digest=MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));StringBuilder out=new StringBuilder(digest.length*2);for(byte b:digest)out.append(String.format(java.util.Locale.ROOT,"%02x",b&0xff));return out.toString(); } catch(Exception e){throw new IllegalStateException("sha256_unavailable",e);} }
 
   private static String isoTimestamp(long value){java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",java.util.Locale.US);f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));return f.format(new java.util.Date(value));}
+  private static void requireCanonicalAuthority(SQLiteDatabase db) {
+    try (Cursor authority = db.rawQuery("SELECT state FROM pms_authority WHERE singleton=1", null)) {
+      if (!authority.moveToFirst() || !"canonical".equals(authority.getString(0))) {
+        throw new SecurityException("native_workspace_not_canonical");
+      }
+    }
+  }
+
   private static long entityVersion(SQLiteDatabase db,String type,String id){try(Cursor c=db.rawQuery("SELECT version FROM pms_entities WHERE entity_type=? AND entity_id=?",new String[]{type,id})){return c.moveToFirst()?c.getLong(0):0;}}
   private static void validateEvent(JSONObject e,String type,String id,long sequence){try{for(String k:new String[]{"eventId","tenantId","propertyId","deviceId","eventType"})validateIdentity(e.getString(k),k);if(!type.equals(e.getString("entityType"))||!id.equals(e.getString("entityId"))||safeJsonInteger(e,"sequence",1)!=sequence||safeJsonInteger(e,"schemaVersion",1)<1||!Double.isFinite(parseDate(e.getString("occurredAt"))))throw new IllegalArgumentException("invalid_pms_outbox_event");if(e.has("payload")&&safeSerialize(e.get("payload"))==null)throw new IllegalArgumentException("invalid_payload");}catch(RuntimeException x){throw x;}catch(Exception x){throw new IllegalArgumentException("invalid_pms_outbox_event",x);}}
   private static long safeJsonInteger(JSONObject object,String key,long minimum)throws Exception{Object raw=object.get(key);if(!(raw instanceof Number))throw new IllegalArgumentException("invalid_integer_"+key);double number=((Number)raw).doubleValue();if(!Double.isFinite(number)||number!=Math.rint(number)||number<minimum||number>9007199254740991d)throw new IllegalArgumentException("invalid_integer_"+key);return ((Number)raw).longValue();}
