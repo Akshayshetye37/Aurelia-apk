@@ -22,7 +22,6 @@ const state = {
   view: "overview",
   sessions: [],
   evidence: [],
-  folios: [],
   payments: [],
   refunds: [],
   audit: [],
