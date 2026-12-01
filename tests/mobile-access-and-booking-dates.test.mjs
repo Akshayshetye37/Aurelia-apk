@@ -69,3 +69,13 @@ test('Android debug APK workflow warns when its signing SHA-1 is not registered 
   assert.match(workflow, /not registered in google-services\.json/);
   assert.match(workflow, /certificate_hash/);
 });
+
+test('native storage failure hides demo/default bookings and exposes only a secure retry screen', async () => {
+  const html = await read('../index.html');
+  assert.match(html, /function renderStorageBlocked\(\)/);
+  assert.match(html, /No demo or browser fallback data is being presented as the live property workspace/);
+  assert.match(html, /data-action="retry-storage-unlock"/);
+  assert.match(html, /if \(ready === false \|\| persistenceLoadBlocked\) renderStorageBlocked\(\)/);
+  assert.match(html, /body\.storage-locked \.mobile-dock/);
+  assert.doesNotMatch(html, /pmsStorageReady\.finally\(async \(\) => \{[\s\S]*?render\(\);/);
+});
