@@ -40,6 +40,22 @@ test('persistOrRollback keeps successful commits and restores the previous state
   assert.equal(toastMessage, 'Room save failed');
 });
 
+test('persistOrRollback rejects an overlapping mutation and restores its pre-change snapshot', async () => {
+  const source = extractFunction('persistOrRollback', 'previousState, failureMessage');
+  let releaseSave;
+  const savePromise = new Promise(resolve => { releaseSave = resolve; });
+  let rollbackValue = null;
+  let toastMessage = '';
+  const helper = makeHelper(() => savePromise, value => { rollbackValue = value; }, () => {}, message => { toastMessage = message; });
+  const first = helper('{"rooms":[{"id":"first"}]}', 'first failed');
+  const second = await helper('{"rooms":[{"id":"first"}],"secondMutation":true}', 'second failed');
+  assert.equal(second, false);
+  assert.deepEqual(rollbackValue, { rooms: [{ id: 'first' }], secondMutation: true });
+  assert.match(toastMessage, /Another PMS change is still being saved/);
+  releaseSave(true);
+  assert.equal(await first, true);
+});
+
 test('historical folios use booked room rate snapshots instead of current room rates', () => {
   const source = extractFunction('roomSubtotalForBooking', 'booking, currentRoomRate');
   const guardStart = html.indexOf('const bookingRateIsVerified = booking =>');
