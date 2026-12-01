@@ -9,6 +9,7 @@ on:
       - fix/play-protect-distribution-profile
       - fix/aurelia-remove-upi-observer-auto-folio-announcement
       - fix/aurelia-folio-housekeeping-room-export
+      - fix/aurelia-historical-rate-thermal-receipts
   pull_request:
     branches:
       - main
