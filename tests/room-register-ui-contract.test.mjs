@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [html, prepareWeb] = await Promise.all([\n  readFile(new URL('../index.html', import.meta.url), 'utf8'),\n  readFile(new URL('../scripts/prepare-web.js', import.meta.url), 'utf8')\n]);
+const [html, prepareWeb] = await Promise.all([
+  readFile(new URL('../index.html', import.meta.url), 'utf8'),
+  readFile(new URL('../scripts/prepare-web.js', import.meta.url), 'utf8')
+]);
 
 test('Settings exposes a branded room-wise operational report export with date and room filters', () => {
   assert.match(html, /data-action="room-register-export"/);
