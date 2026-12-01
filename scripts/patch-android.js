@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { stripForbiddenPermissions, disableManifestBackup, hardenGroovyReleaseBuild, configureUpiNotificationObserver } = require('./android-manifest-security.cjs');
+const { stripForbiddenPermissions, disableManifestBackup, hardenGroovyReleaseBuild } = require('./android-manifest-security.cjs');
 
 const androidDir = path.join(__dirname, '..', 'android');
 const appDir = path.join(androidDir, 'app', 'src', 'main');
@@ -38,11 +38,6 @@ if (!manifest.includes('com.aurelia.paybridge.permission.BIND_PAY_BRIDGE')) {
   manifest = manifest.replace(/<application\b/, '    <uses-permission android:name="com.aurelia.paybridge.permission.BIND_PAY_BRIDGE" />\n    <application');
 }
 manifest = manifest.replace(/<queries>\s*<\/queries>/g, '');
-// Distribution builds omit notification access by default. Google classifies
-// NOTIFICATION_LISTENER as high-risk for internet-sideloaded apps. Enable only
-// for controlled development builds after explicit policy/security review.
-const includeUpiNotificationObserver = process.env.AURELIA_ENABLE_UPI_NOTIFICATION_OBSERVER === 'true';
-manifest = configureUpiNotificationObserver(manifest, includeUpiNotificationObserver);
 fs.writeFileSync(manifestPath, manifest);
 
 
@@ -206,7 +201,6 @@ const proguardRules = [
   '-keep class com.aurelia.pms.PayBridgeClient { *; }',
   '-keep class com.aurelia.pms.PayBridgeProtocol { *; }',
   '-keep class com.aurelia.pms.AureliaPayBridgePlugin { *; }',
-  '-keep class com.aurelia.pms.AureliaUPINotificationListener { *; }',
   '-keep class com.aurelia.pms.AureliaGoogleIdentityPlugin { *; }',
   '-keep class net.zetetic.database.** { *; }',
   ''
@@ -233,16 +227,6 @@ for (const templateName of nativeTemplates) {
   const source = path.join(androidDir, 'templates', templateName);
   if (!fs.existsSync(source)) throw new Error('Required Aurelia PMS native template is missing: ' + templateName);
   fs.copyFileSync(source, path.join(javaDir, templateName));
-}
-
-// Do not even package the notification observer implementation in distribution builds.
-const notificationObserverSource = path.join(androidDir, 'templates', 'AureliaUPINotificationListener.java');
-const notificationObserverTarget = path.join(javaDir, 'AureliaUPINotificationListener.java');
-if (includeUpiNotificationObserver) {
-  if (!fs.existsSync(notificationObserverSource)) throw new Error('UPI notification observer template is missing.');
-  fs.copyFileSync(notificationObserverSource, notificationObserverTarget);
-} else if (fs.existsSync(notificationObserverTarget)) {
-  fs.unlinkSync(notificationObserverTarget);
 }
 
 const javaPath = path.join(javaDir, 'MainActivity.java');
@@ -942,17 +926,6 @@ public class MainActivity extends BridgeActivity {
               throw new SecurityException("Invalid Aurelia UPI payment intent");
           } else if (!scheme.matches("https|tel|mailto")) throw new SecurityException("Unsupported URL scheme");
           runOnUiThread(() -> { try { Intent intent = new Intent(Intent.ACTION_VIEW, target); startActivity(intent); } catch (Exception e) { js("window.aureliaNativeActionResult && window.aureliaNativeActionResult(" + q(requestId) + ",false," + q("Could not open link") + ")"); } });
-        } else if ("openNotificationAccessSettings".equals(type)) {
-          runOnUiThread(() -> {
-            try {
-              Intent intent = new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
-              intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-              startActivity(intent);
-              js("window.aureliaNativeActionResult && window.aureliaNativeActionResult(" + q(requestId) + ",true," + q("Notification access settings opened") + ")");
-            } catch (Exception e) {
-              js("window.aureliaNativeActionResult && window.aureliaNativeActionResult(" + q(requestId) + ",false," + q("Could not open notification access settings") + ")");
-            }
-          });
         } else if ("shareText".equals(type)) {
           String title = obj.optString("title", "Share");
           String text = obj.optString("text", "");

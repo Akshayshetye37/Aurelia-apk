@@ -11,7 +11,6 @@ import {
   parseIncomingUpiNotification,
   parseBankStatementCsv,
   matchEvidenceToSessions,
-  matchEvidenceToFolios,
   createRefundRecord,
   completeRefundRecord,
   markCustomerPaid
@@ -32,7 +31,6 @@ const state = {
   loaded: false,
   loading: false,
   storageError: "",
-  observerStatus: null,
   mode: repository.isNative ? "NATIVE" : "PREVIEW",
   lastRefresh: null
 };
@@ -103,17 +101,14 @@ async function refreshData() {
   if (state.loading) return;
   state.loading = true;
   try {
-    const [sessions, evidence, payments, refunds, auditRows, nativeEvidence, observerStatus] = await Promise.all([
+    const [sessions, evidence, payments, refunds, auditRows] = await Promise.all([
       repository.listSessions(),
       repository.listEvidence(),
       repository.listPayments(),
       repository.listRefunds(),
-      repository.listAudit(),
-      repository.listNativeNotificationEvidence(),
-      repository.getUpiObserverStatus().catch(() => ({ available: false, notificationAccessEnabled: false, listenerConnected: false, lastConnectedAt: 0 }))
+      repository.listAudit()
     ]);
     state.sessions = sessions.map(row => row.data || row);
-    state.folios = (context?.getBookings?.() || []).filter(row => row?.id && String(row.guestName || "").trim() && Number.isSafeInteger(Number(row.balancePaise)) && Number(row.balancePaise) > 0);
     state.payments = payments.map(row => row.data || row);
     // A manually verified payment awaiting PMS posting keeps its VPA queue slot
     // reserved. Do not promote another request until the posting saga is complete.
@@ -135,118 +130,6 @@ async function refreshData() {
     state.evidence = evidence.map(row => row.data || row);
     state.refunds = refunds.map(row => row.data || row);
     state.audit = auditRows.map(row => row.data || row);
-    state.observerStatus = observerStatus;
-    for (const item of nativeEvidence) {
-      const normalized = {
-        id: item.evidenceId || item.id,
-        source: "ANDROID_NOTIFICATION",
-        sourcePackage: item.sourcePackage || "",
-        senderName: item.senderName || null,
-        amountPaise: Number(item.amountPaise),
-        currency: "INR",
-        utr: item.utr || null,
-        senderVpa: item.senderVpa || null,
-        receivedAt: typeof item.receivedAt === "number" ? new Date(item.receivedAt).toISOString() : (item.receivedAt || new Date().toISOString()),
-        rawText: item.rawText || "",
-        status: item.status || "UNMATCHED",
-        native: true
-      };
-      if (normalized.id) {
-        const existingEvidence = state.evidence.find(row => row.id === normalized.id);
-        if (existingEvidence) {
-          const terminal = [existingEvidence.status, existingEvidence.matchDecision]
-            .some(value => ["DUPLICATE", "CONFLICT", "REJECTED", "CONFIRMED"].includes(value));
-          // A suggested session is already an explicit assignment (automatic or operator-selected).
-          // Preserve it: payer-controlled notification names must never retarget reviewed evidence.
-          const operatorAssigned = existingEvidence.matchReason === "operator_assigned_exact_amount" ||
-            !!existingEvidence.suggestedSessionId;
-          // Revisit only previously unmatched native evidence. Never remap an assigned or reviewed payment.
-          if (!terminal && !existingEvidence.bookingId && !existingEvidence.suggestedSessionId && !operatorAssigned) {
-            const folioMatch = matchEvidenceToFolios(normalized, state.folios);
-            if (folioMatch.decision === "FOLIO_MATCHED_PENDING") {
-              const folio = folioMatch.folio;
-              const matchedEvidence = {
-                ...existingEvidence,
-                senderName: normalized.senderName || existingEvidence.senderName || null,
-                senderVpa: normalized.senderVpa || existingEvidence.senderVpa || null,
-                utr: normalized.utr || existingEvidence.utr || null,
-                bookingId: String(folio.id),
-                matchedGuestName: folio.guestName,
-                matchedRoom: folio.room || "",
-                matchedBalancePaise: Number(folio.balancePaise),
-                status: "REVIEW_REQUIRED",
-                matchDecision: "REVIEW_REQUIRED",
-                matchReason: folioMatch.reason,
-                suggestedSessionId: null
-              };
-              const pendingPayment = {
-                id: "notification_payment_" + normalized.id,
-                evidenceId: normalized.id,
-                bookingId: String(folio.id),
-                guestName: folio.guestName,
-                room: folio.room || "",
-                amountPaise: normalized.amountPaise,
-                currency: "INR",
-                rail: "AURELIA_UPI",
-                status: "PENDING_VERIFICATION",
-                transactionReference: normalized.utr || null,
-                senderVpa: normalized.senderVpa || null,
-                createdAt: normalized.receivedAt,
-                manualVerified: false
-              };
-              if (!state.payments.some(row => row.id === pendingPayment.id)) {
-                await repository.savePayment(pendingPayment, "AURELIA_UPI_NOTIFICATION_FOLIO_MATCHED");
-                state.payments.unshift(pendingPayment);
-              }
-              await repository.saveEvidence(matchedEvidence, "AURELIA_UPI_NOTIFICATION_EVIDENCE_MATCHED");
-              state.evidence = state.evidence.map(row => row.id === normalized.id ? matchedEvidence : row);
-              announceMatchedPayment({ ...normalized, matchedGuestName: folio.guestName, matchedRoom: folio.room || "" });
-            } else if (folioMatch.decision === "AMBIGUOUS" && existingEvidence.matchDecision !== "AMBIGUOUS") {
-              const ambiguousEvidence = { ...existingEvidence, matchDecision: "AMBIGUOUS", matchReason: folioMatch.reason };
-              await repository.saveEvidence(ambiguousEvidence, "AURELIA_UPI_NOTIFICATION_MATCH_AMBIGUOUS");
-              state.evidence = state.evidence.map(row => row.id === normalized.id ? ambiguousEvidence : row);
-            }
-          }
-          continue;
-        }
-        const folioMatch = matchEvidenceToFolios(normalized, state.folios);
-        const terminalEvidenceStatus = ["DUPLICATE", "CONFLICT", "REJECTED", "CONFIRMED"].includes(normalized.status);
-        normalized.matchDecision = terminalEvidenceStatus ? normalized.status :
-          (folioMatch.decision === "FOLIO_MATCHED_PENDING" ? "REVIEW_REQUIRED" : folioMatch.decision);
-        normalized.matchReason = terminalEvidenceStatus ? "native_evidence_status_" + normalized.status.toLowerCase() : folioMatch.reason;
-        normalized.suggestedSessionId = null;
-        if (!terminalEvidenceStatus && folioMatch.decision === "FOLIO_MATCHED_PENDING") {
-          const folio = folioMatch.folio;
-          normalized.bookingId = String(folio.id);
-          normalized.matchedGuestName = folio.guestName;
-          normalized.matchedRoom = folio.room || "";
-          normalized.matchedBalancePaise = Number(folio.balancePaise);
-          normalized.status = "REVIEW_REQUIRED";
-          const pendingPayment = {
-            id: "notification_payment_" + normalized.id,
-            evidenceId: normalized.id,
-            bookingId: String(folio.id),
-            guestName: folio.guestName,
-            room: folio.room || "",
-            amountPaise: normalized.amountPaise,
-            currency: "INR",
-            rail: "AURELIA_UPI",
-            status: "PENDING_VERIFICATION",
-            transactionReference: normalized.utr || null,
-            senderVpa: normalized.senderVpa || null,
-            createdAt: normalized.receivedAt,
-            manualVerified: false
-          };
-          if (!state.payments.some(row => row.id === pendingPayment.id)) {
-            await repository.savePayment(pendingPayment, "AURELIA_UPI_NOTIFICATION_FOLIO_MATCHED");
-            state.payments.unshift(pendingPayment);
-          }
-          announceMatchedPayment(normalized);
-        }
-        await repository.saveEvidence(normalized, "AURELIA_UPI_NOTIFICATION_EVIDENCE_MATCHED");
-        state.evidence.unshift(normalized);
-      }
-    }
     state.lastRefresh = new Date().toISOString();
     state.storageError = "";
   } catch (error) {
@@ -256,37 +139,6 @@ async function refreshData() {
     state.loaded = true;
     state.mode = repository.isNative ? "NATIVE" : "PREVIEW";
   }
-}
-
-
-const announcedEvidenceIds = new Set();
-function announceMatchedPayment(evidence) {
-  if (!evidence?.id || announcedEvidenceIds.has(evidence.id)) return;
-  announcedEvidenceIds.add(evidence.id);
-  const message = "Payment alert matched. " + evidence.matchedGuestName + ", room " +
-    (evidence.matchedRoom || "not specified") + ", " + formatPaise(evidence.amountPaise) +
-    (evidence.utr ? ", bank reference ending " + String(evidence.utr).slice(-4).split("").join(" ") : "") +
-    ". Verify the bank credit before posting.";
-  try {
-    const nativeAnnouncer = window.Capacitor?.Plugins?.AureliaNativeActions;
-    if (nativeAnnouncer && typeof nativeAnnouncer.announcePayment === "function") {
-      nativeAnnouncer.announcePayment({ message }).catch(() => {
-        if (window.speechSynthesis && typeof window.SpeechSynthesisUtterance === "function") {
-          const utterance = new window.SpeechSynthesisUtterance(message);
-          utterance.lang = "en-IN";
-          utterance.rate = 0.95;
-          window.speechSynthesis.speak(utterance);
-        } else notify(message);
-      });
-      return;
-    }
-    if (window.speechSynthesis && typeof window.SpeechSynthesisUtterance === "function") {
-      const utterance = new window.SpeechSynthesisUtterance(message);
-      utterance.lang = "en-IN";
-      utterance.rate = 0.95;
-      window.speechSynthesis.speak(utterance);
-    } else notify(message);
-  } catch (_) { notify(message); }
 }
 
 
@@ -325,7 +177,7 @@ function statusSummary() {
 function renderTabs() {
   const tabs = [
     ["overview", "Overview"], ["collect", "Collect"], ["activity", "Activity"],
-    ["review", "Incoming UPI Alerts"], ["refunds", "Refunds"], ["controls", "Controls"]
+    ["review", "Bank evidence review"], ["refunds", "Refunds"], ["controls", "Controls"]
   ];
   return '<nav class="au-tabs" aria-label="Aurelia UPI workspace">' + tabs.map(([key, label]) =>
     '<button type="button" role="tab" aria-selected="' + (state.view === key) +
@@ -395,7 +247,7 @@ function renderOverview() {
   return '<section class="au-hero"><div><span class="au-kicker">DIRECT COLLECTION RAIL · INR</span>' +
     '<h2>Payments, under your control.</h2><p>Collect directly to your configured UPI ID. Review incoming evidence before posting any folio payment.</p>' +
     '<div class="au-hero-actions"><button class="au-primary" type="button" data-upi-view="collect">＋ New collection</button>' +
-    '<button class="au-secondary" type="button" data-upi-view="review">Review payment alerts</button></div></div>' +
+    '<button class="au-secondary" type="button" data-upi-view="review">Review bank evidence</button></div></div>' +
     '<div class="au-hero-mark"><span>AU</span><small>AURELIA<br>UPI</small></div></section>' +
     '<div class="au-metrics">' +
     renderMetric("Collected today", formatPaise(metrics.collected), "Manually verified payments") +
@@ -409,7 +261,7 @@ function renderOverview() {
     (latest.length ? '<div class="au-list">' + latest.map(row => renderSessionRow(row, true)).join("") + '</div>' : '<div class="au-empty"><strong>No payment activity yet</strong><p>Your Aurelia UPI requests and review decisions will appear here.</p></div>') +
     '</section></div>' +
     '<div class="au-footnote"><span class="au-dot"></span> ' + (repository.isNative ? "Encrypted on-device PMS storage" : "Preview mode · payment records are not persisted") +
-    ' · No external payment gateway · Notifications are evidence only.</div>';
+    ' · No external payment gateway · Bank receipts are verified by staff.</div>';
 }
 
 function renderActiveSession(session) {
@@ -507,12 +359,12 @@ function renderReviewCard(evidence) {
 
 function renderReview() {
   const rows = [...state.evidence].sort((a, b) => dateMs(b.receivedAt) - dateMs(a.receivedAt));
-  return '<section class="au-page-heading"><div><span class="au-kicker">EVIDENCE & RECONCILIATION</span><h3>Incoming UPI Alerts</h3><p>Import a bank alert or review an Android notification. An alert never marks a folio paid by itself.</p></div></section>' +
+  return '<section class="au-page-heading"><div><span class="au-kicker">EVIDENCE & RECONCILIATION</span><h3>Incoming UPI Alerts</h3><p>Import bank evidence for explicit collection-session review.</p></div></section>' +
     '<section class="au-panel au-import"><label><span>Paste incoming UPI credit alert</span><textarea id="au-alert-text" rows="4" maxlength="4000" placeholder="Paste the notification text exactly as received. Do not paste OTPs or unrelated messages."></textarea></label>' +
     '<button class="au-primary" type="button" data-upi-action="import-evidence">Add evidence for review</button><p class="au-hint">Aurelia parses amount and UTR locally. Raw alert text is stored only in encrypted on-device storage when available.</p>' +
     '<div class="au-statement-import"><label><span>Import bank statement CSV</span><input id="au-statement-file" type="file" accept=".csv,text/csv"></label><p class="au-hint">Only dated UPI credit rows with an exact amount and UTR/RRN are imported. The original file is not retained. CSV rows remain unverified evidence and never settle a payment automatically.</p></div></section>' +
     '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">REVIEW QUEUE</span><h3>' + rows.length + ' evidence record(s)</h3></div><button class="au-link" type="button" data-upi-action="refresh">Refresh</button></div>' +
-    (rows.length ? '<div class="au-evidence-list">' + rows.map(renderReviewCard).join("") + '</div>' : '<div class="au-empty"><strong>No payment alerts yet</strong><p>Incoming credits will appear here after manual import or Android notification access is enabled.</p></div>') +
+    (rows.length ? '<div class="au-evidence-list">' + rows.map(renderReviewCard).join("") + '</div>' : '<div class="au-empty"><strong>No payment alerts yet</strong><p>Imported bank evidence appears here for operator review.</p></div>') +
     '</section>';
 }
 
@@ -523,32 +375,6 @@ function renderRefunds() {
       (row.status === "MANUAL_TRANSFER_REQUIRED" ? '<label><span>Completed bank transfer UTR / reference</span><input id="au-refund-utr-' + esc(row.id) + '" maxlength="30" placeholder="Enter refund transfer UTR"></label><label class="au-review-check"><input type="checkbox" id="au-refund-verify-' + esc(row.id) + '"><span>I completed this refund transfer and verified it in the bank account.</span></label><button class="au-secondary au-wide" type="button" data-upi-action="complete-refund" data-id="' + esc(row.id) + '">Record completed refund</button>' : '<div class="au-row-meta">' + esc(row.transferReference || "Transfer reference not available") + '</div>') +
       '</article>').join("") : '<div class="au-empty"><strong>No refund records</strong><p>Refund requests can be created from confirmed Aurelia UPI payments.</p></div>') +
     '</div></section>';
-}
-
-function renderControls() {
-  const config = settings();
-  const observer = state.observerStatus || {};
-  const observerState = !observer.available ? "Not included in this distribution build; verify UPI credits manually." :
-    observer.notificationAccessEnabled ? (observer.listenerConnected ? "Access enabled · listener connected" : "Access enabled · listener status unavailable") :
-    "Optional notification access is not enabled";
-  const observerTime = observer.lastConnectedAt ? "Last connected: " + new Date(observer.lastConnectedAt).toLocaleString() : "Optional; the workspace works without notification access.";
-  return '<section class="au-page-heading"><div><span class="au-kicker">AURELIA UPI CONFIGURATION</span><h3>Controls and device status</h3><p>One receiving VPA. No gateway accounts, provider keys or external payment adapters.</p></div></section>' +
-    '<div class="au-columns"><section class="au-panel"><span class="au-kicker">RECEIVING ACCOUNT</span><h3>' + esc(config.name || "Aurelia") + '</h3>' +
-    '<div class="au-config-preview"><span>Configured Aurelia UPI ID</span><strong>' + esc(vpa() || "Not configured") + '</strong><small>Change this in Vault → Settings → Hotel identity.</small></div>' +
-    '<button class="au-secondary au-wide" type="button" data-upi-action="copy-vpa">Copy UPI ID</button>' +
-    '<div class="au-footnote">Currency is fixed to INR. The VPA is used to create direct UPI intents and amount-specific QR codes.</div></section>' +
-    '<section class="au-panel"><span class="au-kicker">ANDROID OBSERVER</span><h3>Incoming notification evidence</h3>' +
-    '<p class="au-copy">' + esc(observerState) + '</p><p class="au-muted">' + esc(observerTime) + '</p>' +
-    (observer.available ? '<button class="au-secondary au-wide" type="button" data-upi-action="notification-settings">Enable / manage notification access</button>' :
-      '<p class="au-muted">Notification matching is unavailable in this distribution build. Manual bank verification remains supported.</p>') +
-    '<p class="au-muted">Payment announcement: Enabled · Android voice with in-app fallback.</p>' +
-    '<div class="au-warning">Observer access is optional and sensitive. Aurelia reads allowlisted bank and UPI app notifications plus bank SMS previews from known bank sender IDs; personal SMS previews are discarded and no SMS inbox permission is requested. Matched folio alerts are announced aloud. Evidence is persisted only while the encrypted PMS store is unlocked.</div>' +
-    '<div class="au-warning"><strong>AUTOMATIC SETTLEMENT: DISABLED BY DESIGN</strong><br>Notification text is not bank-authenticated proof. Alerts can be delayed, repeated, incomplete or misleading. Aurelia may identify a unique guest and prepare a review, but it will never mark a folio paid automatically from a notification or CSV. An operator must verify the credit in the receiving bank account, confirm the unique active folio and provide the bank UTR before posting. This prevents false credits; no ₹500 auto-settlement exception is enabled.</div>' +
-    '</section></div>' +
-    '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">STORAGE</span><h3>' + (repository.isNative ? "Encrypted local repository" : "Preview storage") + '</h3></div>' +
-    badge(repository.isNative ? "NATIVE" : "PREVIEW") + '</div>' +
-    '<p class="au-copy">' + (state.storageError ? esc(state.storageError) : repository.isNative ? "Sessions, payment events, refunds and audit entries use the SQLCipher-backed Aurelia PMS repository and transactional outbox." : "This browser preview uses volatile memory only. Install the Android app and unlock PMS storage before recording or confirming payments.") + '</p>' +
-    '<div class="au-footnote">A QR scan, UPI app launch, customer claim, notification, UTR text or email cannot independently settle a payment.</div></section>';
 }
 
 async function createCollection(form) {
@@ -731,158 +557,6 @@ async function importStatementFile(file) {
   rerender();
 }
 
-async function importSignal(signal = {}) {
-  const amountPaise = Number(signal.amountPaise);
-  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new Error("Legacy UPI signal has an invalid amount.");
-  const evidence = {
-    id: "legacy_" + String(signal.id || globalThis.crypto?.randomUUID?.() || Date.now()).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100),
-    source: "LEGACY_NOTIFICATION",
-    sourcePackage: String(signal.source || "AURELIA_LEGACY_SIGNAL").slice(0, 160),
-    amountPaise,
-    currency: "INR",
-    utr: String(signal.utr || "").trim().toUpperCase().slice(0, 30) || null,
-    receivedAt: Number.isFinite(Date.parse(signal.receivedAt || "")) ? new Date(signal.receivedAt).toISOString() : new Date().toISOString(),
-    rawText: String(signal.rawText || ("UPI payment received INR " + (amountPaise / 100).toFixed(2))).slice(0, 4000),
-    status: "UNMATCHED"
-  };
-  const normalizedText = evidence.rawText.toLowerCase().replace(/\s+/g, " ").trim();
-  evidence.fingerprint = [evidence.amountPaise, evidence.utr || "", normalizedText].join("|").slice(0, 4200);
-  const duplicate = state.evidence.find(row => evidence.utr && row.utr && String(row.utr).toUpperCase() === evidence.utr);
-  const sameFingerprint = state.evidence.find(row => row.fingerprint && row.fingerprint === evidence.fingerprint);
-  const match = matchEvidenceToSessions(evidence, state.sessions);
-  if (sameFingerprint || (duplicate && Number(duplicate.amountPaise) === amountPaise)) {
-    evidence.matchDecision = "DUPLICATE"; evidence.matchReason = "duplicate_evidence"; evidence.status = "DUPLICATE";
-  } else if (duplicate && Number(duplicate.amountPaise) !== amountPaise) {
-    evidence.matchDecision = "CONFLICT"; evidence.matchReason = "same_utr_different_amount"; evidence.status = "CONFLICT";
-  } else {
-    evidence.matchDecision = match.decision; evidence.matchReason = match.reason;
-    evidence.suggestedSessionId = match.suggestedSessionId || null;
-    evidence.candidateSessionIds = match.candidates.map(row => row.id);
-    evidence.status = match.decision;
-  }
-  await repository.saveEvidence(evidence, "AURELIA_UPI_LEGACY_SIGNAL_IMPORTED");
-  state.evidence.unshift(evidence);
-  if (evidence.suggestedSessionId) {
-    const session = state.sessions.find(row => row.id === evidence.suggestedSessionId);
-    if (session && [SESSION_STATUS.ACTIVE, SESSION_STATUS.PROCESSING, SESSION_STATUS.EXPIRED, SESSION_STATUS.CANCELLED].includes(session.status)) {
-      const updated = transitionSession(session, SESSION_STATUS.REVIEW_REQUIRED, { observedEvidenceId: evidence.id });
-      await repository.saveSession(updated, "AURELIA_UPI_LEGACY_SIGNAL_MATCHED");
-      state.sessions = state.sessions.map(row => row.id === updated.id ? updated : row);
-    }
-  }
-  audit("Legacy payment signal imported for review", evidence.utr || evidence.id);
-  state.view = "review";
-  context?.go?.("upi");
-  rerender();
-  return evidence;
-}
-
-
-async function undoFolioSettlement(paymentId) {
-  const payment = state.payments.find(row => row.id === paymentId);
-  if (!payment || !["APPLIED_TO_PMS", "REVERSED"].includes(payment.status) || !payment.evidenceId) {
-    throw new Error("Only a notification folio posting can be reversed.");
-  }
-  if (!repository.isNative) throw new Error("Unlock encrypted PMS storage before reversing a folio posting.");
-  if (payment.status !== "REVERSED" && !window.confirm("Undo restores the folio balance only; it does not refund or reverse the actual bank transaction.")) return;
-  await context.undoNotificationFolioPayment(String(payment.bookingId), String(payment.evidenceId));
-  payment.status = "REVERSED";
-  payment.reversedAt = payment.reversedAt || new Date().toISOString();
-  payment.reversedBy = "LOCAL_OPERATOR";
-  await repository.savePayment(payment, "AURELIA_UPI_NOTIFICATION_FOLIO_SETTLEMENT_REVERSED");
-  state.payments = state.payments.map(row => row.id === paymentId ? payment : row);
-  audit("UPI folio ledger posting reversed", payment.guestName + " · " + formatPaise(payment.amountPaise) + " · bank transaction unchanged");
-  await refreshData();
-  rerender();
-}
-
-async function confirmFolioEvidence(id) {
-  const evidence = state.evidence.find(row => row.id === id);
-  if (!evidence?.bookingId || !evidence.senderName) throw new Error("This alert has no verified sender name and unique active-folio match.");
-  if ([evidence.status, evidence.matchDecision].some(value => ["CONFIRMED", "REJECTED", "DUPLICATE", "CONFLICT"].includes(value))) {
-    throw new Error("This payment notification has already been reviewed.");
-  }
-  if (document.getElementById("au-verify-" + id)?.checked !== true) {
-    throw new Error("Confirm that you checked the credit in the receiving bank account.");
-  }
-  if (!repository.isNative) throw new Error("Unlock native encrypted PMS storage before posting a payment.");
-  const amountPaise = Number(evidence.amountPaise);
-  const utr = String(document.getElementById("au-utr-" + id)?.value || evidence.utr || "").trim().toUpperCase();
-  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new Error("The detected payment amount is invalid.");
-  if (!/^[A-Z0-9]{8,30}$/.test(utr)) throw new Error("A valid bank UTR / RRN is required to prevent duplicate settlement.");
-  if (state.payments.some(row => row.evidenceId !== id && String(row.transactionReference || "").toUpperCase() === utr)) {
-    throw new Error("This UTR is already linked to another payment, including reversed or pending records.");
-  }
-  if (state.evidence.some(row => row.id !== id && String(row.utr || "").toUpperCase() === utr &&
-      ![row.status, row.matchDecision].includes("DUPLICATE"))) {
-    throw new Error("This UTR already exists in another non-duplicate evidence record.");
-  }
-
-  const paymentId = "notification_payment_" + id;
-  const existing = state.payments.find(row => row.id === paymentId);
-  if (existing && (String(existing.bookingId) !== String(evidence.bookingId) || Number(existing.amountPaise) !== amountPaise ||
-      (existing.transactionReference && String(existing.transactionReference).toUpperCase() !== utr))) {
-    throw new Error("A prior interrupted payment attempt has different immutable details. Stop and reconcile it; do not overwrite it.");
-  }
-  if (existing?.status === "REVERSED") throw new Error("This notification payment was reversed in the PMS ledger and cannot be posted again.");
-
-  const alreadyInFolio = context?.hasNotificationFolioPayment?.(String(evidence.bookingId), id, amountPaise, utr) === true;
-  if (alreadyInFolio && !existing) throw new Error("A folio payment exists without its durable pending record. Stop for manual reconciliation.");
-  if (existing?.status === "APPLIED_TO_PMS" && !alreadyInFolio) {
-    throw new Error("The payment record says applied, but the matching PMS ledger entry is missing. Stop for manual reconciliation.");
-  }
-  let folio;
-  if (alreadyInFolio) {
-    folio = { id: evidence.bookingId, guestName: existing.guestName, room: existing.room || "" };
-  } else {
-    const activeFolios = (context?.getBookings?.() || []).filter(row => row?.id && Number.isSafeInteger(Number(row.balancePaise)) && Number(row.balancePaise) > 0);
-    const liveMatch = matchEvidenceToFolios(evidence, activeFolios);
-    if (liveMatch.decision !== "FOLIO_MATCHED_PENDING" || String(liveMatch.folio?.id) !== String(evidence.bookingId)) {
-      throw new Error("The sender does not resolve to exactly one current active folio. Refresh and allocate manually; no payment was posted.");
-    }
-    folio = liveMatch.folio;
-    if (existing && (String(existing.guestName || "") !== String(folio.guestName || "") || String(existing.room || "") !== String(folio.room || ""))) {
-      throw new Error("The active folio identity changed since this payment was prepared. Manual reconciliation is required.");
-    }
-    if (amountPaise > Number(folio.balancePaise)) throw new Error("The detected payment exceeds the current folio balance.");
-  }
-  if (existing && !["PENDING_VERIFICATION", "APPLIED_TO_PMS"].includes(existing.status)) {
-    throw new Error("This notification payment is in an unsupported state and requires manual reconciliation.");
-  }
-  const payment = {
-    ...(existing || {}), id: paymentId, evidenceId: id, bookingId: String(folio.id),
-    guestName: folio.guestName, room: folio.room || "", amountPaise,
-    currency: "INR", rail: "AURELIA_UPI",
-    status: alreadyInFolio && existing?.status === "APPLIED_TO_PMS" ? "APPLIED_TO_PMS" : "PENDING_VERIFICATION",
-    transactionReference: utr, senderVpa: evidence.senderVpa || null,
-    manualVerified: true, confirmedAt: existing?.confirmedAt || new Date().toISOString(),
-    postingStartedAt: existing?.postingStartedAt || new Date().toISOString()
-  };
-
-  // Durable saga: write the idempotency key and immutable transaction details first.
-  // If the app stops after the PMS write, the same evidence can safely resume this exact posting.
-  if (!alreadyInFolio || existing?.status !== "APPLIED_TO_PMS") {
-    await repository.savePayment(payment, "AURELIA_UPI_NOTIFICATION_FOLIO_PAYMENT_PENDING");
-  }
-  state.payments = existing ? state.payments.map(row => row.id === paymentId ? payment : row) : [payment, ...state.payments];
-  await context.applyNotificationFolioPayment(String(folio.id), amountPaise, utr, id);
-
-  payment.status = "APPLIED_TO_PMS";
-  payment.postedAt = new Date().toISOString();
-  await repository.savePayment(payment, "AURELIA_UPI_NOTIFICATION_FOLIO_PAYMENT_APPLIED");
-  state.payments = state.payments.map(row => row.id === paymentId ? payment : row);
-  evidence.status = "CONFIRMED";
-  evidence.matchDecision = "CONFIRMED";
-  evidence.reviewedAt = new Date().toISOString();
-  evidence.reviewedBy = "LOCAL_OPERATOR";
-  evidence.transactionReference = utr;
-  if (evidence.native) await repository.updateNativeNotificationEvidence(evidence.id, "CONFIRMED", "Operator-verified bank credit posted to active folio");
-  await repository.saveEvidence(evidence, "AURELIA_UPI_NOTIFICATION_FOLIO_VERIFIED");
-  audit("Incoming notification payment posted to folio", folio.guestName + " · Room " + folio.room + " · " + formatPaise(amountPaise));
-  rerender();
-}
-
-
 async function confirmEvidence(id) {
   const evidence = state.evidence.find(row => row.id === id);
   if (!evidence) throw new Error("Payment evidence was not found.");
@@ -1001,14 +675,12 @@ async function confirmEvidence(id) {
   evidence.reviewedAt = now;
   evidence.reviewedBy = "LOCAL_OPERATOR";
   evidence.transactionReference = utr || null;
-  if (evidence.native) await repository.updateNativeNotificationEvidence(evidence.id, "CONFIRMED", "Verified by local operator");
   await repository.saveEvidence(evidence, "AURELIA_UPI_EVIDENCE_REVIEWED");
   for (const sibling of state.evidence.filter(row => row.id !== evidence.id && row.suggestedSessionId === session.id &&
     !["CONFIRMED", "REJECTED", "DUPLICATE", "CONFLICT"].includes(row.status))) {
     sibling.status = "DUPLICATE";
     sibling.matchDecision = "DUPLICATE";
     sibling.matchReason = "collection_already_settled";
-    if (sibling.native) await repository.updateNativeNotificationEvidence(sibling.id, "DUPLICATE", "Aurelia UPI collection already settled");
     await repository.saveEvidence(sibling, "AURELIA_UPI_DUPLICATE_EVIDENCE_LINKED");
   }
   state.sessions = state.sessions.map(row => row.id === confirmedSession.id ? confirmedSession : row);
@@ -1097,7 +769,6 @@ async function rejectEvidence(id) {
   }
   evidence.status = "REJECTED";
   evidence.matchDecision = "REJECTED";
-  if (evidence.native) await repository.updateNativeNotificationEvidence(id, "REJECTED", "Rejected by local operator");
   await repository.saveEvidence(evidence, "AURELIA_UPI_EVIDENCE_REJECTED");
   const session = state.sessions.find(row => row.id === evidence.suggestedSessionId);
   if (session && [SESSION_STATUS.REVIEW_REQUIRED, SESSION_STATUS.PROCESSING].includes(session.status)) {
@@ -1337,15 +1008,6 @@ function onActionClick(event) {
       notify("Aurelia UPI ID copied.");
       return;
     }
-    if (action === "notification-settings") {
-      if (!state.observerStatus?.available) {
-        notify("Notification matching is not included in this distribution build. Verify the bank credit manually.");
-        return;
-      }
-      const ok = await context?.openNotificationSettings?.();
-      if (!ok) notify("Open Android Settings → Special app access → Notification access → Aurelia PMS.");
-      return;
-    }
     if (action === "collect-folio") {
       const row = (context?.getBookings?.() || []).find(item => String(item.id) === String(id));
       if (!row) throw new Error("The guest folio is no longer open.");
@@ -1375,8 +1037,6 @@ function onActionClick(event) {
     if (action === "import-evidence") { await importEvidence(); return; }
     if (action === "assign") { await assignEvidence(id); return; }
     if (action === "confirm") { await confirmEvidence(id); return; }
-    if (action === "confirm-folio") { await confirmFolioEvidence(id); return; }
-    if (action === "undo-folio-settlement") { await undoFolioSettlement(id); return; }
     if (action === "reject") { await rejectEvidence(id); return; }
     if (action === "refund") {
       const paymentId = document.getElementById("au-refund-payment")?.value;
