@@ -92,6 +92,12 @@ jobs:
             exit 1
           fi
           echo "Verified: merged distribution manifest contains no notification-listener service."
+          observer_source="android/app/src/main/java/com/aurelia/pms/AureliaUPINotificationListener.java"
+          if [[ -e "$observer_source" ]]; then
+            echo "Notification observer source unexpectedly entered the distribution APK."
+            exit 1
+          fi
+          echo "Verified: notification observer implementation is absent from distribution Java sources."
 
       - name: Assemble debug APK
         working-directory: android
