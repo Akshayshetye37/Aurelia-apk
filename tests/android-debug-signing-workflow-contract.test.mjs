@@ -41,3 +41,16 @@ test('native SQLCipher initialization failures are captured in secure diagnostic
   const source = await readFile(new URL('../android/templates/CapacitorPmsStoragePlugin.java', import.meta.url), 'utf8');
   assert.match(source, /saveStorageDiagnostic\("native-sqlite-initialize",e\)/);
 });
+
+test('all manual APK and staging-release workflows fail closed until both qualification flags are enabled', async () => {
+  const read = path => readFile(new URL(path, import.meta.url), 'utf8');
+  const workflows = await Promise.all([
+    read('../.github/workflows/android-apk.yml'),
+    read('../.github/workflows/build-apk.yml'),
+    read('../.github/workflows/gate-3-real-sms-staging.yml')
+  ]);
+  for (const workflow of workflows) {
+    assert.match(workflow, /AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true'/);
+    assert.match(workflow, /AURELIA_RELEASE_SIGNING_QUALIFIED == 'true'/);
+  }
+});
