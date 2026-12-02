@@ -108,6 +108,7 @@ function hardenGroovyReleaseBuild(gradle) {
   const release = buildTypes && findGroovyBlock(gradle, 'release', buildTypes.open + 1, buildTypes.close);
   if (!release) throw new Error('Android release buildType block was not found; refusing to ship an unhardened release configuration.');
   let body = gradle.slice(release.open + 1, release.close);
+  const propertyIndent = (body.match(/(?:^|\\n)([ \\t]+)\\S/) || [null, '        '])[1];
   const setBoolean = (source, key, value) => {
     const pattern = new RegExp('(^\\s*' + key + '\\s+)\\w+', 'm');
     if (pattern.test(source)) return source.replace(pattern, '$1' + value);
