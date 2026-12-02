@@ -1,4 +1,4 @@
-name: Aurelia Android debug APK
+name: Aurelia Android installable APK
 
 on:
   push:
@@ -10,23 +10,25 @@ on:
       - fix/aurelia-folio-housekeeping-room-export
       - fix/aurelia-historical-rate-thermal-receipts
       - feat/aurelia-mobile-folio-checkout-20261202
+      - fix/aurelia-single-release-keystore-signing-20261202
   pull_request:
     branches:
       - main
       - fix/aurelia-pms-native-operational-integrity
       - fix/play-protect-distribution-profile
       - fix/aurelia-folio-housekeeping-room-export
+      - fix/aurelia-single-release-keystore-signing-20261202
   workflow_dispatch:
 
 concurrency:
-  group: aurelia-debug-apk-${{ github.ref }}
+  group: aurelia-installable-apk-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  build-debug-apk:
+  build-installable-apk:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -44,28 +46,71 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Restore stable Aurelia debug signing key when configured
+      - name: Restore and verify canonical Aurelia release keystore
         if: github.event_name != 'pull_request' && github.ref_protected
         shell: bash
         env:
-          AURELIA_DEBUG_KEYSTORE_BASE64: ${{ secrets.AURELIA_DEBUG_KEYSTORE_BASE64 }}
+          AURELIA_RELEASE_KEYSTORE_BASE64: ${{ secrets.AURELIA_RELEASE_KEYSTORE_BASE64 }}
+          AURELIA_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEYSTORE_PASSWORD }}
+          AURELIA_RELEASE_KEY_ALIAS: ${{ secrets.AURELIA_RELEASE_KEY_ALIAS }}
+          AURELIA_RELEASE_KEY_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [[ -z "${AURELIA_DEBUG_KEYSTORE_BASE64:-}" ]]; then
-            echo "::warning::AURELIA_DEBUG_KEYSTORE_BASE64 is not configured; this artifact uses a runner-generated key and cannot update an existing installation."
-            exit 0
-          fi
-          mkdir -p "$HOME/.android"
-          printf '%s' "$AURELIA_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
-          chmod 600 "$HOME/.android/debug.keystore"
-          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias AndroidDebugKey >/dev/null
-          actual="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias AndroidDebugKey | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-          expected="cb0efed10ac4d4193105ea0cf3c43390e1837ec6c3a8e197008fca5b5b73c746"
-          if [[ "$actual" != "$expected" ]]; then
-            echo "::error::The supplied debug keystore does not match the established Aurelia debug signing identity."
+          for name in AURELIA_RELEASE_KEYSTORE_BASE64 AURELIA_RELEASE_KEYSTORE_PASSWORD AURELIA_RELEASE_KEY_ALIAS AURELIA_RELEASE_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then echo "::error::Required protected signing secret $name is missing."; exit 1; fi
+          done
+          mkdir -p "$RUNNER_TEMP/aurelia-signing"
+          export AURELIA_RELEASE_KEYSTORE_PATH="$RUNNER_TEMP/aurelia-signing/aurelia-pms-release.p12"
+          printf '%s' "$AURELIA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$AURELIA_RELEASE_KEYSTORE_PATH"
+          chmod 600 "$AURELIA_RELEASE_KEYSTORE_PATH"
+          keytool -list -keystore "$AURELIA_RELEASE_KEYSTORE_PATH" -storetype PKCS12 -storepass "$AURELIA_RELEASE_KEYSTORE_PASSWORD" -alias "$AURELIA_RELEASE_KEY_ALIAS" >/dev/null
+          cert="$(keytool -list -v -keystore "$AURELIA_RELEASE_KEYSTORE_PATH" -storetype PKCS12 -storepass "$AURELIA_RELEASE_KEYSTORE_PASSWORD" -alias "$AURELIA_RELEASE_KEY_ALIAS")"
+          sha1="$(printf '%s\n' "$cert" | awk -F': ' '/SHA1:/{print $2; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          sha256="$(printf '%s\n' "$cert" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          expected_sha1="8e334d04fbd77f312b742f00231f66a82324922a"
+          expected_sha256="562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86"
+          if [[ "$sha1" != "$expected_sha1" || "$sha256" != "$expected_sha256" ]]; then
+            echo "::error::The configured keystore is not the verified aurelia-pms-release signing identity."
             exit 1
           fi
-          echo "Stable Aurelia debug signing key restored and fingerprint verified."
+          {
+            echo "AURELIA_RELEASE_KEYSTORE_PATH=$AURELIA_RELEASE_KEYSTORE_PATH"
+            echo "AURELIA_RELEASE_SIGNING_REQUIRED=true"
+            echo "AURELIA_EXPECTED_SIGNER_SHA1=$expected_sha1"
+            echo "AURELIA_EXPECTED_SIGNER_SHA256=$expected_sha256"
+          } >> "$GITHUB_ENV"
+          echo "Verified canonical Aurelia release keystore (SHA-1/SHA-256 match)."
+
+      - name: Restore protected Firebase configuration
+        if: github.event_name != 'pull_request' && github.ref_protected
+        shell: bash
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${FIREBASE_GOOGLE_SERVICES_JSON:-}" ]]; then
+            echo "::error::FIREBASE_GOOGLE_SERVICES_JSON is required for protected Google Mode APK builds."
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON" > google-services.json
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const config = JSON.parse(fs.readFileSync('google-services.json', 'utf8'));
+          const clients = config.client || [];
+          if (!clients.some(c => c.client_info?.android_client_info?.package_name === 'com.aurelia.pms')) {
+            throw new Error('Firebase secret does not contain Android package com.aurelia.pms.');
+          }
+          if (!clients.some(c => (c.oauth_client || []).some(o => o.client_type === 3))) {
+            throw new Error('Firebase secret is missing the Web OAuth client required by Google Sign-In.');
+          }
+          const sha1s = clients.flatMap(c => c.oauth_client || [])
+            .filter(o => o.client_type === 1 && o.android_info?.package_name === 'com.aurelia.pms')
+            .map(o => (o.android_info.certificate_hash || '').replace(/:/g, '').toLowerCase());
+          if (!sha1s.includes(process.env.AURELIA_EXPECTED_SIGNER_SHA1)) {
+            throw new Error('Firebase secret does not register the canonical release certificate SHA-1.');
+          }
+          console.log('Firebase config validated for com.aurelia.pms, Web OAuth and canonical release SHA-1.');
+          NODE
 
       - name: Install Android SDK packages
         shell: bash
@@ -87,12 +132,8 @@ jobs:
         run: |
           set -euo pipefail
           template_dir="$RUNNER_TEMP/aurelia-android-templates"
-          if [[ -d android/templates ]]; then
-            mv android/templates "$template_dir"
-          fi
-          if [[ -d android ]]; then
-            rmdir android
-          fi
+          if [[ -d android/templates ]]; then mv android/templates "$template_dir"; fi
+          if [[ -d android ]]; then rmdir android; fi
           npx cap add android
           if [[ -d "$template_dir" ]]; then
             mkdir -p android/templates
@@ -101,7 +142,18 @@ jobs:
           test -f android/gradlew
           test -f android/app/build.gradle
 
-      - name: Apply Aurelia native templates
+      - name: Apply Aurelia native templates with canonical release signer
+        if: github.event_name != 'pull_request' && github.ref_protected
+        env:
+          AURELIA_RELEASE_SIGNING_REQUIRED: 'true'
+          AURELIA_RELEASE_KEYSTORE_PATH: ${{ env.AURELIA_RELEASE_KEYSTORE_PATH }}
+          AURELIA_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEYSTORE_PASSWORD }}
+          AURELIA_RELEASE_KEY_ALIAS: ${{ secrets.AURELIA_RELEASE_KEY_ALIAS }}
+          AURELIA_RELEASE_KEY_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEY_PASSWORD }}
+        run: node scripts/patch-android.js
+
+      - name: Apply Aurelia native templates without signing secrets
+        if: github.event_name == 'pull_request' || !github.ref_protected
         run: node scripts/patch-android.js
 
       - name: Sync Capacitor
@@ -121,13 +173,7 @@ jobs:
             echo "Distribution manifest unexpectedly declares notification-listener access."
             exit 1
           fi
-          echo "Verified: merged distribution manifest contains no notification-listener service."
-          observer_source="android/app/src/main/java/com/aurelia/pms/AureliaUPINotificationListener.java"
-          if [[ -e "$observer_source" ]]; then
-            echo "Notification observer source unexpectedly entered the distribution APK."
-            exit 1
-          fi
-          echo "Verified: notification observer implementation is absent from distribution Java sources."
+          test ! -e android/app/src/main/java/com/aurelia/pms/AureliaUPINotificationListener.java
 
       - name: Assemble debug APK
         working-directory: android
@@ -135,38 +181,26 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Report APK signing certificate fingerprint
+      - name: Verify APK signer before publication
         shell: bash
         run: |
           set -euo pipefail
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
-          CERT_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK" 2>&1 || true)"
+          CERT_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK")"
           printf '%s\n' "$CERT_OUTPUT"
-          SHA1="$(printf '%s\n' "$CERT_OUTPUT" | sed -nE 's/.*SHA-1 digest:[[:space:]]*//p' | head -n 1)"
-          if [[ -z "$SHA1" ]]; then
-            CERT_OUTPUT="$(keytool -printcert -jarfile "$APK" 2>&1)"
-            printf '%s\n' "$CERT_OUTPUT"
-            SHA1="$(printf '%s\n' "$CERT_OUTPUT" | sed -nE 's/.*SHA1:[[:space:]]*//p' | head -n 1)"
-          fi
-          test -n "$SHA1"
-          echo "APK signer SHA-1: $SHA1"
-          CONFIGURED_SHA1S="$(node -e 'const c=require("./google-services.json"); for (const client of (c.client || [])) for (const oauth of (client.oauth_client || [])) if (oauth.client_type === 1 && oauth.android_info?.certificate_hash) console.log(oauth.android_info.certificate_hash.replace(/:/g, "").toLowerCase())')"
-          NORMALIZED_SHA1="$(printf '%s' "$SHA1" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          SHA1="$(printf '%s\n' "$CERT_OUTPUT" | sed -nE 's/.*SHA-1 digest:[[:space:]]*//p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          SHA256="$(printf '%s\n' "$CERT_OUTPUT" | sed -nE 's/.*SHA-256 digest:[[:space:]]*//p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$SHA1" && test -n "$SHA256"
           if [[ "${GITHUB_REF_PROTECTED:-false}" == "true" && "${GITHUB_EVENT_NAME}" != "pull_request" ]]; then
-            EXPECTED_SHA1="0024e318473fcc56f3acbe83407f5c131790c109"
-            if [[ "$NORMALIZED_SHA1" != "$EXPECTED_SHA1" ]]; then
-              echo "::error::Protected build is not signed by the pinned Aurelia release/debug identity."
+            if [[ "$SHA1" != "$AURELIA_EXPECTED_SIGNER_SHA1" || "$SHA256" != "$AURELIA_EXPECTED_SIGNER_SHA256" ]]; then
+              echo "::error::APK signer does not match the canonical Aurelia release keystore."
               exit 1
             fi
-            if ! printf '%s\n' "$CONFIGURED_SHA1S" | grep -Fxq "$NORMALIZED_SHA1"; then
-              echo "::error::Pinned APK signer SHA-1 is not registered in the committed google-services.json. Refresh Firebase Android configuration before publishing."
-              exit 1
-            fi
-            echo "Verified: protected APK uses the pinned Aurelia signer registered in Firebase."
+            echo "Verified: APK uses the canonical Aurelia release certificate."
           else
-            echo "::notice::Untrusted or unprotected build uses an ephemeral runner signing key; this APK cannot update an existing signed installation and Google sign-in may be unavailable."
+            echo "::notice::Unprotected/PR APK uses the Gradle-generated debug key and is not update-compatible with release installs."
           fi
 
       - name: Upload installable debug APK
@@ -177,7 +211,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-
       - name: Upload square Play Store icon
         uses: actions/upload-artifact@v4
         with:
@@ -185,4 +218,3 @@ jobs:
           path: assets/aurelia-play-store-512.png
           if-no-files-found: error
           retention-days: 7
-
