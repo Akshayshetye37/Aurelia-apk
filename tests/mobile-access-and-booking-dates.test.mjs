@@ -63,7 +63,7 @@ test('native SQLCipher DEK unwrap failure logs exception type without logging ke
   assert.match(plugin, /PMS_DEVICE_AUTH_CRYPTO_FAILED/);
 });
 
-test('Android debug APK workflow validates the canonical signer and checked-in production Firebase identity', async () => {
+test('Android APK workflow validates the canonical release signer and checked-in production Firebase identity', async () => {
   const workflow = await read('../.github/workflows/android-debug-apk.yml');
   assert.match(workflow, /name: Restore and verify canonical Aurelia release keystore/);
   assert.match(workflow, /expected_sha1="8e334d04fbd77f312b742f00231f66a82324922a"/);
@@ -72,8 +72,8 @@ test('Android debug APK workflow validates the canonical signer and checked-in p
   assert.doesNotMatch(workflow, /FIREBASE_GOOGLE_SERVICES_JSON|Restore protected Firebase configuration/);
   assert.match(workflow, /canonical Android SHA-1 OAuth clients/);
   assert.match(workflow, /certificate_hash/);
-  assert.match(workflow, /Verified: APK uses the canonical Aurelia release certificate/);
-  assert.ok(workflow.indexOf('name: Verify APK signer before publication') < workflow.indexOf('name: Upload installable debug APK'));
+  assert.match(workflow, /Verified: release APK uses the canonical Aurelia release certificate/);
+  assert.ok(workflow.indexOf('name: Verify APK signer before publication') < workflow.indexOf('name: Upload protected installable release APK'));
 });
 test('native storage failure hides demo/default bookings and exposes only a secure retry screen', async () => {
   const html = await read('../index.html');
