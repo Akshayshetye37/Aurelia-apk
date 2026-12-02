@@ -43,7 +43,6 @@ jobs:
           java-version: '21'
 
       - name: Restore stable Aurelia debug signing key when configured
-        if: github.event_name != 'pull_request'
         shell: bash
         env:
           AURELIA_DEBUG_KEYSTORE_BASE64: ${{ secrets.AURELIA_DEBUG_KEYSTORE_BASE64 }}
