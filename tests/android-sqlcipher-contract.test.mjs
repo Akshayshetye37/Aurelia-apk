@@ -309,7 +309,7 @@ test('workspace write failures retain only allowlisted SQLCipher failure codes f
   const helper = plugin.slice(helperStart, helperEnd);
   assert.match(helper, /native_workspace_not_canonical/);
   assert.match(helper, /workspace_write_readback_mismatch/);
-  assert.doesNotMatch(helper, /append\\(current\\.getMessage|putString\\([^,]+,\\s*current\\.getMessage/);
+  assert.ok(!helper.includes("current.getMessage"));
 });
 
 test('legacy key migration cannot be bypassed by a concurrent unlock call', () => {
