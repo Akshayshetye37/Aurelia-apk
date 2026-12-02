@@ -2720,6 +2720,9 @@ module.exports = QRCode;
     if (!capacitor || typeof capacitor.isNativePlatform !== "function" || !capacitor.isNativePlatform()) {
       appAccessMode = "browser"; return appAccessMode;
     }
+    // Keep lifecycle autosaves inert until the chosen access mode and canonical storage
+    // have both been verified. The page can be backgrounded while this gate is visible.
+    accessModePending = true;
     await refreshGoogleIdentityState();
     let stored = "";
     try { stored = (window.__aureliaStorage || window.localStorage).getItem(ACCESS_MODE_STORAGE_KEY) || ""; } catch (_) {}
@@ -2745,6 +2748,7 @@ module.exports = QRCode;
   let persistenceState = "checking";
   let persistenceMessage = "Checking durable device storage…";
   let persistenceLoadBlocked = false;
+  let accessModePending = false;
   let persistentStorageGranted = null;
   let pendingWrite = Promise.resolve();
   let nativeStorageRequired = false;
@@ -3229,6 +3233,7 @@ module.exports = QRCode;
   }
 
   function saveState(forceAfterValidatedRestore = false) {
+    if (accessModePending) return Promise.resolve(false);
     if (nativeStorageRequired && !nativeStorageActive) {
       if (!persistenceMessage || persistenceMessage === NATIVE_STORAGE_BLOCKED_MESSAGE) {
         setPersistenceState("unavailable", NATIVE_STORAGE_BLOCKED_MESSAGE);
@@ -4827,6 +4832,10 @@ module.exports = QRCode;
     if (persistenceLoadBlocked || (nativeStorageRequired && !nativeStorageActive)) {
       document.body.dataset.theme = S.settings && S.settings.theme === "light" ? "light" : "dark";
       renderStorageBlocked();
+      return;
+    }
+    if (accessModePending) {
+      renderAccessGate();
       return;
     }
     // Render never blocks the UI on a write; callers that commit business mutations
@@ -7898,6 +7907,7 @@ module.exports = QRCode;
         return false;
       }
     }
+    accessModePending = false;
     return true;
   }).catch(bootError => {
     persistenceLoadBlocked = true;
