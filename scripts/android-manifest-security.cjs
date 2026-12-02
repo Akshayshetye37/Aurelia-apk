@@ -108,12 +108,12 @@ function hardenGroovyReleaseBuild(gradle) {
   const release = buildTypes && findGroovyBlock(gradle, 'release', buildTypes.open + 1, buildTypes.close);
   if (!release) throw new Error('Android release buildType block was not found; refusing to ship an unhardened release configuration.');
   let body = gradle.slice(release.open + 1, release.close);
-  const propertyIndent = (body.match(/(?:^|\\n)([ \\t]+)\\S/) || [null, '        '])[1];
+  const propertyIndent = (body.match(/(?:^|\n)([ \t]+)\S/) || [null, '        '])[1];
   const setBoolean = (source, key, value) => {
     const pattern = new RegExp('(^\\s*' + key + '\\s+)\\w+', 'm');
     if (pattern.test(source)) return source.replace(pattern, '$1' + value);
     const trailing = source.match(/[ \t\r\n]*$/)[0];
-    return source.slice(0, source.length - trailing.length) + '\n        ' + key + ' ' + value + trailing;
+    return source.slice(0, source.length - trailing.length) + '\n' + propertyIndent + key + ' ' + value + trailing;
   };
   body = setBoolean(body, 'minifyEnabled', 'true');
   body = setBoolean(body, 'shrinkResources', 'true');
@@ -122,7 +122,7 @@ function hardenGroovyReleaseBuild(gradle) {
     "getDefaultProguardFile('proguard-android-optimize.txt')");
   if (!body.includes('proguard-rules.pro')) {
     const trailing = body.match(/[ \t\r\n]*$/)[0];
-    body = body.slice(0, body.length - trailing.length) +
+    body = body.slice(0, body.length - trailing.length) + '\n' + propertyIndent + "proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'" + trailing;
       "\n        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'" + trailing;
   }
   return gradle.slice(0, release.open + 1) + body + gradle.slice(release.close);
