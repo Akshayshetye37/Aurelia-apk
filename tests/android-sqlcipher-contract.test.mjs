@@ -370,18 +370,17 @@ test('canonical release signing key is isolated from pull-request and unprotecte
 });
 
 
-test('Google Credential Manager cancellation is not reported as missing device account or Play services', () => {
+test('Google Credential Manager cancellation and missing credentials are distinguished by exception type', () => {
   const plugin = read('android/templates/AureliaGoogleIdentityPlugin.java');
-  assert.match(plugin, /TYPE_USER_CANCELED/);
-  assert.match(plugin, /Google could not complete account selection/);
-  assert.match(plugin, /TYPE_NO_CREDENTIAL/);
-  assert.match(plugin, /No eligible Google sign-in credential was returned/);
-  const cancellation = plugin.slice(plugin.indexOf('TYPE_USER_CANCELED'), plugin.indexOf('TYPE_NO_CREDENTIAL'));
-  assert.match(cancellation, /Check Google Play services and account sync/);
-  assert.doesNotMatch(cancellation, /Google sign-in was cancelled/);
+  assert.match(plugin, /GetCredentialCancellationException/);
+  assert.match(plugin, /NoCredentialException/);
+  assert.match(plugin, /error instanceof GetCredentialCancellationException/);
+  assert.match(plugin, /error instanceof NoCredentialException/);
+  assert.match(plugin, /GOOGLE_CREDENTIAL_CANCELLED/);
+  assert.match(plugin, /GOOGLE_NO_CREDENTIAL/);
+  assert.match(plugin, /installed APK signing certificate is registered in Firebase\\/Google OAuth/);
+  assert.doesNotMatch(plugin, /TYPE_USER_CANCELED|TYPE_NO_CREDENTIAL/);
 });
-
-
 test('Android launcher icon generation installs adaptive, round, monochrome and square store assets', () => {
   assert.match(patch, /mipmap-anydpi-v26/);
   assert.match(patch, /adaptiveDir, name \+ '\.xml'/);
