@@ -63,12 +63,17 @@ test('native SQLCipher DEK unwrap failure logs exception type without logging ke
   assert.match(plugin, /PMS_DEVICE_AUTH_CRYPTO_FAILED/);
 });
 
-test('Android debug APK workflow blocks protected publication when signer is not registered for Firebase Google Sign-In', async () => {
+test('Android debug APK workflow validates the canonical signer and Firebase identity before protected publication', async () => {
   const workflow = await read('../.github/workflows/android-debug-apk.yml');
-  assert.match(workflow, /Verified: protected APK uses the pinned Aurelia signer registered in Firebase/);
-  assert.match(workflow, /::error::Pinned APK signer SHA-1 is not registered in the committed google-services\.json/);
+  assert.match(workflow, /name: Restore and verify canonical Aurelia release keystore/);
+  assert.match(workflow, /expected_sha1="8e334d04fbd77f312b742f00231f66a82324922a"/);
+  assert.match(workflow, /expected_sha256="562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
+  assert.match(workflow, /name: Restore protected Firebase configuration/);
+  assert.match(workflow, /FIREBASE_GOOGLE_SERVICES_JSON/);
+  assert.match(workflow, /Firebase secret does not register the canonical release certificate SHA-1/);
   assert.match(workflow, /certificate_hash/);
-  assert.ok(workflow.indexOf('Report APK signing certificate fingerprint') < workflow.indexOf('Upload installable debug APK'));
+  assert.match(workflow, /Verified: APK uses the canonical Aurelia release certificate/);
+  assert.ok(workflow.indexOf('name: Verify APK signer before publication') < workflow.indexOf('name: Upload installable debug APK'));
 });
 test('native storage failure hides demo/default bookings and exposes only a secure retry screen', async () => {
   const html = await read('../index.html');
