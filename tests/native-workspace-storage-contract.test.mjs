@@ -86,11 +86,11 @@ test('native restore never enumerates a selected backup folder and requires a us
   const patch = await read('scripts/patch-android.js');
   const service = await read('android/templates/PmsBackupService.java');
   assert.doesNotMatch(patch, /readLatestBackupFromSelectedFolder/);
-  assert.doesNotMatch(patch, /PmsBackupService\\.hasBackup/);
-  assert.match(patch, /Intent\\.ACTION_OPEN_DOCUMENT/);
+  assert.doesNotMatch(patch, /PmsBackupService\.hasBackup/);
+  assert.match(patch, /Intent\.ACTION_OPEN_DOCUMENT/);
   assert.match(patch, /selectBackupToRestore/);
   assert.match(patch, /restoreSelectedBackup/);
-  assert.match(service, /restoreSelectedBackup\\(Context context, Uri selected/);
+  assert.match(service, /restoreSelectedBackup\(Context context, Uri selected/);
   assert.doesNotMatch(service, /findLatestBackup/);
 });
 
