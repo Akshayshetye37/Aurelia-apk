@@ -76,7 +76,7 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     });
   }
 
-  static void restoreLatestNativeBackup(String treeUri, NativeBackupCallback callback) {
+  static void restoreNativeBackup(String documentUri, NativeBackupCallback callback) {
     CapacitorPmsStoragePlugin instance = activeInstance;
     if (instance == null) { callback.onResult(false, "", "Native PMS storage is not ready."); return; }
     instance.io.execute(() -> {
@@ -85,14 +85,14 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
       boolean liveRepositoryClosed = false;
       try {
         if (!PmsUnlockManager.isUnlocked()) throw new SecurityException("Unlock Aurelia PMS with the Android screen lock before restoring a backup.");
-        if (treeUri == null || treeUri.isEmpty()) throw new IllegalArgumentException("Select the backup folder before restoring.");
+        if (documentUri == null || documentUri.isEmpty()) throw new IllegalArgumentException("Select a backup file before restoring.");
         android.content.Context context = instance.getContext();
         LocalPmsRepository current = instance.repository();
         databaseKey = PmsDatabaseKeyManager.requireUnlockedDatabaseKey(context);
         current.checkpointAndCloseForRestore();
         synchronized (instance) { instance.repository = null; liveRepositoryClosed = true; }
 
-        JSONObject result = PmsBackupService.restoreLatestBackup(context, Uri.parse(treeUri), databaseKey);
+        JSONObject result = PmsBackupService.restoreSelectedBackup(context, Uri.parse(documentUri), databaseKey);
         restoredRepository = new LocalPmsRepository(context);
         JSONObject integrity = restoredRepository.storageIntegrityCheck();
         if (!integrity.optBoolean("ok", false)) {
