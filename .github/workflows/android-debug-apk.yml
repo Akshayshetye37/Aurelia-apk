@@ -15,6 +15,7 @@ on:
     branches:
       - feat/aurelia-mobile-folio-checkout-20261202
       - main
+      - feat/aurelia-mobile-folio-checkout-20261202
       - fix/aurelia-pms-native-operational-integrity
       - fix/play-protect-distribution-profile
       - fix/aurelia-folio-housekeeping-room-export
