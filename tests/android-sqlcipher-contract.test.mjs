@@ -301,14 +301,14 @@ test('legacy SQLCipher databases migrate only through the existing biometric env
 
 test('workspace write failures retain only allowlisted SQLCipher failure codes for diagnosis', () => {
   const plugin = read('android/templates/CapacitorPmsStoragePlugin.java');
-  assert.match(plugin, /workspaceWriteFailureCode\\(Throwable error\\)/);
-  assert.match(plugin, /saveStorageDiagnostic\\("workspace-write", "code=" \\+ code\\)/);
+  assert.ok(plugin.includes("workspaceWriteFailureCode(Throwable error)"));
+  assert.ok(plugin.includes('saveStorageDiagnostic("workspace-write", "code=" + code)'));
   assert.ok(plugin.includes('call.reject("PMS workspace was not saved to SQLCipher (" + code + ").", code, e);'));
   const helperStart = plugin.indexOf('private static String workspaceWriteFailureCode');
   const helperEnd = plugin.indexOf('@PluginMethod public void saveWorkspace', helperStart);
   const helper = plugin.slice(helperStart, helperEnd);
-  assert.match(helper, /native_workspace_not_canonical/);
-  assert.match(helper, /workspace_write_readback_mismatch/);
+  assert.ok(helper.includes("native_workspace_not_canonical"));
+  assert.ok(helper.includes("workspace_write_readback_mismatch"));
   assert.ok(!helper.includes("current.getMessage"));
 });
 
