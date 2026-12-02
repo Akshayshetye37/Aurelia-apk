@@ -95,7 +95,9 @@ function configureGroovyBuildTypeSigning(gradle) {
   const buildTypes = findGroovyBlock(gradle, 'buildTypes', android.open + 1, android.close);
   if (!buildTypes) throw new Error('Android buildTypes block was not found.');
   for (const variant of ['debug', 'release']) {
-    const block = findGroovyBlock(gradle, variant, buildTypes.open + 1, buildTypes.close);
+    const currentAndroid = findGroovyBlock(gradle, 'android');
+    const currentBuildTypes = currentAndroid && findGroovyBlock(gradle, 'buildTypes', currentAndroid.open + 1, currentAndroid.close);
+    const block = currentBuildTypes && findGroovyBlock(gradle, variant, currentBuildTypes.open + 1, currentBuildTypes.close);
     if (!block) throw new Error('Android ' + variant + ' buildType block was not found.');
     gradle = insertGroovyBlockSetting(gradle, block, 'signingConfig signingConfigs.aureliaRelease');
   }
@@ -112,7 +114,9 @@ function hardenGroovyReleaseBuild(gradle) {
   let body = gradle.slice(release.open + 1, release.close);
   const setBoolean = (source, key, value) => {
     const pattern = new RegExp('(^\\s*' + key + '\\s+)\\w+', 'm');
-    return pattern.test(source) ? source.replace(pattern, '$1' + value) : source.replace(/\s*$/, '') + '\n        ' + key + ' ' + value + '\n    ';
+    if (pattern.test(source)) return source.replace(pattern, '$1' + value);
+    const trimmed = source.replace(/[ \\t\\r\\n]*$/, '');
+    return trimmed + '\\n        ' + key + ' ' + value + source.slice(trimmed.length);
   };
   body = setBoolean(body, 'minifyEnabled', 'true');
   body = setBoolean(body, 'shrinkResources', 'true');
