@@ -373,7 +373,7 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
       // with the rewrapped DEK and both SQLCipher integrity checks succeeded.
       PmsUnlockManager.commitLegacyMigration(getContext());
       JSObject r=new JSObject();r.put("success",true);r.put("engine","android-sqlcipher");r.put("contractVersion",2);r.put("keyProtection","android-keystore-auth-per-use-device-credential");r.put("integrity",integrity);r.put("authority",authority);r.put("workspaceEverCanonical",getContext().getSharedPreferences("aurelia_native_storage_v1",android.content.Context.MODE_PRIVATE).getBoolean("workspace_ever_canonical",false));call.resolve(r);
-    } catch(Exception e){call.reject("Native SQLite initialization failed",storageErrorCode(e,"PMS_SQLITE_INIT_FAILED"),e);} });
+    } catch(Exception e){saveStorageDiagnostic("native-sqlite-initialize",e);call.reject("Native SQLite initialization failed",storageErrorCode(e,"PMS_SQLITE_INIT_FAILED"),e);} });
   }
 
   @PluginMethod public void getWorkspaceState(PluginCall call) {
