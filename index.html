@@ -2638,6 +2638,20 @@ module.exports = QRCode;
   const initialUiTheme = readUiThemePreference();
   if (initialUiTheme) S.settings.theme = initialUiTheme;
   let googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", loading: true };
+  const CLOUD_BACKUP_PROMPT_KEY = "aurelia_cloud_backup_prompt_dismissed_v1";
+  let cloudBackupPromptShown = false;
+  function showCloudBackupPrompt() {
+    if (cloudBackupPromptShown || !googleIdentityState.signedIn || S.deviceBackup?.folder) return;
+    let dismissed = false;
+    try { dismissed = (window.__aureliaStorage || window.localStorage).getItem(CLOUD_BACKUP_PROMPT_KEY) === "1"; } catch (_) {}
+    if (dismissed) return;
+    cloudBackupPromptShown = true;
+    openModal("Protect Your Property Data", "Save an encrypted backup to your Google Drive. Choose a folder where Aurelia can securely store backups. You can change this later in Settings. Not Now keeps Aurelia working locally on this device.",
+      '<div class="stack"><button class="btn full" type="button" data-action="cloud-backup-allow">Allow · Choose Drive Folder</button><button class="btn full ghost" type="button" data-action="cloud-backup-later">Not Now</button></div>');
+  }
+  function dismissCloudBackupPrompt() {
+    try { (window.__aureliaStorage || window.localStorage).setItem(CLOUD_BACKUP_PROMPT_KEY, "1"); } catch (_) {}
+  }
 
   function googleIdentityPlugin() {
     return window.Capacitor?.Plugins?.AureliaGoogleIdentity || null;
@@ -4657,11 +4671,12 @@ module.exports = QRCode;
 
             <div class="card">
               <h3 style="font-size:22px;margin-bottom:8px">Backup, Restore &amp; Data Care</h3>
+              <div class="checkout-note" style="margin-bottom:12px">Cloud backup is optional. Aurelia always operates from encrypted local device storage. Choose Google Drive or another storage provider through Android's system folder picker; no provider is required.</div>
               <div class="row-wrap">
-                <span class="checkout-note">Portable browser JSON export is disabled; use the encrypted native device backup.</span>
-                <button class="btn sm ghost" type="button" data-action="backup-device">Create Device Restore Point</button>
-                <button class="btn sm ghost" type="button" data-action="backup-folder">Choose Backup Folder</button>
-                <button class="btn sm ghost" type="button" data-action="backup-recover">Restore Latest Device Backup</button>
+                <span class="checkout-note">Encrypted SQLCipher backup. Nothing is uploaded until you choose a folder and request a backup.</span>
+                <button class="btn sm ghost" type="button" data-action="backup-device">Create Encrypted Backup</button>
+                <button class="btn sm ghost" type="button" data-action="backup-folder">Choose Cloud Backup Folder</button>
+                <button class="btn sm ghost" type="button" data-action="backup-recover">Choose Backup to Restore</button>
                 <button class="btn sm ghost" type="button" data-action="health-check">Health Check</button>
                 <button class="btn sm danger" type="button" data-action="reset-demo">Reset Sample Data</button>
               </div>
@@ -6009,6 +6024,7 @@ module.exports = QRCode;
         completeAccessGate("google");
         toast("Google account connected.");
         if (!wasAccessGate) render();
+        window.setTimeout(showCloudBackupPrompt, wasAccessGate ? 1400 : 250);
       } catch (error) {
         await refreshGoogleIdentityState();
         const detail = String(error?.message || "Google identity verification failed.").slice(0, 240);
@@ -6873,6 +6889,8 @@ module.exports = QRCode;
       return;
     }
     if (act === "choose-native-backup-folder") { chooseNativeBackupFolder(); return; }
+    if (act === "cloud-backup-allow") { closeModal(); chooseNativeBackupFolder(); return; }
+    if (act === "cloud-backup-later") { dismissCloudBackupPrompt(); closeModal(); toast("Aurelia will continue using encrypted local device storage. You can configure cloud backup in Settings."); return; }
     if (act === "backup-retry") { createNativeDeviceBackup(); return; }
     if (act === "guest-whatsapp") { guestWhatsAppAction(actEl.dataset.phone, actEl.dataset.name); return; }
     if (act === "guest-save") {
@@ -7686,8 +7704,10 @@ module.exports = QRCode;
     if (!pendingBackupFolder || String(id) !== String(pendingBackupFolder)) return;
     pendingBackupFolder = null;
     S.deviceBackup = { ...(S.deviceBackup || {}), folder: !!ok, folderLabel: String(label || "") };
+    if (ok) dismissCloudBackupPrompt();
     await persistMutation();
-    toast(ok ? "Device backup folder selected." : (String(label || "Folder selection cancelled.")));
+    render();
+    toast(ok ? "Backup folder selected. Aurelia will write encrypted backups only to this folder." : (String(label || "Folder selection cancelled.")));
   };
   window.aureliaNativeDeviceBackupStatusResult = async (id, selected, backupExists, driveFull) => {
     if (pendingBackupFolder && String(id) !== String(pendingBackupFolder)) return;
