@@ -66,7 +66,7 @@ test('native SQLCipher DEK unwrap failure logs exception type without logging ke
 test('Android debug APK workflow blocks protected publication when its signer is not registered for Firebase Google Sign-In', async () => {
   const workflow = await read('../.github/workflows/android-debug-apk.yml');
   assert.match(workflow, /Verified: protected APK uses the pinned Aurelia signer registered in Firebase/);
-  assert.match(workflow, /not registered in google-services\.json/);
+  assert.match(workflow, /::error::Pinned APK signer SHA-1 is not registered in the committed google-services\.json/);
   assert.match(workflow, /certificate_hash/);\n  assert.ok(workflow.indexOf('Report APK signing certificate fingerprint') < workflow.indexOf('Upload installable debug APK'));
 });
 
