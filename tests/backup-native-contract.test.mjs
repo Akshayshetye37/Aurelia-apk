@@ -127,7 +127,8 @@ test("cloud backup is optional after Google sign-in and Not Now preserves local-
   assert.match(html, /data-action="cloud-backup-later"/);
   assert.match(html, /encrypted local device storage/);
   assert.match(html, /Choose Cloud Backup Folder/);
-  assert.match(html, /ACTION_OPEN_DOCUMENT_TREE/);
+  const patch = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
+  assert.match(patch, /Intent\\.ACTION_OPEN_DOCUMENT_TREE/);
 });
 
 test("restore requires an explicitly selected SAF document and a separate confirmation", async () => {
