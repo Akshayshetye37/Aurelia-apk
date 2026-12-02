@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { stripForbiddenPermissions, disableManifestBackup, hardenGroovyReleaseBuild } = require('./android-manifest-security.cjs');
+const { stripForbiddenPermissions, disableManifestBackup, configureGroovyBuildTypeSigning, hardenGroovyReleaseBuild } = require('./android-manifest-security.cjs');
 
 const androidDir = path.join(__dirname, '..', 'android');
 const appDir = path.join(androidDir, 'app', 'src', 'main');
@@ -156,17 +156,12 @@ if (fs.existsSync(appGradleGroovy)) {
             keyPassword System.getenv('AURELIA_RELEASE_KEY_PASSWORD')
         }
     }
-    buildTypes {
-        debug { signingConfig signingConfigs.aureliaRelease }
-        release { signingConfig signingConfigs.aureliaRelease }
-    }
 `;
     if (!gradle.includes('signingConfigs {') || !gradle.includes('aureliaRelease')) {
-      gradle = gradle.replace(/android\s*\{/, match => match + signingDsl);
+      gradle = gradle.replace(/android\\s*\\{/, match => match + signingDsl);
     }
-    if (!gradle.includes('signingConfigs {') || !gradle.includes('aureliaRelease') ||
-        !gradle.includes('debug { signingConfig signingConfigs.aureliaRelease }') ||
-        !gradle.includes('release { signingConfig signingConfigs.aureliaRelease }')) {
+    gradle = configureGroovyBuildTypeSigning(gradle);
+    if (!gradle.includes('signingConfig signingConfigs.aureliaRelease')) {
       throw new Error('Could not safely configure both Android variants with the canonical Aurelia release signer.');
     }
   }
