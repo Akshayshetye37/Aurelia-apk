@@ -141,6 +141,14 @@ jobs:
           retention-days: 7
 
 
+      - name: Upload square Play Store icon
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurelia-play-store-icon-${{ github.sha }}
+          path: assets/aurelia-play-store-512.png
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Report APK signing certificate fingerprint
         shell: bash
         run: |
