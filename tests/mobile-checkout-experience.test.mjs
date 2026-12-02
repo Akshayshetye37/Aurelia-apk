@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 const read = async path => readFile(new URL(path, import.meta.url), 'utf8');
 
-test('mobile folio checkout is a dedicated view and retains the UPI collection handoff', async () => {
+test('mobile folio checkout uses only the tracked UPI collection handoff', async () => {
   const html = await read('../index.html');
   const checkout = html.slice(html.indexOf('function renderCheckoutView()'), html.indexOf('async function recordCheckoutPayment'));
   assert.match(html, /VIEWS\.checkout = renderCheckoutView/);
@@ -19,10 +19,11 @@ test('mobile folio checkout is a dedicated view and retains the UPI collection h
   assert.ok(html.includes('.co-pay[data-method="bank"] .co-upi'));
 });
 
-test('checkout blocks UPI QR, payments and charge adjustments until the original room rate is verified', async () => {
+test('checkout blocks tracked UPI requests, payments and charge adjustments until the original room rate is verified', async () => {
   const html = await read('../index.html');
   const checkout = html.slice(html.indexOf('function renderCheckoutView()'), html.indexOf('async function recordCheckoutPayment'));
-  assert.match(checkout, /const uri = verified && due > 0 && !done/);
+  assert.doesNotMatch(checkout, /buildUpiUri|upiIntentAction/);
+  assert.match(checkout, /Create a tracked Aurelia UPI request/);
   assert.match(checkout, /Payment is blocked until the original room rate is verified/);
   assert.match(checkout, /const adjust = done \|\| !verified/);
   assert.match(html, /if \(!bookingRateIsVerified\(b\)\) \{ toast\("Verify the original historical room rate using booking evidence/);
