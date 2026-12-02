@@ -377,8 +377,8 @@ test('Google Credential Manager cancellation is not reported as missing device a
 
 test('Android launcher icon generation installs adaptive, round, monochrome and square store assets', () => {
   assert.match(patch, /mipmap-anydpi-v26/);
-  assert.match(patch, /ic_launcher\.xml/);
-  assert.match(patch, /ic_launcher_round\.xml/);
+  assert.match(patch, /adaptiveDir, name \+ '\.xml'/);
+  assert.match(patch, /ic_launcher_round/);
   assert.match(patch, /ic_launcher_monochrome/);
   assert.match(patch, /aurelia-play-store-512\.png/);
   assert.match(patch, /1A82C8/);
