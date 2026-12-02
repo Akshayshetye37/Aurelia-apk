@@ -82,14 +82,16 @@ test('authenticated DEK survives bridge recreation but is cleared by explicit lo
 });
 
 
-test('backup restore exclusion metadata fails closed when malformed', async () => {
+test('native restore never enumerates a selected backup folder and requires a user-selected file', async () => {
   const patch = await read('scripts/patch-android.js');
-  const start = patch.indexOf('private JSONObject readLatestBackupFromSelectedFolder');
-  const end = patch.indexOf('Uri tree = Uri.parse(saved);', start);
-  assert.ok(start >= 0 && end > start, 'backup restore method is present');
-  const exclusionParser = patch.slice(start, end);
-  assert.ok(exclusionParser.includes('new org.json.JSONArray(excludedJson == null ? "[]" : excludedJson);'));
-  assert.doesNotMatch(exclusionParser, /catch \\(Exception ignored\\)/);
+  const service = await read('android/templates/PmsBackupService.java');
+  assert.doesNotMatch(patch, /readLatestBackupFromSelectedFolder/);
+  assert.doesNotMatch(patch, /PmsBackupService\\.hasBackup/);
+  assert.match(patch, /Intent\\.ACTION_OPEN_DOCUMENT/);
+  assert.match(patch, /selectBackupToRestore/);
+  assert.match(patch, /restoreSelectedBackup/);
+  assert.match(service, /restoreSelectedBackup\\(Context context, Uri selected/);
+  assert.doesNotMatch(service, /findLatestBackup/);
 });
 
 
