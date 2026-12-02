@@ -82,35 +82,27 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "Verified canonical Aurelia release keystore (SHA-1/SHA-256 match)."
 
-      - name: Restore protected Firebase configuration
-        if: github.event_name != 'pull_request' && github.ref_protected
+      - name: Validate checked-in Aurelia Production Firebase configuration
         shell: bash
-        env:
-          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
         run: |
           set -euo pipefail
-          if [[ -z "${FIREBASE_GOOGLE_SERVICES_JSON:-}" ]]; then
-            echo "::error::FIREBASE_GOOGLE_SERVICES_JSON is required for protected Google Mode APK builds."
-            exit 1
-          fi
-          printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON" > google-services.json
           node - <<'NODE'
           const fs = require('node:fs');
           const config = JSON.parse(fs.readFileSync('google-services.json', 'utf8'));
+          if (config.project_info?.project_id !== 'aurelia-production-763b7') {
+            throw new Error('Firebase config must target the approved Aurelia Production project.');
+          }
           const clients = config.client || [];
-          if (!clients.some(c => c.client_info?.android_client_info?.package_name === 'com.aurelia.pms')) {
-            throw new Error('Firebase secret does not contain Android package com.aurelia.pms.');
-          }
-          if (!clients.some(c => (c.oauth_client || []).some(o => o.client_type === 3))) {
-            throw new Error('Firebase secret is missing the Web OAuth client required by Google Sign-In.');
-          }
-          const sha1s = clients.flatMap(c => c.oauth_client || [])
-            .filter(o => o.client_type === 1 && o.android_info?.package_name === 'com.aurelia.pms')
-            .map(o => (o.android_info.certificate_hash || '').replace(/:/g, '').toLowerCase());
-          if (!sha1s.includes(process.env.AURELIA_EXPECTED_SIGNER_SHA1)) {
-            throw new Error('Firebase secret does not register the canonical release certificate SHA-1.');
-          }
-          console.log('Firebase config validated for com.aurelia.pms, Web OAuth and canonical release SHA-1.');
+          const android = clients.find(c => c.client_info?.android_client_info?.package_name === 'com.aurelia.pms');
+          if (!android) throw new Error('Firebase config is missing Android package com.aurelia.pms.');
+          const oauth = android.oauth_client || [];
+          const web = oauth.find(o => o.client_type === 3);
+          const native = oauth.find(o => o.client_type === 1 &&
+            o.android_info?.package_name === 'com.aurelia.pms' &&
+            (o.android_info.certificate_hash || '').replace(/:/g, '').toLowerCase() ===
+              '8e334d04fbd77f312b742f00231f66a82324922a');
+          if (!web || !native) throw new Error('Firebase config must include Web OAuth and canonical Android SHA-1 OAuth clients.');
+          console.log('Aurelia Production Firebase config validated.');
           NODE
 
       - name: Install Android SDK packages
