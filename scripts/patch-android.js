@@ -162,7 +162,7 @@ if (fs.existsSync(appGradleGroovy)) {
     }
     gradle = configureGroovyBuildTypeSigning(gradle);
     if (!gradle.includes('signingConfig signingConfigs.aureliaRelease')) {
-      throw new Error('Could not safely configure both Android variants with the canonical Aurelia release signer.');
+      throw new Error('Could not safely configure the Android release variant with the canonical Aurelia release signer.');
     }
   }
   if (!gradle.includes('net.zetetic:sqlcipher-android:')) {
