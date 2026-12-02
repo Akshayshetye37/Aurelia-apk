@@ -77,13 +77,13 @@ test('canonical signing stays inside debug and release closures and R8 hardening
     '    release { signingConfig signingConfigs.debug }',
     '  }',
     '}'
-  ].join('\\n');
+  ].join('\n');
   const signed = configureGroovyBuildTypeSigning(gradle);
-  assert.match(signed, /debug\\s*\\{[\\s\\S]*?signingConfig signingConfigs\\.aureliaRelease/);
-  assert.match(signed, /release\\s*\\{[\\s\\S]*?signingConfig signingConfigs\\.aureliaRelease/);
+  assert.match(signed, /debug\s*\{[\s\S]*?signingConfig signingConfigs\.aureliaRelease/);
+  assert.match(signed, /release\s*\{[\s\S]*?signingConfig signingConfigs\.aureliaRelease/);
   const hardened = hardenGroovyReleaseBuild(signed);
   const releaseStart = hardened.indexOf('release {');
-  const releaseEnd = hardened.indexOf('\\n  }', releaseStart);
+  const releaseEnd = hardened.indexOf('\n    }', releaseStart);
   const releaseBlock = hardened.slice(releaseStart, releaseEnd);
   assert.ok(releaseBlock.includes('minifyEnabled true'));
   assert.ok(releaseBlock.includes('shrinkResources true'));
@@ -91,7 +91,6 @@ test('canonical signing stays inside debug and release closures and R8 hardening
   assert.ok(releaseBlock.includes('proguard-rules.pro'));
   assert.doesNotMatch(hardened.slice(hardened.indexOf('buildTypes {'), releaseStart), /minifyEnabled|shrinkResources|debuggable/);
 });
-
 test('fails closed if release build configuration cannot be found', () => {
   assert.throws(() => hardenGroovyReleaseBuild('android { }'), /release buildType block was not found/);
 });
