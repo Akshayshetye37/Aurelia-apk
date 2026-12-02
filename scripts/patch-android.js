@@ -63,16 +63,62 @@ fs.writeFileSync(path.join(resDir, 'xml', 'aurelia_file_paths.xml'),
 fs.writeFileSync(manifestPath, manifest);
 
 if (fs.existsSync(iconSvg)) {
-  const densities = { 'mdpi':48, 'hdpi':72, 'xhdpi':96, 'xxhdpi':144, 'xxxhdpi':192 };
+  const densities = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
   for (const [density, size] of Object.entries(densities)) {
     const dir = path.join(resDir, 'mipmap-' + density);
     fs.mkdirSync(dir, { recursive: true });
-    for (const name of ['ic_launcher', 'ic_launcher_round', 'ic_launcher_foreground']) {
+    for (const name of ['ic_launcher', 'ic_launcher_round']) {
       const target = path.join(dir, name + '.png');
-      execFileSync(process.execPath, ['-e', 'const sharp=require(\"sharp\"); sharp(process.argv[1]).resize(+process.argv[3],+process.argv[3]).png().toFile(process.argv[2]).then(()=>{}).catch(e=>{console.error(e);process.exit(1)})', iconSvg, target, String(size)]);
+      execFileSync(process.execPath, ['-e',
+        'const sharp=require("sharp"); sharp(process.argv[1]).resize(+process.argv[3],+process.argv[3]).png().toFile(process.argv[2]).then(()=>{}).catch(e=>{console.error(e);process.exit(1)})',
+        iconSvg, target, String(size)]);
     }
   }
-  console.log('Generated Aurelia PMS launcher icons for all Android densities.');
+
+  // Adaptive icons use a 108dp viewport; keep the complete glyph inside the
+  // central 66dp safe zone so Android launcher masks cannot clip the A or dot.
+  const drawableDir = path.join(resDir, 'drawable');
+  const adaptiveDir = path.join(resDir, 'mipmap-anydpi-v26');
+  const themedDir = path.join(resDir, 'mipmap-anydpi-v33');
+  const valuesDir = path.join(resDir, 'values');
+  for (const dir of [drawableDir, adaptiveDir, themedDir, valuesDir]) fs.mkdirSync(dir, { recursive: true });
+
+  fs.writeFileSync(path.join(drawableDir, 'aurelia_launcher_background.xml'),
+    '<?xml version="1.0" encoding="utf-8"?>' +
+    '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">' +
+    '<gradient android:type="linear" android:angle="135" android:startColor="#1A82C8" android:endColor="#1CC8C0" />' +
+    '</shape>');
+
+  const foreground = '<?xml version="1.0" encoding="utf-8"?>' +
+    '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">' +
+    '<path android:pathData="M24,78 L50,26 L76,78" android:fillColor="@android:color/transparent" android:strokeColor="#FFFFFFFF" android:strokeWidth="9" android:strokeLineCap="round" android:strokeLineJoin="round" />' +
+    '<path android:pathData="M50,65 m-5.5,0 a5.5,5.5 0,1 0,11 0 a5.5,5.5 0,1 0,-11 0" android:fillColor="#FFFFFFFF" />' +
+    '</vector>';
+  const monochrome = '<?xml version="1.0" encoding="utf-8"?>' +
+    '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">' +
+    '<path android:pathData="M24,78 L50,26 L76,78" android:fillColor="@android:color/transparent" android:strokeColor="#FF000000" android:strokeWidth="9" android:strokeLineCap="round" android:strokeLineJoin="round" />' +
+    '<path android:pathData="M50,65 m-5.5,0 a5.5,5.5 0,1 0,11 0 a5.5,5.5 0,1 0,-11 0" android:fillColor="#FF000000" />' +
+    '</vector>';
+  fs.writeFileSync(path.join(drawableDir, 'aurelia_launcher_foreground.xml'), foreground);
+  fs.writeFileSync(path.join(drawableDir, 'aurelia_launcher_monochrome.xml'), monochrome);
+
+  const adaptive = (includeMonochrome) =>
+    '<?xml version="1.0" encoding="utf-8"?>' +
+    '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">' +
+    '<background android:drawable="@drawable/aurelia_launcher_background" />' +
+    '<foreground android:drawable="@drawable/aurelia_launcher_foreground" />' +
+    (includeMonochrome ? '<monochrome android:drawable="@drawable/aurelia_launcher_monochrome" />' : '') +
+    '</adaptive-icon>';
+  for (const name of ['ic_launcher', 'ic_launcher_round']) {
+    fs.writeFileSync(path.join(adaptiveDir, name + '.xml'), adaptive(false));
+    fs.writeFileSync(path.join(themedDir, name + '.xml'), adaptive(true));
+  }
+
+  const storePng = path.join(__dirname, '..', 'assets', 'aurelia-play-store-512.png');
+  execFileSync(process.execPath, ['-e',
+    'const sharp=require("sharp"); sharp(process.argv[1]).resize(512,512).png().toFile(process.argv[2]).then(()=>{}).catch(e=>{console.error(e);process.exit(1)})',
+    iconSvg, storePng]);
+  console.log('Generated Aurelia adaptive, round, themed monochrome and 512px Play Store icons.');
 }
 
 const javaDir = path.join(appDir, 'java', 'com', 'aurelia', 'pms');
