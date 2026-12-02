@@ -46,13 +46,18 @@ test('arriving reservations can change both dates with conflict checks and prese
   assert.match(submit, /Arriving reservation dates changed/);
 });
 
-test('Google Credential Manager and Firebase failures expose safe diagnostic codes only', async () => {
+test('Google Credential Manager failures distinguish cancellation from OAuth developer errors without leaking provider messages', async () => {
   const plugin = await read('../android/templates/AureliaGoogleIdentityPlugin.java');
-  assert.match(plugin, /error\.getType\(\)/);
+  assert.match(plugin, /credentialFailureCode\(GetCredentialException error\)/);
+  assert.match(plugin, /getStatusCode/);
+  assert.match(plugin, /status == 10/);
+  assert.match(plugin, /GOOGLE_DEVELOPER_ERROR/);
+  assert.match(plugin, /GetCredentialCancellationException/);
+  assert.match(plugin, /Google sign-in was cancelled\. No account or PMS data was changed\./);
+  assert.doesNotMatch(plugin, /cancelled or could not be authorized/);
+  assert.doesNotMatch(plugin, /getMessage\(\)/);
   assert.match(plugin, /FirebaseAuthException/);
   assert.match(plugin, /getErrorCode\(\)/);
-  assert.match(plugin, /Credential Manager failed \(/);
-  assert.match(plugin, /Firebase Google account verification failed \(/);
   assert.doesNotMatch(plugin, /call\.resolve\([^\n]*idToken/);
 });
 
@@ -63,17 +68,14 @@ test('native SQLCipher DEK unwrap failure logs exception type without logging ke
   assert.match(plugin, /PMS_DEVICE_AUTH_CRYPTO_FAILED/);
 });
 
-test('Android APK workflow validates the canonical release signer and checked-in production Firebase identity', async () => {
+test('Android signing workflow validates OAuth and release-key identity without building or publishing an APK', async () => {
   const workflow = await read('../.github/workflows/android-debug-apk.yml');
-  assert.match(workflow, /name: Restore and verify canonical Aurelia release keystore/);
-  assert.match(workflow, /expected_sha1="8e334d04fbd77f312b742f00231f66a82324922a"/);
-  assert.match(workflow, /expected_sha256="562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
-  assert.match(workflow, /name: Validate checked-in Aurelia Production Firebase configuration/);
-  assert.doesNotMatch(workflow, /FIREBASE_GOOGLE_SERVICES_JSON|Restore protected Firebase configuration/);
-  assert.match(workflow, /canonical Android SHA-1 OAuth clients/);
-  assert.match(workflow, /certificate_hash/);
-  assert.match(workflow, /Verified: release APK uses the canonical Aurelia release certificate/);
-  assert.ok(workflow.indexOf('name: Verify APK signer before publication') < workflow.indexOf('name: Upload protected installable release APK'));
+  assert.match(workflow, /name: Aurelia Android signing configuration validation/);
+  assert.match(workflow, /Validate production Firebase and OAuth client configuration/);
+  assert.match(workflow, /Exactly one valid Web OAuth client/);
+  assert.match(workflow, /validate-protected-release-keystore/);
+  assert.match(workflow, /562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
+  assert.doesNotMatch(workflow, /assembleDebug|assembleRelease|upload-artifact|npx cap add android/);
 });
 test('native storage failure hides demo/default bookings and exposes only a secure retry screen', async () => {
   const html = await read('../index.html');
