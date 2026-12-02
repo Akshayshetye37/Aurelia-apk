@@ -327,22 +327,28 @@ test('native business and outbox writes require canonical workspace authority ev
 
 
 test('auth-per-use AES-GCM AAD is applied only after BiometricPrompt authenticates the CryptoObject', () => {
-  const methods = [
-    ['prepareLegacyBiometricUnlockCipher', 'finishLegacyBiometricUnlock', 'LEGACY_BIOMETRIC_AAD'],
-    ['prepareDeviceRewrapCipher', 'saveDeviceEnvelope', 'AAD'],
-    ['prepareSetupCipher', 'saveDeviceEnvelope', 'AAD'],
-    ['prepareDeviceUnlockCipher', 'finishDeviceUnlock', 'AAD']
-  ];
-  for (const [prepareName, finishName, aadName] of methods) {
-    const prepareStart = unlockManager.indexOf(prepareName + '(');
-    const finishStart = unlockManager.indexOf(finishName + '(');
-    assert.ok(prepareStart >= 0 && finishStart > prepareStart, prepareName + ' and ' + finishName + ' exist');
-    const nextMethod = unlockManager.indexOf('\n  static ', prepareStart + 10);
-    const prepareBody = unlockManager.slice(prepareStart, nextMethod < 0 ? unlockManager.length : nextMethod);
-    assert.doesNotMatch(prepareBody, /updateAAD\\(/, prepareName + ' must not invoke the auth-gated cipher before prompting');
-    const finishNext = unlockManager.indexOf('\n  static ', finishStart + 10);
-    const finishBody = unlockManager.slice(finishStart, finishNext < 0 ? unlockManager.length : finishNext);
-    assert.ok(finishBody.includes('authenticatedCipher.updateAAD(' + aadName + '.getBytes(StandardCharsets.UTF_8))'), finishName + ' applies AAD after successful prompt');
-    assert.ok(finishBody.indexOf('authenticatedCipher.updateAAD') < finishBody.indexOf('authenticatedCipher.doFinal'), finishName + ' authenticates AAD before finalization');
+  const methodBody = name => {
+    const marker = name + '(';
+    const start = unlockManager.indexOf(marker);
+    assert.ok(start >= 0, name + ' exists');
+    const next = unlockManager.indexOf('\n  static ', start + marker.length);
+    return unlockManager.slice(start, next < 0 ? unlockManager.length : next);
+  };
+  for (const name of [
+    'prepareLegacyBiometricUnlockCipher',
+    'prepareDeviceRewrapCipher',
+    'prepareSetupCipher',
+    'prepareDeviceUnlockCipher'
+  ]) {
+    assert.doesNotMatch(methodBody(name), /updateAAD\s*\(/, name + ' must not advance the auth-gated cipher before prompting');
+  }
+  for (const [name, aadName] of [
+    ['finishLegacyBiometricUnlock', 'LEGACY_BIOMETRIC_AAD'],
+    ['saveDeviceEnvelope', 'AAD'],
+    ['finishDeviceUnlock', 'AAD']
+  ]) {
+    const body = methodBody(name);
+    assert.ok(body.includes('authenticatedCipher.updateAAD(' + aadName + '.getBytes(StandardCharsets.UTF_8))'), name + ' applies AAD after successful prompt');
+    assert.ok(body.indexOf('authenticatedCipher.updateAAD') < body.indexOf('authenticatedCipher.doFinal'), name + ' applies AAD before finalization');
   }
 });
