@@ -352,3 +352,14 @@ test('auth-per-use AES-GCM AAD is applied only after BiometricPrompt authenticat
     assert.ok(body.indexOf('authenticatedCipher.updateAAD') < body.indexOf('authenticatedCipher.doFinal'), name + ' applies AAD before finalization');
   }
 });
+
+
+test('debug APK restores the stable signing key on trusted branch builds, not only protected branches', () => {
+  const workflow = read('.github/workflows/android-debug-apk.yml');
+  const start = workflow.indexOf('name: Restore stable Aurelia debug signing key when configured');
+  const end = workflow.indexOf('      - name:', start + 20);
+  assert.ok(start >= 0 && end > start);
+  const step = workflow.slice(start, end);
+  assert.match(step, /if: github\.event_name != 'pull_request'/);
+  assert.doesNotMatch(step, /github\.ref_protected/);
+});
