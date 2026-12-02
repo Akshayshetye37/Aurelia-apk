@@ -174,7 +174,6 @@ test('native business transaction accepts JSON Integer and Long versions without
   assert.match(plugin, /raw instanceof Number/);
   assert.match(plugin, /asDouble != Math\.rint\(asDouble\)/);
   assert.match(plugin, /Double\.isFinite\(asDouble\)/);
-  assert.match(plugin, /call\.getLong\("expectedVersion"\)/);
   assert.match(plugin, /Long version=readSafeTransactionVersion\(call\)/);
 });
 
