@@ -166,3 +166,25 @@ test('explicit backup restore actions are accepted by the native action bridge',
   assert.match(plugin, /selectBackupToRestore/);
   assert.match(plugin, /restoreSelectedBackup/);
 });
+
+test('native business transaction accepts JSON Integer and Long versions without weakening numeric validation', async () => {
+  const plugin = await read('android/templates/CapacitorPmsStoragePlugin.java');
+  assert.match(plugin, /readSafeTransactionVersion\(PluginCall call\)/);
+  assert.match(plugin, /Object raw = call\.getData\(\) == null \? null : call\.getData\(\)\.opt\("expectedVersion"\)/);
+  assert.match(plugin, /raw instanceof Number/);
+  assert.match(plugin, /asDouble != Math\.rint\(asDouble\)/);
+  assert.match(plugin, /Double\.isFinite\(asDouble\)/);
+  assert.match(plugin, /call\.getLong\("expectedVersion"\)/);
+  assert.match(plugin, /Long version=readSafeTransactionVersion\(call\)/);
+});
+
+test('Google sign-in distinguishes actual Credential Manager cancellation and missing credentials by exception type', async () => {
+  const plugin = await read('android/templates/AureliaGoogleIdentityPlugin.java');
+  assert.match(plugin, /GetCredentialCancellationException/);
+  assert.match(plugin, /NoCredentialException/);
+  assert.match(plugin, /error instanceof GetCredentialCancellationException/);
+  assert.match(plugin, /error instanceof NoCredentialException/);
+  assert.doesNotMatch(plugin, /android\.credentials\.GetCredentialException\.TYPE_USER_CANCELED/);
+  assert.doesNotMatch(plugin, /android\.credentials\.GetCredentialException\.TYPE_NO_CREDENTIAL/);
+  assert.match(plugin, /installed APK signing certificate is registered in Firebase\/Google OAuth/);
+});
