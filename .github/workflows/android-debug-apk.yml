@@ -146,7 +146,7 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref_protected
         env:
           AURELIA_RELEASE_SIGNING_REQUIRED: 'true'
-          AURELIA_RELEASE_KEYSTORE_PATH: ${{ env.AURELIA_RELEASE_KEYSTORE_PATH }}
+          AURELIA_RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/aurelia-signing/aurelia-pms-release.p12
           AURELIA_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEYSTORE_PASSWORD }}
           AURELIA_RELEASE_KEY_ALIAS: ${{ secrets.AURELIA_RELEASE_KEY_ALIAS }}
           AURELIA_RELEASE_KEY_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEY_PASSWORD }}
