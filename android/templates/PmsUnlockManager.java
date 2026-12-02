@@ -76,7 +76,6 @@ final class PmsUnlockManager {
         if (!(entry instanceof KeyStore.SecretKeyEntry)) throw new SecurityException("Legacy biometric key type is invalid.");
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE, ((KeyStore.SecretKeyEntry) entry).getSecretKey(), new GCMParameterSpec(TAG_BITS, iv));
-        cipher.updateAAD(LEGACY_BIOMETRIC_AAD.getBytes(StandardCharsets.UTF_8));
         return cipher;
       } finally { Arrays.fill(iv, (byte) 0); }
     } finally { Arrays.fill(packed, (byte) 0); }
@@ -92,6 +91,8 @@ final class PmsUnlockManager {
         throw new SecurityException("Legacy biometric envelope format is invalid.");
       }
       encrypted = Arrays.copyOfRange(packed, 1 + IV_BYTES, packed.length);
+      // Apply AAD only after BiometricPrompt authenticates this auth-per-use cipher.
+      authenticatedCipher.updateAAD(LEGACY_BIOMETRIC_AAD.getBytes(StandardCharsets.UTF_8));
       byte[] dek = authenticatedCipher.doFinal(encrypted);
       try {
         if (dek.length != DEK_BYTES) throw new SecurityException("Legacy SQLCipher key length is invalid.");
@@ -111,7 +112,6 @@ final class PmsUnlockManager {
     try {
       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
       cipher.init(Cipher.ENCRYPT_MODE, deviceAuthKey(true));
-      cipher.updateAAD(AAD.getBytes(StandardCharsets.UTF_8));
       return cipher;
     } catch (Exception failure) {
       wipePending();
@@ -163,7 +163,6 @@ final class PmsUnlockManager {
     try {
       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
       cipher.init(Cipher.ENCRYPT_MODE, deviceAuthKey(true));
-      cipher.updateAAD(AAD.getBytes(StandardCharsets.UTF_8));
       return cipher;
     } catch (Exception failure) {
       wipePending();
@@ -175,6 +174,8 @@ final class PmsUnlockManager {
     if (pendingDek == null || pendingDek.length != DEK_BYTES || authenticatedCipher == null) {
       throw new SecurityException("Database key setup is not pending.");
     }
+    // The CryptoObject is authenticated; only now may the cipher consume AAD.
+    authenticatedCipher.updateAAD(AAD.getBytes(StandardCharsets.UTF_8));
     byte[] encrypted = authenticatedCipher.doFinal(pendingDek);
     byte[] iv = authenticatedCipher.getIV();
     byte[] packed = null;
@@ -211,7 +212,6 @@ final class PmsUnlockManager {
       try {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE, deviceAuthKey(false), new GCMParameterSpec(TAG_BITS, iv));
-        cipher.updateAAD(AAD.getBytes(StandardCharsets.UTF_8));
         return cipher;
       } finally { Arrays.fill(iv, (byte) 0); }
     } finally { Arrays.fill(packed, (byte) 0); }
@@ -227,6 +227,8 @@ final class PmsUnlockManager {
         throw new SecurityException("Encrypted PMS database key envelope is invalid.");
       }
       encrypted = Arrays.copyOfRange(packed, 1 + IV_BYTES, packed.length);
+      // AAD is part of the authenticated operation and is applied after the prompt.
+      authenticatedCipher.updateAAD(AAD.getBytes(StandardCharsets.UTF_8));
       byte[] dek = authenticatedCipher.doFinal(encrypted);
       try {
         if (dek.length != DEK_BYTES) throw new SecurityException("PMS database key length is invalid.");
