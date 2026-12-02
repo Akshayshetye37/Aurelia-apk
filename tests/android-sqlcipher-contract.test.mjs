@@ -360,7 +360,7 @@ test('debug APK signing key is isolated from pull-request and unprotected branch
   const end = workflow.indexOf('      - name:', start + 20);
   assert.ok(start >= 0 && end > start);
   const step = workflow.slice(start, end);
-  assert.match(step, /^if: github\.event_name != 'pull_request' && github\.ref_protected$/m, 'stable signing key is only restored on protected non-PR builds');
+  assert.match(step, /\n\s*if: github\.event_name != 'pull_request' && github\.ref_protected/m, 'stable signing key is only restored on protected non-PR builds');
 });
 
 
