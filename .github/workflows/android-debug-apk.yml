@@ -66,9 +66,10 @@ jobs:
           AURELIA_RELEASE_KEYSTORE_BASE64: ${{ secrets.AURELIA_RELEASE_KEYSTORE_BASE64 }}
           AURELIA_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEYSTORE_PASSWORD }}
           AURELIA_RELEASE_KEY_ALIAS: ${{ secrets.AURELIA_RELEASE_KEY_ALIAS }}
+          AURELIA_RELEASE_KEY_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in AURELIA_RELEASE_KEYSTORE_BASE64 AURELIA_RELEASE_KEYSTORE_PASSWORD AURELIA_RELEASE_KEY_ALIAS; do
+          for name in AURELIA_RELEASE_KEYSTORE_BASE64 AURELIA_RELEASE_KEYSTORE_PASSWORD AURELIA_RELEASE_KEY_ALIAS AURELIA_RELEASE_KEY_PASSWORD; do
             if [[ -z "${!name:-}" ]]; then echo "::error::Required protected signing secret $name is missing."; exit 1; fi
           done
           keystore="$RUNNER_TEMP/aurelia-release.p12"

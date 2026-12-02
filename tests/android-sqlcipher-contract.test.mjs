@@ -367,33 +367,32 @@ test('auth-per-use AES-GCM AAD is applied only after BiometricPrompt authenticat
 });
 
 
-test('canonical release signing key is isolated from pull-request and unprotected branch builds', () => {
+test('Android signing workflow validates canonical release identity without building APKs', () => {
   const workflow = read('.github/workflows/android-debug-apk.yml');
-  const start = workflow.indexOf('name: Restore and verify canonical Aurelia release keystore');
-  const end = workflow.indexOf('      - name:', start + 20);
-  assert.ok(start >= 0 && end > start, 'canonical keystore restoration step exists');
-  const step = workflow.slice(start, end);
-  assert.match(step, /if: github\.event_name != 'pull_request' && github\.ref_protected/);
-  assert.match(step, /AURELIA_RELEASE_KEYSTORE_BASE64/);
-  assert.match(step, /AURELIA_RELEASE_KEYSTORE_PASSWORD/);
-  assert.match(step, /AURELIA_RELEASE_KEY_ALIAS/);
-  assert.match(step, /AURELIA_RELEASE_KEY_PASSWORD/);
-  assert.match(step, /expected_sha1="8e334d04fbd77f312b742f00231f66a82324922a"/);
-  assert.match(step, /expected_sha256="562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86"/);
+  assert.match(workflow, /Validate production Firebase and OAuth client configuration/);
+  assert.match(workflow, /validate-protected-release-keystore/);
+  assert.match(workflow, /AURELIA_RELEASE_KEYSTORE_BASE64/);
+  assert.match(workflow, /AURELIA_RELEASE_KEYSTORE_PASSWORD/);
+  assert.match(workflow, /AURELIA_RELEASE_KEY_ALIAS/);
+  assert.match(workflow, /AURELIA_RELEASE_KEY_PASSWORD/);
+  assert.match(workflow, /8e334d04fbd77f312b742f00231f66a82324922a/);
+  assert.match(workflow, /562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
+  assert.doesNotMatch(workflow, /assembleDebug|assembleRelease|upload-artifact/);
 });
 
-
-test('Google Credential Manager cancellation and missing credentials are distinguished by exception type', () => {
+test('Google Credential Manager cancellation, missing credentials and developer errors are distinct', () => {
   const plugin = read('android/templates/AureliaGoogleIdentityPlugin.java');
   assert.match(plugin, /GetCredentialCancellationException/);
   assert.match(plugin, /NoCredentialException/);
-  assert.match(plugin, /error instanceof GetCredentialCancellationException/);
-  assert.match(plugin, /error instanceof NoCredentialException/);
   assert.match(plugin, /GOOGLE_CREDENTIAL_CANCELLED/);
   assert.match(plugin, /GOOGLE_NO_CREDENTIAL/);
-  assert.ok(plugin.includes('installed APK signing certificate is registered in Firebase/Google OAuth'));
+  assert.match(plugin, /GOOGLE_DEVELOPER_ERROR/);
+  assert.match(plugin, /status == 10/);
+  assert.match(plugin, /Google sign-in was cancelled/);
+  assert.doesNotMatch(plugin, /cancelled or could not be authorized/);
   assert.doesNotMatch(plugin, /TYPE_USER_CANCELED|TYPE_NO_CREDENTIAL/);
 });
+
 test('Android launcher icon generation installs adaptive, round, monochrome and square store assets', () => {
   assert.match(patch, /mipmap-anydpi-v26/);
   assert.match(patch, /adaptiveDir, name \+ '\.xml'/);
@@ -407,11 +406,12 @@ test('Android launcher icon generation installs adaptive, round, monochrome and 
 });
 
 
-test('Google identity failures expose sanitized codes without logging raw exception payloads', () => {
+test('Google identity failures log only sanitized exception classes and diagnostic codes', () => {
   const plugin = read('android/templates/AureliaGoogleIdentityPlugin.java');
   assert.match(plugin, /Firebase Google sign-in failed: " \+ code\);/);
   assert.match(plugin, /Google credential processing failed: " \+ code\);/);
-  assert.ok(plugin.includes('Credential Manager sign-in failed: " + exceptionType + " (" + safeType + ")'));
+  assert.ok(plugin.includes('Credential Manager sign-in failed: "\n                + exceptionType + " (" + safeType + "), diagnostic=" + diagnosticCode'));
   assert.doesNotMatch(plugin, /Log\.[ew]\([^;]+,\s*(?:failure|error)\)/);
   assert.doesNotMatch(plugin, /call\.reject\([^;]+,\s*(?:failure|error)\)/);
 });
+

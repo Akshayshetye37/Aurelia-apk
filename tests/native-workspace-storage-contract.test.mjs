@@ -187,13 +187,17 @@ test('native transaction version parser rejects strings, fractional values and u
   assert.match(parser, /return \(double\) value == asDouble \? Long\.valueOf\(value\) : null/);
 });
 
-test('Google sign-in distinguishes actual Credential Manager cancellation and missing credentials by exception type', async () => {
+test('Google sign-in distinguishes cancellation from developer OAuth configuration failures', async () => {
   const plugin = await read('android/templates/AureliaGoogleIdentityPlugin.java');
   assert.match(plugin, /GetCredentialCancellationException/);
   assert.match(plugin, /NoCredentialException/);
   assert.match(plugin, /error instanceof GetCredentialCancellationException/);
   assert.match(plugin, /error instanceof NoCredentialException/);
+  assert.match(plugin, /GOOGLE_DEVELOPER_ERROR/);
+  assert.match(plugin, /status == 10/);
+  assert.match(plugin, /Google sign-in was cancelled\. No account or PMS data was changed\./);
+  assert.doesNotMatch(plugin, /cancelled or could not be authorized/);
   assert.doesNotMatch(plugin, /android\.credentials\.GetCredentialException\.TYPE_USER_CANCELED/);
   assert.doesNotMatch(plugin, /android\.credentials\.GetCredentialException\.TYPE_NO_CREDENTIAL/);
-  assert.match(plugin, /installed APK signing certificate is registered in Firebase\/Google OAuth/);
 });
+
