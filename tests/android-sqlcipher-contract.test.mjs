@@ -378,7 +378,7 @@ test('Google Credential Manager cancellation and missing credentials are disting
   assert.match(plugin, /error instanceof NoCredentialException/);
   assert.match(plugin, /GOOGLE_CREDENTIAL_CANCELLED/);
   assert.match(plugin, /GOOGLE_NO_CREDENTIAL/);
-  assert.match(plugin, /installed APK signing certificate is registered in Firebase\\/Google OAuth/);
+  assert.ok(plugin.includes('installed APK signing certificate is registered in Firebase/Google OAuth'));
   assert.doesNotMatch(plugin, /TYPE_USER_CANCELED|TYPE_NO_CREDENTIAL/);
 });
 test('Android launcher icon generation installs adaptive, round, monochrome and square store assets', () => {
