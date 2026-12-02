@@ -123,7 +123,6 @@ function hardenGroovyReleaseBuild(gradle) {
   if (!body.includes('proguard-rules.pro')) {
     const trailing = body.match(/[ \t\r\n]*$/)[0];
     body = body.slice(0, body.length - trailing.length) + '\n' + propertyIndent + "proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'" + trailing;
-      "\n        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'" + trailing;
   }
   return gradle.slice(0, release.open + 1) + body + gradle.slice(release.close);
 }
