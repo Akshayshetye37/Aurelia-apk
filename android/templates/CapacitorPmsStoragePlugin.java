@@ -76,7 +76,7 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     });
   }
 
-  static void restoreLatestNativeBackup(String treeUri, NativeBackupCallback callback) {
+  static void restoreNativeBackup(String documentUri, NativeBackupCallback callback) {
     CapacitorPmsStoragePlugin instance = activeInstance;
     if (instance == null) { callback.onResult(false, "", "Native PMS storage is not ready."); return; }
     instance.io.execute(() -> {
@@ -85,14 +85,14 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
       boolean liveRepositoryClosed = false;
       try {
         if (!PmsUnlockManager.isUnlocked()) throw new SecurityException("Unlock Aurelia PMS with the Android screen lock before restoring a backup.");
-        if (treeUri == null || treeUri.isEmpty()) throw new IllegalArgumentException("Select the backup folder before restoring.");
+        if (documentUri == null || documentUri.isEmpty()) throw new IllegalArgumentException("Select a backup file before restoring.");
         android.content.Context context = instance.getContext();
         LocalPmsRepository current = instance.repository();
         databaseKey = PmsDatabaseKeyManager.requireUnlockedDatabaseKey(context);
         current.checkpointAndCloseForRestore();
         synchronized (instance) { instance.repository = null; liveRepositoryClosed = true; }
 
-        JSONObject result = PmsBackupService.restoreLatestBackup(context, Uri.parse(treeUri), databaseKey);
+        JSONObject result = PmsBackupService.restoreSelectedBackup(context, Uri.parse(documentUri), databaseKey);
         restoredRepository = new LocalPmsRepository(context);
         JSONObject integrity = restoredRepository.storageIntegrityCheck();
         if (!integrity.optBoolean("ok", false)) {
@@ -195,14 +195,9 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
       Throwable current = failure;
       int depth = 0;
       while (current != null && depth < 8) {
-        report.append("cause[").append(depth).append("]=").append(current.getClass().getName());
-        String message = current.getMessage();
-        if (message != null && !message.isEmpty()) {
-          String safe = message.replace((char)10, ' ').replace((char)13, ' ').replace((char)9, ' ');
-          if (safe.length() > 240) safe = safe.substring(0, 240);
-          report.append(": ").append(safe);
-        }
-        report.append((char)10);
+        // Exception messages may contain SQL, identifiers, or serialized business values.
+        // Persist exception types only; never copy raw exception text into diagnostics.
+        report.append("cause[").append(depth).append("]=").append(current.getClass().getName()).append((char)10);
         current = current.getCause();
         depth++;
       }
@@ -211,6 +206,32 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     } catch (Exception ignored) {
       android.util.Log.w("AureliaPmsStorage", "Could not persist secure storage diagnostic summary.");
     }
+  }
+
+  private void saveStorageDiagnostic(String stage, String safeDetail) {
+    if (safeDetail == null || !safeDetail.matches("[A-Za-z0-9_.=; -]{1,240}")) return;
+    try {
+      getContext().getSharedPreferences("aurelia_storage_diagnostics_v1", android.content.Context.MODE_PRIVATE)
+          .edit().putString("last_report", "stage=" + stage + (char)10 + safeDetail + (char)10).commit();
+    } catch (Exception ignored) {
+      android.util.Log.w("AureliaPmsStorage", "Could not persist secure storage diagnostic summary.");
+    }
+  }
+
+  private static String transactionPacketSummary(PluginCall call, Long expectedVersion, JSObject data, JSObject event) {
+    JSONObject packet = call.getData();
+    Object rawVersion = packet == null ? null : packet.opt("expectedVersion");
+    Object rawEvent = packet == null ? null : packet.opt("event");
+    String versionType = rawVersion == null ? "missing" : rawVersion.getClass().getSimpleName();
+    boolean eventIdPresent = rawEvent instanceof JSONObject && !((JSONObject) rawEvent).optString("eventId", "").isEmpty();
+    return "entityTypePresent=" + !empty(call.getString("entityType")) +
+        ";entityIdPresent=" + !empty(call.getString("entityId")) +
+        ";expectedVersionPresent=" + (expectedVersion != null) +
+        ";expectedVersionType=" + versionType +
+        ";expectedVersionValid=" + (expectedVersion != null && expectedVersion >= 0L && expectedVersion < 9007199254740991L) +
+        ";dataPresent=" + (data != null) +
+        ";eventPresent=" + (event != null) +
+        ";eventIdPresent=" + eventIdPresent;
   }
 
   @PluginMethod public void getLastStorageDiagnostic(PluginCall call) {
@@ -373,7 +394,7 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
       // with the rewrapped DEK and both SQLCipher integrity checks succeeded.
       PmsUnlockManager.commitLegacyMigration(getContext());
       JSObject r=new JSObject();r.put("success",true);r.put("engine","android-sqlcipher");r.put("contractVersion",2);r.put("keyProtection","android-keystore-auth-per-use-device-credential");r.put("integrity",integrity);r.put("authority",authority);r.put("workspaceEverCanonical",getContext().getSharedPreferences("aurelia_native_storage_v1",android.content.Context.MODE_PRIVATE).getBoolean("workspace_ever_canonical",false));call.resolve(r);
-    } catch(Exception e){call.reject("Native SQLite initialization failed",storageErrorCode(e,"PMS_SQLITE_INIT_FAILED"),e);} });
+    } catch(Exception e){saveStorageDiagnostic("native-sqlite-initialize",e);call.reject("Native SQLite initialization failed",storageErrorCode(e,"PMS_SQLITE_INIT_FAILED"),e);} });
   }
 
   @PluginMethod public void getWorkspaceState(PluginCall call) {
@@ -405,6 +426,25 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     });
   }
 
+
+  private static String workspaceWriteFailureCode(Throwable error) {
+    String storageCode = storageErrorCode(error, "PMS_WORKSPACE_WRITE_FAILED");
+    if (!"PMS_WORKSPACE_WRITE_FAILED".equals(storageCode)) return storageCode;
+    for (Throwable current = error; current != null; current = current.getCause()) {
+      String message = current.getMessage();
+      if ("ENTITY_VERSION_CONFLICT".equals(message) ||
+          "native_workspace_not_canonical".equals(message) ||
+          "workspace_write_readback_mismatch".equals(message) ||
+          "workspace_snapshot_schema_invalid".equals(message) ||
+          "workspace_integrity_metadata_missing".equals(message) ||
+          "workspace_integrity_metadata_mismatch".equals(message) ||
+          "workspace_migration_verification_required".equals(message)) {
+        return message;
+      }
+    }
+    return "PMS_WORKSPACE_WRITE_FAILED";
+  }
+
   @PluginMethod public void saveWorkspace(PluginCall call) {
     String raw = call.getString("raw");
     Long expected = call.getLong("expectedVersion");
@@ -416,9 +456,10 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
         JSONObject result = repository().saveWorkspace(raw, expected.longValue());
         call.resolve(new JSObject(result.toString()));
       } catch (Exception e) {
-        String code = e.getMessage() != null && e.getMessage().contains("ENTITY_VERSION_CONFLICT")
-            ? "ENTITY_VERSION_CONFLICT" : storageErrorCode(e, "PMS_WORKSPACE_WRITE_FAILED");
-        call.reject("PMS workspace was not saved to SQLCipher.", code, e);
+        String code = workspaceWriteFailureCode(e);
+        // Persist only an allowlisted reason; never raw SQLite text, SQL, IDs or PMS data.
+        saveStorageDiagnostic("workspace-write", "code=" + code);
+        call.reject("PMS workspace was not saved to SQLCipher (" + code + ").", code, e);
       }
     });
   }
@@ -432,17 +473,30 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     String type=call.getString("entityType");if(empty(type)){call.reject("entityType is required","PMS_INVALID_IDENTITY");return;}
     io.execute(() -> {try{JSObject r=new JSObject();r.put("entities",repository().listEntities(type));call.resolve(r);}catch(Exception e){call.reject("Native SQLite list failed",storageErrorCode(e,"PMS_SQLITE_LIST_FAILED"),e);}});
   }
+  private static Long readSafeTransactionVersion(PluginCall call) {
+    Object raw = call.getData() == null ? null : call.getData().opt("expectedVersion");
+    if (!(raw instanceof Number)) return null;
+    Number number = (Number) raw;
+    double asDouble = number.doubleValue();
+    if (!Double.isFinite(asDouble) || asDouble < 0d || asDouble >= 9007199254740991d || asDouble != Math.rint(asDouble)) return null;
+    long value = number.longValue();
+    return (double) value == asDouble ? Long.valueOf(value) : null;
+  }
+
   @PluginMethod public void transactBusinessChange(PluginCall call) {
-    String type=call.getString("entityType"),id=call.getString("entityId");Long version=call.getLong("expectedVersion");JSObject data=call.getObject("data"),event=call.getObject("event");
-    if(empty(type)||empty(id)||version==null||version<0L||version>=9007199254740991L||data==null||event==null){call.reject("Invalid native PMS transaction packet","PMS_INVALID_TRANSACTION");return;}
+    String type=call.getString("entityType"),id=call.getString("entityId");Long version=readSafeTransactionVersion(call);JSObject data=call.getObject("data"),event=call.getObject("event");
+    if(empty(type)||empty(id)||version==null||data==null||event==null){
+      saveStorageDiagnostic("business-transaction-validation", transactionPacketSummary(call, version, data, event));
+      call.reject("Invalid native PMS transaction packet","PMS_INVALID_TRANSACTION");return;
+    }
     io.execute(() -> {try{JSONObject committed=repository().transactBusinessChange(type,id,version.longValue(),new JSONObject(data.toString()),new JSONObject(event.toString()));call.resolve(new JSObject(committed.toString()));}
-      catch(Exception e){String code=e.getMessage()!=null&&e.getMessage().contains("ENTITY_VERSION_CONFLICT")?"ENTITY_VERSION_CONFLICT":storageErrorCode(e,"PMS_SQLITE_TRANSACTION_FAILED");call.reject("Native PMS transaction rejected",code,e);}});
+      catch(Exception e){saveStorageDiagnostic("business-transaction", e);String code=e.getMessage()!=null&&e.getMessage().contains("ENTITY_VERSION_CONFLICT")?"ENTITY_VERSION_CONFLICT":storageErrorCode(e,"PMS_SQLITE_TRANSACTION_FAILED");call.reject("Native PMS transaction rejected",code,e);}});
   }
   @PluginMethod public void transactBusinessBatch(PluginCall call) {
     JSONArray changes=call.getArray("changes");
-    if(changes==null||changes.length()<2||changes.length()>20){call.reject("Invalid multi-entity PMS transaction packet","PMS_INVALID_BUSINESS_BATCH");return;}
+    if(changes==null||changes.length()<2||changes.length()>20){saveStorageDiagnostic("business-batch-validation", "changesPresent="+(changes!=null)+";changeCount="+(changes==null?0:changes.length()));call.reject("Invalid multi-entity PMS transaction packet","PMS_INVALID_BUSINESS_BATCH");return;}
     io.execute(() -> {try{JSObject r=new JSObject();r.put("entities",repository().transactBusinessBatch(changes));call.resolve(r);}
-      catch(Exception e){String code=e.getMessage()!=null&&e.getMessage().contains("ENTITY_VERSION_CONFLICT")?"ENTITY_VERSION_CONFLICT":storageErrorCode(e,"PMS_SQLITE_BATCH_FAILED");call.reject("Native multi-entity PMS transaction rejected",code,e);}});
+      catch(Exception e){saveStorageDiagnostic("business-batch", e);String code=e.getMessage()!=null&&e.getMessage().contains("ENTITY_VERSION_CONFLICT")?"ENTITY_VERSION_CONFLICT":storageErrorCode(e,"PMS_SQLITE_BATCH_FAILED");call.reject("Native multi-entity PMS transaction rejected",code,e);}});
   }
   @PluginMethod public void migrateLegacySnapshot(PluginCall call) {
     String id=call.getString("migrationId"),source=call.getString("sourceKey"),sourceTimestamp=call.getString("sourceTimestamp"),raw=call.getString("raw");

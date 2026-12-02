@@ -99,7 +99,9 @@ test("backup key recovery client requires HTTPS and requests a fresh Firebase to
 test("PMS backup UI uses native SQLCipher backup and restore instead of server-wrapped JSON", async () => {
   const html = await (await import("node:fs/promises")).readFile(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /type: "backupDeviceNow"/);
-  assert.match(html, /type: "recoverLatestBackup"/);
+  assert.match(html, /type: "selectBackupToRestore"/);
+  assert.match(html, /type: "restoreSelectedBackup"/);
+  assert.match(html, /Confirm Backup Restore/);
   assert.match(html, /window\.aureliaNativeEncryptedRestoreResult/);
   assert.match(html, /Portable browser JSON export is disabled/);
   assert.match(html, /data-action="backup-device"/);

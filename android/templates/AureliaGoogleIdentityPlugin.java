@@ -14,6 +14,8 @@ import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.ClearCredentialException;
 import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import androidx.credentials.exceptions.NoCredentialException;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -47,6 +49,30 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
       result.put("displayName", user.getDisplayName() == null ? "" : user.getDisplayName());
     }
     return result;
+  }
+
+  /** Returns only a bounded diagnostic code; never expose provider messages or credential data. */
+  private static String credentialFailureCode(GetCredentialException error) {
+    Throwable current = error;
+    for (int depth = 0; current != null && depth < 6; depth++) {
+      if ("com.google.android.gms.common.api.ApiException".equals(current.getClass().getName())) {
+        try {
+          Object rawStatus = current.getClass().getMethod("getStatusCode").invoke(current);
+          if (rawStatus instanceof Number) {
+            int status = ((Number) rawStatus).intValue();
+            if (status == 10) return "GOOGLE_DEVELOPER_ERROR";
+            if (status == 16) return "GOOGLE_API_CANCELLED";
+            return "GOOGLE_API_STATUS_" + status;
+          }
+        } catch (ReflectiveOperationException ignored) {
+          return "GOOGLE_API_STATUS_UNAVAILABLE";
+        }
+      }
+      Throwable next = current.getCause();
+      if (next == current) break;
+      current = next;
+    }
+    return error == null ? "GOOGLE_CREDENTIAL_UNKNOWN" : error.getClass().getSimpleName();
   }
 
   @PluginMethod
@@ -151,16 +177,26 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
           public void onError(GetCredentialException error) {
             String type = error == null ? "CREDENTIAL_UNKNOWN" : String.valueOf(error.getType());
             String safeType = type.matches("[A-Za-z0-9_.-]{1,100}") ? type : "CREDENTIAL_PROVIDER_FAILED";
-            android.util.Log.w("AureliaGoogleIdentity", "Credential Manager sign-in failed: " + safeType);
-            if ("android.credentials.GetCredentialException.TYPE_USER_CANCELED".equals(safeType)) {
-              call.reject("Google sign-in was cancelled. No account or PMS data was changed. Tap Continue with Google to try again, or choose Local Mode.", safeType);
+            String exceptionType = error == null ? "UnknownCredentialException" : error.getClass().getSimpleName();
+            String diagnosticCode = credentialFailureCode(error);
+            android.util.Log.w("AureliaGoogleIdentity", "Credential Manager sign-in failed: "
+                + exceptionType + " (" + safeType + "), diagnostic=" + diagnosticCode);
+
+            // Status 10 is a developer configuration error, not user cancellation.
+            // Never log exception messages, tokens, account identifiers, or credentials.
+            if ("GOOGLE_DEVELOPER_ERROR".equals(diagnosticCode)) {
+              call.reject("Google sign-in configuration error (GOOGLE_DEVELOPER_ERROR). Verify the installed APK signing certificate, Android package name and Web OAuth client.", "GOOGLE_DEVELOPER_ERROR");
               return;
             }
-            if ("android.credentials.GetCredentialException.TYPE_NO_CREDENTIAL".equals(safeType)) {
-              call.reject("No eligible Google sign-in credential was returned. Add or select a Google account on this device, then try again.", safeType);
+            if (error instanceof GetCredentialCancellationException) {
+              call.reject("Google sign-in was cancelled. No account or PMS data was changed.", "GOOGLE_CREDENTIAL_CANCELLED");
               return;
             }
-            call.reject("Google Credential Manager failed (" + safeType + "). Check Google Play services and try again.", safeType);
+            if (error instanceof NoCredentialException) {
+              call.reject("No eligible Google sign-in credential was returned. Add or re-authenticate a Google account on this device, then try again.", "GOOGLE_NO_CREDENTIAL");
+              return;
+            }
+            call.reject("Google Credential Manager failed (" + exceptionType + ", " + safeType + ", " + diagnosticCode + "). Check Google Play services and the app's OAuth configuration.", "GOOGLE_CREDENTIAL_MANAGER_FAILED");
           }
         });
   }

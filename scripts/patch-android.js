@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { stripForbiddenPermissions, disableManifestBackup, hardenGroovyReleaseBuild } = require('./android-manifest-security.cjs');
+const { stripForbiddenPermissions, disableManifestBackup, configureGroovyBuildTypeSigning, hardenGroovyReleaseBuild } = require('./android-manifest-security.cjs');
 
 const androidDir = path.join(__dirname, '..', 'android');
 const appDir = path.join(androidDir, 'app', 'src', 'main');
@@ -9,9 +9,18 @@ const googleServicesSource = path.join(__dirname, '..', 'google-services.json');
 const googleServicesTarget = path.join(appModuleDir, 'google-services.json');
 if (!fs.existsSync(googleServicesSource)) throw new Error('Firebase Google services configuration is required for Google Mode.');
 const googleServices = JSON.parse(fs.readFileSync(googleServicesSource, 'utf8'));
-if (googleServices?.client?.[0]?.client_info?.android_client_info?.package_name !== 'com.aurelia.pms' ||
-    !googleServices?.client?.[0]?.oauth_client?.some(client => client.client_type === 3)) {
-  throw new Error('Firebase configuration must include the com.aurelia.pms Android app and a Web OAuth client.');
+const firebaseAndroidApp = googleServices?.client?.find(client =>
+  client.client_info?.android_client_info?.package_name === 'com.aurelia.pms');
+const firebaseOauthClients = firebaseAndroidApp?.oauth_client || [];
+const hasWebOauth = firebaseOauthClients.some(client => client.client_type === 3);
+const hasCanonicalAndroidOauth = firebaseOauthClients.some(client =>
+  client.client_type === 1 &&
+  client.android_info?.package_name === 'com.aurelia.pms' &&
+  String(client.android_info?.certificate_hash || '').replace(/:/g, '').toLowerCase() ===
+    '8e334d04fbd77f312b742f00231f66a82324922a');
+if (googleServices?.project_info?.project_id !== 'aurelia-production-763b7' ||
+    !firebaseAndroidApp || !hasWebOauth || !hasCanonicalAndroidOauth) {
+  throw new Error('Firebase configuration must target Aurelia Production and include com.aurelia.pms Web OAuth plus the canonical Android signing certificate.');
 }
 fs.copyFileSync(googleServicesSource, googleServicesTarget);
 const manifestPath = path.join(appDir, 'AndroidManifest.xml');
@@ -128,6 +137,34 @@ const appGradleGroovy = path.join(appModuleDir, 'build.gradle');
 const appGradleKts = path.join(appModuleDir, 'build.gradle.kts');
 if (fs.existsSync(appGradleGroovy)) {
   let gradle = fs.readFileSync(appGradleGroovy, 'utf8');
+  const releaseSigningRequired = process.env.AURELIA_RELEASE_SIGNING_REQUIRED === 'true';
+  if (releaseSigningRequired) {
+    const requiredSigningEnv = ['AURELIA_RELEASE_KEYSTORE_PATH', 'AURELIA_RELEASE_KEYSTORE_PASSWORD', 'AURELIA_RELEASE_KEY_ALIAS', 'AURELIA_RELEASE_KEY_PASSWORD'];
+    for (const name of requiredSigningEnv) {
+      if (!process.env[name]) throw new Error(`Protected APK signing requires ${name}.`);
+    }
+    if (!fs.existsSync(process.env.AURELIA_RELEASE_KEYSTORE_PATH)) {
+      throw new Error('Configured Aurelia release keystore file is missing.');
+    }
+    const signingDsl = `
+    signingConfigs {
+        aureliaRelease {
+            storeFile file(System.getenv('AURELIA_RELEASE_KEYSTORE_PATH'))
+            storeType 'PKCS12'
+            storePassword System.getenv('AURELIA_RELEASE_KEYSTORE_PASSWORD')
+            keyAlias System.getenv('AURELIA_RELEASE_KEY_ALIAS')
+            keyPassword System.getenv('AURELIA_RELEASE_KEY_PASSWORD')
+        }
+    }
+`;
+    if (!gradle.includes('signingConfigs {') || !gradle.includes('aureliaRelease')) {
+      gradle = gradle.replace(/android\s*\{/, match => match + signingDsl);
+    }
+    gradle = configureGroovyBuildTypeSigning(gradle);
+    if (!gradle.includes('signingConfig signingConfigs.aureliaRelease')) {
+      throw new Error('Could not safely configure the Android release variant with the canonical Aurelia release signer.');
+    }
+  }
   if (!gradle.includes('net.zetetic:sqlcipher-android:')) {
     gradle = gradle.replace(/dependencies\s*\{/, match =>
       match + "\n    implementation 'net.zetetic:sqlcipher-android:4.20.0@aar'");
@@ -313,12 +350,15 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends BridgeActivity {
   private static final int PICK_BACKUP_FOLDER = 7101;
+  private static final int PICK_BACKUP_FILE = 7103;
   private static final int CREATE_BACKUP_FILE = 7102;
   private static final int MAX_ID_SCAN_BYTES = 12 * 1024 * 1024;
   private static final int MAX_ID_SCAN_BASE64_CHARS = 16 * 1024 * 1024;
   private static final long MAX_ID_SCAN_PIXELS = 16L * 1024L * 1024L;
   private static final int MAX_ID_SCAN_DIMENSION = 8192;
   private String folderRequestId = "";
+  private String restoreRequestId = "";
+  private Uri pendingRestoreUri = null;
   private String pendingFileRequestId = "";
   private byte[] pendingBytes = new byte[0];
   private boolean pendingIsBackup = false;
@@ -362,42 +402,6 @@ public class MainActivity extends BridgeActivity {
   private void recoveryResult(String id, boolean ok, String message, String fileName) {
     js("window.aureliaNativeEncryptedRestoreResult && window.aureliaNativeEncryptedRestoreResult(" + q(id) + "," + ok + "," + q(message) + "," + q(fileName) + ")");
   }
-  private boolean hasBackupForHash(String ignoredDataHash) {
-    String saved = prefs.getString("backup_tree_uri", "");
-    if (saved.isEmpty()) return false;
-    return PmsBackupService.hasBackup(this, Uri.parse(saved));
-  }
-  private JSONObject readLatestBackupFromSelectedFolder(String excludedJson) throws Exception {
-    String saved = prefs.getString("backup_tree_uri", "");
-    if (saved.isEmpty()) throw new IllegalStateException("No backup folder is selected.");
-    java.util.HashSet<String> excluded = new java.util.HashSet<>();
-    org.json.JSONArray values = new org.json.JSONArray(excludedJson == null ? "[]" : excludedJson); for (int i = 0; i < values.length(); i++) { String excludedName = values.getString(i); if (excludedName == null || excludedName.isEmpty() || excludedName.contains("/") || excludedName.contains("\\")) throw new IllegalArgumentException("Invalid excluded backup filename."); excluded.add(excludedName); }
-    Uri tree = Uri.parse(saved);
-    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-    String[] projection = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_LAST_MODIFIED };
-    Uri latest = null; String latestName = null; long latestModified = Long.MIN_VALUE;
-    try (Cursor cursor = getContentResolver().query(children, projection, null, null, null)) {
-      if (cursor == null) throw new IllegalStateException("The selected backup folder cannot be read.");
-      int idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
-      int nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
-      int modifiedCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED);
-      while (cursor.moveToNext()) {
-        String name = cursor.getString(nameCol);
-        if (name == null || !name.startsWith("aurelia-backup-") || !name.endsWith(".json") || excluded.contains(name)) continue;
-        long modified = modifiedCol >= 0 && !cursor.isNull(modifiedCol) ? cursor.getLong(modifiedCol) : 0L;
-        if (latest == null || modified > latestModified) {
-          latestModified = modified; latestName = name;
-          latest = DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(idCol));
-        }
-      }
-    }
-    if (latest == null) throw new IllegalStateException("No additional Aurelia backup file was found in the selected folder.");
-    JSONObject result = new JSONObject();
-    result.put("name", latestName);
-    result.put("payload", new String(readDocument(latest), StandardCharsets.UTF_8));
-    return result;
-  }
-
   private static String sha256(byte[] bytes) throws Exception {
     byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
     StringBuilder out = new StringBuilder();
@@ -990,17 +994,26 @@ public class MainActivity extends BridgeActivity {
               recognizer.close();
             });
         } else if ("deviceBackupStatus".equals(type)) {
-          boolean selected = false, backupExists = false;
-          try {
-            selected = !prefs.getString("backup_tree_uri", "").isEmpty();
-            if (selected) backupExists = hasBackupForHash(obj.optString("hash", ""));
-          } catch (Exception folderError) { selected = false; backupExists = false; }
+          boolean selected = !prefs.getString("backup_tree_uri", "").isEmpty();
+          boolean backupExists = false; // Never enumerate the user's folder to discover backups.
           final boolean folderSelected = selected, matchingBackupExists = backupExists;
           final boolean driveFull = prefs.getBoolean("drive_storage_full", false);
           js("window.aureliaNativeDeviceBackupStatusResult && window.aureliaNativeDeviceBackupStatusResult(" + q(requestId) + "," + folderSelected + "," + matchingBackupExists + "," + driveFull + ")");
-        } else if ("recoverLatestBackup".equals(type)) {
-          final String folderUri = prefs.getString("backup_tree_uri", "");
-          CapacitorPmsStoragePlugin.restoreLatestNativeBackup(folderUri,
+        } else if ("selectBackupToRestore".equals(type)) {
+          runOnUiThread(() -> {
+            restoreRequestId = requestId;
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/vnd.aurelia.pms-backup", "application/octet-stream"});
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startActivityForResult(intent, PICK_BACKUP_FILE);
+          });
+        } else if ("restoreSelectedBackup".equals(type)) {
+          final Uri selectedBackup = pendingRestoreUri;
+          pendingRestoreUri = null;
+          if (selectedBackup == null) throw new IllegalStateException("Select a backup file before confirming restore.");
+          CapacitorPmsStoragePlugin.restoreNativeBackup(selectedBackup.toString(),
               (ok, fileName, error) -> recoveryResult(requestId, ok, error, fileName));
         } else if ("backupDeviceNow".equals(type)) {
           final String folderUri = prefs.getString("backup_tree_uri", "");
@@ -1045,7 +1058,8 @@ public class MainActivity extends BridgeActivity {
         }
         if ("photoStore".equals(operationType) || "photoUploadToDrive".equals(operationType) || "photoDelete".equals(operationType) || "photoLoad".equals(operationType) || "photoArchive".equals(operationType) || "photoRestore".equals(operationType)) photoResult(operationRequestId, false, message);
         else if ("backupDeviceNow".equals(operationType)) backupResult(operationRequestId, false, message);
-        else if ("recoverLatestBackup".equals(operationType)) recoveryResult(operationRequestId, false, message, "");
+        else if ("selectBackupToRestore".equals(operationType)) js("window.aureliaNativeBackupFileSelected && window.aureliaNativeBackupFileSelected(" + q(operationRequestId) + ",false," + q(message) + ")");
+        else if ("restoreSelectedBackup".equals(operationType)) recoveryResult(operationRequestId, false, message, "");
         else if ("deviceBackupStatus".equals(operationType)) js("window.aureliaNativeDeviceBackupStatusResult && window.aureliaNativeDeviceBackupStatusResult(" + q(operationRequestId) + ",false)");
       }
     }
@@ -1063,6 +1077,24 @@ public class MainActivity extends BridgeActivity {
           folderResult(folderRequestId, true, label == null ? "Selected folder" : label);
         } catch (Exception e) { folderResult(folderRequestId, false, "Could not retain access to selected folder"); }
       } else folderResult(folderRequestId, false, "No folder selected");
+    } else if (requestCode == PICK_BACKUP_FILE) {
+      final String selectedRequestId = restoreRequestId;
+      restoreRequestId = "";
+      if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+        try {
+          Uri selectedBackup = data.getData();
+          getContentResolver().takePersistableUriPermission(selectedBackup, data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
+          pendingRestoreUri = selectedBackup;
+          String displayName = selectedBackup.getLastPathSegment();
+          try (Cursor cursor = getContentResolver().query(selectedBackup, new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) displayName = cursor.getString(0);
+          }
+          js("window.aureliaNativeBackupFileSelected && window.aureliaNativeBackupFileSelected(" + q(selectedRequestId) + ",true," + q(displayName == null ? "Selected backup" : displayName) + ")");
+        } catch (Exception selectionError) {
+          pendingRestoreUri = null;
+          js("window.aureliaNativeBackupFileSelected && window.aureliaNativeBackupFileSelected(" + q(selectedRequestId) + ",false," + q("Could not retain access to the selected backup file") + ")");
+        }
+      } else js("window.aureliaNativeBackupFileSelected && window.aureliaNativeBackupFileSelected(" + q(selectedRequestId) + ",false," + q("No backup file selected") + ")");
     } else if (requestCode == CREATE_BACKUP_FILE) {
       final String completedId = pendingFileRequestId;
       final boolean isBackup = pendingIsBackup;

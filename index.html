@@ -2440,7 +2440,7 @@ module.exports = QRCode;
   }
 
   /* Helpers */
-  const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   function escModalText(value) {
     const input = String(value == null ? "" : value);
     let output = "";
@@ -2638,6 +2638,20 @@ module.exports = QRCode;
   const initialUiTheme = readUiThemePreference();
   if (initialUiTheme) S.settings.theme = initialUiTheme;
   let googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", loading: true };
+  const CLOUD_BACKUP_PROMPT_KEY = "aurelia_cloud_backup_prompt_dismissed_v1";
+  let cloudBackupPromptShown = false;
+  function showCloudBackupPrompt() {
+    if (cloudBackupPromptShown || appAccessMode !== "google" || !googleIdentityState.signedIn || S.deviceBackup?.folder) return;
+    let dismissed = false;
+    try { dismissed = (window.__aureliaStorage || window.localStorage).getItem(CLOUD_BACKUP_PROMPT_KEY) === "1"; } catch (_) {}
+    if (dismissed) return;
+    cloudBackupPromptShown = true;
+    openModal("Protect Your Property Data", "Save an encrypted backup to your Google Drive. Choose a folder where Aurelia can securely store backups. You can change this later in Settings. Not Now keeps Aurelia working locally on this device.",
+      '<div class="stack"><button class="btn full" type="button" data-action="cloud-backup-allow">Allow · Choose Drive Folder</button><button class="btn full ghost" type="button" data-action="cloud-backup-later">Not Now</button></div>');
+  }
+  function dismissCloudBackupPrompt() {
+    try { (window.__aureliaStorage || window.localStorage).setItem(CLOUD_BACKUP_PROMPT_KEY, "1"); } catch (_) {}
+  }
 
   function googleIdentityPlugin() {
     return window.Capacitor?.Plugins?.AureliaGoogleIdentity || null;
@@ -3091,7 +3105,7 @@ module.exports = QRCode;
   async function loadState() {
     try {
       const nativeStatus = await prepareNativeWorkspace();
-      if (nativeStatus === "loaded") return true;
+      if (nativeStatus === "loaded") { window.setTimeout(showCloudBackupPrompt, 1400); return true; }
     } catch (nativeError) {
       persistenceLoadBlocked = true;
       setPersistenceState("unavailable", "NATIVE_SQLCIPHER — encrypted PMS storage could not be unlocked or verified. Existing browser records were not modified. " + describeNativeError(nativeError, "Native storage unavailable"));
@@ -4657,11 +4671,12 @@ module.exports = QRCode;
 
             <div class="card">
               <h3 style="font-size:22px;margin-bottom:8px">Backup, Restore &amp; Data Care</h3>
+              <div class="checkout-note" style="margin-bottom:12px">Cloud backup is optional. Aurelia always operates from encrypted local device storage. Choose Google Drive or another storage provider through Android's system folder picker; no provider is required.</div>
               <div class="row-wrap">
-                <span class="checkout-note">Portable browser JSON export is disabled; use the encrypted native device backup.</span>
-                <button class="btn sm ghost" type="button" data-action="backup-device">Create Device Restore Point</button>
-                <button class="btn sm ghost" type="button" data-action="backup-folder">Choose Backup Folder</button>
-                <button class="btn sm ghost" type="button" data-action="backup-recover">Restore Latest Device Backup</button>
+                <span class="checkout-note">Portable browser JSON export is disabled. Encrypted SQLCipher backups can be saved to a provider you select; nothing is uploaded until you choose a folder and request a backup.</span>
+                <button class="btn sm ghost" type="button" data-action="backup-device">Create Encrypted Backup</button>
+                <button class="btn sm ghost" type="button" data-action="backup-folder">Choose Cloud Backup Folder</button>
+                <button class="btn sm ghost" type="button" data-action="backup-recover">Choose Backup to Restore</button>
                 <button class="btn sm ghost" type="button" data-action="health-check">Health Check</button>
                 <button class="btn sm danger" type="button" data-action="reset-demo">Reset Sample Data</button>
               </div>
@@ -6009,6 +6024,7 @@ module.exports = QRCode;
         completeAccessGate("google");
         toast("Google account connected.");
         if (!wasAccessGate) render();
+        window.setTimeout(showCloudBackupPrompt, wasAccessGate ? 1400 : 250);
       } catch (error) {
         await refreshGoogleIdentityState();
         const detail = String(error?.message || "Google identity verification failed.").slice(0, 240);
@@ -6873,6 +6889,8 @@ module.exports = QRCode;
       return;
     }
     if (act === "choose-native-backup-folder") { chooseNativeBackupFolder(); return; }
+    if (act === "cloud-backup-allow") { closeModal(); chooseNativeBackupFolder(); return; }
+    if (act === "cloud-backup-later") { dismissCloudBackupPrompt(); closeModal(); toast("Aurelia will continue using encrypted local device storage. You can configure cloud backup in Settings."); return; }
     if (act === "backup-retry") { createNativeDeviceBackup(); return; }
     if (act === "guest-whatsapp") { guestWhatsAppAction(actEl.dataset.phone, actEl.dataset.name); return; }
     if (act === "guest-save") {
@@ -7192,6 +7210,14 @@ module.exports = QRCode;
     if (act === "backup-device") { createNativeDeviceBackup(); return; }
     if (act === "backup-folder") { chooseNativeBackupFolder(); return; }
     if (act === "backup-recover") { recoverLatestNativeBackup(); return; }
+    if (act === "confirm-selected-backup-restore") {
+      closeModal();
+      if (!pendingDeviceRecovery || !nativeAction({ type: "restoreSelectedBackup", requestId: pendingDeviceRecovery })) {
+        pendingDeviceRecovery = null; toast("Could not start the selected backup restore.");
+      }
+      return;
+    }
+    if (act === "cancel-selected-backup-restore") { pendingDeviceRecovery = null; closeModal(); toast("Restore cancelled. No PMS data was changed."); return; }
 
     if (act === "booking-api-preview") { openBookingApiPreview(); return; }
     if (act === "booking-api-copy") { copyBookingApiJson(); return; }
@@ -7664,13 +7690,18 @@ module.exports = QRCode;
   }
   function recoverLatestNativeBackup() {
     if (!nativeActionsAvailable()) { toast("Encrypted SQLCipher restore is available in the installed Android app."); return; }
-    if (!window.confirm("Restore the latest encrypted Aurelia PMS backup? The current PMS database will be replaced only after the archive and staged SQLCipher database pass integrity checks. A rollback copy is retained until verification finishes.")) return;
-    const requestId = "aurelia-recover-" + Date.now();
+    const requestId = "aurelia-select-backup-" + Date.now();
     pendingDeviceRecovery = requestId;
-    if (!nativeAction({ type: "recoverLatestBackup", requestId })) {
-      pendingDeviceRecovery = null; toast("Could not start native encrypted restore.");
-    }
+    if (!nativeAction({ type: "selectBackupToRestore", requestId })) {
+      pendingDeviceRecovery = null; toast("Could not open the Android backup file picker.");
+    } else toast("Choose the encrypted Aurelia PMS backup file to restore.");
   }
+  window.aureliaNativeBackupFileSelected = (id, ok, fileName) => {
+    if (!pendingDeviceRecovery || String(id) !== String(pendingDeviceRecovery)) return;
+    if (!ok) { pendingDeviceRecovery = null; toast("Backup selection cancelled. No PMS data was changed."); return; }
+    openModal("Confirm Backup Restore", "Selected file: " + String(fileName || "Aurelia backup") + ". Aurelia will validate its property identity, encryption and database integrity before replacing the current database. The existing database is retained for rollback.",
+      '<div class="stack"><button class="btn full danger" type="button" data-action="confirm-selected-backup-restore">Confirm Restore</button><button class="btn full ghost" type="button" data-action="cancel-selected-backup-restore">Cancel</button></div>');
+  };
   window.aureliaNativeDeviceBackupResult = async (id, ok, error, fileName) => {
     if (!pendingDeviceBackup || String(id) !== String(pendingDeviceBackup.requestId)) return;
     pendingDeviceBackup = null;
@@ -7686,8 +7717,10 @@ module.exports = QRCode;
     if (!pendingBackupFolder || String(id) !== String(pendingBackupFolder)) return;
     pendingBackupFolder = null;
     S.deviceBackup = { ...(S.deviceBackup || {}), folder: !!ok, folderLabel: String(label || "") };
+    if (ok) dismissCloudBackupPrompt();
     await persistMutation();
-    toast(ok ? "Device backup folder selected." : (String(label || "Folder selection cancelled.")));
+    render();
+    toast(ok ? "Backup folder selected. Aurelia will write encrypted backups only to this folder." : (String(label || "Folder selection cancelled.")));
   };
   window.aureliaNativeDeviceBackupStatusResult = async (id, selected, backupExists, driveFull) => {
     if (pendingBackupFolder && String(id) !== String(pendingBackupFolder)) return;

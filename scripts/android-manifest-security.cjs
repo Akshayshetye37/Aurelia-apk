@@ -8,9 +8,7 @@ const FORBIDDEN_PERMISSIONS = Object.freeze([
 ]);
 
 function stripForbiddenPermissions(manifest) {
-  if (typeof manifest !== 'string') {
-    throw new TypeError('Android manifest must be a string');
-  }
+  if (typeof manifest !== 'string') throw new TypeError('Android manifest must be a string');
   const newline = manifest.includes('\r\n') ? '\r\n' : '\n';
   const lines = manifest.split(/\r?\n/);
   const filtered = lines.filter(line => {
@@ -32,24 +30,94 @@ function disableManifestBackup(manifest) {
   });
 }
 
+function findGroovyBlock(source, name, start = 0, end = source.length) {
+  const pattern = new RegExp('\\b' + name + '\\s*\\{', 'g');
+  pattern.lastIndex = start;
+  const match = pattern.exec(source);
+  if (!match || match.index >= end) return null;
+  const open = source.indexOf('{', match.index);
+  let depth = 0;
+  let quote = null;
+  let triple = false;
+  let lineComment = false;
+  let blockComment = false;
+  for (let i = open; i < end; i += 1) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (lineComment) { if (ch === '\n') lineComment = false; continue; }
+    if (blockComment) { if (ch === '*' && next === '/') { blockComment = false; i += 1; } continue; }
+    if (quote) {
+      if (ch === '\\') { i += 1; continue; }
+      if (triple) {
+        if (source.startsWith(quote.repeat(3), i)) { quote = null; triple = false; i += 2; }
+      } else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '/' && next === '/') { lineComment = true; i += 1; continue; }
+    if (ch === '/' && next === '*') { blockComment = true; i += 1; continue; }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      triple = source.startsWith(ch.repeat(3), i);
+      if (triple) i += 2;
+      continue;
+    }
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return { start: match.index, open, close: i };
+    }
+  }
+  throw new Error('Unbalanced Groovy block for ' + name + '.');
+}
+
+function insertGroovyBlockSetting(source, block, setting) {
+  const body = source.slice(block.open + 1, block.close);
+  if (body.split(/\r?\n/).some(line => line.trim() === setting)) return source;
+  const lineStart = source.lastIndexOf('\n', block.start) + 1;
+  const indent = (source.slice(lineStart, block.start).match(/^[ \t]*/) || [''])[0];
+  const newline = source.includes('\r\n') ? '\r\n' : '\n';
+  const prefix = source.slice(0, block.close).replace(/[ \t\r\n]*$/, '');
+  return prefix + newline + indent + '    ' + setting + newline + indent + source.slice(block.close);
+}
+
+function configureGroovyBuildTypeSigning(gradle) {
+  if (typeof gradle !== 'string') throw new TypeError('Gradle configuration must be a string');
+  const android = findGroovyBlock(gradle, 'android');
+  const buildTypes = android && findGroovyBlock(gradle, 'buildTypes', android.open + 1, android.close);
+  const release = buildTypes && findGroovyBlock(gradle, 'release', buildTypes.open + 1, buildTypes.close);
+  if (!release) throw new Error('Android release buildType block was not found.');
+  return insertGroovyBlockSetting(gradle, release, 'signingConfig signingConfigs.aureliaRelease');
+}
 function hardenGroovyReleaseBuild(gradle) {
   if (typeof gradle !== 'string') throw new TypeError('Gradle configuration must be a string');
-  const release = /(release\s*\{)([\s\S]*?)(\n\s*\})/m;
-  const match = gradle.match(release);
-  if (!match) throw new Error('Android release buildType block was not found; refusing to ship an unhardened release configuration.');
-
-  let body = match[2];
+  const android = findGroovyBlock(gradle, 'android');
+  const buildTypes = android && findGroovyBlock(gradle, 'buildTypes', android.open + 1, android.close);
+  const release = buildTypes && findGroovyBlock(gradle, 'release', buildTypes.open + 1, buildTypes.close);
+  if (!release) throw new Error('Android release buildType block was not found; refusing to ship an unhardened release configuration.');
+  let body = gradle.slice(release.open + 1, release.close);
+  const propertyIndent = (body.match(/(?:^|\n)([ \t]+)\S/) || [null, '        '])[1];
   const setBoolean = (source, key, value) => {
     const pattern = new RegExp('(^\\s*' + key + '\\s+)\\w+', 'm');
-    return pattern.test(source) ? source.replace(pattern, '$1' + value) : source + '\n        ' + key + ' ' + value;
+    if (pattern.test(source)) return source.replace(pattern, '$1' + value);
+    const trailing = source.match(/[ \t\r\n]*$/)[0];
+    return source.slice(0, source.length - trailing.length) + '\n' + propertyIndent + key + ' ' + value + trailing;
   };
   body = setBoolean(body, 'minifyEnabled', 'true');
   body = setBoolean(body, 'shrinkResources', 'true');
   body = setBoolean(body, 'debuggable', 'false');
   body = body.replace(/getDefaultProguardFile\s*\(\s*['"]proguard-android(?:-optimize)?\.txt['"]\s*\)/,
     "getDefaultProguardFile('proguard-android-optimize.txt')");
-  if (!body.includes('proguard-rules.pro')) body += "\n        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'";
-  return gradle.replace(release, match[1] + body + match[3]);
+  if (!body.includes('proguard-rules.pro')) {
+    const trailing = body.match(/[ \t\r\n]*$/)[0];
+    body = body.slice(0, body.length - trailing.length) + '\n' + propertyIndent + "proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'" + trailing;
+  }
+  return gradle.slice(0, release.open + 1) + body + gradle.slice(release.close);
 }
 
-module.exports = { FORBIDDEN_PERMISSIONS, stripForbiddenPermissions, disableManifestBackup, hardenGroovyReleaseBuild };
+module.exports = {
+  FORBIDDEN_PERMISSIONS,
+  stripForbiddenPermissions,
+  disableManifestBackup,
+  configureGroovyBuildTypeSigning,
+  hardenGroovyReleaseBuild
+};

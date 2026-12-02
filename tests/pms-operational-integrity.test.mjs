@@ -52,6 +52,13 @@ test('historical folios use booked room rate snapshots instead of current room r
   assert.equal(calculate({ in: 1, out: 4 }, 5500), 0);
 });
 
+test('general HTML escaping covers both quote characters for safe attribute interpolation', () => {
+  const escapeLine = html.split('\n').find(line => line.includes('const esc = s =>'));
+  assert.ok(escapeLine);
+  assert.match(escapeLine, /replace\(\/\[&<>"'\]\/g/);
+  assert.ok(escapeLine.includes('"&#39;"'));
+});
+
 test('modal subtitles and folio identifiers are escaped before entering HTML attributes or markup', () => {
   const modal = extractFunction('openModal', 'title, subtitle, bodyHtml, options = {}');
   assert.match(modal, /escModalText\(subtitle\)/);

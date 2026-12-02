@@ -11,8 +11,10 @@ on:
       - fix/aurelia-folio-housekeeping-room-export
       - fix/aurelia-historical-rate-thermal-receipts
       - feat/aurelia-mobile-folio-checkout-20261202
+      - fix/aurelia-single-release-keystore-signing-20261202
   pull_request:
     branches:
+      - feat/aurelia-mobile-folio-checkout-20261202
       - main
       - feat/aurelia-mobile-folio-checkout-20261202
       - fix/aurelia-pms-native-operational-integrity

@@ -6,7 +6,7 @@ import path from 'node:path';
 
 const require = createRequire(import.meta.url);
 const patchSource = fs.readFileSync(path.resolve('scripts/patch-android.js'), 'utf8');
-const { FORBIDDEN_PERMISSIONS, stripForbiddenPermissions, disableManifestBackup, hardenGroovyReleaseBuild } = require('../scripts/android-manifest-security.cjs');
+const { FORBIDDEN_PERMISSIONS, stripForbiddenPermissions, disableManifestBackup, configureGroovyBuildTypeSigning, hardenGroovyReleaseBuild } = require('../scripts/android-manifest-security.cjs');
 
 test('strips camera and legacy shared-storage permissions while preserving required entries', () => {
   const manifest = [
@@ -66,6 +66,34 @@ test('hardens Groovy release build with R8, resource shrinking and no debuggabil
   assert.match(result, /debuggable false/);
   assert.match(result, /proguard-android-optimize\.txt/);
   assert.equal(hardenGroovyReleaseBuild(result), result);
+});
+
+test('production signer is bound only to release and R8 hardening remains inside release', () => {
+  const gradle = [
+    'android {',
+    '  signingConfigs { }',
+    '  buildTypes {',
+    '    debug { signingConfig signingConfigs.debug }',
+    '    release { signingConfig signingConfigs.debug }',
+    '  }',
+    '}'
+  ].join('\n');
+  const signed = configureGroovyBuildTypeSigning(gradle);
+  const debugStart = signed.indexOf('debug {');
+  const releaseStart = signed.indexOf('release {');
+  assert.ok(debugStart >= 0 && releaseStart > debugStart);
+  const debugBlock = signed.slice(debugStart, releaseStart);
+  assert.ok(debugBlock.includes('signingConfig signingConfigs.debug'));
+  assert.ok(!debugBlock.includes('signingConfig signingConfigs.aureliaRelease'));
+  assert.match(signed.slice(releaseStart), /signingConfig signingConfigs\.aureliaRelease/);
+  const hardened = hardenGroovyReleaseBuild(signed);
+  const releaseEnd = hardened.indexOf('\n  }', releaseStart);
+  const releaseBlock = hardened.slice(releaseStart, releaseEnd);
+  assert.ok(releaseBlock.includes('minifyEnabled true'));
+  assert.ok(releaseBlock.includes('shrinkResources true'));
+  assert.ok(releaseBlock.includes('debuggable false'));
+  assert.ok(releaseBlock.includes('proguard-rules.pro'));
+  assert.doesNotMatch(hardened.slice(hardened.indexOf('buildTypes {'), releaseStart), /minifyEnabled|shrinkResources|debuggable/);
 });
 
 test('fails closed if release build configuration cannot be found', () => {

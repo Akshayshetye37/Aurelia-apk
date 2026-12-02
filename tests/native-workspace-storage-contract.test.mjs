@@ -82,14 +82,16 @@ test('authenticated DEK survives bridge recreation but is cleared by explicit lo
 });
 
 
-test('backup restore exclusion metadata fails closed when malformed', async () => {
+test('native restore never enumerates a selected backup folder and requires a user-selected file', async () => {
   const patch = await read('scripts/patch-android.js');
-  const start = patch.indexOf('private JSONObject readLatestBackupFromSelectedFolder');
-  const end = patch.indexOf('Uri tree = Uri.parse(saved);', start);
-  assert.ok(start >= 0 && end > start, 'backup restore method is present');
-  const exclusionParser = patch.slice(start, end);
-  assert.ok(exclusionParser.includes('new org.json.JSONArray(excludedJson == null ? "[]" : excludedJson);'));
-  assert.doesNotMatch(exclusionParser, /catch \\(Exception ignored\\)/);
+  const service = await read('android/templates/PmsBackupService.java');
+  assert.doesNotMatch(patch, /readLatestBackupFromSelectedFolder/);
+  assert.doesNotMatch(patch, /PmsBackupService\.hasBackup/);
+  assert.match(patch, /Intent\.ACTION_OPEN_DOCUMENT/);
+  assert.match(patch, /selectBackupToRestore/);
+  assert.match(patch, /restoreSelectedBackup/);
+  assert.match(service, /restoreSelectedBackup\(Context context, Uri selected/);
+  assert.doesNotMatch(service, /findLatestBackup/);
 });
 
 
@@ -146,3 +148,56 @@ test('copy-first workspace migration preserves pre-existing native UPI entities 
   assert.doesNotMatch(migration, /DELETE FROM pms_entities|DROP TABLE pms_entities/);
   assert.ok(migration.includes('insertOrThrow("pms_entities", null, workspace)'));
 });
+
+
+test('business transaction diagnostics capture packet shape without persisting identifiers or business payloads', async () => {
+  const plugin = await read('android/templates/CapacitorPmsStoragePlugin.java');
+  assert.match(plugin, /business-transaction-validation/);
+  assert.match(plugin, /transactionPacketSummary\(PluginCall call/);
+  assert.match(plugin, /expectedVersionType=/);
+  assert.match(plugin, /eventIdPresent=/);
+  assert.match(plugin, /business-transaction", e/);
+  assert.match(plugin, /Exception messages may contain SQL, identifiers, or serialized business values/);
+  assert.doesNotMatch(plugin, /report\.append\(": ".*getMessage\(\)/);
+});
+
+test('explicit backup restore actions are accepted by the native action bridge', async () => {
+  const plugin = await read('android/templates/AureliaNativeActionsPlugin.java');
+  assert.match(plugin, /selectBackupToRestore/);
+  assert.match(plugin, /restoreSelectedBackup/);
+});
+
+test('native business transaction accepts JSON Integer and Long versions without weakening numeric validation', async () => {
+  const plugin = await read('android/templates/CapacitorPmsStoragePlugin.java');
+  assert.match(plugin, /readSafeTransactionVersion\(PluginCall call\)/);
+  assert.match(plugin, /Object raw = call\.getData\(\) == null \? null : call\.getData\(\)\.opt\("expectedVersion"\)/);
+  assert.match(plugin, /raw instanceof Number/);
+  assert.match(plugin, /asDouble != Math\.rint\(asDouble\)/);
+  assert.match(plugin, /Double\.isFinite\(asDouble\)/);
+  assert.match(plugin, /Long version=readSafeTransactionVersion\(call\)/);
+});
+
+test('native transaction version parser rejects strings, fractional values and unsafe integers', async () => {
+  const plugin = await read('android/templates/CapacitorPmsStoragePlugin.java');
+  const parser = plugin.slice(plugin.indexOf('private static Long readSafeTransactionVersion'), plugin.indexOf('@PluginMethod public void transactBusinessChange'));
+  assert.match(parser, /raw instanceof Number/);
+  assert.match(parser, /Double\.isFinite\(asDouble\)/);
+  assert.match(parser, /asDouble != Math\.rint\(asDouble\)/);
+  assert.match(parser, /asDouble >= 9007199254740991d/);
+  assert.match(parser, /return \(double\) value == asDouble \? Long\.valueOf\(value\) : null/);
+});
+
+test('Google sign-in distinguishes cancellation from developer OAuth configuration failures', async () => {
+  const plugin = await read('android/templates/AureliaGoogleIdentityPlugin.java');
+  assert.match(plugin, /GetCredentialCancellationException/);
+  assert.match(plugin, /NoCredentialException/);
+  assert.match(plugin, /error instanceof GetCredentialCancellationException/);
+  assert.match(plugin, /error instanceof NoCredentialException/);
+  assert.match(plugin, /GOOGLE_DEVELOPER_ERROR/);
+  assert.match(plugin, /status == 10/);
+  assert.match(plugin, /Google sign-in was cancelled\. No account or PMS data was changed\./);
+  assert.doesNotMatch(plugin, /cancelled or could not be authorized/);
+  assert.doesNotMatch(plugin, /android\.credentials\.GetCredentialException\.TYPE_USER_CANCELED/);
+  assert.doesNotMatch(plugin, /android\.credentials\.GetCredentialException\.TYPE_NO_CREDENTIAL/);
+});
+

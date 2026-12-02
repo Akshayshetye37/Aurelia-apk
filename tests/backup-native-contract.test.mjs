@@ -119,3 +119,31 @@ test("Aurelia inline application script parses after the Drive-full UI integrati
   assert.ok(start >= 0 && end > start, "main inline application script must exist");
   assert.doesNotThrow(() => new vm.Script(html.slice(start + 8, end), { filename: "index.html inline application script" }));
 });
+
+test("cloud backup is optional after Google sign-in and Not Now preserves local-only operation", async () => {
+  assert.match(html, /CLOUD_BACKUP_PROMPT_KEY/);
+  assert.match(html, /Protect Your Property Data/);
+  assert.match(html, /Allow · Choose Drive Folder/);
+  assert.match(html, /data-action="cloud-backup-later"/);
+  assert.match(html, /encrypted local device storage/);
+  assert.match(html, /Choose Cloud Backup Folder/);
+  const patch = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
+  assert.match(patch, /Intent\.ACTION_OPEN_DOCUMENT_TREE/);
+});
+
+test("restore requires an explicitly selected SAF document and a separate confirmation", async () => {
+  const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+  const plugin = await readFile(new URL("../android/templates/CapacitorPmsStoragePlugin.java", import.meta.url), "utf8");
+  const patch = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
+  assert.match(html, /selectBackupToRestore/);
+  assert.match(html, /Confirm Backup Restore/);
+  assert.match(html, /confirm-selected-backup-restore/);
+  assert.match(patch, /Intent\.ACTION_OPEN_DOCUMENT/);
+  assert.match(patch, /PICK_BACKUP_FILE/);
+  assert.match(patch, /restoreSelectedBackup/);
+  assert.match(plugin, /restoreNativeBackup\(String documentUri/);
+  assert.match(service, /restoreSelectedBackup\(Context context, Uri selected/);
+  assert.match(service, /The selected file is not an Aurelia encrypted PMS backup/);
+  assert.doesNotMatch(service, /findLatestBackup/);
+  assert.doesNotMatch(patch, /PmsBackupService\.hasBackup/);
+});

@@ -2,18 +2,56 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-test('Android debug workflow can restore the user-owned stable debug key without committing private signing material', async () => {
+test('Android signing workflow validates canonical OAuth and signer configuration without packaging an APK', async () => {
   const workflow = await readFile(new URL('../.github/workflows/android-debug-apk.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /AURELIA_DEBUG_KEYSTORE_BASE64/);
-  assert.match(workflow, /CB0EFED10AC4D4193105EA0CF3C43390E1837EC6C3A8E197008FCA5B5B73C746/i);
-  assert.match(workflow, /runner-generated key and cannot update an existing installation/);
-  assert.match(workflow, /keytool -list -v/);
-  const restoreStep = workflow.slice(workflow.indexOf('- name: Restore stable Aurelia debug signing key'), workflow.indexOf('- name: Install Android SDK packages'));
-  assert.match(restoreStep, /^\s*if: github\.event_name != 'pull_request' && github\.ref_protected$/m, 'stable signing material must never enter pull-request or unprotected branch jobs');
-  assert.ok(workflow.indexOf('Report APK signing certificate fingerprint') < workflow.indexOf('Upload installable debug APK'), 'APK signer must be verified before artifact publication');
-  assert.match(workflow, /EXPECTED_SHA1="0024e318473fcc56f3acbe83407f5c131790c109"/);
-  assert.match(workflow, /::error::Pinned APK signer SHA-1 is not registered in the committed google-services\.json/);
-  assert.match(workflow, /ephemeral runner signing key/);
-  assert.match(restoreStep, /AURELIA_DEBUG_KEYSTORE_BASE64: \$\{\{ secrets\.AURELIA_DEBUG_KEYSTORE_BASE64 \}\}/);
-  assert.doesNotMatch(workflow, /BEGIN (?:RSA )?PRIVATE KEY/);
+  const patcher = await readFile(new URL('../scripts/patch-android.js', import.meta.url), 'utf8');
+  assert.match(workflow, /AURELIA_RELEASE_KEYSTORE_BASE64/);
+  assert.match(workflow, /AURELIA_RELEASE_KEYSTORE_PASSWORD/);
+  assert.match(workflow, /AURELIA_RELEASE_KEY_ALIAS/);
+  assert.match(workflow, /AURELIA_RELEASE_KEY_PASSWORD/);
+  assert.match(workflow, /aurelia-production-763b7/);
+  assert.match(workflow, /8e334d04fbd77f312b742f00231f66a82324922a/);
+  assert.match(workflow, /562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
+  assert.match(workflow, /Exactly one valid Web OAuth client/);
+  assert.doesNotMatch(workflow, /assembleDebug|assembleRelease|upload-artifact|npx cap add android/);
+  assert.match(patcher, /AURELIA_RELEASE_SIGNING_REQUIRED/);
+  assert.match(patcher, /storeType 'PKCS12'/);
+  assert.match(patcher, /configureGroovyBuildTypeSigning\(gradle\)/);
+  assert.match(patcher, /Could not safely configure the Android release variant with the canonical Aurelia release signer/);
+});
+
+test('production Firebase configuration is pinned to the new project and canonical OAuth identity', async () => {
+  const config = JSON.parse(await readFile(new URL('../google-services.json', import.meta.url), 'utf8'));
+  assert.equal(config.project_info.project_id, 'aurelia-production-763b7');
+  const app = config.client.find(c => c.client_info?.android_client_info?.package_name === 'com.aurelia.pms');
+  assert.ok(app);
+  assert.ok(app.oauth_client.some(c => c.client_type === 3));
+  assert.ok(app.oauth_client.some(c => c.client_type === 1 &&
+    c.android_info?.certificate_hash === '8e334d04fbd77f312b742f00231f66a82324922a'));
+});
+
+test('Google sign-in cancellation and OAuth developer failures have distinct messages', async () => {
+  const source = await readFile(new URL('../android/templates/AureliaGoogleIdentityPlugin.java', import.meta.url), 'utf8');
+  assert.match(source, /Google sign-in was cancelled\. No account or PMS data was changed\./);
+  assert.match(source, /Google sign-in configuration error \(GOOGLE_DEVELOPER_ERROR\)/);
+  assert.doesNotMatch(source, /cancelled or could not be authorized/);
+});
+
+test('native SQLCipher initialization failures are captured in secure diagnostics', async () => {
+  const source = await readFile(new URL('../android/templates/CapacitorPmsStoragePlugin.java', import.meta.url), 'utf8');
+  assert.match(source, /saveStorageDiagnostic\("native-sqlite-initialize",e\)/);
+});
+
+test('all manual APK and staging-release workflows fail closed until both qualification flags are enabled', async () => {
+  const read = path => readFile(new URL(path, import.meta.url), 'utf8');
+  const workflows = await Promise.all([
+    read('../.github/workflows/android-apk.yml'),
+    read('../.github/workflows/build-apk.yml'),
+    read('../.github/workflows/gate-3-real-sms-staging.yml')
+  ]);
+  for (const workflow of workflows) {
+    assert.match(workflow, /AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true'/);
+    assert.match(workflow, /AURELIA_RELEASE_SIGNING_QUALIFIED == 'true'/);
+    assert.match(workflow, /AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
+  }
 });

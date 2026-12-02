@@ -278,7 +278,7 @@ test('JSON handler encoder round-trips hostile strings without breaking inline J
   const encode = new Function(encoderLines.join("\n") + "\nreturn jsArg;")();
   const input = "O'Brian \" </script> <img src=x onerror=alert(1)> &\n";
   const encoded = encode(input);
-  const decoded = encoded.replace(/&(quot|lt|gt|amp);/g, (_, entity) => ({ quot: '"', lt: '<', gt: '>', amp: '&' })[entity]);
+  const decoded = encoded.replace(/&(quot|lt|gt|amp|#39);/g, (_, entity) => ({ quot: '"', lt: '<', gt: '>', amp: '&', '#39': "'" })[entity]);
   assert.equal(JSON.parse(decoded), input);
 });
 
@@ -297,6 +297,19 @@ test('legacy SQLCipher databases migrate only through the existing biometric env
   assert.doesNotMatch(unlockManager, /PBKDF2|unlockWithPin|unlockWithRecovery/);
 });
 
+
+
+test('workspace write failures retain only allowlisted SQLCipher failure codes for diagnosis', () => {
+  const plugin = read('android/templates/CapacitorPmsStoragePlugin.java');
+  assert.ok(plugin.includes("workspaceWriteFailureCode(Throwable error)"));
+  assert.ok(plugin.includes('saveStorageDiagnostic("workspace-write", "code=" + code)'));
+  assert.ok(plugin.includes('call.reject("PMS workspace was not saved to SQLCipher (" + code + ").", code, e);'));
+  const helperStart = plugin.indexOf('private static String workspaceWriteFailureCode');
+  const helperEnd = plugin.indexOf('@PluginMethod public void saveWorkspace', helperStart);
+  const helper = plugin.slice(helperStart, helperEnd);
+  assert.ok(helper.includes("native_workspace_not_canonical"));
+  assert.ok(helper.includes("workspace_write_readback_mismatch"));
+});
 
 test('legacy key migration cannot be bypassed by a concurrent unlock call', () => {
   const start = plugin.indexOf('public void ensureDatabaseUnlocked');
@@ -354,26 +367,31 @@ test('auth-per-use AES-GCM AAD is applied only after BiometricPrompt authenticat
 });
 
 
-test('debug APK signing key is isolated from pull-request and unprotected branch builds', () => {
+test('Android signing workflow validates canonical release identity without building APKs', () => {
   const workflow = read('.github/workflows/android-debug-apk.yml');
-  const start = workflow.indexOf('name: Restore stable Aurelia debug signing key when configured');
-  const end = workflow.indexOf('      - name:', start + 20);
-  assert.ok(start >= 0 && end > start);
-  const step = workflow.slice(start, end);
-  assert.match(step, /\n\s*if: github\.event_name != 'pull_request' && github\.ref_protected/m, 'stable signing key is only restored on protected non-PR builds');
+  assert.match(workflow, /Validate production Firebase and OAuth client configuration/);
+  assert.match(workflow, /validate-protected-release-keystore/);
+  assert.match(workflow, /AURELIA_RELEASE_KEYSTORE_BASE64/);
+  assert.match(workflow, /AURELIA_RELEASE_KEYSTORE_PASSWORD/);
+  assert.match(workflow, /AURELIA_RELEASE_KEY_ALIAS/);
+  assert.match(workflow, /AURELIA_RELEASE_KEY_PASSWORD/);
+  assert.match(workflow, /8e334d04fbd77f312b742f00231f66a82324922a/);
+  assert.match(workflow, /562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
+  assert.doesNotMatch(workflow, /assembleDebug|assembleRelease|upload-artifact/);
 });
 
-
-test('Google Credential Manager cancellation is not reported as missing device account or Play services', () => {
+test('Google Credential Manager cancellation, missing credentials and developer errors are distinct', () => {
   const plugin = read('android/templates/AureliaGoogleIdentityPlugin.java');
-  assert.match(plugin, /TYPE_USER_CANCELED/);
-  assert.match(plugin, /Google sign-in was cancelled\. No account or PMS data was changed\./);
-  assert.match(plugin, /TYPE_NO_CREDENTIAL/);
-  assert.match(plugin, /No eligible Google sign-in credential was returned/);
-  const cancellation = plugin.slice(plugin.indexOf('TYPE_USER_CANCELED'), plugin.indexOf('TYPE_NO_CREDENTIAL'));
-  assert.doesNotMatch(cancellation, /Check Google Play services/);
+  assert.match(plugin, /GetCredentialCancellationException/);
+  assert.match(plugin, /NoCredentialException/);
+  assert.match(plugin, /GOOGLE_CREDENTIAL_CANCELLED/);
+  assert.match(plugin, /GOOGLE_NO_CREDENTIAL/);
+  assert.match(plugin, /GOOGLE_DEVELOPER_ERROR/);
+  assert.match(plugin, /status == 10/);
+  assert.match(plugin, /Google sign-in was cancelled/);
+  assert.doesNotMatch(plugin, /cancelled or could not be authorized/);
+  assert.doesNotMatch(plugin, /TYPE_USER_CANCELED|TYPE_NO_CREDENTIAL/);
 });
-
 
 test('Android launcher icon generation installs adaptive, round, monochrome and square store assets', () => {
   assert.match(patch, /mipmap-anydpi-v26/);
@@ -388,11 +406,12 @@ test('Android launcher icon generation installs adaptive, round, monochrome and 
 });
 
 
-test('Google identity failures expose sanitized codes without logging raw exception payloads', () => {
+test('Google identity failures log only sanitized exception classes and diagnostic codes', () => {
   const plugin = read('android/templates/AureliaGoogleIdentityPlugin.java');
   assert.match(plugin, /Firebase Google sign-in failed: " \+ code\);/);
   assert.match(plugin, /Google credential processing failed: " \+ code\);/);
-  assert.match(plugin, /Credential Manager sign-in failed: " \+ safeType\);/);
+  assert.ok(plugin.includes('Credential Manager sign-in failed: "\n                + exceptionType + " (" + safeType + "), diagnostic=" + diagnosticCode'));
   assert.doesNotMatch(plugin, /Log\.[ew]\([^;]+,\s*(?:failure|error)\)/);
   assert.doesNotMatch(plugin, /call\.reject\([^;]+,\s*(?:failure|error)\)/);
 });
+
