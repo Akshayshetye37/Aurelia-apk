@@ -9,9 +9,18 @@ const googleServicesSource = path.join(__dirname, '..', 'google-services.json');
 const googleServicesTarget = path.join(appModuleDir, 'google-services.json');
 if (!fs.existsSync(googleServicesSource)) throw new Error('Firebase Google services configuration is required for Google Mode.');
 const googleServices = JSON.parse(fs.readFileSync(googleServicesSource, 'utf8'));
-if (googleServices?.client?.[0]?.client_info?.android_client_info?.package_name !== 'com.aurelia.pms' ||
-    !googleServices?.client?.[0]?.oauth_client?.some(client => client.client_type === 3)) {
-  throw new Error('Firebase configuration must include the com.aurelia.pms Android app and a Web OAuth client.');
+const firebaseAndroidApp = googleServices?.client?.find(client =>
+  client.client_info?.android_client_info?.package_name === 'com.aurelia.pms');
+const firebaseOauthClients = firebaseAndroidApp?.oauth_client || [];
+const hasWebOauth = firebaseOauthClients.some(client => client.client_type === 3);
+const hasCanonicalAndroidOauth = firebaseOauthClients.some(client =>
+  client.client_type === 1 &&
+  client.android_info?.package_name === 'com.aurelia.pms' &&
+  String(client.android_info?.certificate_hash || '').replace(/:/g, '').toLowerCase() ===
+    '8e334d04fbd77f312b742f00231f66a82324922a');
+if (googleServices?.project_info?.project_id !== 'aurelia-production-763b7' ||
+    !firebaseAndroidApp || !hasWebOauth || !hasCanonicalAndroidOauth) {
+  throw new Error('Firebase configuration must target Aurelia Production and include com.aurelia.pms Web OAuth plus the canonical Android signing certificate.');
 }
 fs.copyFileSync(googleServicesSource, googleServicesTarget);
 const manifestPath = path.join(appDir, 'AndroidManifest.xml');
