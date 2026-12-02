@@ -8,12 +8,15 @@ test('mobile folio checkout uses only the tracked UPI collection handoff', async
   const html = await read('../index.html');
   const checkout = html.slice(html.indexOf('function renderCheckoutView()'), html.indexOf('async function recordCheckoutPayment'));
   assert.match(html, /VIEWS\.checkout = renderCheckoutView/);
-  assert.match(checkout, /upiIntentAction\(uri, due, vpa\)/);
+  assert.doesNotMatch(checkout, /upiIntentAction|buildUpiUri/);
+  assert.match(checkout, /Create a tracked Aurelia UPI request to generate the guest QR/);
   assert.match(checkout, /data-action="checkout-record-payment"/);
   assert.match(checkout, /data-action="checkout-finish"/);
   assert.match(checkout, /data-action="invoice"/);
   assert.match(checkout, /data-action="thermal-folio"/);
   assert.match(html, /window\.openAureliaUpiForFolio\(b\.id, amount\)/);
+  const folioAction = html.slice(html.indexOf('window.openAureliaUpiForFolio = async function'), html.indexOf('window.openAureliaUpiForDining = async function'));
+  assert.match(folioAction, /upi\.openCollection\(/);
   assert.match(html, /\.co-pay\[data-method="upi"\] \.co-upi\{display:block\}/);
   assert.ok(html.includes('.co-pay[data-method="cash"] .co-upi'));
   assert.ok(html.includes('.co-pay[data-method="bank"] .co-upi'));
