@@ -303,7 +303,7 @@ test('workspace write failures retain only allowlisted SQLCipher failure codes f
   const plugin = read('android/templates/CapacitorPmsStoragePlugin.java');
   assert.match(plugin, /workspaceWriteFailureCode\\(Throwable error\\)/);
   assert.match(plugin, /saveStorageDiagnostic\\("workspace-write", "code=" \\+ code\\)/);
-  assert.match(plugin, /call\\.reject\\("PMS workspace was not saved to SQLCipher \\(" \\+ code \\+ "\\)\\."/);
+  assert.ok(plugin.includes('call.reject("PMS workspace was not saved to SQLCipher (" + code + ").", code, e);'));
   const helperStart = plugin.indexOf('private static String workspaceWriteFailureCode');
   const helperEnd = plugin.indexOf('@PluginMethod public void saveWorkspace', helperStart);
   const helper = plugin.slice(helperStart, helperEnd);
