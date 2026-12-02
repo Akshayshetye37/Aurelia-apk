@@ -120,7 +120,7 @@ test("Aurelia inline application script parses after the Drive-full UI integrati
   assert.doesNotThrow(() => new vm.Script(html.slice(start + 8, end), { filename: "index.html inline application script" }));
 });
 
-test("cloud backup is optional after Google sign-in and Not Now preserves local-only operation", () => {
+test("cloud backup is optional after Google sign-in and Not Now preserves local-only operation", async () => {
   assert.match(html, /CLOUD_BACKUP_PROMPT_KEY/);
   assert.match(html, /Protect Your Property Data/);
   assert.match(html, /Allow · Choose Drive Folder/);
@@ -128,7 +128,7 @@ test("cloud backup is optional after Google sign-in and Not Now preserves local-
   assert.match(html, /encrypted local device storage/);
   assert.match(html, /Choose Cloud Backup Folder/);
   const patch = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
-  assert.match(patch, /Intent\\.ACTION_OPEN_DOCUMENT_TREE/);
+  assert.match(patch, /Intent\.ACTION_OPEN_DOCUMENT_TREE/);
 });
 
 test("restore requires an explicitly selected SAF document and a separate confirmation", async () => {
