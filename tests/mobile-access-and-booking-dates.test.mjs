@@ -119,3 +119,25 @@ test('render stays on secure lock screen after storage failure, including theme-
   assert.match(render, /if \(persistenceLoadBlocked \|\| \(nativeStorageRequired && !nativeStorageActive\)\) \{[\s\S]*?renderStorageBlocked\(\);[\s\S]*?return;[\s\S]*?\}/);
   assert.ok(render.indexOf('renderStorageBlocked();') < render.indexOf('saveState();'));
 });
+
+
+test('first-run access gate cannot persist default state before canonical storage is verified', async () => {
+  const html = await read('../index.html');
+  assert.match(html, /let accessModePending = false/);
+  const accessStart = html.indexOf('async function prepareAccessMode()');
+  const accessEnd = html.indexOf('let revenueChartInst', accessStart);
+  const access = html.slice(accessStart, accessEnd);
+  assert.ok(access.indexOf('accessModePending = true') < access.indexOf('await refreshGoogleIdentityState()'));
+  const saveStart = html.indexOf('function saveState(');
+  const saveEnd = html.indexOf('function ', saveStart + 20);
+  const save = html.slice(saveStart, saveEnd);
+  assert.match(save, /if \(accessModePending\) return Promise\.resolve\(false\)/);
+  const readyStart = html.indexOf('const pmsStorageReady =');
+  const readyEnd = html.indexOf('Object.defineProperty(window, "AureliaPmsStorageReady"', readyStart);
+  const ready = html.slice(readyStart, readyEnd);
+  assert.ok(ready.indexOf('accessModePending = false') > ready.indexOf('bootstrapNativePmsDomains'));
+  assert.ok(ready.indexOf('accessModePending = false') < ready.lastIndexOf('return true'));
+  const renderStart = html.indexOf('function render() {');
+  const renderEnd = html.indexOf('function collectPmsIntegrityFindings', renderStart);
+  assert.match(html.slice(renderStart, renderEnd), /if \(accessModePending\) \{[\s\S]*?renderAccessGate\(\);[\s\S]*?return;/);
+});
