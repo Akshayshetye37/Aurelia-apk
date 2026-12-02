@@ -324,3 +324,25 @@ test('native business and outbox writes require canonical workspace authority ev
     assert.match(method, /requireCanonicalAuthority\(db\)/, signature + ' checks canonical authority');
   }
 });
+
+
+test('auth-per-use AES-GCM AAD is applied only after BiometricPrompt authenticates the CryptoObject', () => {
+  const methods = [
+    ['prepareLegacyBiometricUnlockCipher', 'finishLegacyBiometricUnlock'],
+    ['prepareDeviceRewrapCipher', 'saveDeviceEnvelope'],
+    ['prepareSetupCipher', 'saveDeviceEnvelope'],
+    ['prepareDeviceUnlockCipher', 'finishDeviceUnlock']
+  ];
+  for (const [prepareName, finishName] of methods) {
+    const prepareStart = unlockManager.indexOf(prepareName + '(');
+    const finishStart = unlockManager.indexOf(finishName + '(');
+    assert.ok(prepareStart >= 0 && finishStart > prepareStart, prepareName + ' and ' + finishName + ' exist');
+    const nextMethod = unlockManager.indexOf('\n  static ', prepareStart + 10);
+    const prepareBody = unlockManager.slice(prepareStart, nextMethod < 0 ? unlockManager.length : nextMethod);
+    assert.doesNotMatch(prepareBody, /updateAAD\\(/, prepareName + ' must not invoke the auth-gated cipher before prompting');
+    const finishNext = unlockManager.indexOf('\n  static ', finishStart + 10);
+    const finishBody = unlockManager.slice(finishStart, finishNext < 0 ? unlockManager.length : finishNext);
+    assert.match(finishBody, /authenticatedCipher\\.updateAAD\\(AAD\\.getBytes\\(StandardCharsets\\.UTF_8\\)\\)/, finishName + ' applies AAD after successful prompt');
+    assert.ok(finishBody.indexOf('authenticatedCipher.updateAAD') < finishBody.indexOf('authenticatedCipher.doFinal'), finishName + ' authenticates AAD before finalization');
+  }
+});
