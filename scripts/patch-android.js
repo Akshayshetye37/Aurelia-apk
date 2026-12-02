@@ -153,7 +153,7 @@ if (fs.existsSync(appGradleGroovy)) {
     }
 `;
     if (!gradle.includes('signingConfigs {') || !gradle.includes('aureliaRelease')) {
-      gradle = gradle.replace(/android\\s*\\{/, match => match + signingDsl);
+      gradle = gradle.replace(/android\s*\{/, match => match + signingDsl);
     }
     if (!gradle.includes('signingConfigs {') || !gradle.includes('aureliaRelease') ||
         !gradle.includes('debug { signingConfig signingConfigs.aureliaRelease }') ||
