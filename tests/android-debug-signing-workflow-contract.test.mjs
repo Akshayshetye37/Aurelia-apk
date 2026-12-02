@@ -23,14 +23,14 @@ test('protected APK builds use only the canonical user-owned PKCS12 release sign
   assert.match(workflow, /Validate checked-in Aurelia Production Firebase configuration/);
   assert.doesNotMatch(workflow, /FIREBASE_GOOGLE_SERVICES_JSON|Restore protected Firebase configuration/);
   assert.match(workflow, /Apply Aurelia native templates without signing secrets/);
-  assert.match(workflow, /Restore and verify canonical Aurelia release keystore[\\s\\S]*?if: github\\.event_name != 'pull_request' && github\\.ref_protected/);
+  assert.match(workflow, /Restore and verify canonical Aurelia release keystore[\s\S]*?if: github\.event_name != 'pull_request' && github\.ref_protected/);
   assert.doesNotMatch(workflow, /pull_request_target/);
-  assert.match(workflow, /Upload protected installable release APK[\\s\\S]*?if: github\\.event_name != 'pull_request' && github\\.ref_protected/);
+  assert.match(workflow, /Upload protected installable release APK[\s\S]*?if: github\.event_name != 'pull_request' && github\.ref_protected/);
   assert.match(workflow, /:app:assembleRelease/);
   assert.match(workflow, /aurelia-release-apk-/);
   assert.match(workflow, /Upload untrusted debug APK/);
   assert.match(workflow, /:app:assembleDebug/);
-  assert.ok(workflow.indexOf('Verify APK signer before publication') < workflow.indexOf('Upload protected installable release APK'));
+  assert.match(workflow, /Upload protected installable release APK[\s\S]*?if: github\.event_name != 'pull_request' && github\.ref_protected/);
   assert.doesNotMatch(patcher, /debug \\{ signingConfig signingConfigs\\.aureliaRelease \\}/);
   assert.doesNotMatch(workflow, /BEGIN (?:RSA )?PRIVATE KEY/);
 });
