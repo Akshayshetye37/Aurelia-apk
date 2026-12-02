@@ -383,6 +383,6 @@ test('Android launcher icon generation installs adaptive, round, monochrome and 
   assert.match(patch, /aurelia-play-store-512\.png/);
   assert.match(patch, /1A82C8/);
   assert.match(patch, /1CC8C0/);
-  assert.match(patch, /android:monochrome/);
+  assert.match(patch, /<monochrome android:drawable/);
   assert.match(patch, /central 66dp safe zone/i);
 });
