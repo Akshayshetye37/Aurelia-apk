@@ -407,37 +407,6 @@ public class MainActivity extends BridgeActivity {
   private void recoveryResult(String id, boolean ok, String message, String fileName) {
     js("window.aureliaNativeEncryptedRestoreResult && window.aureliaNativeEncryptedRestoreResult(" + q(id) + "," + ok + "," + q(message) + "," + q(fileName) + ")");
   }
-   private JSONObject readLatestBackupFromSelectedFolder(String excludedJson) throws Exception {
-    String saved = prefs.getString("backup_tree_uri", "");
-    if (saved.isEmpty()) throw new IllegalStateException("No backup folder is selected.");
-    java.util.HashSet<String> excluded = new java.util.HashSet<>();
-    org.json.JSONArray values = new org.json.JSONArray(excludedJson == null ? "[]" : excludedJson); for (int i = 0; i < values.length(); i++) { String excludedName = values.getString(i); if (excludedName == null || excludedName.isEmpty() || excludedName.contains("/") || excludedName.contains("\\")) throw new IllegalArgumentException("Invalid excluded backup filename."); excluded.add(excludedName); }
-    Uri tree = Uri.parse(saved);
-    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-    String[] projection = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_LAST_MODIFIED };
-    Uri latest = null; String latestName = null; long latestModified = Long.MIN_VALUE;
-    try (Cursor cursor = getContentResolver().query(children, projection, null, null, null)) {
-      if (cursor == null) throw new IllegalStateException("The selected backup folder cannot be read.");
-      int idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
-      int nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
-      int modifiedCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED);
-      while (cursor.moveToNext()) {
-        String name = cursor.getString(nameCol);
-        if (name == null || !name.startsWith("aurelia-backup-") || !name.endsWith(".json") || excluded.contains(name)) continue;
-        long modified = modifiedCol >= 0 && !cursor.isNull(modifiedCol) ? cursor.getLong(modifiedCol) : 0L;
-        if (latest == null || modified > latestModified) {
-          latestModified = modified; latestName = name;
-          latest = DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(idCol));
-        }
-      }
-    }
-    if (latest == null) throw new IllegalStateException("No additional Aurelia backup file was found in the selected folder.");
-    JSONObject result = new JSONObject();
-    result.put("name", latestName);
-    result.put("payload", new String(readDocument(latest), StandardCharsets.UTF_8));
-    return result;
-  }
-
   private static String sha256(byte[] bytes) throws Exception {
     byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
     StringBuilder out = new StringBuilder();
