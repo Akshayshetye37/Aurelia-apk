@@ -14,6 +14,8 @@ import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.ClearCredentialException;
 import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import androidx.credentials.exceptions.NoCredentialException;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -151,16 +153,17 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
           public void onError(GetCredentialException error) {
             String type = error == null ? "CREDENTIAL_UNKNOWN" : String.valueOf(error.getType());
             String safeType = type.matches("[A-Za-z0-9_.-]{1,100}") ? type : "CREDENTIAL_PROVIDER_FAILED";
-            android.util.Log.w("AureliaGoogleIdentity", "Credential Manager sign-in failed: " + safeType);
-            if ("android.credentials.GetCredentialException.TYPE_USER_CANCELED".equals(safeType)) {
-              call.reject("Google could not complete account selection. No account or PMS data was changed. Check Google Play services and account sync, then try again or choose Local Mode.", safeType);
+            String exceptionType = error == null ? "UnknownCredentialException" : error.getClass().getSimpleName();
+            android.util.Log.w("AureliaGoogleIdentity", "Credential Manager sign-in failed: " + exceptionType + " (" + safeType + ")");
+            if (error instanceof GetCredentialCancellationException) {
+              call.reject("Google account selection was cancelled or could not be authorized. If this happens repeatedly, verify the installed APK signing certificate is registered in Firebase/Google OAuth and check Google Play services. No account or PMS data was changed.", "GOOGLE_CREDENTIAL_CANCELLED");
               return;
             }
-            if ("android.credentials.GetCredentialException.TYPE_NO_CREDENTIAL".equals(safeType)) {
-              call.reject("No eligible Google sign-in credential was returned. Add or select a Google account on this device, then try again.", safeType);
+            if (error instanceof NoCredentialException) {
+              call.reject("No eligible Google sign-in credential was returned. Add or re-authenticate a Google account on this device, then try again.", "GOOGLE_NO_CREDENTIAL");
               return;
             }
-            call.reject("Google Credential Manager failed (" + safeType + "). Check Google Play services and try again.", safeType);
+            call.reject("Google Credential Manager failed (" + exceptionType + ", " + safeType + "). Check the installed APK signing certificate, Firebase OAuth clients and Google Play services.", "GOOGLE_CREDENTIAL_MANAGER_FAILED");
           }
         });
   }
