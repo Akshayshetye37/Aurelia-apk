@@ -63,13 +63,13 @@ test('native SQLCipher DEK unwrap failure logs exception type without logging ke
   assert.match(plugin, /PMS_DEVICE_AUTH_CRYPTO_FAILED/);
 });
 
-test('Android debug APK workflow blocks protected publication when its signer is not registered for Firebase Google Sign-In', async () => {
+test('Android debug APK workflow blocks protected publication when signer is not registered for Firebase Google Sign-In', async () => {
   const workflow = await read('../.github/workflows/android-debug-apk.yml');
   assert.match(workflow, /Verified: protected APK uses the pinned Aurelia signer registered in Firebase/);
-  assert.match(workflow, /::error::Pinned APK signer SHA-1 is not registered in the committed google-services\.json/);
-  assert.match(workflow, /certificate_hash/);\n  assert.ok(workflow.indexOf('Report APK signing certificate fingerprint') < workflow.indexOf('Upload installable debug APK'));
+  assert.match(workflow, /::error::Pinned APK signer SHA-1 is not registered in the committed google-services\\.json/);
+  assert.match(workflow, /certificate_hash/);
+  assert.ok(workflow.indexOf('Report APK signing certificate fingerprint') < workflow.indexOf('Upload installable debug APK'));
 });
-
 test('native storage failure hides demo/default bookings and exposes only a secure retry screen', async () => {
   const html = await read('../index.html');
   assert.match(html, /function renderStorageBlocked\(\)/);
