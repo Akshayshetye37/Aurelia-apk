@@ -18,8 +18,8 @@ test('protected APK builds use only the canonical user-owned PKCS12 release sign
   assert.doesNotMatch(workflow, /AURELIA_DEBUG_KEYSTORE_BASE64|0024e318473fcc56f3acbe83407f5c131790c109|cb0efed10ac4d4193105ea0cf3c43390e1837ec6c3a8e197008fca5b5b73c746/);
   assert.match(patcher, /AURELIA_RELEASE_SIGNING_REQUIRED/);
   assert.match(patcher, /storeType 'PKCS12'/);
-  assert.match(patcher, /debug \{ signingConfig signingConfigs\.aureliaRelease \}/);
-  assert.match(patcher, /release \{ signingConfig signingConfigs\.aureliaRelease \}/);
+  assert.match(patcher, /configureGroovyBuildTypeSigning\(gradle\)/);
+  assert.match(patcher, /Could not safely configure both Android variants with the canonical Aurelia release signer/);
   assert.match(workflow, /Validate checked-in Aurelia Production Firebase configuration/);
   assert.doesNotMatch(workflow, /FIREBASE_GOOGLE_SERVICES_JSON|Restore protected Firebase configuration/);
   assert.match(workflow, /Apply Aurelia native templates without signing secrets/);
