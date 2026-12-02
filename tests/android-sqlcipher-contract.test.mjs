@@ -386,3 +386,13 @@ test('Android launcher icon generation installs adaptive, round, monochrome and 
   assert.match(patch, /<monochrome android:drawable/);
   assert.match(patch, /central 66dp safe zone/i);
 });
+
+
+test('Google identity failures expose sanitized codes without logging raw exception payloads', () => {
+  const plugin = read('android/templates/AureliaGoogleIdentityPlugin.java');
+  assert.match(plugin, /Firebase Google sign-in failed: " \+ code\);/);
+  assert.match(plugin, /Google credential processing failed: " \+ code\);/);
+  assert.match(plugin, /Credential Manager sign-in failed: " \+ safeType\);/);
+  assert.doesNotMatch(plugin, /Log\.[ew]\([^;]+,\s*(?:failure|error)\)/);
+  assert.doesNotMatch(plugin, /call\.reject\([^;]+,\s*(?:failure|error)\)/);
+});
