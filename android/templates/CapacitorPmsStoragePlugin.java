@@ -195,14 +195,9 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
       Throwable current = failure;
       int depth = 0;
       while (current != null && depth < 8) {
-        report.append("cause[").append(depth).append("]=").append(current.getClass().getName());
-        String message = current.getMessage();
-        if (message != null && !message.isEmpty()) {
-          String safe = message.replace((char)10, ' ').replace((char)13, ' ').replace((char)9, ' ');
-          if (safe.length() > 240) safe = safe.substring(0, 240);
-          report.append(": ").append(safe);
-        }
-        report.append((char)10);
+        // Exception messages may contain SQL, identifiers, or serialized business values.
+        // Persist exception types only; never copy raw exception text into diagnostics.
+        report.append("cause[").append(depth).append("]=").append(current.getClass().getName()).append((char)10);
         current = current.getCause();
         depth++;
       }
@@ -211,6 +206,32 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     } catch (Exception ignored) {
       android.util.Log.w("AureliaPmsStorage", "Could not persist secure storage diagnostic summary.");
     }
+  }
+
+  private void saveStorageDiagnostic(String stage, String safeDetail) {
+    if (safeDetail == null || !safeDetail.matches("[A-Za-z0-9_.=; -]{1,240}")) return;
+    try {
+      getContext().getSharedPreferences("aurelia_storage_diagnostics_v1", android.content.Context.MODE_PRIVATE)
+          .edit().putString("last_report", "stage=" + stage + (char)10 + safeDetail + (char)10).commit();
+    } catch (Exception ignored) {
+      android.util.Log.w("AureliaPmsStorage", "Could not persist secure storage diagnostic summary.");
+    }
+  }
+
+  private static String transactionPacketSummary(PluginCall call, Long expectedVersion, JSObject data, JSObject event) {
+    JSONObject packet = call.getData();
+    Object rawVersion = packet == null ? null : packet.opt("expectedVersion");
+    Object rawEvent = packet == null ? null : packet.opt("event");
+    String versionType = rawVersion == null ? "missing" : rawVersion.getClass().getSimpleName();
+    boolean eventIdPresent = rawEvent instanceof JSONObject && !((JSONObject) rawEvent).optString("eventId", "").isEmpty();
+    return "entityTypePresent=" + !empty(call.getString("entityType")) +
+        ";entityIdPresent=" + !empty(call.getString("entityId")) +
+        ";expectedVersionPresent=" + (expectedVersion != null) +
+        ";expectedVersionType=" + versionType +
+        ";expectedVersionValid=" + (expectedVersion != null && expectedVersion >= 0L && expectedVersion < 9007199254740991L) +
+        ";dataPresent=" + (data != null) +
+        ";eventPresent=" + (event != null) +
+        ";eventIdPresent=" + eventIdPresent;
   }
 
   @PluginMethod public void getLastStorageDiagnostic(PluginCall call) {
@@ -434,15 +455,18 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
   }
   @PluginMethod public void transactBusinessChange(PluginCall call) {
     String type=call.getString("entityType"),id=call.getString("entityId");Long version=call.getLong("expectedVersion");JSObject data=call.getObject("data"),event=call.getObject("event");
-    if(empty(type)||empty(id)||version==null||version<0L||version>=9007199254740991L||data==null||event==null){call.reject("Invalid native PMS transaction packet","PMS_INVALID_TRANSACTION");return;}
+    if(empty(type)||empty(id)||version==null||version<0L||version>=9007199254740991L||data==null||event==null){
+      saveStorageDiagnostic("business-transaction-validation", transactionPacketSummary(call, version, data, event));
+      call.reject("Invalid native PMS transaction packet","PMS_INVALID_TRANSACTION");return;
+    }
     io.execute(() -> {try{JSONObject committed=repository().transactBusinessChange(type,id,version.longValue(),new JSONObject(data.toString()),new JSONObject(event.toString()));call.resolve(new JSObject(committed.toString()));}
-      catch(Exception e){String code=e.getMessage()!=null&&e.getMessage().contains("ENTITY_VERSION_CONFLICT")?"ENTITY_VERSION_CONFLICT":storageErrorCode(e,"PMS_SQLITE_TRANSACTION_FAILED");call.reject("Native PMS transaction rejected",code,e);}});
+      catch(Exception e){saveStorageDiagnostic("business-transaction", e);String code=e.getMessage()!=null&&e.getMessage().contains("ENTITY_VERSION_CONFLICT")?"ENTITY_VERSION_CONFLICT":storageErrorCode(e,"PMS_SQLITE_TRANSACTION_FAILED");call.reject("Native PMS transaction rejected",code,e);}});
   }
   @PluginMethod public void transactBusinessBatch(PluginCall call) {
     JSONArray changes=call.getArray("changes");
-    if(changes==null||changes.length()<2||changes.length()>20){call.reject("Invalid multi-entity PMS transaction packet","PMS_INVALID_BUSINESS_BATCH");return;}
+    if(changes==null||changes.length()<2||changes.length()>20){saveStorageDiagnostic("business-batch-validation", "changesPresent="+(changes!=null)+";changeCount="+(changes==null?0:changes.length()));call.reject("Invalid multi-entity PMS transaction packet","PMS_INVALID_BUSINESS_BATCH");return;}
     io.execute(() -> {try{JSObject r=new JSObject();r.put("entities",repository().transactBusinessBatch(changes));call.resolve(r);}
-      catch(Exception e){String code=e.getMessage()!=null&&e.getMessage().contains("ENTITY_VERSION_CONFLICT")?"ENTITY_VERSION_CONFLICT":storageErrorCode(e,"PMS_SQLITE_BATCH_FAILED");call.reject("Native multi-entity PMS transaction rejected",code,e);}});
+      catch(Exception e){saveStorageDiagnostic("business-batch", e);String code=e.getMessage()!=null&&e.getMessage().contains("ENTITY_VERSION_CONFLICT")?"ENTITY_VERSION_CONFLICT":storageErrorCode(e,"PMS_SQLITE_BATCH_FAILED");call.reject("Native multi-entity PMS transaction rejected",code,e);}});
   }
   @PluginMethod public void migrateLegacySnapshot(PluginCall call) {
     String id=call.getString("migrationId"),source=call.getString("sourceKey"),sourceTimestamp=call.getString("sourceTimestamp"),raw=call.getString("raw");
