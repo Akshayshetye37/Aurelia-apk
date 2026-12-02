@@ -354,7 +354,7 @@ test('auth-per-use AES-GCM AAD is applied only after BiometricPrompt authenticat
 });
 
 
-test('debug APK restores the stable signing key on trusted branch builds, not only protected branches', () => {
+test('debug APK signing key is isolated from pull-request and unprotected branch builds', () => {
   const workflow = read('.github/workflows/android-debug-apk.yml');
   const start = workflow.indexOf('name: Restore stable Aurelia debug signing key when configured');
   const end = workflow.indexOf('      - name:', start + 20);
@@ -379,7 +379,7 @@ test('Android launcher icon generation installs adaptive, round, monochrome and 
   assert.match(patch, /mipmap-anydpi-v26/);
   assert.match(patch, /adaptiveDir, name \+ '\.xml'/);
   assert.match(patch, /ic_launcher_round/);
-  assert.match(patch, /ic_launcher_monochrome/);
+  assert.match(patch, /aurelia_launcher_monochrome/);
   assert.match(patch, /aurelia-play-store-512\.png/);
   assert.match(patch, /1A82C8/);
   assert.match(patch, /1CC8C0/);
