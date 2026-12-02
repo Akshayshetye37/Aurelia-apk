@@ -73,8 +73,7 @@ test('canonical signing stays inside debug and release closures and R8 hardening
     'android {',
     '  signingConfigs { }',
     '  buildTypes {',
-    '    debug { }',
-    '    release { signingConfig signingConfigs.debug }',
+        '    release { signingConfig signingConfigs.debug }',
     '  }',
     '}'
   ].join('\n');
