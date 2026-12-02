@@ -153,7 +153,7 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
             String safeType = type.matches("[A-Za-z0-9_.-]{1,100}") ? type : "CREDENTIAL_PROVIDER_FAILED";
             android.util.Log.w("AureliaGoogleIdentity", "Credential Manager sign-in failed: " + safeType);
             if ("android.credentials.GetCredentialException.TYPE_USER_CANCELED".equals(safeType)) {
-              call.reject("Google sign-in was cancelled. No account or PMS data was changed. Tap Continue with Google to try again, or choose Local Mode.", safeType);
+              call.reject("Google could not complete account selection. No account or PMS data was changed. Check Google Play services and account sync, then try again or choose Local Mode.", safeType);
               return;
             }
             if ("android.credentials.GetCredentialException.TYPE_NO_CREDENTIAL".equals(safeType)) {
