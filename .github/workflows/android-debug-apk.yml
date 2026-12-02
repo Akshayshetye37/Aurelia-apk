@@ -175,9 +175,24 @@ jobs:
           fi
           test ! -e android/app/src/main/java/com/aurelia/pms/AureliaUPINotificationListener.java
 
-      - name: Assemble debug APK
+      - name: Assemble debug APK with canonical release signer
+        if: github.event_name != 'pull_request' && github.ref_protected
+        working-directory: android
+        env:
+          AURELIA_RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/aurelia-signing/aurelia-pms-release.p12
+          AURELIA_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEYSTORE_PASSWORD }}
+          AURELIA_RELEASE_KEY_ALIAS: ${{ secrets.AURELIA_RELEASE_KEY_ALIAS }}
+          AURELIA_RELEASE_KEY_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Assemble untrusted debug APK without release secrets
+        if: github.event_name == 'pull_request' || !github.ref_protected
         working-directory: android
         run: |
+          set -euo pipefail
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug
 
