@@ -373,11 +373,12 @@ test('canonical release signing key is isolated from pull-request and unprotecte
 test('Google Credential Manager cancellation is not reported as missing device account or Play services', () => {
   const plugin = read('android/templates/AureliaGoogleIdentityPlugin.java');
   assert.match(plugin, /TYPE_USER_CANCELED/);
-  assert.match(plugin, /Google sign-in was cancelled\. No account or PMS data was changed\./);
+  assert.match(plugin, /Google could not complete account selection/);
   assert.match(plugin, /TYPE_NO_CREDENTIAL/);
   assert.match(plugin, /No eligible Google sign-in credential was returned/);
   const cancellation = plugin.slice(plugin.indexOf('TYPE_USER_CANCELED'), plugin.indexOf('TYPE_NO_CREDENTIAL'));
-  assert.doesNotMatch(cancellation, /Check Google Play services/);
+  assert.match(cancellation, /Check Google Play services and account sync/);
+  assert.doesNotMatch(cancellation, /Google sign-in was cancelled/);
 });
 
 
