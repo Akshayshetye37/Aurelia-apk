@@ -2641,7 +2641,7 @@ module.exports = QRCode;
   const CLOUD_BACKUP_PROMPT_KEY = "aurelia_cloud_backup_prompt_dismissed_v1";
   let cloudBackupPromptShown = false;
   function showCloudBackupPrompt() {
-    if (cloudBackupPromptShown || !googleIdentityState.signedIn || S.deviceBackup?.folder) return;
+    if (cloudBackupPromptShown || appAccessMode !== "google" || !googleIdentityState.signedIn || S.deviceBackup?.folder) return;
     let dismissed = false;
     try { dismissed = (window.__aureliaStorage || window.localStorage).getItem(CLOUD_BACKUP_PROMPT_KEY) === "1"; } catch (_) {}
     if (dismissed) return;
@@ -3105,7 +3105,7 @@ module.exports = QRCode;
   async function loadState() {
     try {
       const nativeStatus = await prepareNativeWorkspace();
-      if (nativeStatus === "loaded") return true;
+      if (nativeStatus === "loaded") { window.setTimeout(showCloudBackupPrompt, 1400); return true; }
     } catch (nativeError) {
       persistenceLoadBlocked = true;
       setPersistenceState("unavailable", "NATIVE_SQLCIPHER — encrypted PMS storage could not be unlocked or verified. Existing browser records were not modified. " + describeNativeError(nativeError, "Native storage unavailable"));
