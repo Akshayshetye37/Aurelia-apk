@@ -146,7 +146,7 @@ test('first-run access gate cannot persist default state before canonical storag
 test('folio checkout cannot display an untracked UPI QR before creating its Aurelia payment session', async () => {
   const html = await read('../index.html');
   const start = html.indexOf('function renderCheckoutView()');
-  const end = html.indexOf('\n  function ', start + 30);
+  const end = html.indexOf('async function recordCheckoutPayment', start + 30);
   assert.ok(start >= 0 && end > start, 'checkout renderer is present');
   const checkout = html.slice(start, end);
   assert.doesNotMatch(checkout, /buildUpiUri|upiIntentAction/);
