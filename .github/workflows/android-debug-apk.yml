@@ -3,6 +3,7 @@ name: Aurelia Android debug APK
 on:
   push:
     branches:
+      - main
       - fix/aurelia-pms-native-operational-integrity
       - fix/play-protect-distribution-profile
       - fix/aurelia-remove-upi-observer-auto-folio-announcement
