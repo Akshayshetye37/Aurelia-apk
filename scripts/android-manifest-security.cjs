@@ -82,24 +82,11 @@ function insertGroovyBlockSetting(source, block, setting) {
 
 function configureGroovyBuildTypeSigning(gradle) {
   if (typeof gradle !== 'string') throw new TypeError('Gradle configuration must be a string');
-  let android = findGroovyBlock(gradle, 'android');
-  let buildTypes = android && findGroovyBlock(gradle, 'buildTypes', android.open + 1, android.close);
-  if (!buildTypes) throw new Error('Android buildTypes block was not found.');
-  if (!findGroovyBlock(gradle, 'debug', buildTypes.open + 1, buildTypes.close)) {
-    const lineStart = gradle.lastIndexOf('\n', buildTypes.start) + 1;
-    const indent = (gradle.slice(lineStart, buildTypes.start).match(/^[ \t]*/) || [''])[0];
-    const newline = gradle.includes('\r\n') ? '\r\n' : '\n';
-    const prefix = gradle.slice(0, buildTypes.close).replace(/[ \t\r\n]*$/, '');
-    gradle = prefix + newline + indent + '    debug {' + newline + indent + '    }' + newline + indent + gradle.slice(buildTypes.close);
-  }
-  for (const variant of ['debug', 'release']) {
-    android = findGroovyBlock(gradle, 'android');
-    buildTypes = android && findGroovyBlock(gradle, 'buildTypes', android.open + 1, android.close);
-    const block = buildTypes && findGroovyBlock(gradle, variant, buildTypes.open + 1, buildTypes.close);
-    if (!block) throw new Error('Android ' + variant + ' buildType block was not found.');
-    gradle = insertGroovyBlockSetting(gradle, block, 'signingConfig signingConfigs.aureliaRelease');
-  }
-  return gradle;
+  const android = findGroovyBlock(gradle, 'android');
+  const buildTypes = android && findGroovyBlock(gradle, 'buildTypes', android.open + 1, android.close);
+  const release = buildTypes && findGroovyBlock(gradle, 'release', buildTypes.open + 1, buildTypes.close);
+  if (!release) throw new Error('Android release buildType block was not found.');
+  return insertGroovyBlockSetting(gradle, release, 'signingConfig signingConfigs.aureliaRelease');
 }
 function hardenGroovyReleaseBuild(gradle) {
   if (typeof gradle !== 'string') throw new TypeError('Gradle configuration must be a string');
