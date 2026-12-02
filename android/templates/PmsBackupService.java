@@ -178,15 +178,19 @@ final class PmsBackupService {
     }
   }
 
-  static JSONObject restoreLatestBackup(Context context, Uri tree, byte[] databaseKey)
+  static JSONObject restoreSelectedBackup(Context context, Uri selected, byte[] databaseKey)
       throws Exception {
-    requireTree(context, tree);
+    if (context == null || selected == null || !"content".equalsIgnoreCase(selected.getScheme())) {
+      throw new IllegalArgumentException("Select an encrypted Aurelia backup file from your storage provider.");
+    }
     if (databaseKey == null || databaseKey.length != 32) {
       throw new SecurityException("The unlocked SQLCipher database key is unavailable.");
     }
     String expectedPropertyId = localPropertyId(context);
-    Uri selected = findLatestBackup(context, tree);
     String fileName = queryDisplayName(context, selected);
+    if (fileName == null || !fileName.startsWith(BACKUP_PREFIX) || !fileName.endsWith(BACKUP_SUFFIX)) {
+      throw new SecurityException("The selected file is not an Aurelia encrypted PMS backup.");
+    }
     File stage = new File(context.getCacheDir(), "aurelia-pms-restore-" + UUID.randomUUID() + ".db");
     try (InputStream raw = context.getContentResolver().openInputStream(selected)) {
       if (raw == null) throw new IllegalStateException("The selected backup file could not be opened.");
@@ -223,11 +227,6 @@ final class PmsBackupService {
     }
   }
 
-  static boolean hasBackup(Context context, Uri tree) {
-    try { return findLatestBackup(context, tree) != null; }
-    catch (Exception unavailable) { return false; }
-  }
-
   private static void verifyArchive(Context context, File archive, String expectedPropertyId,
       File decrypted, File expectedSnapshot) throws Exception {
     try (InputStream raw = new BufferedInputStream(new FileInputStream(archive))) {
@@ -247,35 +246,6 @@ final class PmsBackupService {
         throw new SecurityException("Encrypted backup read-back did not match the SQLCipher snapshot.");
       }
     }
-  }
-
-  private static Uri findLatestBackup(Context context, Uri tree) throws Exception {
-    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
-        tree, DocumentsContract.getTreeDocumentId(tree));
-    String[] projection = {
-      DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-      DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-      DocumentsContract.Document.COLUMN_LAST_MODIFIED
-    };
-    Uri latest = null;
-    long latestModified = Long.MIN_VALUE;
-    try (Cursor cursor = context.getContentResolver().query(children, projection, null, null, null)) {
-      if (cursor == null) throw new IllegalStateException("The selected backup folder cannot be listed.");
-      int idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
-      int nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
-      int modifiedColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED);
-      while (cursor.moveToNext()) {
-        String name = cursor.getString(nameColumn);
-        if (name == null || !name.startsWith(BACKUP_PREFIX) || !name.endsWith(BACKUP_SUFFIX)) continue;
-        long modified = modifiedColumn >= 0 && !cursor.isNull(modifiedColumn) ? cursor.getLong(modifiedColumn) : 0L;
-        if (latest == null || modified > latestModified) {
-          latestModified = modified;
-          latest = DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(idColumn));
-        }
-      }
-    }
-    if (latest == null) throw new IllegalStateException("No native encrypted Aurelia PMS backup exists in the selected folder.");
-    return latest;
   }
 
   private static String queryDisplayName(Context context, Uri document) throws Exception {
