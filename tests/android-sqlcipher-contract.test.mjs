@@ -373,3 +373,16 @@ test('Google Credential Manager cancellation is not reported as missing device a
   const cancellation = plugin.slice(plugin.indexOf('TYPE_USER_CANCELED'), plugin.indexOf('TYPE_NO_CREDENTIAL'));
   assert.doesNotMatch(cancellation, /Check Google Play services/);
 });
+
+
+test('Android launcher icon generation installs adaptive, round, monochrome and square store assets', () => {
+  assert.match(patch, /mipmap-anydpi-v26/);
+  assert.match(patch, /ic_launcher\.xml/);
+  assert.match(patch, /ic_launcher_round\.xml/);
+  assert.match(patch, /ic_launcher_monochrome/);
+  assert.match(patch, /aurelia-play-store-512\.png/);
+  assert.match(patch, /1A82C8/);
+  assert.match(patch, /1CC8C0/);
+  assert.match(patch, /android:monochrome/);
+  assert.match(patch, /central 66dp safe zone/i);
+});
