@@ -168,7 +168,7 @@ jobs:
           fi
           test ! -e android/app/src/main/java/com/aurelia/pms/AureliaUPINotificationListener.java
 
-      - name: Assemble debug APK with canonical release signer
+      - name: Assemble protected release APK with canonical release signer
         if: github.event_name != 'pull_request' && github.ref_protected
         working-directory: android
         env:
@@ -179,7 +179,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleDebug
+          ./gradlew --no-daemon :app:assembleRelease
 
       - name: Assemble untrusted debug APK without release secrets
         if: github.event_name == 'pull_request' || !github.ref_protected
@@ -195,7 +195,11 @@ jobs:
           AURELIA_PROTECTED_BUILD: ${{ github.event_name != 'pull_request' && github.ref_protected }}
         run: |
           set -euo pipefail
-          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          if [[ "${AURELIA_PROTECTED_BUILD}" == "true" ]]; then
+            APK="android/app/build/outputs/apk/release/app-release.apk"
+          else
+            APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          fi
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
           CERT_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK")"
@@ -208,12 +212,22 @@ jobs:
               echo "::error::APK signer does not match the canonical Aurelia release keystore."
               exit 1
             fi
-            echo "Verified: APK uses the canonical Aurelia release certificate."
+            echo "Verified: release APK uses the canonical Aurelia release certificate."
           else
-            echo "::notice::Unprotected/PR APK uses the Gradle-generated debug key and is not update-compatible with release installs."
+            echo "::notice::PR/unprotected debug APK uses the Gradle-generated debug key and cannot update a release install."
           fi
 
-      - name: Upload installable debug APK
+      - name: Upload protected installable release APK
+        if: github.event_name != 'pull_request' && github.ref_protected
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurelia-release-apk-${{ github.sha }}
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload untrusted debug APK
+        if: github.event_name == 'pull_request' || !github.ref_protected
         uses: actions/upload-artifact@v4
         with:
           name: aurelia-debug-apk-${{ github.sha }}
