@@ -128,6 +128,39 @@ const appGradleGroovy = path.join(appModuleDir, 'build.gradle');
 const appGradleKts = path.join(appModuleDir, 'build.gradle.kts');
 if (fs.existsSync(appGradleGroovy)) {
   let gradle = fs.readFileSync(appGradleGroovy, 'utf8');
+  const releaseSigningRequired = process.env.AURELIA_RELEASE_SIGNING_REQUIRED === 'true';
+  if (releaseSigningRequired) {
+    const requiredSigningEnv = ['AURELIA_RELEASE_KEYSTORE_PATH', 'AURELIA_RELEASE_KEYSTORE_PASSWORD', 'AURELIA_RELEASE_KEY_ALIAS', 'AURELIA_RELEASE_KEY_PASSWORD'];
+    for (const name of requiredSigningEnv) {
+      if (!process.env[name]) throw new Error(`Protected APK signing requires ${name}.`);
+    }
+    if (!fs.existsSync(process.env.AURELIA_RELEASE_KEYSTORE_PATH)) {
+      throw new Error('Configured Aurelia release keystore file is missing.');
+    }
+    const signingDsl = `
+    signingConfigs {
+        aureliaRelease {
+            storeFile file(System.getenv('AURELIA_RELEASE_KEYSTORE_PATH'))
+            storeType 'PKCS12'
+            storePassword System.getenv('AURELIA_RELEASE_KEYSTORE_PASSWORD')
+            keyAlias System.getenv('AURELIA_RELEASE_KEY_ALIAS')
+            keyPassword System.getenv('AURELIA_RELEASE_KEY_PASSWORD')
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.aureliaRelease }
+        release { signingConfig signingConfigs.aureliaRelease }
+    }
+`;
+    if (!gradle.includes('signingConfigs {') || !gradle.includes('aureliaRelease')) {
+      gradle = gradle.replace(/android\\s*\\{/, match => match + signingDsl);
+    }
+    if (!gradle.includes('signingConfigs {') || !gradle.includes('aureliaRelease') ||
+        !gradle.includes('debug { signingConfig signingConfigs.aureliaRelease }') ||
+        !gradle.includes('release { signingConfig signingConfigs.aureliaRelease }')) {
+      throw new Error('Could not safely configure both Android variants with the canonical Aurelia release signer.');
+    }
+  }
   if (!gradle.includes('net.zetetic:sqlcipher-android:')) {
     gradle = gradle.replace(/dependencies\s*\{/, match =>
       match + "\n    implementation 'net.zetetic:sqlcipher-android:4.20.0@aar'");
