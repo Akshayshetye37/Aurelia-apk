@@ -278,7 +278,7 @@ test('JSON handler encoder round-trips hostile strings without breaking inline J
   const encode = new Function(encoderLines.join("\n") + "\nreturn jsArg;")();
   const input = "O'Brian \" </script> <img src=x onerror=alert(1)> &\n";
   const encoded = encode(input);
-  const decoded = encoded.replace(/&(quot|lt|gt|amp);/g, (_, entity) => ({ quot: '"', lt: '<', gt: '>', amp: '&' })[entity]);
+  const decoded = encoded.replace(/&(quot|lt|gt|amp|#39);/g, (_, entity) => ({ quot: '"', lt: '<', gt: '>', amp: '&', '#39': "'" })[entity]);
   assert.equal(JSON.parse(decoded), input);
 });
 
