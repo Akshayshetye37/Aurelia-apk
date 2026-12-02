@@ -426,6 +426,25 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     });
   }
 
+
+  private static String workspaceWriteFailureCode(Throwable error) {
+    String storageCode = storageErrorCode(error, "PMS_WORKSPACE_WRITE_FAILED");
+    if (!"PMS_WORKSPACE_WRITE_FAILED".equals(storageCode)) return storageCode;
+    for (Throwable current = error; current != null; current = current.getCause()) {
+      String message = current.getMessage();
+      if ("ENTITY_VERSION_CONFLICT".equals(message) ||
+          "native_workspace_not_canonical".equals(message) ||
+          "workspace_write_readback_mismatch".equals(message) ||
+          "workspace_snapshot_schema_invalid".equals(message) ||
+          "workspace_integrity_metadata_missing".equals(message) ||
+          "workspace_integrity_metadata_mismatch".equals(message) ||
+          "workspace_migration_verification_required".equals(message)) {
+        return message;
+      }
+    }
+    return "PMS_WORKSPACE_WRITE_FAILED";
+  }
+
   @PluginMethod public void saveWorkspace(PluginCall call) {
     String raw = call.getString("raw");
     Long expected = call.getLong("expectedVersion");
@@ -437,9 +456,10 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
         JSONObject result = repository().saveWorkspace(raw, expected.longValue());
         call.resolve(new JSObject(result.toString()));
       } catch (Exception e) {
-        String code = e.getMessage() != null && e.getMessage().contains("ENTITY_VERSION_CONFLICT")
-            ? "ENTITY_VERSION_CONFLICT" : storageErrorCode(e, "PMS_WORKSPACE_WRITE_FAILED");
-        call.reject("PMS workspace was not saved to SQLCipher.", code, e);
+        String code = workspaceWriteFailureCode(e);
+        // Persist only an allowlisted reason; never raw SQLite text, SQL, IDs or PMS data.
+        saveStorageDiagnostic("workspace-write", "code=" + code);
+        call.reject("PMS workspace was not saved to SQLCipher (" + code + ").", code, e);
       }
     });
   }
