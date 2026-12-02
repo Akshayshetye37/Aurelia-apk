@@ -148,3 +148,21 @@ test('copy-first workspace migration preserves pre-existing native UPI entities 
   assert.doesNotMatch(migration, /DELETE FROM pms_entities|DROP TABLE pms_entities/);
   assert.ok(migration.includes('insertOrThrow("pms_entities", null, workspace)'));
 });
+
+
+test('business transaction diagnostics capture packet shape without persisting identifiers or business payloads', async () => {
+  const plugin = await read('android/templates/CapacitorPmsStoragePlugin.java');
+  assert.match(plugin, /business-transaction-validation/);
+  assert.match(plugin, /transactionPacketSummary\(PluginCall call/);
+  assert.match(plugin, /expectedVersionType=/);
+  assert.match(plugin, /eventIdPresent=/);
+  assert.match(plugin, /business-transaction", e/);
+  assert.match(plugin, /Exception messages may contain SQL, identifiers, or serialized business values/);
+  assert.doesNotMatch(plugin, /report\.append\(": ".*getMessage\(\)/);
+});
+
+test('explicit backup restore actions are accepted by the native action bridge', async () => {
+  const plugin = await read('android/templates/AureliaNativeActionsPlugin.java');
+  assert.match(plugin, /selectBackupToRestore/);
+  assert.match(plugin, /restoreSelectedBackup/);
+});
