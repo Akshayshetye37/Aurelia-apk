@@ -14,6 +14,7 @@ on:
       - fix/aurelia-single-release-keystore-signing-20261202
   pull_request:
     branches:
+      - feat/aurelia-mobile-folio-checkout-20261202
       - main
       - fix/aurelia-pms-native-operational-integrity
       - fix/play-protect-distribution-profile
