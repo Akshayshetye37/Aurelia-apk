@@ -177,6 +177,16 @@ test('native business transaction accepts JSON Integer and Long versions without
   assert.match(plugin, /Long version=readSafeTransactionVersion\(call\)/);
 });
 
+test('native transaction version parser rejects strings, fractional values and unsafe integers', async () => {
+  const plugin = await read('android/templates/CapacitorPmsStoragePlugin.java');
+  const parser = plugin.slice(plugin.indexOf('private static Long readSafeTransactionVersion'), plugin.indexOf('@PluginMethod public void transactBusinessChange'));
+  assert.match(parser, /raw instanceof Number/);
+  assert.match(parser, /Double\.isFinite\(asDouble\)/);
+  assert.match(parser, /asDouble != Math\.rint\(asDouble\)/);
+  assert.match(parser, /asDouble >= 9007199254740991d/);
+  assert.match(parser, /return \(double\) value == asDouble \? Long\.valueOf\(value\) : null/);
+});
+
 test('Google sign-in distinguishes actual Credential Manager cancellation and missing credentials by exception type', async () => {
   const plugin = await read('android/templates/AureliaGoogleIdentityPlugin.java');
   assert.match(plugin, /GetCredentialCancellationException/);
