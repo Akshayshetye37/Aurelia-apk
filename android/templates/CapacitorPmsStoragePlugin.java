@@ -453,9 +453,19 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     String type=call.getString("entityType");if(empty(type)){call.reject("entityType is required","PMS_INVALID_IDENTITY");return;}
     io.execute(() -> {try{JSObject r=new JSObject();r.put("entities",repository().listEntities(type));call.resolve(r);}catch(Exception e){call.reject("Native SQLite list failed",storageErrorCode(e,"PMS_SQLITE_LIST_FAILED"),e);}});
   }
+  private static Long readSafeTransactionVersion(PluginCall call) {
+    Object raw = call.getData() == null ? null : call.getData().opt("expectedVersion");
+    if (!(raw instanceof Number)) return null;
+    Number number = (Number) raw;
+    double asDouble = number.doubleValue();
+    if (!Double.isFinite(asDouble) || asDouble < 0d || asDouble >= 9007199254740991d || asDouble != Math.rint(asDouble)) return null;
+    long value = number.longValue();
+    return (double) value == asDouble ? Long.valueOf(value) : null;
+  }
+
   @PluginMethod public void transactBusinessChange(PluginCall call) {
-    String type=call.getString("entityType"),id=call.getString("entityId");Long version=call.getLong("expectedVersion");JSObject data=call.getObject("data"),event=call.getObject("event");
-    if(empty(type)||empty(id)||version==null||version<0L||version>=9007199254740991L||data==null||event==null){
+    String type=call.getString("entityType"),id=call.getString("entityId");Long version=readSafeTransactionVersion(call);JSObject data=call.getObject("data"),event=call.getObject("event");
+    if(empty(type)||empty(id)||version==null||data==null||event==null){
       saveStorageDiagnostic("business-transaction-validation", transactionPacketSummary(call, version, data, event));
       call.reject("Invalid native PMS transaction packet","PMS_INVALID_TRANSACTION");return;
     }
