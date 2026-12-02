@@ -3,15 +3,20 @@ name: Aurelia Android debug APK
 on:
   push:
     branches:
+      - main
       - fix/aurelia-pms-native-operational-integrity
       - fix/play-protect-distribution-profile
       - fix/aurelia-remove-upi-observer-auto-folio-announcement
       - fix/aurelia-folio-housekeeping-room-export
+      - fix/aurelia-historical-rate-thermal-receipts
+      - feat/aurelia-mobile-folio-checkout-20261202
   pull_request:
     branches:
       - main
+      - feat/aurelia-mobile-folio-checkout-20261202
       - fix/aurelia-pms-native-operational-integrity
       - fix/play-protect-distribution-profile
+      - fix/aurelia-folio-housekeeping-room-export
   workflow_dispatch:
 
 concurrency:
@@ -131,15 +136,6 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Upload installable debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: aurelia-debug-apk-${{ github.sha }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
-
-
       - name: Report APK signing certificate fingerprint
         shell: bash
         run: |
@@ -157,3 +153,37 @@ jobs:
           fi
           test -n "$SHA1"
           echo "APK signer SHA-1: $SHA1"
+          CONFIGURED_SHA1S="$(node -e 'const c=require("./google-services.json"); for (const client of (c.client || [])) for (const oauth of (client.oauth_client || [])) if (oauth.client_type === 1 && oauth.android_info?.certificate_hash) console.log(oauth.android_info.certificate_hash.replace(/:/g, "").toLowerCase())')"
+          NORMALIZED_SHA1="$(printf '%s' "$SHA1" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if [[ "${GITHUB_REF_PROTECTED:-false}" == "true" && "${GITHUB_EVENT_NAME}" != "pull_request" ]]; then
+            EXPECTED_SHA1="0024e318473fcc56f3acbe83407f5c131790c109"
+            if [[ "$NORMALIZED_SHA1" != "$EXPECTED_SHA1" ]]; then
+              echo "::error::Protected build is not signed by the pinned Aurelia release/debug identity."
+              exit 1
+            fi
+            if ! printf '%s\n' "$CONFIGURED_SHA1S" | grep -Fxq "$NORMALIZED_SHA1"; then
+              echo "::error::Pinned APK signer SHA-1 is not registered in the committed google-services.json. Refresh Firebase Android configuration before publishing."
+              exit 1
+            fi
+            echo "Verified: protected APK uses the pinned Aurelia signer registered in Firebase."
+          else
+            echo "::notice::Untrusted or unprotected build uses an ephemeral runner signing key; this APK cannot update an existing signed installation and Google sign-in may be unavailable."
+          fi
+
+      - name: Upload installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurelia-debug-apk-${{ github.sha }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+
+      - name: Upload square Play Store icon
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurelia-play-store-icon-${{ github.sha }}
+          path: assets/aurelia-play-store-512.png
+          if-no-files-found: error
+          retention-days: 7
+

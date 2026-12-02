@@ -324,3 +324,75 @@ test('native business and outbox writes require canonical workspace authority ev
     assert.match(method, /requireCanonicalAuthority\(db\)/, signature + ' checks canonical authority');
   }
 });
+
+
+test('auth-per-use AES-GCM AAD is applied only after BiometricPrompt authenticates the CryptoObject', () => {
+  const methodBody = name => {
+    const marker = name + '(';
+    const start = unlockManager.indexOf(marker);
+    assert.ok(start >= 0, name + ' exists');
+    const next = unlockManager.indexOf('\n  static ', start + marker.length);
+    return unlockManager.slice(start, next < 0 ? unlockManager.length : next);
+  };
+  for (const name of [
+    'prepareLegacyBiometricUnlockCipher',
+    'prepareDeviceRewrapCipher',
+    'prepareSetupCipher',
+    'prepareDeviceUnlockCipher'
+  ]) {
+    assert.doesNotMatch(methodBody(name), /updateAAD\s*\(/, name + ' must not advance the auth-gated cipher before prompting');
+  }
+  for (const [name, aadName] of [
+    ['finishLegacyBiometricUnlock', 'LEGACY_BIOMETRIC_AAD'],
+    ['saveDeviceEnvelope', 'AAD'],
+    ['finishDeviceUnlock', 'AAD']
+  ]) {
+    const body = methodBody(name);
+    assert.ok(body.includes('authenticatedCipher.updateAAD(' + aadName + '.getBytes(StandardCharsets.UTF_8))'), name + ' applies AAD after successful prompt');
+    assert.ok(body.indexOf('authenticatedCipher.updateAAD') < body.indexOf('authenticatedCipher.doFinal'), name + ' applies AAD before finalization');
+  }
+});
+
+
+test('debug APK signing key is isolated from pull-request and unprotected branch builds', () => {
+  const workflow = read('.github/workflows/android-debug-apk.yml');
+  const start = workflow.indexOf('name: Restore stable Aurelia debug signing key when configured');
+  const end = workflow.indexOf('      - name:', start + 20);
+  assert.ok(start >= 0 && end > start);
+  const step = workflow.slice(start, end);
+  assert.match(step, /\n\s*if: github\.event_name != 'pull_request' && github\.ref_protected/m, 'stable signing key is only restored on protected non-PR builds');
+});
+
+
+test('Google Credential Manager cancellation is not reported as missing device account or Play services', () => {
+  const plugin = read('android/templates/AureliaGoogleIdentityPlugin.java');
+  assert.match(plugin, /TYPE_USER_CANCELED/);
+  assert.match(plugin, /Google sign-in was cancelled\. No account or PMS data was changed\./);
+  assert.match(plugin, /TYPE_NO_CREDENTIAL/);
+  assert.match(plugin, /No eligible Google sign-in credential was returned/);
+  const cancellation = plugin.slice(plugin.indexOf('TYPE_USER_CANCELED'), plugin.indexOf('TYPE_NO_CREDENTIAL'));
+  assert.doesNotMatch(cancellation, /Check Google Play services/);
+});
+
+
+test('Android launcher icon generation installs adaptive, round, monochrome and square store assets', () => {
+  assert.match(patch, /mipmap-anydpi-v26/);
+  assert.match(patch, /adaptiveDir, name \+ '\.xml'/);
+  assert.match(patch, /ic_launcher_round/);
+  assert.match(patch, /aurelia_launcher_monochrome/);
+  assert.match(patch, /aurelia-play-store-512\.png/);
+  assert.match(patch, /1A82C8/);
+  assert.match(patch, /1CC8C0/);
+  assert.match(patch, /<monochrome android:drawable/);
+  assert.match(patch, /central 66dp safe zone/i);
+});
+
+
+test('Google identity failures expose sanitized codes without logging raw exception payloads', () => {
+  const plugin = read('android/templates/AureliaGoogleIdentityPlugin.java');
+  assert.match(plugin, /Firebase Google sign-in failed: " \+ code\);/);
+  assert.match(plugin, /Google credential processing failed: " \+ code\);/);
+  assert.match(plugin, /Credential Manager sign-in failed: " \+ safeType\);/);
+  assert.doesNotMatch(plugin, /Log\.[ew]\([^;]+,\s*(?:failure|error)\)/);
+  assert.doesNotMatch(plugin, /call\.reject\([^;]+,\s*(?:failure|error)\)/);
+});

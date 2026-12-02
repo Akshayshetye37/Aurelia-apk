@@ -61,7 +61,7 @@ test('modal subtitles and folio identifiers are escaped before entering HTML att
 });
 
 test('Google Mode uses native Credential Manager and Firebase Auth while Local Mode remains offline-capable', () => {
-  assert.match(googleIdentity, /GetGoogleIdOption/);
+  assert.match(googleIdentity, /GetSignInWithGoogleOption/);
   assert.match(googleIdentity, /GoogleIdTokenCredential\.createFrom/);
   assert.match(googleIdentity, /GoogleAuthProvider\.getCredential/);
   assert.match(googleIdentity, /signInWithCredential/);
@@ -354,7 +354,7 @@ test('integrity health check detects duplicate rooms, overlapping bookings and i
 
 test('restaurant identity, guest terms, automation toggles and demo reset use verified persistence', () => {
   const settings = actionBlock('if (act === "save-rest-settings")', 'if (act === "toggle-auto")');
-  const toggles = actionBlock('if (act === "toggle-auto")', 'if (act === "backup-download")');
+  const toggles = actionBlock('if (act === "toggle-auto")', 'if (act === "backup-device")');
   const reset = actionBlock('if (act === "confirm-reset-demo")', '});');
   assert.match(settings, /persistOrRollback\(previousState/);
   assert.match(toggles, /persistOrRollback\(previousState/);

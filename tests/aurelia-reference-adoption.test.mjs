@@ -16,7 +16,7 @@ test('all operational PMS destinations remain in the uploaded router', () => {
   for (const key of ['home', 'rooms', 'stays', 'dining', 'upi', 'guests', 'hk', 'inv', 'exp', 'rep', 'aud', 'set']) {
     assert.ok(html.includes(key), 'missing PMS destination: ' + key);
   }
-  assert.match(html, /Front Desk/);
+  assert.match(html, /Overview/);
   assert.match(html, /Housekeeping/);
   assert.match(html, /Inventory/);
   assert.match(html, /Finance/);
@@ -32,8 +32,8 @@ test('the mobile dock remains six destinations and uses the uploaded navigation 
 });
 
 test('uploaded app keeps its own responsive layout and local emerald/gold design tokens', () => {
-  assert.match(html, /--bg:\s*#081711/);
-  assert.match(html, /--gold:\s*#e2c783/);
+  assert.match(html, /--bg:\s*#04202b/);
+  assert.match(html, /--gold:\s*#5fd3e6/);
   assert.match(html, /@media\s*\(max-width:/);
   assert.doesNotMatch(html, /aurelia-reference-adoption\.js|aurelia-design-sidebar/);
 });

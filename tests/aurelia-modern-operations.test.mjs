@@ -31,13 +31,13 @@ test('UPI payment posting requires explicit receiving-bank verification and cann
 });
 
 test('all PMS collection methods remain available without POS or card acquiring', () => {
-  assert.match(html, /<option value="upi">Aurelia UPI/);
-  assert.match(html, /<option value="cash">Cash/);
-  assert.match(html, /<option value="bank">Bank Transfer/);
-  assert.match(html, /Cash \/ Bank/);
-  assert.match(html, /upi-cash-table/);
+  assert.match(html, /name="co-method" value="upi"/);
+  assert.match(html, /name="co-method" value="cash"/);
+  assert.match(html, /name="co-method" value="bank"/);
+  assert.match(html, /data-action="upi-create-folio"/);
+  assert.match(html, /data-action="folio-manual-payment"/);
   assert.match(html, /providerGatewaysEnabled: false/);
-  assert.doesNotMatch(html, /data-method="CARD"|value="card"|value=\\"card\\"/);
+  assert.doesNotMatch(html, /data-method="CARD"|value="card"|POS terminal integration/);
 });
 
 test('thermal receipts and A4 invoices remain separate document workflows', () => {

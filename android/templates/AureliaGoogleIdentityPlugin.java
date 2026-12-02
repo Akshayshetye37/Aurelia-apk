@@ -20,10 +20,11 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.google.firebase.auth.AuthCredential;
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.GoogleAuthProvider;
 import java.util.concurrent.Executor;
@@ -79,11 +80,13 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
         call.reject("Google sign-in is not configured for this Android build.");
         return;
       }
-      GetGoogleIdOption googleOption = new GetGoogleIdOption.Builder()
-          .setServerClientId(webClientId)
-          .setFilterByAuthorizedAccounts(false)
-          .setAutoSelectEnabled(false)
-          .build();
+      // This method is invoked only after the user taps the explicit
+      // "Continue with Google" button. Use Google's button flow so the
+      // account chooser can add or re-authenticate an account when the
+      // bottom-sheet flow has no eligible signed-in credential.
+      GetSignInWithGoogleOption googleOption =
+          new GetSignInWithGoogleOption.Builder(webClientId)
+              .build();
       request = new GetCredentialRequest.Builder()
           .addCredentialOption(googleOption)
           .build();
@@ -121,7 +124,12 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
                   .addOnCompleteListener(activity, task -> {
                     if (!task.isSuccessful()) {
                       // Never log or return the Google ID token or Firebase credential.
-                      call.reject("Google account verification failed. Check that Google sign-in is enabled for the Aurelia Firebase project.");
+                      Exception failure = task.getException();
+                      String code = failure instanceof FirebaseAuthException
+                          ? ((FirebaseAuthException) failure).getErrorCode()
+                          : failure == null ? "FIREBASE_AUTH_FAILED" : failure.getClass().getSimpleName();
+                      android.util.Log.e("AureliaGoogleIdentity", "Firebase Google sign-in failed: " + code);
+                      call.reject("Firebase Google account verification failed (" + code + "). Check the Firebase Google provider and Android/Web OAuth client configuration.", code);
                       return;
                     }
                     FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
@@ -133,15 +141,26 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
                     call.resolve(userPayload(user));
                   });
             } catch (Exception error) {
-              call.reject("Google returned an invalid sign-in credential or could not be processed.");
+              String code = error.getClass().getSimpleName();
+              android.util.Log.e("AureliaGoogleIdentity", "Google credential processing failed: " + code);
+              call.reject("Google credential processing failed (" + code + ").", code);
             }
           }
 
           @Override
           public void onError(GetCredentialException error) {
-            // Credential cancellation and provider failures are intentionally
-            // represented as a generic non-sensitive message.
-            call.reject("Google sign-in was cancelled or no Google account is available.");
+            String type = error == null ? "CREDENTIAL_UNKNOWN" : String.valueOf(error.getType());
+            String safeType = type.matches("[A-Za-z0-9_.-]{1,100}") ? type : "CREDENTIAL_PROVIDER_FAILED";
+            android.util.Log.w("AureliaGoogleIdentity", "Credential Manager sign-in failed: " + safeType);
+            if ("android.credentials.GetCredentialException.TYPE_USER_CANCELED".equals(safeType)) {
+              call.reject("Google sign-in was cancelled. No account or PMS data was changed. Tap Continue with Google to try again, or choose Local Mode.", safeType);
+              return;
+            }
+            if ("android.credentials.GetCredentialException.TYPE_NO_CREDENTIAL".equals(safeType)) {
+              call.reject("No eligible Google sign-in credential was returned. Add or select a Google account on this device, then try again.", safeType);
+              return;
+            }
+            call.reject("Google Credential Manager failed (" + safeType + "). Check Google Play services and try again.", safeType);
           }
         });
   }
