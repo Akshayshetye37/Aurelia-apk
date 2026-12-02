@@ -52,5 +52,6 @@ test('all manual APK and staging-release workflows fail closed until both qualif
   for (const workflow of workflows) {
     assert.match(workflow, /AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true'/);
     assert.match(workflow, /AURELIA_RELEASE_SIGNING_QUALIFIED == 'true'/);
+    assert.match(workflow, /AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
   }
 });

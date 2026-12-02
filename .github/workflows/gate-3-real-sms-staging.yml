@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   staging-deploy:
-    if: vars.AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true' && vars.AURELIA_RELEASE_SIGNING_QUALIFIED == 'true' && github.ref == format('refs/heads/{0}', vars.GATE_CONTROL_BRANCH || 'integration/ledger-patch')
+    if: vars.AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true' && vars.AURELIA_RELEASE_SIGNING_QUALIFIED == 'true' && vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true' && github.ref == format('refs/heads/{0}', vars.GATE_CONTROL_BRANCH || 'integration/ledger-patch')
     uses: ./.github/workflows/recovery-staging-deploy.yml
     with:
       candidate_sha: ${{ inputs.candidate_sha }}
@@ -21,7 +21,7 @@ jobs:
       id-token: write
   evidence:
     needs: staging-deploy
-    if: vars.AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true' && vars.AURELIA_RELEASE_SIGNING_QUALIFIED == 'true' && github.ref == format('refs/heads/{0}', vars.GATE_CONTROL_BRANCH || 'integration/ledger-patch')
+    if: vars.AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true' && vars.AURELIA_RELEASE_SIGNING_QUALIFIED == 'true' && vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true' && github.ref == format('refs/heads/{0}', vars.GATE_CONTROL_BRANCH || 'integration/ledger-patch')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:

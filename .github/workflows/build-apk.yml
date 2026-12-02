@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    if: vars.AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true' && vars.AURELIA_RELEASE_SIGNING_QUALIFIED == 'true'
+    if: vars.AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true' && vars.AURELIA_RELEASE_SIGNING_QUALIFIED == 'true' && vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
