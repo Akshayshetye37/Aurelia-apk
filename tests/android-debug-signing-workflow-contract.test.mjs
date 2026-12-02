@@ -20,8 +20,8 @@ test('protected APK builds use only the canonical user-owned PKCS12 release sign
   assert.match(patcher, /storeType 'PKCS12'/);
   assert.match(patcher, /debug \{ signingConfig signingConfigs\.aureliaRelease \}/);
   assert.match(patcher, /release \{ signingConfig signingConfigs\.aureliaRelease \}/);
-  const protectedRestore = workflow.slice(workflow.indexOf('- name: Restore and verify canonical Aurelia release keystore'), workflow.indexOf('- name: Restore protected Firebase configuration'));
-  assert.match(protectedRestore, /if: github\.event_name != 'pull_request' && github\.ref_protected/);
+  assert.match(workflow, /Validate checked-in Aurelia Production Firebase configuration/);
+  assert.doesNotMatch(workflow, /FIREBASE_GOOGLE_SERVICES_JSON|Restore protected Firebase configuration/);
   assert.match(workflow, /Apply Aurelia native templates without signing secrets/);
   assert.ok(workflow.indexOf('Verify APK signer before publication') < workflow.indexOf('Upload installable debug APK'));
   assert.doesNotMatch(workflow, /BEGIN (?:RSA )?PRIVATE KEY/);
