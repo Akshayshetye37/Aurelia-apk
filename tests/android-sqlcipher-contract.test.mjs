@@ -398,7 +398,7 @@ test('Google identity failures expose sanitized codes without logging raw except
   const plugin = read('android/templates/AureliaGoogleIdentityPlugin.java');
   assert.match(plugin, /Firebase Google sign-in failed: " \+ code\);/);
   assert.match(plugin, /Google credential processing failed: " \+ code\);/);
-  assert.match(plugin, /Credential Manager sign-in failed: \" \\+ exceptionType \\+ \" \\(\" \\+ safeType/);
+  assert.ok(plugin.includes('Credential Manager sign-in failed: " + exceptionType + " (" + safeType + ")'));
   assert.doesNotMatch(plugin, /Log\.[ew]\([^;]+,\s*(?:failure|error)\)/);
   assert.doesNotMatch(plugin, /call\.reject\([^;]+,\s*(?:failure|error)\)/);
 });
