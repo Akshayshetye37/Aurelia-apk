@@ -128,8 +128,8 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
                       String code = failure instanceof FirebaseAuthException
                           ? ((FirebaseAuthException) failure).getErrorCode()
                           : failure == null ? "FIREBASE_AUTH_FAILED" : failure.getClass().getSimpleName();
-                      android.util.Log.e("AureliaGoogleIdentity", "Firebase Google sign-in failed: " + code, failure);
-                      call.reject("Firebase Google account verification failed (" + code + "). Check the Firebase Google provider and Android/Web OAuth client configuration.", code, failure);
+                      android.util.Log.e("AureliaGoogleIdentity", "Firebase Google sign-in failed: " + code);
+                      call.reject("Firebase Google account verification failed (" + code + "). Check the Firebase Google provider and Android/Web OAuth client configuration.", code);
                       return;
                     }
                     FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
@@ -142,8 +142,8 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
                   });
             } catch (Exception error) {
               String code = error.getClass().getSimpleName();
-              android.util.Log.e("AureliaGoogleIdentity", "Google credential processing failed: " + code, error);
-              call.reject("Google credential processing failed (" + code + ").", code, error);
+              android.util.Log.e("AureliaGoogleIdentity", "Google credential processing failed: " + code);
+              call.reject("Google credential processing failed (" + code + ").", code);
             }
           }
 
@@ -151,16 +151,16 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
           public void onError(GetCredentialException error) {
             String type = error == null ? "CREDENTIAL_UNKNOWN" : String.valueOf(error.getType());
             String safeType = type.matches("[A-Za-z0-9_.-]{1,100}") ? type : "CREDENTIAL_PROVIDER_FAILED";
-            android.util.Log.w("AureliaGoogleIdentity", "Credential Manager sign-in failed: " + safeType, error);
+            android.util.Log.w("AureliaGoogleIdentity", "Credential Manager sign-in failed: " + safeType);
             if ("android.credentials.GetCredentialException.TYPE_USER_CANCELED".equals(safeType)) {
-              call.reject("Google sign-in was cancelled. No account or PMS data was changed. Tap Continue with Google to try again, or choose Local Mode.", safeType, error);
+              call.reject("Google sign-in was cancelled. No account or PMS data was changed. Tap Continue with Google to try again, or choose Local Mode.", safeType);
               return;
             }
             if ("android.credentials.GetCredentialException.TYPE_NO_CREDENTIAL".equals(safeType)) {
-              call.reject("No eligible Google sign-in credential was returned. Add or select a Google account on this device, then try again.", safeType, error);
+              call.reject("No eligible Google sign-in credential was returned. Add or select a Google account on this device, then try again.", safeType);
               return;
             }
-            call.reject("Google Credential Manager failed (" + safeType + "). Check Google Play services and try again.", safeType, error);
+            call.reject("Google Credential Manager failed (" + safeType + "). Check Google Play services and try again.", safeType);
           }
         });
   }
