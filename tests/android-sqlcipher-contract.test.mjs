@@ -362,3 +362,14 @@ test('debug APK restores the stable signing key on trusted branch builds, not on
   const step = workflow.slice(start, end);
   assert.doesNotMatch(step, /^\s*if:/m, 'stable signing identity must be restored for same-repository PR builds too');
 });
+
+
+test('Google Credential Manager cancellation is not reported as missing device account or Play services', () => {
+  const plugin = read('android/templates/AureliaGoogleIdentityPlugin.java');
+  assert.match(plugin, /TYPE_USER_CANCELED/);
+  assert.match(plugin, /Google sign-in was cancelled\. No account or PMS data was changed\./);
+  assert.match(plugin, /TYPE_NO_CREDENTIAL/);
+  assert.match(plugin, /No eligible Google sign-in credential was returned/);
+  const cancellation = plugin.slice(plugin.indexOf('TYPE_USER_CANCELED'), plugin.indexOf('TYPE_NO_CREDENTIAL'));
+  assert.doesNotMatch(cancellation, /Check Google Play services/);
+});
