@@ -360,6 +360,5 @@ test('debug APK restores the stable signing key on trusted branch builds, not on
   const end = workflow.indexOf('      - name:', start + 20);
   assert.ok(start >= 0 && end > start);
   const step = workflow.slice(start, end);
-  assert.match(step, /if: github\.event_name != 'pull_request'/);
-  assert.doesNotMatch(step, /github\.ref_protected/);
+  assert.doesNotMatch(step, /^\s*if:/m, 'stable signing identity must be restored for same-repository PR builds too');
 });
