@@ -354,13 +354,19 @@ test('auth-per-use AES-GCM AAD is applied only after BiometricPrompt authenticat
 });
 
 
-test('debug APK signing key is isolated from pull-request and unprotected branch builds', () => {
+test('canonical release signing key is isolated from pull-request and unprotected branch builds', () => {
   const workflow = read('.github/workflows/android-debug-apk.yml');
-  const start = workflow.indexOf('name: Restore stable Aurelia debug signing key when configured');
+  const start = workflow.indexOf('name: Restore and verify canonical Aurelia release keystore');
   const end = workflow.indexOf('      - name:', start + 20);
-  assert.ok(start >= 0 && end > start);
+  assert.ok(start >= 0 && end > start, 'canonical keystore restoration step exists');
   const step = workflow.slice(start, end);
-  assert.match(step, /\n\s*if: github\.event_name != 'pull_request' && github\.ref_protected/m, 'stable signing key is only restored on protected non-PR builds');
+  assert.match(step, /if: github\.event_name != 'pull_request' && github\.ref_protected/);
+  assert.match(step, /AURELIA_RELEASE_KEYSTORE_BASE64/);
+  assert.match(step, /AURELIA_RELEASE_KEYSTORE_PASSWORD/);
+  assert.match(step, /AURELIA_RELEASE_KEY_ALIAS/);
+  assert.match(step, /AURELIA_RELEASE_KEY_PASSWORD/);
+  assert.match(step, /expected_sha1="8e334d04fbd77f312b742f00231f66a82324922a"/);
+  assert.match(step, /expected_sha256="562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86"/);
 });
 
 
