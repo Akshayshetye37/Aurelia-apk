@@ -30,7 +30,6 @@ function disableManifestBackup(manifest) {
   });
 }
 
-// Locate a named Groovy closure while respecting quoted strings and comments.
 function findGroovyBlock(source, name, start = 0, end = source.length) {
   const pattern = new RegExp('\\b' + name + '\\s*\\{', 'g');
   pattern.lastIndex = start;
@@ -42,18 +41,11 @@ function findGroovyBlock(source, name, start = 0, end = source.length) {
   let triple = false;
   let lineComment = false;
   let blockComment = false;
-
   for (let i = open; i < end; i += 1) {
     const ch = source[i];
     const next = source[i + 1];
-    if (lineComment) {
-      if (ch === '\n') lineComment = false;
-      continue;
-    }
-    if (blockComment) {
-      if (ch === '*' && next === '/') { blockComment = false; i += 1; }
-      continue;
-    }
+    if (lineComment) { if (ch === '\n') lineComment = false; continue; }
+    if (blockComment) { if (ch === '*' && next === '/') { blockComment = false; i += 1; } continue; }
     if (quote) {
       if (ch === '\\') { i += 1; continue; }
       if (triple) {
@@ -90,14 +82,10 @@ function insertGroovyBlockSetting(source, block, setting) {
 
 function configureGroovyBuildTypeSigning(gradle) {
   if (typeof gradle !== 'string') throw new TypeError('Gradle configuration must be a string');
-  const android = findGroovyBlock(gradle, 'android');
-  if (!android) throw new Error('Android Gradle block was not found.');
-  const buildTypes = findGroovyBlock(gradle, 'buildTypes', android.open + 1, android.close);
-  if (!buildTypes) throw new Error('Android buildTypes block was not found.');
   for (const variant of ['debug', 'release']) {
-    const currentAndroid = findGroovyBlock(gradle, 'android');
-    const currentBuildTypes = currentAndroid && findGroovyBlock(gradle, 'buildTypes', currentAndroid.open + 1, currentAndroid.close);
-    const block = currentBuildTypes && findGroovyBlock(gradle, variant, currentBuildTypes.open + 1, currentBuildTypes.close);
+    const android = findGroovyBlock(gradle, 'android');
+    const buildTypes = android && findGroovyBlock(gradle, 'buildTypes', android.open + 1, android.close);
+    const block = buildTypes && findGroovyBlock(gradle, variant, buildTypes.open + 1, buildTypes.close);
     if (!block) throw new Error('Android ' + variant + ' buildType block was not found.');
     gradle = insertGroovyBlockSetting(gradle, block, 'signingConfig signingConfigs.aureliaRelease');
   }
@@ -110,20 +98,23 @@ function hardenGroovyReleaseBuild(gradle) {
   const buildTypes = android && findGroovyBlock(gradle, 'buildTypes', android.open + 1, android.close);
   const release = buildTypes && findGroovyBlock(gradle, 'release', buildTypes.open + 1, buildTypes.close);
   if (!release) throw new Error('Android release buildType block was not found; refusing to ship an unhardened release configuration.');
-
   let body = gradle.slice(release.open + 1, release.close);
   const setBoolean = (source, key, value) => {
     const pattern = new RegExp('(^\\s*' + key + '\\s+)\\w+', 'm');
     if (pattern.test(source)) return source.replace(pattern, '$1' + value);
-    const trimmed = source.replace(/[ \\t\\r\\n]*$/, '');
-    return trimmed + '\\n        ' + key + ' ' + value + source.slice(trimmed.length);
+    const trailing = source.match(/[ \t\r\n]*$/)[0];
+    return source.slice(0, source.length - trailing.length) + '\n        ' + key + ' ' + value + trailing;
   };
   body = setBoolean(body, 'minifyEnabled', 'true');
   body = setBoolean(body, 'shrinkResources', 'true');
   body = setBoolean(body, 'debuggable', 'false');
   body = body.replace(/getDefaultProguardFile\s*\(\s*['"]proguard-android(?:-optimize)?\.txt['"]\s*\)/,
     "getDefaultProguardFile('proguard-android-optimize.txt')");
-  if (!body.includes('proguard-rules.pro')) body = body.replace(/\s*$/, '') + "\n        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'\n    ";
+  if (!body.includes('proguard-rules.pro')) {
+    const trailing = body.match(/[ \t\r\n]*$/)[0];
+    body = body.slice(0, body.length - trailing.length) +
+      "\n        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'" + trailing;
+  }
   return gradle.slice(0, release.open + 1) + body + gradle.slice(release.close);
 }
 
