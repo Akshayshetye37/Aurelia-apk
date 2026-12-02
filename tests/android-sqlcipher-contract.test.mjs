@@ -298,6 +298,20 @@ test('legacy SQLCipher databases migrate only through the existing biometric env
 });
 
 
+
+test('workspace write failures retain only allowlisted SQLCipher failure codes for diagnosis', () => {
+  const plugin = read('android/templates/CapacitorPmsStoragePlugin.java');
+  assert.match(plugin, /workspaceWriteFailureCode\\(Throwable error\\)/);
+  assert.match(plugin, /saveStorageDiagnostic\\("workspace-write", "code=" \\+ code\\)/);
+  assert.match(plugin, /call\\.reject\\("PMS workspace was not saved to SQLCipher \\(" \\+ code \\+ "\\)\\."/);
+  const helperStart = plugin.indexOf('private static String workspaceWriteFailureCode');
+  const helperEnd = plugin.indexOf('@PluginMethod public void saveWorkspace', helperStart);
+  const helper = plugin.slice(helperStart, helperEnd);
+  assert.match(helper, /native_workspace_not_canonical/);
+  assert.match(helper, /workspace_write_readback_mismatch/);
+  assert.doesNotMatch(helper, /append\\(current\\.getMessage|putString\\([^,]+,\\s*current\\.getMessage/);
+});
+
 test('legacy key migration cannot be bypassed by a concurrent unlock call', () => {
   const start = plugin.indexOf('public void ensureDatabaseUnlocked');
   const end = plugin.indexOf('private void authenticateLegacyBiometric', start);
