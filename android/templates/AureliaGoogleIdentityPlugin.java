@@ -152,7 +152,15 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
             String type = error == null ? "CREDENTIAL_UNKNOWN" : String.valueOf(error.getType());
             String safeType = type.matches("[A-Za-z0-9_.-]{1,100}") ? type : "CREDENTIAL_PROVIDER_FAILED";
             android.util.Log.w("AureliaGoogleIdentity", "Credential Manager sign-in failed: " + safeType, error);
-            call.reject("Google Credential Manager failed (" + safeType + "). Check that a Google account is added to this device and Google Play services are current.", safeType, error);
+            if ("android.credentials.GetCredentialException.TYPE_USER_CANCELED".equals(safeType)) {
+              call.reject("Google sign-in was cancelled. No account or PMS data was changed. Tap Continue with Google to try again, or choose Local Mode.", safeType, error);
+              return;
+            }
+            if ("android.credentials.GetCredentialException.TYPE_NO_CREDENTIAL".equals(safeType)) {
+              call.reject("No eligible Google sign-in credential was returned. Add or select a Google account on this device, then try again.", safeType, error);
+              return;
+            }
+            call.reject("Google Credential Manager failed (" + safeType + "). Check Google Play services and try again.", safeType, error);
           }
         });
   }
