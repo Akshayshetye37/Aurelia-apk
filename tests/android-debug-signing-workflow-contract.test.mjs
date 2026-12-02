@@ -39,7 +39,7 @@ test('production Firebase configuration is pinned to the new project and canonic
 
 test('Google sign-in provider failures are not mislabeled as user cancellation', async () => {
   const source = await readFile(new URL('../android/templates/AureliaGoogleIdentityPlugin.java', import.meta.url), 'utf8');
-  assert.match(source, /Google could not complete account selection/);
+  assert.match(source, /Google account selection was cancelled or could not be authorized/);
   assert.doesNotMatch(source, /Google sign-in was cancelled/);
 });
 
