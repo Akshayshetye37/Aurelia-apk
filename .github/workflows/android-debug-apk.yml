@@ -198,6 +198,8 @@ jobs:
 
       - name: Verify APK signer before publication
         shell: bash
+        env:
+          AURELIA_PROTECTED_BUILD: ${{ github.event_name != 'pull_request' && github.ref_protected }}
         run: |
           set -euo pipefail
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
@@ -208,7 +210,7 @@ jobs:
           SHA1="$(printf '%s\n' "$CERT_OUTPUT" | sed -nE 's/.*SHA-1 digest:[[:space:]]*//p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           SHA256="$(printf '%s\n' "$CERT_OUTPUT" | sed -nE 's/.*SHA-256 digest:[[:space:]]*//p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           test -n "$SHA1" && test -n "$SHA256"
-          if [[ "${GITHUB_REF_PROTECTED:-false}" == "true" && "${GITHUB_EVENT_NAME}" != "pull_request" ]]; then
+          if [[ "${AURELIA_PROTECTED_BUILD}" == "true" ]]; then
             if [[ "$SHA1" != "$AURELIA_EXPECTED_SIGNER_SHA1" || "$SHA256" != "$AURELIA_EXPECTED_SIGNER_SHA256" ]]; then
               echo "::error::APK signer does not match the canonical Aurelia release keystore."
               exit 1
