@@ -355,12 +355,15 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends BridgeActivity {
   private static final int PICK_BACKUP_FOLDER = 7101;
+  private static final int PICK_BACKUP_FILE = 7103;
   private static final int CREATE_BACKUP_FILE = 7102;
   private static final int MAX_ID_SCAN_BYTES = 12 * 1024 * 1024;
   private static final int MAX_ID_SCAN_BASE64_CHARS = 16 * 1024 * 1024;
   private static final long MAX_ID_SCAN_PIXELS = 16L * 1024L * 1024L;
   private static final int MAX_ID_SCAN_DIMENSION = 8192;
   private String folderRequestId = "";
+  private String restoreRequestId = "";
+  private Uri pendingRestoreUri = null;
   private String pendingFileRequestId = "";
   private byte[] pendingBytes = new byte[0];
   private boolean pendingIsBackup = false;
@@ -404,12 +407,7 @@ public class MainActivity extends BridgeActivity {
   private void recoveryResult(String id, boolean ok, String message, String fileName) {
     js("window.aureliaNativeEncryptedRestoreResult && window.aureliaNativeEncryptedRestoreResult(" + q(id) + "," + ok + "," + q(message) + "," + q(fileName) + ")");
   }
-  private boolean hasBackupForHash(String ignoredDataHash) {
-    String saved = prefs.getString("backup_tree_uri", "");
-    if (saved.isEmpty()) return false;
-    return PmsBackupService.hasBackup(this, Uri.parse(saved));
-  }
-  private JSONObject readLatestBackupFromSelectedFolder(String excludedJson) throws Exception {
+   private JSONObject readLatestBackupFromSelectedFolder(String excludedJson) throws Exception {
     String saved = prefs.getString("backup_tree_uri", "");
     if (saved.isEmpty()) throw new IllegalStateException("No backup folder is selected.");
     java.util.HashSet<String> excluded = new java.util.HashSet<>();
@@ -1032,17 +1030,26 @@ public class MainActivity extends BridgeActivity {
               recognizer.close();
             });
         } else if ("deviceBackupStatus".equals(type)) {
-          boolean selected = false, backupExists = false;
-          try {
-            selected = !prefs.getString("backup_tree_uri", "").isEmpty();
-            if (selected) backupExists = hasBackupForHash(obj.optString("hash", ""));
-          } catch (Exception folderError) { selected = false; backupExists = false; }
+          boolean selected = !prefs.getString("backup_tree_uri", "").isEmpty();
+          boolean backupExists = false; // Never enumerate the user's folder to discover backups.
           final boolean folderSelected = selected, matchingBackupExists = backupExists;
           final boolean driveFull = prefs.getBoolean("drive_storage_full", false);
           js("window.aureliaNativeDeviceBackupStatusResult && window.aureliaNativeDeviceBackupStatusResult(" + q(requestId) + "," + folderSelected + "," + matchingBackupExists + "," + driveFull + ")");
-        } else if ("recoverLatestBackup".equals(type)) {
-          final String folderUri = prefs.getString("backup_tree_uri", "");
-          CapacitorPmsStoragePlugin.restoreLatestNativeBackup(folderUri,
+        } else if ("selectBackupToRestore".equals(type)) {
+          runOnUiThread(() -> {
+            restoreRequestId = requestId;
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/vnd.aurelia.pms-backup", "application/octet-stream"});
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startActivityForResult(intent, PICK_BACKUP_FILE);
+          });
+        } else if ("restoreSelectedBackup".equals(type)) {
+          final Uri selectedBackup = pendingRestoreUri;
+          pendingRestoreUri = null;
+          if (selectedBackup == null) throw new IllegalStateException("Select a backup file before confirming restore.");
+          CapacitorPmsStoragePlugin.restoreNativeBackup(selectedBackup.toString(),
               (ok, fileName, error) -> recoveryResult(requestId, ok, error, fileName));
         } else if ("backupDeviceNow".equals(type)) {
           final String folderUri = prefs.getString("backup_tree_uri", "");
@@ -1087,7 +1094,8 @@ public class MainActivity extends BridgeActivity {
         }
         if ("photoStore".equals(operationType) || "photoUploadToDrive".equals(operationType) || "photoDelete".equals(operationType) || "photoLoad".equals(operationType) || "photoArchive".equals(operationType) || "photoRestore".equals(operationType)) photoResult(operationRequestId, false, message);
         else if ("backupDeviceNow".equals(operationType)) backupResult(operationRequestId, false, message);
-        else if ("recoverLatestBackup".equals(operationType)) recoveryResult(operationRequestId, false, message, "");
+        else if ("selectBackupToRestore".equals(operationType)) js("window.aureliaNativeBackupFileSelected && window.aureliaNativeBackupFileSelected(" + q(operationRequestId) + ",false," + q(message) + ")");
+        else if ("restoreSelectedBackup".equals(operationType)) recoveryResult(operationRequestId, false, message, "");
         else if ("deviceBackupStatus".equals(operationType)) js("window.aureliaNativeDeviceBackupStatusResult && window.aureliaNativeDeviceBackupStatusResult(" + q(operationRequestId) + ",false)");
       }
     }
@@ -1105,6 +1113,24 @@ public class MainActivity extends BridgeActivity {
           folderResult(folderRequestId, true, label == null ? "Selected folder" : label);
         } catch (Exception e) { folderResult(folderRequestId, false, "Could not retain access to selected folder"); }
       } else folderResult(folderRequestId, false, "No folder selected");
+    } else if (requestCode == PICK_BACKUP_FILE) {
+      final String selectedRequestId = restoreRequestId;
+      restoreRequestId = "";
+      if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+        try {
+          Uri selectedBackup = data.getData();
+          getContentResolver().takePersistableUriPermission(selectedBackup, data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
+          pendingRestoreUri = selectedBackup;
+          String displayName = selectedBackup.getLastPathSegment();
+          try (Cursor cursor = getContentResolver().query(selectedBackup, new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) displayName = cursor.getString(0);
+          }
+          js("window.aureliaNativeBackupFileSelected && window.aureliaNativeBackupFileSelected(" + q(selectedRequestId) + ",true," + q(displayName == null ? "Selected backup" : displayName) + ")");
+        } catch (Exception selectionError) {
+          pendingRestoreUri = null;
+          js("window.aureliaNativeBackupFileSelected && window.aureliaNativeBackupFileSelected(" + q(selectedRequestId) + ",false," + q("Could not retain access to the selected backup file") + ")");
+        }
+      } else js("window.aureliaNativeBackupFileSelected && window.aureliaNativeBackupFileSelected(" + q(selectedRequestId) + ",false," + q("No backup file selected") + ")");
     } else if (requestCode == CREATE_BACKUP_FILE) {
       final String completedId = pendingFileRequestId;
       final boolean isBackup = pendingIsBackup;
