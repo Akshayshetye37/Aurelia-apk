@@ -7210,6 +7210,14 @@ module.exports = QRCode;
     if (act === "backup-device") { createNativeDeviceBackup(); return; }
     if (act === "backup-folder") { chooseNativeBackupFolder(); return; }
     if (act === "backup-recover") { recoverLatestNativeBackup(); return; }
+    if (act === "confirm-selected-backup-restore") {
+      closeModal();
+      if (!pendingDeviceRecovery || !nativeAction({ type: "restoreSelectedBackup", requestId: pendingDeviceRecovery })) {
+        pendingDeviceRecovery = null; toast("Could not start the selected backup restore.");
+      }
+      return;
+    }
+    if (act === "cancel-selected-backup-restore") { pendingDeviceRecovery = null; closeModal(); toast("Restore cancelled. No PMS data was changed."); return; }
 
     if (act === "booking-api-preview") { openBookingApiPreview(); return; }
     if (act === "booking-api-copy") { copyBookingApiJson(); return; }
@@ -7682,13 +7690,18 @@ module.exports = QRCode;
   }
   function recoverLatestNativeBackup() {
     if (!nativeActionsAvailable()) { toast("Encrypted SQLCipher restore is available in the installed Android app."); return; }
-    if (!window.confirm("Restore the latest encrypted Aurelia PMS backup? The current PMS database will be replaced only after the archive and staged SQLCipher database pass integrity checks. A rollback copy is retained until verification finishes.")) return;
-    const requestId = "aurelia-recover-" + Date.now();
+    const requestId = "aurelia-select-backup-" + Date.now();
     pendingDeviceRecovery = requestId;
-    if (!nativeAction({ type: "recoverLatestBackup", requestId })) {
-      pendingDeviceRecovery = null; toast("Could not start native encrypted restore.");
-    }
+    if (!nativeAction({ type: "selectBackupToRestore", requestId })) {
+      pendingDeviceRecovery = null; toast("Could not open the Android backup file picker.");
+    } else toast("Choose the encrypted Aurelia PMS backup file to restore.");
   }
+  window.aureliaNativeBackupFileSelected = (id, ok, fileName) => {
+    if (!pendingDeviceRecovery || String(id) !== String(pendingDeviceRecovery)) return;
+    if (!ok) { pendingDeviceRecovery = null; toast("Backup selection cancelled. No PMS data was changed."); return; }
+    openModal("Confirm Backup Restore", "Selected file: " + String(fileName || "Aurelia backup") + ". Aurelia will validate its property identity, encryption and database integrity before replacing the current database. The existing database is retained for rollback.",
+      '<div class="stack"><button class="btn full danger" type="button" data-action="confirm-selected-backup-restore">Confirm Restore</button><button class="btn full ghost" type="button" data-action="cancel-selected-backup-restore">Cancel</button></div>');
+  };
   window.aureliaNativeDeviceBackupResult = async (id, ok, error, fileName) => {
     if (!pendingDeviceBackup || String(id) !== String(pendingDeviceBackup.requestId)) return;
     pendingDeviceBackup = null;
