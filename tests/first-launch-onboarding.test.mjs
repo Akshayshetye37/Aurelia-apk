@@ -89,6 +89,7 @@ test('first-run UI requires onboarding completion and immediate Google Drive fol
   assert.match(prepareWeb, /onboarding', 'property-setup\.mjs'/);
   const backupService = readFileSync(new URL('../android/templates/PmsBackupService.java', import.meta.url), 'utf8');
   const nativePatch = readFileSync(new URL('../scripts/patch-android.js', import.meta.url), 'utf8');
+  const upiModule = readFileSync(new URL('../src/aurelia-upi/app.mjs', import.meta.url), 'utf8');
   assert.match(html, /renderOnboarding/);
   assert.match(html, /onboarding\.completed/);
   assert.match(html, /await chooseNativeBackupFolder/);
@@ -100,7 +101,13 @@ test('first-run UI requires onboarding completion and immediate Google Drive fol
   assert.match(html, /Aurelia PMS/);
   assert.match(html, /Aurelia UPI/);
   assert.match(html, /currencyCode/);
+  assert.match(html, /new Intl\\.NumberFormat\\("en-" \\+ country/);
+  assert.match(html, /propertySetup\\.currencyForCountry/);
+  assert.doesNotMatch(html, /id="(?:set|ob)-currency"/);
+  assert.match(html, /await saveOnboardingStep/);
+  assert.match(upiModule, /currencyCode !== "INR"/);
   assert.match(backupService, /createLocalBackup/);
+  assert.match(backupService, /localBackupCategoryDirectory/);
   assert.match(backupService, /restoreLatestLocalBackup/);
   assert.match(backupService, /ensureBackupCategoryFolder/);
   assert.match(nativePatch, /PmsBackupService\.validateBackupFolder/);
