@@ -1169,7 +1169,20 @@ public class MainActivity extends BridgeActivity {
             (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
           getContentResolver().takePersistableUriPermission(uri, grantFlags);
           PmsBackupService.validateBackupFolder(MainActivity.this, uri);
+          String previousTree = prefs.getString("backup_tree_uri", "");
           prefs.edit().putString("backup_tree_uri", uri.toString()).apply();
+          if (!previousTree.isEmpty() && !previousTree.equals(uri.toString())) {
+            Uri previousUri = Uri.parse(previousTree);
+            for (android.content.UriPermission previousPermission : getContentResolver().getPersistedUriPermissions()) {
+              if (previousUri.equals(previousPermission.getUri())) {
+                int previousFlags = (previousPermission.isReadPermission() ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0)
+                    | (previousPermission.isWritePermission() ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0);
+                try { getContentResolver().releasePersistableUriPermission(previousUri, previousFlags); }
+                catch (Exception releaseError) { android.util.Log.w("AureliaBackup", "The previous backup-folder grant could not be released after switching destinations.", releaseError); }
+                break;
+              }
+            }
+          }
           String label = uri.getLastPathSegment();
           try (Cursor cursor = getContentResolver().query(
               DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)),
