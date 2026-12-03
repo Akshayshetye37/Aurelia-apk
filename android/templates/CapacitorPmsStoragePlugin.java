@@ -69,7 +69,9 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
         JSONObject result = treeUri == null || treeUri.isEmpty()
             ? PmsBackupService.createLocalBackup(instance.getContext(), instance.repository())
             : PmsBackupService.createBackup(instance.getContext(), instance.repository(), Uri.parse(treeUri));
-        callback.onResult(true, result.optString("fileName", ""), "");
+        String restoredBackupLabel = result.optString("fileName", "");
+        if (result.optBoolean("usedFallbackBackup")) restoredBackupLabel = "Previous verified backup: " + restoredBackupLabel;
+        callback.onResult(true, restoredBackupLabel, "");
       } catch (Exception error) {
         callback.onResult(false, "", safeBackupError(error, false));
       }
@@ -108,10 +110,12 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
         } catch (Exception cleanupError) {
           android.util.Log.w("AureliaBackup", "Verified restore succeeded; rollback cleanup will be retried on next process start.");
         }
-        callback.onResult(true, result.optString("fileName", ""), "");
+        String restoredBackupLabel = result.optString("fileName", "");
+        if (result.optBoolean("usedFallbackBackup")) restoredBackupLabel = "Previous verified backup: " + restoredBackupLabel;
+        callback.onResult(true, restoredBackupLabel, "");
       } catch (Exception error) {
         if (restoredRepository != null) {
-          try { restoredRepository.close(); } catch (Exception ignored) { }
+          try { restoredRepository.close(); } catch (Exception closeError) { android.util.Log.w("AureliaBackup", "Could not close the failed restore repository cleanly.", closeError); }
           restoredRepository = null;
         }
         try {
