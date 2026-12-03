@@ -132,6 +132,8 @@ test("Google Sign-In immediately requires a validated SAF folder while Local Mod
   assert.match(patch, /Intent\.ACTION_OPEN_DOCUMENT_TREE/);
   assert.match(patch, /PmsBackupService\.validateBackupFolder/);
   assert.match(patch, /getPersistedUriPermissions/);
+  assert.match(patch, /releasePersistableUriPermission/);
+  assert.match(patch, /optString\("destination", "local"\)/);
 });
 
 test("restore supports latest local backup and explicit SAF file selection for provider backups", async () => {
