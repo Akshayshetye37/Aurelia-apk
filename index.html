@@ -8171,6 +8171,7 @@ module.exports = QRCode;
     go: tab => { S.tab = tab; closeModal(); render(); },
     isPaymentTab: () => S.tab === "upi",
     launchUpi: uri => {
+      if (String(S.settings?.currencyCode || "INR").toUpperCase() !== "INR") { toast("Aurelia UPI is available only for INR properties."); return false; }
       if (nativeAction({ type: "openUrl", url: String(uri) })) return true;
       try { window.location.assign(String(uri)); return true; } catch (_) { return false; }
     },
