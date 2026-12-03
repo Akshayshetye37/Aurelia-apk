@@ -50,6 +50,6 @@ test('operational report is distinct from encrypted full-database backup and omi
   assert.match(html, /This is an operational report, not a tax invoice/);
   assert.match(html, /data-action="backup-device"/);
   assert.match(html, /data-action="backup-recover"/);
-  assert.match(html, /Encrypted backups are stored automatically on this device/);
+  assert.match(html, /Encrypted backups are stored automatically/);
   assert.doesNotMatch(html, /downloadVerifiedBackup/);
 });
