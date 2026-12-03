@@ -45,7 +45,7 @@ test('strips camera, broad storage, location and media permissions while preserv
 
 test('preserves CRLF manifest line endings', () => {
   const result = stripForbiddenPermissions([
-    '<manifest>',
+    '<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
     '  <uses-permission android:name="android.permission.CAMERA" />',
     '  <uses-permission android:name="android.permission.INTERNET" />',
     '</manifest>'
