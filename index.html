@@ -2841,8 +2841,10 @@ module.exports = QRCode;
       ? Object.assign({ completed: false, step: "property", tourStep: 0, draft: {} }, value.onboarding)
       : { completed: hasPriorPropertyData || value.settings?.propertyProfileComplete === true, step: "complete", tourStep: 0, draft: {} };
     if (!S.settings.countryCode) S.settings.countryCode = "IN";
-    if (!S.settings.currencyCode) S.settings.currencyCode = propertySetup?.currencyForCountry(S.settings.countryCode) || "INR";
-    if (!S.settings.cur || S.settings.cur === "₹") S.settings.cur = propertySetup?.currencySymbolForCountry(S.settings.countryCode) || "₹";
+    S.settings.currencyCode = propertySetup?.currencyForCountry(S.settings.countryCode) || "INR";
+    S.settings.currencySymbol = propertySetup?.currencySymbolForCountry(S.settings.countryCode) || "₹";
+    S.settings.cur = S.settings.currencySymbol;
+    S.restaurant.cur = S.settings.cur;
     if (!S.restaurant.name) S.restaurant.name = "Aurelia Dinning";
     S.autopilot = Object.assign(defaults.autopilot, value.autopilot || {});
     delete S.autopilot.suggestUpiMatch;
