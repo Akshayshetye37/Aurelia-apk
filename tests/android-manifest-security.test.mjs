@@ -35,7 +35,12 @@ test('strips camera, broad storage, location and media permissions while preserv
   const result = stripForbiddenPermissions(manifest);
   assert.match(result, /android\.permission\.INTERNET/);
   assert.match(result, /android:label="Aurelia PMS"/);
-  for (const permission of FORBIDDEN_PERMISSIONS) assert.doesNotMatch(result, new RegExp(permission.replaceAll('.', '\\.')));
+  for (const permission of FORBIDDEN_PERMISSIONS) {
+    const escaped = permission.replaceAll('.', '\\.');
+    assert.match(result, new RegExp('<uses-permission[^>]*android:name="' + escaped + '"[^>]*tools:node="remove"'));
+    assert.equal((result.match(new RegExp('tools:node="remove"[^>]*android:name="' + escaped + '"', 'g')) || []).length, 0);
+  }
+  assert.equal(stripForbiddenPermissions(result), result);
 });
 
 test('preserves CRLF manifest line endings', () => {
@@ -46,7 +51,7 @@ test('preserves CRLF manifest line endings', () => {
     '</manifest>'
   ].join('\r\n'));
   assert.match(result, /\r\n/);
-  assert.doesNotMatch(result, /CAMERA/);
+  assert.match(result, /android:name="android\\.permission\\.CAMERA" tools:node="remove"/);
   assert.match(result, /INTERNET/);
 });
 
