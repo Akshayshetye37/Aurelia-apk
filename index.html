@@ -6249,6 +6249,8 @@ module.exports = QRCode;
         return;
       }
       render();
+      if (automaticBackupTimer) { clearTimeout(automaticBackupTimer); automaticBackupTimer = null; }
+      if (nativeActionsAvailable()) createNativeDeviceBackup();
       toast("Aurelia PMS is ready. Your new property starts with an empty workspace.");
       return;
     }
