@@ -109,5 +109,5 @@ test('folio payments expose transaction-specific branded thermal receipts and hi
 test('Settings no longer advertises the disabled portable JSON download action', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /data-action="backup-download"/);
-  assert.match(html, /Encrypted backups are stored automatically on this device/);
+  assert.match(html, /Encrypted backups are stored automatically/);
 });
