@@ -101,8 +101,8 @@ test('first-run UI requires onboarding completion and immediate Google Drive fol
   assert.match(html, /Aurelia PMS/);
   assert.match(html, /Aurelia UPI/);
   assert.match(html, /currencyCode/);
-  assert.match(html, /new Intl\\.NumberFormat\\("en-" \\+ country/);
-  assert.match(html, /propertySetup\\.currencyForCountry/);
+  assert.match(html, /new Intl\.NumberFormat\("en-" \+ country/);
+  assert.match(html, /propertySetup\.currencyForCountry/);
   assert.doesNotMatch(html, /id="(?:set|ob)-currency"/);
   assert.match(html, /await saveOnboardingStep/);
   assert.match(upiModule, /currencyCode !== "INR"/);
