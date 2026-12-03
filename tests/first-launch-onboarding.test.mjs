@@ -86,7 +86,7 @@ test('first-run UI requires onboarding completion and immediate Google Drive fol
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const prepareWeb = readFileSync(new URL('../scripts/prepare-web.js', import.meta.url), 'utf8');
   assert.match(prepareWeb, /src', 'onboarding'/);
-  assert.match(prepareWeb, /onboarding', 'property-setup\\.mjs'/);
+  assert.match(prepareWeb, /onboarding', 'property-setup\.mjs'/);
   const backupService = readFileSync(new URL('../android/templates/PmsBackupService.java', import.meta.url), 'utf8');
   const nativePatch = readFileSync(new URL('../scripts/patch-android.js', import.meta.url), 'utf8');
   assert.match(html, /renderOnboarding/);
