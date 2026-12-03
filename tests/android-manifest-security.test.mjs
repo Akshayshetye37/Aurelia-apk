@@ -38,7 +38,7 @@ test('strips camera, broad storage, location and media permissions while preserv
   for (const permission of FORBIDDEN_PERMISSIONS) {
     const escaped = permission.replaceAll('.', '\\.');
     assert.match(result, new RegExp('<uses-permission[^>]*android:name="' + escaped + '"[^>]*tools:node="remove"'));
-    assert.equal((result.match(new RegExp('tools:node="remove"[^>]*android:name="' + escaped + '"', 'g')) || []).length, 0);
+    assert.equal(result.split('<uses-permission android:name="' + permission + '" tools:node="remove" />').length - 1, 1);
   }
   assert.equal(stripForbiddenPermissions(result), result);
 });
