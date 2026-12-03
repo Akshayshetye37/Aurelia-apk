@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const patchSource = fs.readFileSync(path.resolve('scripts/patch-android.js'), 'utf8');
 const { FORBIDDEN_PERMISSIONS, stripForbiddenPermissions, disableManifestBackup, configureGroovyBuildTypeSigning, hardenGroovyReleaseBuild } = require('../scripts/android-manifest-security.cjs');
 
-test('strips camera and legacy shared-storage permissions while preserving required entries', () => {
+test('strips camera, broad storage, location and media permissions while preserving required entries', () => {
   const manifest = [
     '<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
     '  <uses-permission android:name="android.permission.INTERNET" />',
@@ -16,6 +16,11 @@ test('strips camera and legacy shared-storage permissions while preserving requi
     "  <uses-permission android:name='android.permission.READ_EXTERNAL_STORAGE' />",
     '  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />',
     '  <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />',
+    '  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
+    '  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
+    '  <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />',
+    '  <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />',
+    '  <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />',
     '  <application android:label="Aurelia PMS"></application>',
     '</manifest>'
   ].join('\n');

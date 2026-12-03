@@ -66,9 +66,9 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     instance.io.execute(() -> {
       try {
         if (!PmsUnlockManager.isUnlocked()) throw new SecurityException("Unlock Aurelia PMS with the Android screen lock before creating a backup.");
-        if (treeUri == null || treeUri.isEmpty()) throw new IllegalArgumentException("Select a backup folder before creating a backup.");
-        JSONObject result = PmsBackupService.createBackup(instance.getContext(),
-            instance.repository(), Uri.parse(treeUri));
+        JSONObject result = treeUri == null || treeUri.isEmpty()
+            ? PmsBackupService.createLocalBackup(instance.getContext(), instance.repository())
+            : PmsBackupService.createBackup(instance.getContext(), instance.repository(), Uri.parse(treeUri));
         callback.onResult(true, result.optString("fileName", ""), "");
       } catch (Exception error) {
         callback.onResult(false, "", safeBackupError(error, false));
@@ -85,14 +85,15 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
       boolean liveRepositoryClosed = false;
       try {
         if (!PmsUnlockManager.isUnlocked()) throw new SecurityException("Unlock Aurelia PMS with the Android screen lock before restoring a backup.");
-        if (documentUri == null || documentUri.isEmpty()) throw new IllegalArgumentException("Select a backup file before restoring.");
         android.content.Context context = instance.getContext();
         LocalPmsRepository current = instance.repository();
         databaseKey = PmsDatabaseKeyManager.requireUnlockedDatabaseKey(context);
         current.checkpointAndCloseForRestore();
         synchronized (instance) { instance.repository = null; liveRepositoryClosed = true; }
 
-        JSONObject result = PmsBackupService.restoreSelectedBackup(context, Uri.parse(documentUri), databaseKey);
+        JSONObject result = documentUri == null || documentUri.isEmpty()
+            ? PmsBackupService.restoreLatestLocalBackup(context, databaseKey)
+            : PmsBackupService.restoreSelectedBackup(context, Uri.parse(documentUri), databaseKey);
         restoredRepository = new LocalPmsRepository(context);
         JSONObject integrity = restoredRepository.storageIntegrityCheck();
         if (!integrity.optBoolean("ok", false)) {

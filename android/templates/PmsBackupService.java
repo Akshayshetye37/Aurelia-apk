@@ -119,7 +119,7 @@ final class PmsBackupService {
         throw new SecurityException("Encrypted PMS backup archive size is invalid.");
       }
 
-      Uri root = treeRoot(context, tree);
+      Uri root = ensureBackupCategoryFolder(context, tree, "Database");
       String stageName = "." + finalName + ".staging-" + backupId;
       stageDocument = createDriveDocument(context, root,
           "application/vnd.aurelia.pms-backup", stageName);
@@ -183,17 +183,45 @@ final class PmsBackupService {
     if (context == null || selected == null || !"content".equalsIgnoreCase(selected.getScheme())) {
       throw new IllegalArgumentException("Select an encrypted Aurelia backup file from your storage provider.");
     }
+    String fileName = queryDisplayName(context, selected);
+    try (InputStream raw = context.getContentResolver().openInputStream(selected)) {
+      if (raw == null) throw new IllegalStateException("The selected backup file could not be opened.");
+      return restoreBackupStream(context, raw, fileName, databaseKey);
+    }
+  }
+
+  static JSONObject restoreLatestLocalBackup(Context context, byte[] databaseKey) throws Exception {
+    File base = context.getExternalFilesDir(null);
+    File directory = new File(new File(base == null ? context.getFilesDir() : base, "Backups"), "Database");
+    File[] files = directory.listFiles((dir, name) -> name.startsWith(BACKUP_PREFIX) && name.endsWith(BACKUP_SUFFIX));
+    if (files == null || files.length == 0) throw new IllegalStateException("No local encrypted Aurelia backup was found.");
+    java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+    Exception lastFailure = null;
+    for (int index = 0; index < files.length; index++) {
+      File file = files[index];
+      try (InputStream raw = new BufferedInputStream(new FileInputStream(file))) {
+        JSONObject result = restoreBackupStream(context, raw, file.getName(), databaseKey);
+        result.put("usedFallbackBackup", index > 0);
+        return result;
+      } catch (Exception invalidBackup) {
+        lastFailure = invalidBackup;
+      }
+    }
+    if (lastFailure != null) throw lastFailure;
+    throw new IllegalStateException("No verified local Aurelia backup could be restored.");
+  }
+
+  private static JSONObject restoreBackupStream(Context context, InputStream raw, String fileName,
+      byte[] databaseKey) throws Exception {
     if (databaseKey == null || databaseKey.length != 32) {
       throw new SecurityException("The unlocked SQLCipher database key is unavailable.");
     }
-    String expectedPropertyId = localPropertyId(context);
-    String fileName = queryDisplayName(context, selected);
     if (fileName == null || !fileName.startsWith(BACKUP_PREFIX) || !fileName.endsWith(BACKUP_SUFFIX)) {
       throw new SecurityException("The selected file is not an Aurelia encrypted PMS backup.");
     }
+    String expectedPropertyId = localPropertyId(context);
     File stage = new File(context.getCacheDir(), "aurelia-pms-restore-" + UUID.randomUUID() + ".db");
-    try (InputStream raw = context.getContentResolver().openInputStream(selected)) {
-      if (raw == null) throw new IllegalStateException("The selected backup file could not be opened.");
+    try {
       DataInputStream input = new DataInputStream(new BufferedInputStream(raw));
       Header header = readHeader(input);
       if (!expectedPropertyId.equals(header.propertyId)) {
@@ -214,7 +242,6 @@ final class PmsBackupService {
       }
       LocalPmsRepository.verifyEncryptedSnapshot(stage, databaseKey);
       PmsBackupRestoreManager.restoreDatabase(context, stage, databaseKey);
-
       JSONObject result = new JSONObject();
       result.put("fileName", fileName);
       result.put("backupId", header.backupId);
@@ -310,6 +337,161 @@ final class PmsBackupService {
     }
     if (!granted) throw new SecurityException("The selected backup folder permission was revoked; select the folder again.");
     treeRoot(context, tree);
+  }
+
+
+  static void validateBackupFolder(Context context, Uri tree) throws Exception {
+    Uri root = backupFolderRoot(context, tree);
+    for (String category : new String[]{"Database", "GuestPhotos", "Documents", "Invoices", "Metadata"}) {
+      ensureBackupCategoryFolder(context, tree, category);
+    }
+    String name = ".aurelia-access-check-" + UUID.randomUUID().toString() + ".tmp";
+    Uri probe = DocumentsContract.createDocument(context.getContentResolver(), root, "application/octet-stream", name);
+    if (probe == null) throw new IllegalStateException("The selected folder is not writable.");
+    byte[] marker = "AURELIA_BACKUP_FOLDER_ACCESS_V1".getBytes(StandardCharsets.US_ASCII);
+    try {
+      try (OutputStream output = context.getContentResolver().openOutputStream(probe, "wt")) {
+        if (output == null) throw new IllegalStateException("The selected folder refused write access.");
+        output.write(marker);
+        output.flush();
+      }
+      byte[] readback;
+      try (InputStream input = context.getContentResolver().openInputStream(probe);
+           ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+        if (input == null) throw new IllegalStateException("The selected folder refused read access.");
+        byte[] buffer = new byte[256];
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+          if (bytes.size() + count > marker.length + 16) throw new SecurityException("Backup folder access check returned unexpected data.");
+          bytes.write(buffer, 0, count);
+        }
+        readback = bytes.toByteArray();
+      }
+      if (!java.util.Arrays.equals(marker, readback)) throw new SecurityException("Backup folder read-back verification failed.");
+    } finally {
+      java.util.Arrays.fill(marker, (byte) 0);
+      try { DocumentsContract.deleteDocument(context.getContentResolver(), probe); } catch (Exception cleanupError) { android.util.Log.w("AureliaBackup", "Temporary backup-folder verification document could not be deleted.", cleanupError); }
+    }
+  }
+
+  private static Uri backupFolderRoot(Context context, Uri tree) throws Exception {
+    requireTree(context, tree);
+    Uri root = treeRoot(context, tree);
+    String selectedName = queryDisplayName(context, root);
+    if ("Backups".equalsIgnoreCase(selectedName)) return root;
+    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(root));
+    try (Cursor cursor = context.getContentResolver().query(children,
+        new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
+      if (cursor != null) {
+        while (cursor.moveToNext()) {
+          String name = cursor.getString(1);
+          String mime = cursor.getString(2);
+          if ("Backups".equalsIgnoreCase(name) && DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+            return DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
+          }
+        }
+      }
+    }
+    Uri created = DocumentsContract.createDocument(context.getContentResolver(), root,
+        DocumentsContract.Document.MIME_TYPE_DIR, "Backups");
+    if (created == null) throw new IllegalStateException("Could not create the Backups folder in the selected location.");
+    return created;
+  }
+
+  static JSONObject createLocalBackup(Context context, LocalPmsRepository repository) throws Exception {
+    if (context == null || repository == null) throw new IllegalArgumentException("Local PMS storage is unavailable.");
+    String propertyId = localPropertyId(context);
+    String backupId = UUID.randomUUID().toString();
+    long createdAt = System.currentTimeMillis();
+    byte[] header = encodeHeader(propertyId, backupId, createdAt, DATABASE_SCHEMA_VERSION);
+    File snapshot = new File(context.getCacheDir(), "aurelia-pms-local-snapshot-" + backupId + ".db");
+    File archive = new File(context.getCacheDir(), "aurelia-pms-local-archive-" + backupId + ".tmp");
+    File verifyDb = new File(context.getCacheDir(), "aurelia-pms-local-verify-" + backupId + ".db");
+    File backupBase = context.getExternalFilesDir(null);
+    File backupDirectory = new File(new File(backupBase == null ? context.getFilesDir() : backupBase, "Backups"), "Database");
+    String finalName = BACKUP_PREFIX + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT)
+        .format(new Date(createdAt)) + "-" + backupId.substring(0, 8) + BACKUP_SUFFIX;
+    File staging = new File(backupDirectory, "." + finalName + ".staging");
+    File published = new File(backupDirectory, finalName);
+    try {
+      if (!backupDirectory.exists() && !backupDirectory.mkdirs()) throw new IllegalStateException("Could not create the local Backups/Database folder.");
+      File backupRoot = backupDirectory.getParentFile();
+      for (String category : new String[]{"GuestPhotos", "Documents", "Invoices", "Metadata"}) {
+        File categoryDirectory = new File(backupRoot, category);
+        if (!categoryDirectory.exists() && !categoryDirectory.mkdirs()) throw new IllegalStateException("Could not create local Backups/" + category + " folder.");
+      }
+      repository.exportEncryptedSnapshot(snapshot);
+      if (snapshot.length() > MAX_DATABASE_BYTES) throw new SecurityException("PMS database exceeds the configured backup size limit.");
+      StreamingAead primitive = PmsBackupKeyManager.getOrCreate(context);
+      try (InputStream input = new BufferedInputStream(new FileInputStream(snapshot));
+           OutputStream output = new BufferedOutputStream(new FileOutputStream(archive))) {
+        output.write(header);
+        output.flush();
+        PmsBackupArchive.encrypt(input, output, primitive, header, MAX_DATABASE_BYTES);
+        output.flush();
+      }
+      if (!archive.isFile() || archive.length() <= header.length || archive.length() > MAX_ARCHIVE_BYTES) {
+        throw new SecurityException("Encrypted local backup archive size is invalid.");
+      }
+      try (InputStream input = new FileInputStream(archive);
+           FileOutputStream output = new FileOutputStream(staging)) {
+        copyBounded(input, output, MAX_ARCHIVE_BYTES);
+        output.flush();
+        output.getFD().sync();
+      }
+      verifyArchive(context, staging, propertyId, verifyDb, snapshot);
+      if (published.exists()) throw new IllegalStateException("A backup with the same identifier already exists.");
+      if (!staging.renameTo(published)) throw new IllegalStateException("Could not publish the verified local backup.");
+      verifyArchive(context, published, propertyId, verifyDb, snapshot);
+      JSONObject result = new JSONObject();
+      result.put("fileName", finalName);
+      result.put("backupId", backupId);
+      result.put("propertyId", propertyId);
+      result.put("createdAt", createdAt);
+      result.put("encrypted", true);
+      result.put("verified", true);
+      result.put("databaseBytes", snapshot.length());
+      result.put("destination", "local");
+      return result;
+    } catch (Exception error) {
+      if (staging.exists() && !staging.delete()) android.util.Log.w("AureliaBackup", "Could not remove incomplete local backup staging file.");
+      if (published.exists()) {
+        try { verifyArchive(context, published, propertyId, verifyDb, snapshot); }
+        catch (Exception invalidPublished) { if (!published.delete()) android.util.Log.e("AureliaBackup", "Could not remove an unverified local backup file."); }
+      }
+      throw error;
+    } finally {
+      java.util.Arrays.fill(header, (byte) 0);
+      deletePrivate(snapshot);
+      deletePrivate(archive);
+      deletePrivate(verifyDb);
+    }
+  }
+
+
+  static Uri ensureBackupCategoryFolder(Context context, Uri tree, String category) throws Exception {
+    if (category == null || !category.matches("[A-Za-z0-9_-]{1,64}")) {
+      throw new IllegalArgumentException("Backup category name is invalid.");
+    }
+    Uri backupRoot = backupFolderRoot(context, tree);
+    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(backupRoot));
+    try (Cursor cursor = context.getContentResolver().query(children,
+        new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
+      if (cursor != null) {
+        while (cursor.moveToNext()) {
+          if (category.equalsIgnoreCase(cursor.getString(1))
+              && DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2))) {
+            return DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
+          }
+        }
+      }
+    }
+    Uri created = DocumentsContract.createDocument(context.getContentResolver(), backupRoot,
+        DocumentsContract.Document.MIME_TYPE_DIR, category);
+    if (created == null) throw new IllegalStateException("Could not create the " + category + " backup folder.");
+    return created;
   }
 
   private static Uri treeRoot(Context context, Uri tree) {

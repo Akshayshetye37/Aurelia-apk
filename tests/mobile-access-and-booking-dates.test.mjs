@@ -9,7 +9,8 @@ test('native first launch requires explicit Google or Local Mode before SQLCiphe
   assert.match(html, /data-action="google-sign-in"/);
   assert.match(html, /data-action="choose-local-mode"/);
   assert.match(html, /function prepareAccessMode\(/);
-  assert.match(html, /prepareAccessMode\(\)\.then\(\(\) => loadState\(\)\)/);
+  assert.match(html, /propertySetupPromise\.then\(\(\) => prepareAccessMode\(\)\)\.then\(\(\) => loadState\(\)\)/);
+  assert.match(html, /await chooseNativeBackupFolder\(\)/);
   assert.doesNotMatch(html, /const pmsStorageReady = loadState\(\)/);
   assert.match(html, /Local Mode works offline without an account/);
 });

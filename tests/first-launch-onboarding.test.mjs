@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  createFreshWorkspaceState,
+  validatePropertyProfile,
+  currencyForCountry,
+  currencySymbolForCountry,
+  getCountryOptions
+} from '../src/onboarding/property-setup.mjs';
+
+const sample = {
+  settings: { name: 'Sample Property', phone: '9999999999', addr: 'Sample Road', cur: '₹', logoDataUrl: 'data:image/png;base64,AA==' },
+  restaurant: { name: 'Sample Restaurant', phone: '1', addr: 'Sample Road' },
+  rooms: [{ n: '101' }],
+  guests: [{ n: 'Sample Guest' }],
+  bookings: [{ id: 1 }],
+  cancelled: [{ id: 2 }],
+  financialLedger: [{ id: 3 }],
+  tables: [{ n: 1, o: [{ name: 'Sample Dish', qty: 1 }] }],
+  menu: { Mains: [{ name: 'Sample Dish', price: 10 }] },
+  sales: [{ id: 'sale-1' }],
+  inventory: [{ n: 'Sample Item', q: 2 }],
+  stockLedger: [{ item: 'Sample Item', delta: -1 }],
+  expenses: [{ id: 1, a: 10 }],
+  upiSessions: [{ id: 'UPI-1', amount: 10 }],
+  todayRevenue: 10,
+  histRevenue: [10, 20],
+  audit: [{ a: 'Sample transaction' }],
+  nextId: 100,
+  invoiceSeq: 20
+};
+
+test('a genuinely new property starts with no operational or financial sample records', () => {
+  const state = createFreshWorkspaceState(sample);
+  for (const key of ['rooms', 'guests', 'bookings', 'cancelled', 'financialLedger', 'tables', 'sales', 'inventory', 'stockLedger', 'expenses', 'upiSessions', 'audit']) {
+    assert.deepEqual(state[key], [], key + ' must be empty');
+  }
+  assert.deepEqual(state.menu, {});
+  assert.equal(state.todayRevenue, 0);
+  assert.deepEqual(state.histRevenue, [0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(state.nextId, 1);
+  assert.equal(state.invoiceSeq, 1);
+  assert.equal(state.settings.name, '');
+  assert.equal(state.settings.logoDataUrl, '');
+  assert.equal(state.restaurant.name, 'Aurelia Dinning');
+  assert.equal(state.onboarding.completed, false);
+  assert.equal(state.onboarding.step, 'property');
+  assert.equal(sample.bookings.length, 1, 'factory must not mutate its input');
+});
+
+test('property validation requires business identity and address but not email or logo', () => {
+  const valid = {
+    propertyName: 'Hari Om Retreat',
+    propertyType: 'Homestay',
+    ownerName: 'Owner',
+    phone: '+919999999999',
+    email: '',
+    address: 'Aravi Road',
+    city: 'Shrivardhan',
+    state: 'Maharashtra',
+    postalCode: '402110',
+    countryCode: 'IN'
+  };
+  assert.deepEqual(validatePropertyProfile(valid), []);
+  assert.ok(validatePropertyProfile({ ...valid, email: 'not-an-email' }).includes('email'));
+  for (const field of ['propertyName', 'propertyType', 'ownerName', 'phone', 'address', 'city', 'state', 'postalCode', 'countryCode']) {
+    assert.ok(validatePropertyProfile({ ...valid, [field]: '' }).includes(field), field + ' is mandatory');
+  }
+});
+
+test('country selection determines the standard ISO 4217 currency without a manual currency picker', () => {
+  assert.equal(currencyForCountry('IN'), 'INR');
+  assert.equal(currencyForCountry('US'), 'USD');
+  assert.equal(currencyForCountry('GB'), 'GBP');
+  assert.equal(currencyForCountry('JP'), 'JPY');
+  assert.equal(currencyForCountry('AE'), 'AED');
+  assert.equal(currencyForCountry('DE'), 'EUR');
+  assert.equal(currencyForCountry('ZZ'), null);
+  assert.ok(currencySymbolForCountry('IN').includes('₹'));
+  assert.ok(getCountryOptions().some(country => country.code === 'IN' && country.name === 'India'));
+  assert.ok(getCountryOptions().length >= 190, 'country selector must cover international countries and territories');
+});
+
+test('first-run UI requires onboarding completion and immediate Google Drive folder setup', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const backupService = readFileSync(new URL('../android/templates/PmsBackupService.java', import.meta.url), 'utf8');
+  const nativePatch = readFileSync(new URL('../scripts/patch-android.js', import.meta.url), 'utf8');
+  assert.match(html, /renderOnboarding/);
+  assert.match(html, /onboarding\.completed/);
+  assert.match(html, /await chooseNativeBackupFolder/);
+  assert.doesNotMatch(html, /data-action="cloud-backup-later"/);
+  assert.match(html, /onboarding-property-next/);
+  assert.match(html, /onboarding-get-started/);
+  assert.match(html, /email address.*Optional/i);
+  assert.match(html, /Aurelia Dinning/);
+  assert.match(html, /Aurelia PMS/);
+  assert.match(html, /Aurelia UPI/);
+  assert.match(html, /currencyCode/);
+  assert.match(backupService, /createLocalBackup/);
+  assert.match(backupService, /restoreLatestLocalBackup/);
+  assert.match(backupService, /ensureBackupCategoryFolder/);
+  assert.match(nativePatch, /PmsBackupService\.validateBackupFolder/);
+  assert.match(nativePatch, /getExternalFilesDir\(null\)/);
+  assert.match(nativePatch, /syncGuestPhotosToDrive/);
+});

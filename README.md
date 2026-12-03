@@ -192,10 +192,10 @@ The following product decisions define the intended authentication, local-operat
 ### Required product flows
 
 1. **First launch:** choose Local Mode or Google Sign-In.
-2. **Google path:** select Google account → Firebase authentication → owner/property authorization → optional SAF backup-discovery Allow/Deny explanation → open PMS.
-3. **Local path:** initialize or unlock the local property → open the same PMS engine without Google or cloud authorization.
-4. **Later backup changes:** Settings → Backup & Storage → select/change the SAF folder, inspect backups or start a verified restore.
-5. **Later account linking:** Settings → Account → Connect Google Account; authenticate and authorize the existing local property without changing its property ID or replacing its records.
+2. **Google path:** select Google account → Firebase authentication → immediately open SAF folder picker → select and validate the Drive/provider folder → property registration → guided tour → Get Started.
+3. **Local path:** select Local Mode → initialize device Backups folder automatically → property registration → guided tour → Get Started.
+4. **Later account linking:** Settings → Account → Google Sign-In → immediately open the same SAF folder picker; preserve the existing local property and records.
+5. **Later backup changes:** Settings → Backup & Storage → change the selected Drive folder or create/restore a verified backup. Local Mode continues to use the device Backups folder.
 
 ### Implementation and release gates
 
@@ -214,25 +214,57 @@ Until these gates pass, describe the relevant capability as planned or in progre
 
 Aurelia uses the Android SAF document-provider interface for an owner-selected folder. Do not add Drive REST API calls, broad Drive OAuth scopes or a Drive-specific cloud-storage adapter. SAF folder access is scoped to the URI the owner grants; do not describe it as a workaround for a provider's API terms or as access to the whole account.
 
-### Backup discovery consent and restore UX — latest decision
+### First-launch onboarding and backup destination — current product decision
 
-This section supersedes earlier backup-login UX wording wherever it conflicts with the decisions below. It defines the intended user experience; it does not claim that SAF backup, key recovery, background scheduling or restore is already implemented or production-qualified.
+This section supersedes the earlier optional backup-discovery popup wording.
 
-- After successful Google Sign-In and owner/property authorization, Aurelia shows **one** first-time explanation popup asking whether the user allows Aurelia to look for an existing property backup in a user-selected storage folder.
-- The popup has **Deny** on the left and **Allow** on the right.
-- **Allow:** launch Android's Storage Access Framework (SAF) folder picker. Where supported, suggest Google Drive as the initial location, but do not assume Android can force a particular provider or folder to open. The owner selects the existing Aurelia backup folder and grants access. Aurelia persists the granted URI permission where supported, then searches only within the selected folder for backups matching the authenticated owner and authorized property.
-- SAF folder permission is not Google Drive OAuth and does not grant access to the entire Drive account. Do not use Drive REST API access or broad Drive OAuth scopes as a substitute for this folder-selection flow.
-- If a matching, valid backup is found, show a separate restore decision with **Skip** on the left and **Restore** on the right. Do not restore automatically merely because a backup was found.
-- **Deny:** remember the user's decision and continue into the PMS. Do not show the discovery popup again automatically, do not show a persistent dashboard warning, and do not interrupt normal PMS operation.
-- After denying, the user can initiate discovery or configure/change the backup destination manually at **Settings → Backup & Storage**. Provide a clear **Find Existing Backup** / **Set Up Automatic Backup** action there. The user may change their decision at any time.
-- Denial of backup discovery is not consent to create a duplicate property and is not evidence that no backup exists. Do not create or initialize a replacement property until the normal property-selection/creation flow and identity checks are complete.
-- If the user allows discovery but no matching backup is found, continue to the normal property setup/selection flow and report that no matching backup was found; do not imply that all of Drive was searched.
-- On a replacement device, Google Sign-In and owner/property authorization happen first. Because SAF URI permissions do not automatically transfer to a new device, the user must select the backup folder again before Aurelia can inspect it.
-- Validate backup ownership metadata, property identity, archive authentication/integrity, schema compatibility and financial-ledger consistency before offering or completing restore. Never overwrite an initialized property silently. Stage restoration and preserve existing data if validation or restore fails.
-- Keep Local Mode available without Google Sign-In. The SAF backup folder is optional; lack of folder permission must never block core local PMS operations.
-- Do not introduce a Property Recovery PIN, recovery passphrase or user-held recovery key. A secure encryption-key recovery design that meets this product constraint remains a prerequisite for claiming cross-device encrypted restore; Google Sign-In by itself does not recover a device-bound encryption key.
-- Android Auto Backup, if configured, is supplementary only. Do not rely on its 25 MB quota or claim it guarantees a complete PMS backup. SAF backup is a separate user-authorized destination and background execution/provider availability must be tested on supported physical devices.
+#### Access and storage selection
 
+- First launch begins with **Local Mode** or **Google Sign-In**.
+- Local Mode requires no Google account, internet connection, storage permission, SAF picker or special Android app access. Its automatic encrypted backup destination is the app-specific device directory returned by `Context.getExternalFilesDir(null)`, under `Backups/`; use private `filesDir/Backups` only if app-specific external storage is unavailable.
+- After Google Sign-In succeeds, Aurelia immediately launches Android's Storage Access Framework folder picker. The user selects a folder from an available provider such as Google Drive. Persist the selected URI permission and verify read/write access before Google Mode is configured.
+- A Local Mode user who later signs in with Google from **Settings → Account** follows the same immediate Drive folder-selection flow. Existing property data and Property ID remain unchanged.
+- Google authentication and SAF folder access are separate grants. SAF is not Drive OAuth and does not grant access to the whole Drive account. Do not request broad Drive OAuth scopes or use Drive REST API as a substitute.
+- Cancelling or denying folder selection does not block the PMS. During initial access setup, offer retry or Local Mode. When linking Google from an existing Local Mode workspace, keep Local Mode active until the folder has been validated.
+- Revalidate the persisted URI grant on startup. If it has been revoked or is unavailable, fall back safely to Local Mode and let the user reconnect Google.
+
+#### Unified backup folder
+
+All persistent backup artifacts belong under a single `Backups/` root in the selected destination:
+
+```text
+Backups/
+├── Database/
+├── GuestPhotos/
+├── Documents/
+├── Invoices/
+└── Metadata/
+```
+
+- Device destination: `Android/data/com.aurelia.pms/files/Backups/` (resolved through Android APIs, never hardcoded).
+- Google/SAF destination: create or use `Backups/` beneath the folder selected by the user.
+- Database archives belong in `Backups/Database`; encrypted guest-photo files belong in `Backups/GuestPhotos`. Documents, invoices and metadata must remain within the same backup root when persisted as backup artifacts.
+- The live SQLCipher database remains in private internal app storage. A SAF/cloud document provider is not a transactional database filesystem. The selected folder is the persistent backup destination, not the live database location.
+- Encrypt backup data before writing, verify read-back/integrity, publish only verified archives, and retain the previous verified backup if a new one fails. Backup errors must not block bookings, checkout or other PMS operations.
+- Local app-specific files are deleted on uninstall or clear app data. They are not independent disaster recovery. A user-selected external folder provides a separate copy.
+- Backup scheduling and restore must be qualified on physical devices, including process death, provider disconnection, revoked URI grants, low storage and rollback. Do not claim guaranteed background backup until native scheduling has been tested.
+- Current backup-key protection is device-bound. Google Sign-In and a Drive folder grant do not recover that key on a replacement device. Cross-device restore remains blocked until an approved recovery design is implemented and tested; never claim that selecting Drive alone makes encrypted backups recoverable on a new phone.
+
+#### Property setup, branding and currency
+
+- After access/storage setup, collect and validate the required property details before the guided tour: property name, property type, owner/business name, primary contact number, street address, city/town, state/province, postal code and country.
+- Email address is optional. Property logo is optional. If no property logo is supplied, use the official Aurelia PMS logo on the dashboard and invoices.
+- Dining setup is optional. If the user does not configure a dining identity, its default name is **Aurelia Dinning**.
+- Country selection automatically determines the property's ISO 4217 currency. India defaults to INR (₹). There is no separate manual currency picker. All monetary views use the configured property currency. Aurelia UPI remains INR-only; do not issue UPI intents for non-INR properties.
+- Standard application brands are **Aurelia PMS**, **Aurelia Dinning** and **Aurelia UPI**.
+
+#### Guided tour and empty workspace
+
+- After property details are saved, show a guided tour explaining dashboard, rooms/rates, bookings/guests, folio/invoices, dining, payments, backup and settings.
+- The user enters the operational dashboard only after tapping **Get Started**.
+- A genuinely new property must start with no sample rooms, guests, bookings, dining orders, invoices, expenses, payments, audit transactions or revenue. All counters and revenue begin at zero. Do not insert demo business data.
+- Preserve existing records and legacy migrations. The clean workspace rule applies only when no prior property workspace exists.
+- No runtime or special permission prompts are shown during onboarding. Do not request location, broad storage access or `MANAGE_EXTERNAL_STORAGE`. Use app-specific storage and SAF only when the user explicitly selects an external backup folder.
 
 ## Final authentication, device unlock and data-protection decisions — 28 November 2026
 
@@ -267,13 +299,7 @@ This section is the authoritative product decision and supersedes earlier README
 
 ### Backup and restore UX
 
-- After Google Sign-In and owner/property authorization, show one first-time backup-discovery consent popup with Deny on the left and Allow on the right.
-- Allow opens the Android SAF folder picker; Aurelia searches only the folder the user selects.
-- Deny is remembered. Do not automatically prompt again and do not show a persistent dashboard warning. The user can later choose Find Existing Backup or Set Up Automatic Backup in Settings → Backup & Storage.
-- If a matching valid backup is found, show Skip on the left and Restore on the right. Never restore automatically.
-- If no backup is found, proceed to normal property selection/creation without claiming that all Drive storage was searched.
-- Validate owner/property binding, archive authentication, schema compatibility, database integrity and financial ledger continuity before restore. Stage restore and preserve current data on failure.
-- Android Auto Backup is supplementary only and is not a guaranteed full PMS backup.
+The current first-launch and destination rules are defined in **First-launch onboarding and backup destination — current product decision** below. There is no optional Deny/Allow backup-discovery popup after Google Sign-In: successful Google authentication immediately leads to the SAF folder picker. If the picker is cancelled, retry or return to Local Mode.
 
 ### Replacement-device key recovery — selected design, not qualified
 

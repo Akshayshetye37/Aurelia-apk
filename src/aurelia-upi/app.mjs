@@ -850,6 +850,12 @@ function renderControls() {
 function render(ctx) {
   context = ctx || context || globalThis.AureliaPmsContext;
   ensureLoaded();
+  const currencyCode = String(settings().currencyCode || "INR").toUpperCase();
+  const root = document.getElementById("upi-module-root");
+  if (currencyCode !== "INR" && root) {
+    root.innerHTML = '<section class="au-panel"><span class="au-kicker">AURELIA UPI</span><h3>UPI is available for INR properties</h3><p class="au-hint">This property uses ' + esc(currencyCode) + ' based on its country. Aurelia UPI is an Indian payment rail and cannot create a payment request in another currency. Use the property folio and supported cash or bank-transfer workflows instead.</p></section>';
+    return;
+  }
   return renderView();
 }
 

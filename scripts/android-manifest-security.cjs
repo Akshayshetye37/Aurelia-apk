@@ -4,7 +4,15 @@ const FORBIDDEN_PERMISSIONS = Object.freeze([
   'android.permission.CAMERA',
   'android.permission.READ_EXTERNAL_STORAGE',
   'android.permission.WRITE_EXTERNAL_STORAGE',
-  'android.permission.MANAGE_EXTERNAL_STORAGE'
+  'android.permission.MANAGE_EXTERNAL_STORAGE',
+  'android.permission.ACCESS_FINE_LOCATION',
+  'android.permission.ACCESS_COARSE_LOCATION',
+  'android.permission.ACCESS_BACKGROUND_LOCATION',
+  'android.permission.ACCESS_MEDIA_LOCATION',
+  'android.permission.READ_MEDIA_IMAGES',
+  'android.permission.READ_MEDIA_VIDEO',
+  'android.permission.READ_MEDIA_AUDIO',
+  'android.permission.SYSTEM_ALERT_WINDOW'
 ]);
 
 function stripForbiddenPermissions(manifest) {

@@ -63,7 +63,7 @@ test('WhatsApp sharing is provided by Aurelia UPI for both WhatsApp Personal and
 test('payment rails exclude card/POS and external gateways', async () => {
   const html = await readIndex();
   assert.match(html, /providerGatewaysEnabled: false/);
-  assert.match(html, /enabledMethods: Object\.freeze\(\["AURELIA_UPI", "CASH", "BANK_TRANSFER"\]\)/);
+  assert.match(html, /enabledMethods: Object\.freeze\(String\(S\.settings\?\.currencyCode \|\| "INR"\)/);
   assert.doesNotMatch(html, /value="card"|data-method="CARD"|POS terminal integration/);
 });
 
