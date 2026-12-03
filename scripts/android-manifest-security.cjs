@@ -37,14 +37,14 @@ function stripForbiddenPermissions(manifest) {
       line.includes("android:name='" + permission + "'"));
   });
   let output = filtered.join(newline);
-  const manifestTag = /<manifest\\b[^>]*>/;
+  const manifestTag = /<manifest\b[^>]*>/;
   if (!manifestTag.test(output)) throw new Error('Android manifest root element was not found.');
-  output = output.replace(manifestTag, tag => /xmlns:tools\\s*=/.test(tag)
+  output = output.replace(manifestTag, tag => /xmlns:tools\s*=/.test(tag)
     ? tag
     : tag.replace(/>$/, ' xmlns:tools="http://schemas.android.com/tools">'));
   const removalMarkers = FORBIDDEN_PERMISSIONS.map(permission =>
     '  <uses-permission android:name="' + permission + '" tools:node="remove" />').join(newline);
-  const applicationStart = output.search(/<application\\b/);
+  const applicationStart = output.search(/<application\b/);
   const manifestEnd = output.indexOf('</manifest>');
   const insertionPoint = applicationStart >= 0 ? applicationStart : manifestEnd;
   if (insertionPoint < 0) throw new Error('Android manifest insertion point was not found.');
@@ -62,7 +62,7 @@ function disableManifestBackup(manifest) {
 }
 
 function findGroovyBlock(source, name, start = 0, end = source.length) {
-  const pattern = new RegExp('\\b' + name + '\\s*\\{', 'g');
+  const pattern = new RegExp('\b' + name + '\s*\\{', 'g');
   pattern.lastIndex = start;
   const match = pattern.exec(source);
   if (!match || match.index >= end) return null;
@@ -128,7 +128,7 @@ function hardenGroovyReleaseBuild(gradle) {
   let body = gradle.slice(release.open + 1, release.close);
   const propertyIndent = (body.match(/(?:^|\n)([ \t]+)\S/) || [null, '        '])[1];
   const setBoolean = (source, key, value) => {
-    const pattern = new RegExp('(^\\s*' + key + '\\s+)\\w+', 'm');
+    const pattern = new RegExp('(^\s*' + key + '\s+)\\w+', 'm');
     if (pattern.test(source)) return source.replace(pattern, '$1' + value);
     const trailing = source.match(/[ \t\r\n]*$/)[0];
     return source.slice(0, source.length - trailing.length) + '\n' + propertyIndent + key + ' ' + value + trailing;
