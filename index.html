@@ -4671,7 +4671,7 @@ module.exports = QRCode;
               ${googleIdentityState.loading
                 ? '<div class="checkout-note">Checking Google account session…</div>'
                 : googleIdentityState.signedIn
-                  ? `<div class="list-item"><div class="item-main"><strong>${esc(googleIdentityState.displayName || "Google account connected")}</strong><small>${esc(googleIdentityState.email)}</small></div><span class="tag ready">Connected</span></div>${appAccessMode === "google" ? '<button class="btn sm ghost" style="margin-top:10px" type="button" data-action="backup-folder">Change Google Drive Folder</button>' : '<button class="btn sm full" style="margin-top:10px" type="button" data-action="connect-google-drive">Configure Google Drive Backup</button>'}<button class="btn sm ghost" style="margin-top:10px" type="button" data-action="google-sign-out">Sign Out</button>`
+                  ? `<div class="list-item"><div class="item-main"><strong>${esc(googleIdentityState.displayName || "Google account connected")}</strong><small>${esc(googleIdentityState.email)}</small></div><span class="tag ready">Connected</span></div>${appAccessMode === "google" ? '<button class="btn sm ghost" style="margin-top:10px" type="button" data-action="backup-folder">Change Backup Folder</button>' : '<button class="btn sm full" style="margin-top:10px" type="button" data-action="connect-google-drive">Configure External Backup Folder</button>'}<button class="btn sm ghost" style="margin-top:10px" type="button" data-action="google-sign-out">Sign Out</button>`
                   : `<div class="checkout-note">${googleIdentityState.available ? "No Google account is connected." : "Google sign-in is available in the Android app. Browser preview remains local-only."}</div><button class="btn sm full" style="margin-top:10px" type="button" data-action="google-sign-in" ${googleIdentityState.available ? "" : "disabled"}>Sign in with Google</button>`}
               <div class="checkout-note" style="margin-top:10px">Authentication uses Google Credential Manager and Firebase Auth. Google ID tokens are exchanged natively and are not stored in browser state. No phone OTP, email OTP or Aurelia password is used.</div>
             </div>
@@ -4726,7 +4726,7 @@ module.exports = QRCode;
               <h3 style="font-size:22px;margin-bottom:8px">Backup, Restore &amp; Data Care</h3>
               <div class="checkout-note" style="margin-bottom:12px">Cloud backup is optional. Aurelia always operates from encrypted local device storage. Choose Google Drive or another storage provider through Android's system folder picker; no provider is required.</div>
               <div class="row-wrap">
-                <span class="checkout-note">${appAccessMode === "google" ? "Encrypted backups are stored in your selected Google Drive Backups folder. Guest photos are stored under Backups/GuestPhotos." : "Encrypted backups are stored automatically on this device under Android/data/com.aurelia.pms/files/Backups."}</span>
+                <span class="checkout-note">${appAccessMode === "google" ? "Encrypted backups are stored in your selected Google Drive or other Android storage-provider Backups folder. Guest photos are stored under Backups/GuestPhotos." : "Encrypted backups are stored automatically on this device under Android/data/com.aurelia.pms/files/Backups."}</span>
                 <button class="btn sm ghost" type="button" data-action="backup-device">Create Encrypted Backup Now</button>
                 ${appAccessMode === "google"
                   ? '<button class="btn sm ghost" type="button" data-action="backup-folder">Change Google Drive Folder</button>'
@@ -4736,7 +4736,7 @@ module.exports = QRCode;
                 <button class="btn sm danger" type="button" data-action="reset-demo">Reset Sample Data</button>
               </div>
               <div class="checkout-note" style="margin-top:12px">
-                Backup destination: ${appAccessMode === "google" ? "Google Drive · " + esc(S.deviceBackup?.folderLabel || "Selected folder") : "Device · Backups"}.
+                Backup destination: ${appAccessMode === "google" ? "External provider · " + esc(S.deviceBackup?.folderLabel || "Selected folder") : "Device · Backups"}.
                 ${S.deviceBackup?.verified ? " Latest backup verified: " + esc(S.deviceBackup.file || "backup archive") + "." : " No verified backup has been recorded yet."}
               </div>
               </div>
@@ -6304,7 +6304,7 @@ module.exports = QRCode;
           render();
         }
         if (nativeActionsAvailable()) nativeAction({ type: "syncGuestPhotosToDrive", requestId: "aurelia-photo-sync-" + Date.now() });
-        toast("Google account and Drive backup folder connected.");
+        toast("Google account and backup folder connected.");
       } catch (error) {
         await refreshGoogleIdentityState();
         const detail = String(error?.message || "Google identity verification failed.").slice(0, 240);
@@ -7182,7 +7182,7 @@ module.exports = QRCode;
         return;
       }
       if (!S.deviceBackup?.folder) {
-        openModal("Connect Your Drive Folder", "Select your own Google Drive folder before capturing and uploading guest ID photos.", '<button class="btn full" type="button" data-action="choose-native-backup-folder">Select Drive Folder</button>');
+        openModal("Connect Your Drive Folder", "Select your own Google Drive folder before capturing and uploading guest ID photos.", '<button class="btn full" type="button" data-action="choose-native-backup-folder">Select Backup Folder</button>');
         return;
       }
       document.getElementById("gp-photo-input")?.click();
@@ -7641,7 +7641,7 @@ module.exports = QRCode;
       input.value = "";
       if (!file) return;
       if (appAccessMode === "google" && !S.deviceBackup?.folder) {
-        openModal("Connect Your Drive Folder", "Google Mode requires a selected Drive folder. Select the folder before uploading guest photos.", '<button class="btn full" type="button" data-action="choose-native-backup-folder">Select Drive Folder</button>');
+        openModal("Connect Your Drive Folder", "Google Mode requires a selected backup folder. Select a Drive or other provider folder before uploading guest photos.", '<button class="btn full" type="button" data-action="choose-native-backup-folder">Select Drive Folder</button>');
         return;
       }
       void (async () => {
