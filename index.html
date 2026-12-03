@@ -2845,7 +2845,7 @@ module.exports = QRCode;
     S.settings.currencySymbol = propertySetup?.currencySymbolForCountry(S.settings.countryCode) || "₹";
     S.settings.cur = S.settings.currencySymbol;
     S.restaurant.cur = S.settings.cur;
-    if (!S.restaurant.name) S.restaurant.name = "Aurelia Dinning";
+    if (!S.restaurant.name || ["The Dining Room", "The Courtyard Dining Room"].includes(String(S.restaurant.name).trim())) S.restaurant.name = "Aurelia Dinning";
     S.autopilot = Object.assign(defaults.autopilot, value.autopilot || {});
     delete S.autopilot.suggestUpiMatch;
     S.menu = value.menu && typeof value.menu === "object" ? Object.assign({}, value.menu) : Object.assign({}, defaults.menu);
