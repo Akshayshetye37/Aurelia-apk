@@ -5772,7 +5772,7 @@ module.exports = QRCode;
           gstin: S.settings.tax, logoDataUrl: S.settings.logoDataUrl
         }
       });
-      const receiptMoney = value => cur() + Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const receiptMoney = value => fmtMoney(Number(value || 0));
       const balanceText = receipt.balanceAfterPayment == null
         ? "Pending room-rate recovery" : receiptMoney(receipt.balanceAfterPayment);
       const body = '<div class="row-wrap no-print" style="margin-bottom:12px">' +
