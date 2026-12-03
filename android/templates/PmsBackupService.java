@@ -89,6 +89,36 @@ final class PmsBackupService {
 
   private PmsBackupService() {}
 
+  static File localBackupCategoryDirectory(Context context, String category) throws IOException {
+    if (context == null || category == null || !category.matches("[A-Za-z0-9_-]{1,64}")) {
+      throw new IllegalArgumentException("Local backup category is invalid.");
+    }
+    File externalBase = context.getExternalFilesDir(null);
+    if (externalBase != null) {
+      File externalRoot = new File(externalBase, "Backups");
+      try {
+        if (!externalRoot.isDirectory() && !externalRoot.mkdirs()) throw new IOException("External Backups directory could not be created.");
+        File probe = File.createTempFile(".aurelia-write-check-", ".tmp", externalRoot);
+        if (!probe.delete()) throw new IOException("External backup write check could not be removed.");
+        File directory = new File(externalRoot, category);
+        if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("External backup category directory could not be created.");
+        return directory;
+      } catch (IOException externalFailure) {
+        android.util.Log.w("AureliaBackup", "App-specific external backup storage is unavailable; using private internal Backups storage.", externalFailure);
+      }
+    }
+    File internalRoot = new File(context.getFilesDir(), "Backups");
+    if (!internalRoot.isDirectory() && !internalRoot.mkdirs()) {
+      throw new IOException("Neither app-specific external nor private internal Backups storage is available.");
+    }
+    File internalDirectory = new File(internalRoot, category);
+    if (!internalDirectory.isDirectory() && !internalDirectory.mkdirs()) {
+      throw new IOException("Private internal Backups category directory could not be created.");
+    }
+    return internalDirectory;
+  }
+
+
   static JSONObject createBackup(Context context, LocalPmsRepository repository, Uri tree)
       throws Exception {
     requireTree(context, tree);
@@ -191,8 +221,7 @@ final class PmsBackupService {
   }
 
   static JSONObject restoreLatestLocalBackup(Context context, byte[] databaseKey) throws Exception {
-    File base = context.getExternalFilesDir(null);
-    File directory = new File(new File(base == null ? context.getFilesDir() : base, "Backups"), "Database");
+    File directory = localBackupCategoryDirectory(context, "Database");
     File[] files = directory.listFiles((dir, name) -> name.startsWith(BACKUP_PREFIX) && name.endsWith(BACKUP_SUFFIX));
     if (files == null || files.length == 0) throw new IllegalStateException("No local encrypted Aurelia backup was found.");
     java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
@@ -408,18 +437,15 @@ final class PmsBackupService {
     File snapshot = new File(context.getCacheDir(), "aurelia-pms-local-snapshot-" + backupId + ".db");
     File archive = new File(context.getCacheDir(), "aurelia-pms-local-archive-" + backupId + ".tmp");
     File verifyDb = new File(context.getCacheDir(), "aurelia-pms-local-verify-" + backupId + ".db");
-    File backupBase = context.getExternalFilesDir(null);
-    File backupDirectory = new File(new File(backupBase == null ? context.getFilesDir() : backupBase, "Backups"), "Database");
+    File backupDirectory = localBackupCategoryDirectory(context, "Database");
     String finalName = BACKUP_PREFIX + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT)
         .format(new Date(createdAt)) + "-" + backupId.substring(0, 8) + BACKUP_SUFFIX;
     File staging = new File(backupDirectory, "." + finalName + ".staging");
     File published = new File(backupDirectory, finalName);
     try {
       if (!backupDirectory.exists() && !backupDirectory.mkdirs()) throw new IllegalStateException("Could not create the local Backups/Database folder.");
-      File backupRoot = backupDirectory.getParentFile();
       for (String category : new String[]{"GuestPhotos", "Documents", "Invoices", "Metadata"}) {
-        File categoryDirectory = new File(backupRoot, category);
-        if (!categoryDirectory.exists() && !categoryDirectory.mkdirs()) throw new IllegalStateException("Could not create local Backups/" + category + " folder.");
+        localBackupCategoryDirectory(context, category);
       }
       repository.exportEncryptedSnapshot(snapshot);
       if (snapshot.length() > MAX_DATABASE_BYTES) throw new SecurityException("PMS database exceeds the configured backup size limit.");
