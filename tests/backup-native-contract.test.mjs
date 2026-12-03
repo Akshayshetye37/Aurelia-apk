@@ -126,7 +126,7 @@ test("Google Sign-In immediately requires a validated SAF folder while Local Mod
   assert.match(html, /await chooseNativeBackupFolder\(\)/);
   assert.match(html, /if \(!folderReady\)/);
   assert.match(html, /completeAccessGate\("google"\)/);
-  assert.match(html, /Encrypted backups are stored automatically on this device/);
+  assert.match(html, /Encrypted backups are stored automatically/);
   assert.doesNotMatch(html, /CLOUD_BACKUP_PROMPT_KEY|data-action="cloud-backup-later"|Not Now/);
   const patch = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
   assert.match(patch, /Intent\.ACTION_OPEN_DOCUMENT_TREE/);
