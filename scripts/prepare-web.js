@@ -73,6 +73,7 @@ async function main() {
   copyDirectory(path.join(root, 'src', 'bookings'), path.join(sourceModules, 'bookings'), 'PMS booking');
   copyDirectory(path.join(root, 'src', 'security'), path.join(sourceModules, 'security'), 'PMS security');
   copyDirectory(path.join(root, 'src', 'reports'), path.join(sourceModules, 'reports'), 'PMS reports');
+  copyDirectory(path.join(root, 'src', 'onboarding'), path.join(sourceModules, 'onboarding'), 'PMS onboarding');
 
   const paymentModules = path.join(sourceModules, 'payments');
   fs.mkdirSync(paymentModules, { recursive: true });
@@ -93,6 +94,7 @@ async function main() {
     path.join(sourceModules, 'folios', 'folio-accounting-service.mjs'),
     path.join(sourceModules, 'folios', 'folio-document-model.mjs'),
     path.join(sourceModules, 'reports', 'room-register.mjs'),
+    path.join(sourceModules, 'onboarding', 'property-setup.mjs'),
     path.join(paymentModules, 'repository-settlement-service.mjs')
   ]) {
     if (!fs.existsSync(required)) throw new Error('Prepared PMS module is missing: ' + path.relative(outputDir, required));
