@@ -111,6 +111,6 @@ test('first-run UI requires onboarding completion and immediate Google Drive fol
   assert.match(backupService, /restoreLatestLocalBackup/);
   assert.match(backupService, /ensureBackupCategoryFolder/);
   assert.match(nativePatch, /PmsBackupService\.validateBackupFolder/);
-  assert.match(nativePatch, /getExternalFilesDir\(null\)/);
+  assert.match(backupService, /getExternalFilesDir\(null\)/);
   assert.match(nativePatch, /syncGuestPhotosToDrive/);
 });
