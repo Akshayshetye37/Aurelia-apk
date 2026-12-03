@@ -21,6 +21,13 @@ test('strips camera, broad storage, location and media permissions while preserv
     '  <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />',
     '  <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />',
     '  <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />',
+    '  <uses-permission android:name="android.permission.WRITE_SETTINGS" />',
+    '  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />',
+    '  <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />',
+    '  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />',
+    '  <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />',
+    '  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />',
+    '  <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />',
     '  <application android:label="Aurelia PMS"></application>',
     '</manifest>'
   ].join('\n');
