@@ -7463,8 +7463,8 @@ module.exports = QRCode;
       const selectedCountry = document.getElementById("set-country")?.value || S.settings.countryCode || "IN";
       const selectedCurrency = propertySetup.currencyForCountry(selectedCountry);
       if (!selectedCurrency) { toast("Select a supported property country."); return; }
-      const hasFinancialHistory = (S.bookings?.length || 0) + (S.financialLedger?.length || 0) + (S.sales?.length || 0) + (S.expenses?.length || 0) + (S.upiSessions?.length || 0) > 0;
-      if (selectedCountry !== String(S.settings.countryCode || "IN").toUpperCase() && hasFinancialHistory) {
+      const hasPropertyHistory = (S.rooms?.length || 0) + (S.guests?.length || 0) + (S.bookings?.length || 0) + (S.cancelled?.length || 0) + (S.financialLedger?.length || 0) + (S.sales?.length || 0) + (S.expenses?.length || 0) + (S.upiSessions?.length || 0) + (S.stockLedger?.length || 0) + (S.inventory?.length || 0) + (S.tables?.length || 0) + (S.audit?.length || 0) > 0;
+      if (selectedCountry !== String(S.settings.countryCode || "IN").toUpperCase() && hasPropertyHistory) {
         toast("Property country and currency cannot be changed after financial or booking records exist. Historical amounts must retain their original currency.");
         return;
       }
