@@ -51,7 +51,7 @@ test('preserves CRLF manifest line endings', () => {
     '</manifest>'
   ].join('\r\n'));
   assert.match(result, /\r\n/);
-  assert.match(result, /android:name="android\\.permission\\.CAMERA" tools:node="remove"/);
+  assert.match(result, /android:name="android\.permission\.CAMERA" tools:node="remove"/);
   assert.match(result, /INTERNET/);
 });
 
