@@ -6229,13 +6229,13 @@ module.exports = QRCode;
     }
     if (act === "onboarding-tour-back") {
       S.onboarding.tourStep = Math.max(0, Number(S.onboarding.tourStep || 0) - 1);
-      render();
+      await saveOnboardingStep();
       return;
     }
     if (act === "onboarding-tour-next") {
       const tour = ONBOARDING_TOUR.filter(item => item.title !== "Aurelia Dinning" || S.onboarding?.draft?.diningEnabled);
       S.onboarding.tourStep = Math.min(tour.length - 1, Number(S.onboarding.tourStep || 0) + 1);
-      render();
+      await saveOnboardingStep();
       return;
     }
     if (act === "onboarding-get-started") {
