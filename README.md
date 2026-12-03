@@ -267,6 +267,7 @@ Backups/
 - A genuinely new property must start with no sample rooms, guests, bookings, dining orders, invoices, expenses, payments, audit transactions or revenue. All counters and revenue begin at zero. Do not insert demo business data.
 - Preserve existing records and legacy migrations. The clean workspace rule applies only when no prior property workspace exists.
 - No runtime or special permission prompts are shown during onboarding. Do not request location, broad storage access or `MANAGE_EXTERNAL_STORAGE`. Use app-specific storage and SAF only when the user explicitly selects an external backup folder.
+- The Android manifest policy adds `tools:node="remove"` merge directives for location, camera, broad media/storage, contacts and unnecessary special app-access permissions so library manifests cannot silently reintroduce them. The final merged manifest must still be inspected during Android qualification.
 
 ## Final authentication, device unlock and data-protection decisions — 28 November 2026
 
