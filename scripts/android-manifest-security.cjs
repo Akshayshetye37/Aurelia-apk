@@ -12,7 +12,18 @@ const FORBIDDEN_PERMISSIONS = Object.freeze([
   'android.permission.READ_MEDIA_IMAGES',
   'android.permission.READ_MEDIA_VIDEO',
   'android.permission.READ_MEDIA_AUDIO',
-  'android.permission.SYSTEM_ALERT_WINDOW'
+  'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
+  'android.permission.READ_CONTACTS',
+  'android.permission.WRITE_CONTACTS',
+  'android.permission.RECORD_AUDIO',
+  'android.permission.SYSTEM_ALERT_WINDOW',
+  'android.permission.WRITE_SETTINGS',
+  'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+  'android.permission.PACKAGE_USAGE_STATS',
+  'android.permission.REQUEST_INSTALL_PACKAGES',
+  'android.permission.QUERY_ALL_PACKAGES',
+  'android.permission.SCHEDULE_EXACT_ALARM',
+  'android.permission.ACCESS_NOTIFICATION_POLICY'
 ]);
 
 function stripForbiddenPermissions(manifest) {
