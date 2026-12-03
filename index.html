@@ -2836,7 +2836,7 @@ module.exports = QRCode;
     // Legacy browser-delivered bearer tokens are not safe to retain in PMS state.
     delete S.settings.bookingApiKey;
     S.restaurant = Object.assign(defaults.restaurant, value.restaurant || {});
-    const hasPriorPropertyData = (Array.isArray(value.rooms) && value.rooms.length > 0) || (Array.isArray(value.bookings) && value.bookings.length > 0) || (Array.isArray(value.guests) && value.guests.length > 0);
+    const hasPriorPropertyData = ["rooms", "bookings", "guests", "cancelled", "financialLedger", "tables", "sales", "inventory", "stockLedger", "expenses", "upiSessions", "audit"].some(key => Array.isArray(value[key]) && value[key].length > 0) || value.settings?.propertyProfileComplete === true;
     S.onboarding = value.onboarding && typeof value.onboarding === "object"
       ? Object.assign({ completed: false, step: "property", tourStep: 0, draft: {} }, value.onboarding)
       : { completed: hasPriorPropertyData || value.settings?.propertyProfileComplete === true, step: "complete", tourStep: 0, draft: {} };
