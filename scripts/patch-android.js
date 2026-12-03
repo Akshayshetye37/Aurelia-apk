@@ -559,11 +559,8 @@ public class MainActivity extends BridgeActivity {
   }
 
 
-  private java.io.File localPhotoBackupDir() {
-    java.io.File base = getExternalFilesDir(null);
-    java.io.File dir = new java.io.File(new java.io.File(base == null ? getFilesDir() : base, "Backups"), "GuestPhotos");
-    if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Could not create local Backups/GuestPhotos directory.");
-    return dir;
+  private java.io.File localPhotoBackupDir() throws java.io.IOException {
+    return PmsBackupService.localBackupCategoryDirectory(this, "GuestPhotos");
   }
   private void copyPhotoToLocalBackup(String key) throws Exception {
     java.io.File source = photoFile(key);
