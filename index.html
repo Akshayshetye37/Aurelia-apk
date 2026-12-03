@@ -7446,35 +7446,46 @@ module.exports = QRCode;
       const bookingApiUrlInput = document.getElementById("set-booking-api-url")?.value || "";
       const validatedApiUrl = validatedBookingApiBaseUrl(bookingApiUrlInput);
       if (bookingApiUrlInput.trim() && !validatedApiUrl) { toast("Booking API URL must be HTTPS and must not contain credentials, query strings or fragments."); return; }
-      const previousSettings = { ...S.settings };
-      const previousAudit = S.audit.slice();
-      S.settings.name = document.getElementById("set-name").value.trim() || "Aurelia PMS";
-      S.settings.tag = document.getElementById("set-tag").value.trim();
-      S.settings.ownerName = document.getElementById("set-owner")?.value.trim() || "";
-      S.settings.email = document.getElementById("set-email")?.value.trim() || "";
-      if (S.settings.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(S.settings.email)) { toast("Enter a valid email address or leave it empty."); return; }
-      S.settings.propertyType = document.getElementById("set-property-type")?.value.trim() || "";
-      S.settings.phone = document.getElementById("set-phone").value.trim();
-      S.settings.tax = document.getElementById("set-tax").value.trim();
-      S.settings.addressLine = document.getElementById("set-addr").value.trim();
-      S.settings.city = document.getElementById("set-city")?.value.trim() || "";
-      S.settings.state = document.getElementById("set-state")?.value.trim() || "";
-      S.settings.postalCode = document.getElementById("set-postal")?.value.trim() || "";
-      const selectedCountry = document.getElementById("set-country")?.value || S.settings.countryCode || "IN";
+      const profile = {
+        propertyName: document.getElementById("set-name").value.trim(),
+        propertyType: document.getElementById("set-property-type")?.value.trim() || "",
+        ownerName: document.getElementById("set-owner")?.value.trim() || "",
+        phone: document.getElementById("set-phone").value.trim(),
+        email: document.getElementById("set-email")?.value.trim() || "",
+        address: document.getElementById("set-addr").value.trim(),
+        city: document.getElementById("set-city")?.value.trim() || "",
+        state: document.getElementById("set-state")?.value.trim() || "",
+        postalCode: document.getElementById("set-postal")?.value.trim() || "",
+        countryCode: document.getElementById("set-country")?.value || S.settings.countryCode || "IN"
+      };
+      const profileErrors = propertySetup.validatePropertyProfile(profile);
+      if (profileErrors.length) { toast("Complete the required property details. Email remains optional."); return; }
+      const selectedCountry = profile.countryCode;
       const selectedCurrency = propertySetup.currencyForCountry(selectedCountry);
       if (!selectedCurrency) { toast("Select a supported property country."); return; }
       const hasPropertyHistory = (S.rooms?.length || 0) + (S.guests?.length || 0) + (S.bookings?.length || 0) + (S.cancelled?.length || 0) + (S.financialLedger?.length || 0) + (S.sales?.length || 0) + (S.expenses?.length || 0) + (S.upiSessions?.length || 0) + (S.stockLedger?.length || 0) + (S.inventory?.length || 0) + (S.tables?.length || 0) + (S.audit?.length || 0) > 0;
       if (selectedCountry !== String(S.settings.countryCode || "IN").toUpperCase() && hasPropertyHistory) {
-        toast("Property country and currency cannot be changed after financial or booking records exist. Historical amounts must retain their original currency.");
+        toast("Property country and currency cannot be changed after property records exist. Historical amounts must retain their original currency.");
         return;
       }
+      const previousSettings = { ...S.settings };
+      const previousAudit = S.audit.slice();
+      S.settings.name = profile.propertyName;
+      S.settings.propertyType = profile.propertyType;
+      S.settings.ownerName = profile.ownerName;
+      S.settings.phone = profile.phone;
+      S.settings.email = profile.email;
+      S.settings.addressLine = profile.address;
+      S.settings.city = profile.city;
+      S.settings.state = profile.state;
+      S.settings.postalCode = profile.postalCode;
       S.settings.countryCode = selectedCountry;
       S.settings.currencyCode = selectedCurrency;
       S.settings.currencySymbol = propertySetup.currencySymbolForCountry(selectedCountry);
       S.settings.cur = S.settings.currencySymbol;
       S.restaurant.cur = S.settings.cur;
       const selectedCountryName = propertySetup.getCountryOptions().find(country => country.code === selectedCountry)?.name || selectedCountry;
-      S.settings.addr = [S.settings.addressLine, S.settings.city, S.settings.state, S.settings.postalCode, selectedCountryName].filter(Boolean).join(", ");
+      S.settings.addr = [profile.address, profile.city, profile.state, profile.postalCode, selectedCountryName].filter(Boolean).join(", ");
       S.settings.upi = upi;
       S.settings.logoDataUrl = propertyLogoDataUrl;
       S.settings.bookingApiEnabled = document.getElementById("set-booking-api-enabled")?.value === "true";
