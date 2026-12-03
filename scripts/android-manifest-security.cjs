@@ -36,7 +36,19 @@ function stripForbiddenPermissions(manifest) {
       line.includes('android:name="' + permission + '"') ||
       line.includes("android:name='" + permission + "'"));
   });
-  return filtered.join(newline);
+  let output = filtered.join(newline);
+  const manifestTag = /<manifest\\b[^>]*>/;
+  if (!manifestTag.test(output)) throw new Error('Android manifest root element was not found.');
+  output = output.replace(manifestTag, tag => /xmlns:tools\\s*=/.test(tag)
+    ? tag
+    : tag.replace(/>$/, ' xmlns:tools="http://schemas.android.com/tools">'));
+  const removalMarkers = FORBIDDEN_PERMISSIONS.map(permission =>
+    '  <uses-permission android:name="' + permission + '" tools:node="remove" />').join(newline);
+  const applicationStart = output.search(/<application\\b/);
+  const manifestEnd = output.indexOf('</manifest>');
+  const insertionPoint = applicationStart >= 0 ? applicationStart : manifestEnd;
+  if (insertionPoint < 0) throw new Error('Android manifest insertion point was not found.');
+  return output.slice(0, insertionPoint) + removalMarkers + newline + output.slice(insertionPoint);
 }
 
 function disableManifestBackup(manifest) {
