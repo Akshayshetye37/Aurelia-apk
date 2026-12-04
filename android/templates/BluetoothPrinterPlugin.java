@@ -195,6 +195,7 @@ socket = device.createRfcommSocketToServiceRecord(SPP);
   }
 
   private String safeErrorCode(Exception error) {
+    if (error instanceof SecurityException) return "BLUETOOTH_PERMISSION_DENIED";
     String message = error.getMessage();
     if (message != null && message.matches("[A-Z0-9_]{3,64}")) return message;
     return "PRINT_CONNECT_FAILED";

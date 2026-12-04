@@ -44,7 +44,7 @@ export function createPrintService({ repository, transports = {}, now = () => ne
       resultCode: String(result?.code || "PRINT_CONNECT_FAILED").slice(0, 64)
     }, uncertain ? "printing.job_result_unknown" : "printing.job_retry_required");
   }
-  async function submit({ printer, receipt, staff = { id: "local-operator", role: "property_owner" } } = {}) {
+  async function submit({ printer, receipt, staff = { id: "local-device-operator", role: "local-operator" } } = {}) {
     const model = resolvePrinterSupport(printer);
     if (!receipt || !Array.isArray(receipt.items)) throw new TypeError("A validated receipt model is required");
     if (!staff?.id || !staff?.role) throw new TypeError("Local operator attribution is required");

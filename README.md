@@ -454,3 +454,12 @@ The single-property lifecycle is a product requirement, but two platform constra
 The selected recovery design uses a random 256-bit PRK in Block Store, never derived from Google identity. Per-backup SQLCipher DEKs and Tink Streaming AEAD keysets are wrapped by this PRK with AAD binding owner subject, Property ID, backup ID, format and algorithm. On a replacement phone, the app must verify the Google owner identity, recover the PRK, unwrap the archive keys, require native device-lock authentication to protect the restored DEK under the new phone's Keystore, and validate the staged SQLCipher database before promotion. If Block Store E2EE is unavailable or the secret is absent, fail closed; do not silently generate a new PRK or claim recovery. No Aurelia server, Cloud KMS, user-held recovery code or plaintext fallback is introduced.
 
 See [the property lifecycle and recovery decision record](docs/PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md) for the exact boundaries and release gates.
+
+
+## Direct Bluetooth thermal receipts
+
+Aurelia supports paired **Classic Bluetooth SPP ESC/POS** thermal printers using 58mm and 80mm receipt profiles. Pair the printer in Android Bluetooth settings, then open Settings → Printer & receipts → Configure Bluetooth printer. Direct thermal receipt printing uses the encrypted SQLCipher print queue; Android Print Service remains available for PDF/A4 output and other printer types.
+
+The app requests **BLUETOOTH_CONNECT** (Nearby devices on Android 12+) and the legacy BLUETOOTH permission on Android 11 and below. It does not request Bluetooth scanning, advertising or location permission. See [docs/BLUETOOTH_PRINTING.md](docs/BLUETOOTH_PRINTING.md) for queue states, safe retry behavior and hardware qualification steps.
+
+A successful transport result means receipt bytes were sent to the printer. It is not proof that paper physically emerged. Ambiguous/partial sends are marked UNKNOWN and are never automatically retried; an operator must inspect the printer and confirm no receipt was produced before retrying.
