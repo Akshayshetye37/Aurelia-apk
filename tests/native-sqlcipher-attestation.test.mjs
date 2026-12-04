@@ -111,7 +111,7 @@ test("native startup and migration paths are wired to the attestation helpers", 
   assert.match(html, /assertNativeSqlCipherContract\(initialized\)/);
   assert.match(html, /verifyNativeWorkspaceSnapshot\(workspace\)/);
   assert.match(html, /verifyNativeWorkspaceMigration\(\{ workspace, result, raw, sourceRaw \}\)/);
-  assert.match(html, /verifyNativeWorkspaceDigest\(serialized, result && result\.sha256\)/);
+  assert.match(html, /verifyNativeWorkspaceCommit\(\{ raw: serialized, result, workspace, expectedVersion \}\)/);
 });
 
 test("workspace save is accepted only after independent committed SQLCipher read-back matches bytes, digest and version", async () => {
