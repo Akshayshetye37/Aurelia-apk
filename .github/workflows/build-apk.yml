@@ -3,6 +3,9 @@ name: Build Aurelia PMS qualification APK
 # Manual, owner-authorized qualification build. Google Sign-In remains unqualified
 # until the resulting APK is installed and exercised on a physical Android device.
 on:
+  push:
+    branches:
+      - feat/first-launch-property-onboarding-20261203
   workflow_dispatch:
 
 permissions:
