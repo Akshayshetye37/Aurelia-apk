@@ -7493,7 +7493,7 @@ module.exports = QRCode;
     if (act === "upi-commit-verify") {
       if (!document.getElementById("upi-manual-confirm").checked) { toast("Confirm that bank credit was verified manually."); return; }
       const utr = document.getElementById("upi-utr-input").value.trim();
-      if (!/^[A-Z0-9]{8,30}$/i.test(utr)) { toast("Enter a valid bank UTR / RRN containing 8–30 letters or digits."); return; }
+      if (utr && !/^[A-Z0-9]{8,30}$/i.test(utr)) { toast("Enter a valid UTR / RRN (8–30 letters or digits), or leave it blank."); return; }
       commitUpiVerification(actEl.dataset.id, utr);
       return;
     }
