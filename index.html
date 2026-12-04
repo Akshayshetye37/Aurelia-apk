@@ -2645,13 +2645,13 @@ module.exports = QRCode;
   let automaticBackupTimer = null;
   let automaticBackupSuppressed = false;
   const ONBOARDING_TOUR = [
-    { title: "Your dashboard", body: "Your property overview, arrivals, occupancy and revenue appear here as you operate. A new property begins with zero records and zero revenue." },
-    { title: "Rooms and rates", body: "Add rooms, room types and nightly rates. Room setup is separate from guest bookings and financial transactions." },
-    { title: "Bookings and guests", body: "Create reservations, maintain guest profiles, and manage check-in and check-out." },
-    { title: "Folio and invoices", body: "Review room charges, payments and balances. Invoices use your property identity and country currency." },
-    { title: "Aurelia Dinning", body: "Configure dining tables, menus, kitchen order tickets and restaurant billing. This can be configured later." },
-    { title: "Aurelia UPI and payments", body: "Aurelia UPI creates exact-amount UPI requests for INR properties. Verify bank credit before posting payments." },
-    { title: "Backups and settings", body: "Your selected local or Google Drive destination stores encrypted backups under Backups. The live database remains in secure app storage." }
+    { title: "Your dashboard", body: "This is your property overview. Arrivals, occupancy and operating summaries appear here as you add real records.", target: '[data-nav="home"]' },
+    { title: "Rooms and rates", body: "Open Rooms to add chambers, room types, nightly rates and availability.", target: '[data-nav="rooms"]' },
+    { title: "Bookings and guest IDs", body: "Create reservations, enter each adult guest's identity details, record an advance and manage arrival or check-in.", target: '[data-nav="stays"]' },
+    { title: "Folios and payments", body: "Review advances, balances, invoices and payment requests. Confirm a payment only after checking the actual credit.", target: '[data-nav="upi"]' },
+    { title: "Aurelia Dinning", body: "Open dining to manage tables, menus, kitchen orders and restaurant bills. You can configure it later.", target: '[data-nav="dining"]' },
+    { title: "Payment verification", body: "Guest claims are not payment proof. Check your receiving account; record UTR/RRN only when available with evidence.", target: '[data-nav="upi"]' },
+    { title: "Backups and settings", body: "Manage property identity, printer setup and encrypted local or optional Google Drive backups.", target: '[data-nav="set"]' }
   ];
   const initialUiTheme = readUiThemePreference();
   if (initialUiTheme) S.settings.theme = initialUiTheme;
@@ -3521,7 +3521,8 @@ module.exports = QRCode;
   }
   const businessMutationLocks = new Set();
 
-  const idComplete = g => !!(g && String(g.idn || "").trim());
+  const idComplete = g => !!(g && String(g.idt || "").trim() && String(g.idn || "").trim() &&
+    (Array.isArray(g.occ) ? g.occ.every(person => !person || !String(person.n || "").trim() || (!!String(person.idt || "").trim() && !!String(person.idn || "").trim())) : true));
 
   /* Toast & Modal */
   let toastTimer = null;
@@ -4216,7 +4217,8 @@ module.exports = QRCode;
                   <div><span class="dim">Balance</span> <strong style="margin-left:4px;color:${due > 0 ? "var(--gold)" : "var(--emerald)"}">${fmtMoney(due)}</strong></div>
                 </div>
                 <div class="row" style="flex-wrap:wrap">
-                  <span class="tag ${idComplete(g) ? "ready" : "out"}">${idComplete(g) ? "ID Verified" : "ID Incomplete"}</span>
+                  <span class="tag ${idComplete(g) ? "ready" : "out"}">${idComplete(g) ? "ID Complete" : "ID Incomplete"}</span>
+                  ${!idComplete(g) && S.guests.some(guest => guest.n === b.g) ? `<button class="btn xs ghost" type="button" data-action="guest-edit" data-idx="${S.guests.findIndex(guest => guest.n === b.g)}">Complete Guest ID</button>` : ""}
                   ${guestPhone ? `<div class="row-wrap"><button class="wa-link" type="button" data-action="guest-whatsapp" data-phone="${esc(guestPhone)}" data-name="${esc(b.g)}" aria-label="Open WhatsApp chat with ${esc(b.g)}">${esc(guestPhone)}</button><a class="btn xs subtle" href="tel:${esc(guestPhone.replace(/[^\d+]/g, ""))}">Call</a></div>` : ""}
                 </div>
                 <div class="row-wrap">
@@ -5011,6 +5013,55 @@ module.exports = QRCode;
       (step === "tour" ? '' : progressMarkup) + '<div class="onboarding-content">' + body + '</div></section>';
   }
 
+  function renderGuidedOnboardingTour() {
+    document.body.classList.remove("onboarding-mode");
+    const tour = ONBOARDING_TOUR.filter(item => item.title !== "Aurelia Dinning" || S.onboarding?.draft?.diningEnabled);
+    const index = Math.max(0, Math.min(Number(S.onboarding?.tourStep) || 0, tour.length - 1));
+    const item = tour[index] || tour[0];
+    S.tab = "home";
+    document.body.dataset.activeTab = S.tab;
+    renderNav();
+    const main = document.getElementById("main-view");
+    main.innerHTML = VIEWS.home();
+    renderUpiQrBlocks(main);
+    mountCharts();
+    document.getElementById("aurelia-guided-tour")?.remove();
+    document.getElementById("aurelia-guided-tour-style")?.remove();
+    const style = document.createElement("style");
+    style.id = "aurelia-guided-tour-style";
+    style.textContent = `
+      .aurelia-tour-dim{position:fixed;inset:0;z-index:10040;background:rgba(2,13,20,.64)}
+      .aurelia-tour-spotlight{position:fixed;z-index:10041;border:3px solid #28d4df;border-radius:18px;box-shadow:0 0 0 9999px rgba(2,13,20,.68),0 0 0 7px rgba(40,212,223,.22),0 0 28px rgba(40,212,223,.8);pointer-events:none}
+      .aurelia-tour-arrow{position:fixed;inset:0;z-index:10042;width:100vw;height:100dvh;overflow:visible;pointer-events:none}
+      .aurelia-tour-arrow path{fill:none;stroke:#35e0e5;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 5px rgba(0,0,0,.8))}
+      .aurelia-tour-card{position:fixed;z-index:10043;top:calc(env(safe-area-inset-top,0px) + 76px);left:16px;right:16px;max-width:520px;margin:0 auto;padding:18px;border:2px solid #39d9e2;border-radius:20px;background:#f5fbff;color:#123746;box-shadow:0 18px 55px rgba(0,0,0,.38)}
+      .aurelia-tour-card h2{margin:5px 0 8px;font:700 23px/1.15 var(--serif,Georgia,serif);color:#123746}
+      .aurelia-tour-card p{margin:0 0 12px;font-size:15px;line-height:1.45;color:#315969}
+      .aurelia-tour-kicker{color:#087f9b;font-size:11px;font-weight:800;letter-spacing:.16em}
+      .aurelia-tour-progress{height:6px;background:#d5e6eb;border-radius:99px;overflow:hidden;margin:10px 0 14px}
+      .aurelia-tour-progress i{display:block;height:100%;background:linear-gradient(90deg,#169bd1,#24c9c3)}
+      .aurelia-tour-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .aurelia-tour-actions button{min-height:42px;border-radius:12px;padding:8px 13px;border:1px solid #9bbcc7;background:#e7f2f6;color:#123746;font-weight:700}
+      .aurelia-tour-actions button.primary{margin-left:auto;border:0;color:white;background:linear-gradient(100deg,#168fd0,#18bdb6)}
+      .aurelia-tour-actions button.skip{border:0;background:transparent;color:#3e7180}
+      @media(max-width:420px){.aurelia-tour-card{left:12px;right:12px;padding:15px}.aurelia-tour-card h2{font-size:21px}.aurelia-tour-card p{font-size:14px}}
+    `;
+    document.head.appendChild(style);
+    const target=document.querySelector(item.target)||document.querySelector('[data-nav="home"]');
+    if(target)target.scrollIntoView({block:"nearest",inline:"nearest",behavior:"auto"});
+    const rect=target?.getBoundingClientRect()||{left:window.innerWidth/2-32,top:window.innerHeight/2-24,width:64,height:48};
+    const pad=8,left=Math.max(6,rect.left-pad),top=Math.max(6,rect.top-pad);
+    const width=Math.min(window.innerWidth-12,rect.width+pad*2),height=rect.height+pad*2;
+    const sx=window.innerWidth/2,sy=Math.max(280,(window.visualViewport?.offsetTop||0)+286);
+    const tx=rect.left+rect.width/2,ty=rect.top+rect.height/2,bend=(sy+ty)/2;
+    const tourRoot=document.createElement("div");tourRoot.id="aurelia-guided-tour";
+    tourRoot.innerHTML='<div class="aurelia-tour-dim" aria-hidden="true"></div><div class="aurelia-tour-spotlight" style="left:'+left+'px;top:'+top+'px;width:'+width+'px;height:'+height+'px" aria-hidden="true"></div>'+
+      '<svg class="aurelia-tour-arrow" viewBox="0 0 '+window.innerWidth+' '+window.innerHeight+'" preserveAspectRatio="none" aria-hidden="true"><defs><marker id="aurelia-tour-arrowhead" markerWidth="16" markerHeight="16" refX="12" refY="6" orient="auto"><path d="M1 1 L13 6 L1 11 Z" fill="#35e0e5"/></marker></defs><path d="M '+sx+' '+sy+' Q '+(sx+tx)/2+' '+bend+' '+tx+' '+ty+'" marker-end="url(#aurelia-tour-arrowhead)"/></svg>'+
+      '<section class="aurelia-tour-card" role="dialog" aria-modal="true" aria-labelledby="aurelia-tour-title"><div class="aurelia-tour-kicker">AURELIA PMS · INTERACTIVE TOUR</div><h2 id="aurelia-tour-title">'+esc(item.title)+'</h2><p>'+esc(item.body)+'</p><div class="aurelia-tour-kicker">STEP '+(index+1)+' OF '+tour.length+'</div><div class="aurelia-tour-progress"><i style="width:'+(((index+1)/tour.length)*100)+'%"></i></div><div class="aurelia-tour-actions">'+(index>0?'<button type="button" data-action="onboarding-tour-back">Previous</button>':'')+'<button type="button" class="skip" data-action="onboarding-tour-skip">Skip tour</button>'+(index<tour.length-1?'<button type="button" class="primary" data-action="onboarding-tour-next">Next</button>':'<button type="button" class="primary" data-action="onboarding-get-started">Get Started</button>')+'</div></section>';
+    document.body.appendChild(tourRoot);
+    if(!window.__aureliaTourResizeBound){window.__aureliaTourResizeBound=true;window.addEventListener("resize",()=>{if(S.onboarding?.step==="tour")render()},{passive:true});}
+  }
+
   async function saveOnboardingStep() {
     if (onboardingBusy) return false;
     onboardingBusy = true;
@@ -5053,7 +5104,8 @@ module.exports = QRCode;
       return;
     }
     if (S.onboarding && S.onboarding.completed !== true) {
-      renderOnboarding();
+      if (S.onboarding.step === "tour") renderGuidedOnboardingTour();
+      else renderOnboarding();
       return;
     }
     document.body.classList.remove("onboarding-mode");
@@ -5314,10 +5366,11 @@ module.exports = QRCode;
         <div class="nb-repeat-section-head"><div><strong>Advance Paid at Booking</strong><div class="dim">Record only money actually received. The advance will be allocated across selected room folios.</div></div></div>
         <div class="grid g2">
           <label class="fld"><span>Advance Amount (${esc(cur())})</span><input id="nb-advance" type="number" min="0" step="1" value="0" placeholder="0"></label>
-          <label class="fld"><span>Payment Method</span><select id="nb-advance-method"><option value="upi">Aurelia UPI · Bank credit verified</option></select></label>
+          <label class="fld"><span>Payment Method</span><select id="nb-advance-method"><option value="upi">UPI</option><option value="cash">Cash</option><option value="bank">Bank Transfer</option></select></label>
         </div>
-        <label class="fld"><span>UPI Bank UTR / RRN (required when advance is paid)</span><input id="nb-advance-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter bank UTR / RRN"></label>
-        <label class="check-row"><input id="nb-advance-confirm" type="checkbox"><span>I confirm this advance has actually been received and verified.</span></label>
+        <label class="fld"><span>UTR / RRN <small>(Optional)</small></span><input id="nb-advance-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter only if available"></label>
+        <small class="dim">UTR/RRN is optional. If recorded with proper payment evidence, enter the transaction reference. A reference alone does not verify payment.</small>
+        <label class="check-row"><input id="nb-advance-confirm" type="checkbox"><span>I confirm this advance has actually been received. For UPI or bank transfer, I checked the credit in the receiving account.</span></label>
       </section>
       <section class="nb-repeat-section">
         <div class="nb-repeat-section-head"><div><strong>Additional Occupants</strong><div class="dim">Capture each occupant's relationship and government ID.</div></div><button class="btn xs ghost" type="button" data-action="add-booking-occupant">+ Add Occupant</button></div>
@@ -5443,8 +5496,7 @@ module.exports = QRCode;
     openModal(title, subtitle, `
       <label class="fld"><span>Payment Method</span><select id="manual-pay-method"><option value="cash">Cash</option><option value="bank">Bank Transfer</option></select></label>
       <label class="fld"><span>${allowPartial ? "Amount received" : "Exact bill amount"} (${esc(cur())})</span><input id="manual-pay-amount" type="number" min="0.01" max="${Number(amount).toFixed(2)}" step="0.01" value="${Number(amount).toFixed(2)}"></label>
-      
-      <label class="fld"><span>Bank UTR / RRN <small>(Required for bank transfer)</small></span><input id="manual-pay-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter bank UTR / RRN"></label>
+      <label class="fld"><span>UTR / RRN <small>(Optional)</small></span><input id="manual-pay-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter only if available"><small class="dim">Optional. If recorded with proper payment evidence, enter the reference number.</small></label>
       <div class="checkout-note" id="manual-pay-note">Cash: confirm the amount received at the front desk.</div>
       <label class="check-row"><input id="manual-pay-confirm" type="checkbox"><span>I confirm the payment was actually received / approved outside Aurelia PMS.</span></label>
       <div class="checkout-note"><strong>Card payment unavailable:</strong> Card/POS payments are not supported. Use Aurelia UPI or manually record cash/bank transfer.</div>
@@ -5454,12 +5506,12 @@ module.exports = QRCode;
     method.addEventListener("change", () => {
       document.getElementById("manual-pay-note").textContent = ({
         cash: "Cash: confirm the amount received at the front desk.",
-        bank: "Bank transfer: verify the credit in your receiving bank account and enter its unique UTR / RRN."
+        bank: "Bank transfer: verify the credit in your receiving bank account. UTR / RRN is optional; record it only when available with supporting evidence."
       })[method.value] || "Select an available payment method.";
       const reference = document.getElementById("manual-pay-reference");
       if (reference) {
-        reference.required = method.value === "bank";
-        reference.placeholder = method.value === "bank" ? "Required bank UTR / RRN" : "Not required for cash";
+        reference.required = false;
+        reference.placeholder = method.value === "bank" ? "Optional bank UTR / RRN" : "Optional transaction reference";
       }
     });
   }
@@ -5484,14 +5536,14 @@ module.exports = QRCode;
     if (!(amount > 0) || amount > due + 0.009) { toast(`Enter an amount no more than ${fmtMoney(due)}.`); return; }
     if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
     if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
-    if (method === "bank" && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
-      toast("Bank reference is invalid or has already been recorded.");
+    if (reference && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+      toast("UTR / RRN is invalid or has already been recorded. Leave it blank if unavailable.");
       return;
     }
     const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
     b.pays = b.pays || [];
-    b.pays.push({ a: amount, m: label, r: method === "bank" ? reference.toUpperCase() : "CASH-" + Date.now(), at: new Date().toISOString(), source: "front-desk" });
+    b.pays.push({ a: amount, m: label, r: reference ? reference.toUpperCase() : null, at: new Date().toISOString(), source: "front-desk" });
     S.todayRevenue += amount;
     addAudit("Folio payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
     if (!(await persistOrRollback(previousState, "Folio payment was not saved. The payment entry was rolled back."))) { render(); return; }
@@ -5521,8 +5573,8 @@ module.exports = QRCode;
     if (Math.abs(entered - amount) > 0.009) { toast(`Dining bill must be settled in full: ${fmtMoney(amount)}.`); return; }
     if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
     if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
-    if (method === "bank" && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
-      toast("Bank reference is invalid or has already been recorded.");
+    if (reference && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+      toast("UTR / RRN is invalid or has already been recorded. Leave it blank if unavailable.");
       return;
     }
     const previousState = JSON.stringify(S);
@@ -5679,14 +5731,14 @@ module.exports = QRCode;
       return;
     }
     if (!confirmed) { toast("Confirm that the cash or bank payment was actually received."); return; }
-    if (method === "bank" && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
-      toast("Bank reference is invalid or has already been recorded.");
+    if (reference && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+      toast("UTR / RRN is invalid or has already been recorded. Leave it blank if unavailable.");
       return;
     }
     const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
     b.pays = b.pays || [];
-    b.pays.push({ a: amount, m: label, r: method === "bank" ? reference.toUpperCase() : "CASH-" + Date.now(), at: new Date().toISOString(), source: "front-desk" });
+    b.pays.push({ a: amount, m: label, r: reference ? reference.toUpperCase() : null, at: new Date().toISOString(), source: "front-desk" });
     S.todayRevenue += amount;
     addAudit("Front-desk payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
     if (!(await persistOrRollback(previousState, "Checkout payment was not saved. The folio balance and payment history were restored."))) { render(); return; }
@@ -6484,6 +6536,22 @@ module.exports = QRCode;
       await saveOnboardingStep();
       return;
     }
+    if (act === "onboarding-tour-skip") {
+      if (S.onboarding?.step !== "tour") return;
+      S.onboarding.completed = true;
+      S.onboarding.step = "complete";
+      if (!(await persistMutation())) {
+        S.onboarding.completed = false;
+        S.onboarding.step = "tour";
+        toast("Aurelia could not save onboarding completion. Please retry.");
+        return;
+      }
+      render();
+      if (automaticBackupTimer) { clearTimeout(automaticBackupTimer); automaticBackupTimer = null; }
+      if (nativeActionsAvailable()) createNativeDeviceBackup();
+      toast("Guided tour skipped. Aurelia PMS is ready.");
+      return;
+    }
     if (act === "onboarding-get-started") {
       if (S.onboarding?.step !== "tour") return;
       S.onboarding.completed = true;
@@ -6668,8 +6736,9 @@ module.exports = QRCode;
       const reservationValue = selectedRooms.reduce((sum, roomNum) => sum + (Number(getRoom(roomNum)?.r) || 0) * (z - a), 0);
       if (advance < 0 || advance > reservationValue) { toast(`Advance must be between 0 and the reservation total (${fmtMoney(reservationValue)}).`); return; }
       if (advance > 0 && !advanceConfirmed) { toast("Confirm that the advance was actually received and verified."); return; }
-      if (advance > 0 && (!/^[A-Z0-9]{8,30}$/i.test(advanceReference) || paymentReferenceExists(advanceReference))) {
-        toast("Enter a valid, unused bank UTR / RRN (8–30 letters or digits) for this advance.");
+      if (advance > 0 && !["upi", "cash", "bank"].includes(advanceMethod)) { toast("Select UPI, cash or bank transfer for the advance."); return; }
+      if (advanceReference && (!/^[A-Z0-9]{8,30}$/i.test(advanceReference) || paymentReferenceExists(advanceReference))) {
+        toast("UTR / RRN is invalid or has already been recorded. Leave it blank if unavailable.");
         return;
       }
       if (occupants.some(x => !x.n || !x.idn)) { toast("Each additional occupant needs a name and government ID number."); return; }
@@ -6691,7 +6760,8 @@ module.exports = QRCode;
         const proportionalShare = totalWeight > 0 ? advance * roomWeights[index] / totalWeight : advance / selectedRooms.length;
         const share = index === selectedRooms.length - 1 ? advanceRemaining : Math.min(advanceRemaining, Math.round(proportionalShare * 100) / 100);
         advanceRemaining = Math.round((advanceRemaining - share) * 100) / 100;
-        const pays = share > 0 ? [{ a: share, m: "Aurelia UPI Advance", r: advanceReference || ("ADV-" + groupId), at: new Date().toISOString() }] : [];
+        const advanceLabel = ({ upi: "UPI Advance", cash: "Cash Advance", bank: "Bank Transfer Advance" })[advanceMethod] || "Advance";
+        const pays = share > 0 ? [{ a: share, m: advanceLabel, r: advanceReference ? advanceReference.toUpperCase() : null, at: new Date().toISOString(), source: "booking-advance" }] : [];
         const createdAt = new Date().toISOString();
         const nb = { id: ++S.nextId, groupId, groupLead: index === 0, createdAt, g: name, room: roomNum, roomRate: Math.max(0, Number(getRoom(roomNum)?.r) || 0), in: a, out: z, st: "res", checkInTime: tin, checkOutTime: tout, dc: 0, ch: [], pays, oc: occupants, veh: vehicles, extensionHistory: [] };
         S.bookings.unshift(nb);
