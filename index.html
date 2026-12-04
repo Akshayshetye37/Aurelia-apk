@@ -3345,6 +3345,7 @@ module.exports = QRCode;
                   plugin: nativePmsPlugin,
                   state: JSON.parse(serialized)
                 });
+                await recoverInterruptedBluetoothPrintJobs();
               } else {
                 await nativeDomainPersistence.syncSnapshot(JSON.parse(serialized));
               }
@@ -5769,6 +5770,17 @@ module.exports = QRCode;
     const terms = String(S.settings.terms || "").trim();
     return terms ? '<hr class="thermal-rule"><div style="font-weight:700;font-size:10.5px">GUEST TERMS</div><div style="font-size:9.5px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(terms) + '</div>' : "";
   }
+  async function recoverInterruptedBluetoothPrintJobs() {
+    if (!nativeDomainPersistence?.bridge) return;
+    try {
+      const { PmsPrintQueueRepository } = await import("./src/printing/print-queue-repository.mjs");
+      const repository = new PmsPrintQueueRepository({ bridge: nativeDomainPersistence.bridge });
+      await repository.recoverInterruptedJobs();
+    } catch (error) {
+      console.warn("Aurelia printer queue recovery deferred", describeNativeError(error, "Print queue recovery unavailable"));
+    }
+  }
+
   async function openBluetoothPrinterSettingsModal() {
     let pairedError = "";
     try {
@@ -5783,7 +5795,6 @@ module.exports = QRCode;
       if (nativeDomainPersistence?.bridge) {
         const { PmsPrintQueueRepository } = await import("./src/printing/print-queue-repository.mjs");
         const repository = new PmsPrintQueueRepository({ bridge: nativeDomainPersistence.bridge });
-        await repository.recoverInterruptedJobs();
         recentBluetoothPrintJobs = await repository.listRecentJobs();
       } else {
         queueError = "The encrypted native PMS repository is not ready. Direct Bluetooth printing is unavailable in browser preview.";
@@ -8607,6 +8618,7 @@ module.exports = QRCode;
       try {
         const { bootstrapNativePmsDomains } = await import("./src/storage/pms-native-domain-bootstrap.mjs");
         nativeDomainPersistence = await bootstrapNativePmsDomains({ plugin: nativePmsPlugin, state: S });
+        await recoverInterruptedBluetoothPrintJobs();
         nativeDomainSyncPending = false;
       } catch (projectionError) {
         // prepareNativeWorkspace() has already authenticated and integrity-checked

@@ -166,6 +166,11 @@ test("Android plugin and WebView wiring request BLUETOOTH_CONNECT only and ship 
   assert.match(html, /data-action="bluetooth-print-thermal"/);
   assert.match(html, /printer-resume-bt/);
   assert.match(html, /printer-retry-bt/);
+  assert.match(html, /await recoverInterruptedBluetoothPrintJobs\(\)/);
+  const modalStart = html.indexOf("async function openBluetoothPrinterSettingsModal");
+  const modalEnd = html.indexOf("async function saveBluetoothPrinterSettings", modalStart);
+  assert.ok(modalStart >= 0 && modalEnd > modalStart);
+  assert.doesNotMatch(html.slice(modalStart, modalEnd), /recoverInterruptedJobs/);
   assert.match(html, /PmsPrintQueueRepository/);
 });
 

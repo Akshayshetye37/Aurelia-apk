@@ -32,7 +32,7 @@ Print jobs are stored as print_job entities through the canonical PMS repository
 | RETRY_REQUIRED | No payload bytes were reported as sent; inspect the printer before retrying. |
 | UNKNOWN | A partial/ambiguous write or interrupted process may have reached the printer. Never retry automatically. |
 
-Aurelia serializes native print operations and bounds the native queue. If the app is interrupted while a job is SENDING, the next printer-settings view changes it to UNKNOWN. Queued jobs can be resumed from Printer Settings. RETRY_REQUIRED and UNKNOWN jobs require an explicit operator confirmation that no receipt was printed; retries are capped.
+Aurelia serializes native print operations and bounds the native queue. If the app is interrupted while a job is SENDING, the next app startup changes it to UNKNOWN before the printer UI is available. Queued jobs can be resumed from Printer Settings. RETRY_REQUIRED and UNKNOWN jobs require an explicit operator confirmation that no receipt was printed; retries are capped.
 
 ## Permissions and data handling
 
