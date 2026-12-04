@@ -43,7 +43,7 @@ function stripForbiddenPermissions(manifest) {
     ? tag
     : tag.replace(/>$/, ' xmlns:tools="http://schemas.android.com/tools">'));
   const removalMarkers = FORBIDDEN_PERMISSIONS.map(permission =>
-    '      <uses-permission android:name="' + permission + '" tools:node="remove" />').join(newline);
+    '        <uses-permission android:name="' + permission + '" tools:node="remove" />').join(newline);
   const applicationStart = output.search(/<application\b/);
   const manifestEnd = output.indexOf('</manifest>');
   const insertionPoint = applicationStart >= 0 ? applicationStart : manifestEnd;
