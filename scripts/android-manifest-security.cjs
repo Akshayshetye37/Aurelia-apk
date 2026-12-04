@@ -43,7 +43,7 @@ function stripForbiddenPermissions(manifest) {
     ? tag
     : tag.replace(/>$/, ' xmlns:tools="http://schemas.android.com/tools">'));
   const removalMarkers = FORBIDDEN_PERMISSIONS.map(permission =>
-    '  <uses-permission android:name="' + permission + '" tools:node="remove" />').join(newline);
+    '    <uses-permission android:name="' + permission + '" tools:node="remove" />').join(newline);
   const applicationStart = output.search(/<application\b/);
   const manifestEnd = output.indexOf('</manifest>');
   const insertionPoint = applicationStart >= 0 ? applicationStart : manifestEnd;
@@ -62,7 +62,7 @@ function disableManifestBackup(manifest) {
 }
 
 function findGroovyBlock(source, name, start = 0, end = source.length) {
-  const pattern = new RegExp('\b' + name + '\s*\\{', 'g');
+  const pattern = new RegExp('\\b' + name + '\\s*\\{', 'g');
   pattern.lastIndex = start;
   const match = pattern.exec(source);
   if (!match || match.index >= end) return null;
