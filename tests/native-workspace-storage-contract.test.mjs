@@ -212,7 +212,7 @@ test('native workspace writes accept safe JSON numeric versions across Integer, 
   assert.match(parser, /asDouble < 1d/);
   assert.match(parser, /asDouble != Math\.rint\(asDouble\)/);
   assert.match(parser, /asDouble >= 9007199254740991d/);
-  assert.match(plugin, /Long expected\\s*=\\s*readSafeWorkspaceVersion\(call\)/);
+  assert.ok(plugin.includes("Long expected = readSafeWorkspaceVersion(call)"));
   assert.match(plugin, /workspace-write-validation/);
   assert.doesNotMatch(plugin, /Long expected = call\.getLong\("expectedVersion"\)/);
 });
