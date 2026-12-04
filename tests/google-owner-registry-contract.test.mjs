@@ -39,8 +39,10 @@ test("Firestore owner registry stores metadata only and denies enumeration, muta
   assert.ok(rules.includes("request.auth.uid == uid"));
   assert.ok(rules.includes("activePropertyId"));
   assert.ok(rules.includes("googleSubject"));
+  assert.ok(rules.includes("allow get: if signedInOwner();"));
   assert.ok(rules.includes("allow list: if false"));
   assert.ok(rules.includes("allow update, delete: if false"));
+  assert.equal(rules.includes("allow get: if signedInOwner() && resource.data.uid == uid;"), false);
   assert.doesNotMatch(rules, /guest|booking|folio|payment|databaseKey|backupBytes/i);
 });
 

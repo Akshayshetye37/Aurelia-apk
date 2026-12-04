@@ -29,7 +29,7 @@ service cloud.firestore {
         data.updatedAt is timestamp;
       }
 
-      allow get: if signedInOwner() && resource.data.uid == uid;
+      allow get: if signedInOwner();
       allow list: if false;
       allow create: if signedInOwner() &&
         validOwnerRecord(request.resource.data) &&
