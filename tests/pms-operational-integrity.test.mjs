@@ -213,10 +213,10 @@ test('manual bank-transfer folio and dining payments allow optional UTR or RRN',
   assert.match(html, /reference\.required = false/);
 });
 
-test('legacy Aurelia UPI settlement requires a unique UTR, rejects stale balances and prevents duplicate session posting', () => {
+test('legacy Aurelia UPI settlement allows optional UTR, rejects stale balances and prevents duplicate session posting', () => {
   const commit = extractFunction('commitUpiVerification', 'sessId, utr');
-  assert.match(commit, /\^\[A-Z0-9\]\{8,30\}\$/);
-  assert.match(commit, /paymentReferenceExists\(reference\)/);
+  assert.match(commit, /if \(reference && !\/\^\[A-Z0-9\]\{8,30\}\$\/\.test\(reference\)\)/);
+  assert.match(commit, /if \(reference && paymentReferenceExists\(reference\)\)/);
   assert.match(commit, /upiVerificationInFlight\.has\(sessionId\)/);
   assert.match(commit, /upiVerificationInFlight\.add\(sessionId\)/);
   assert.match(commit, /bookingDue\(b\)/);
@@ -224,13 +224,12 @@ test('legacy Aurelia UPI settlement requires a unique UTR, rejects stale balance
   assert.match(commit, /RS-UPI-/);
   assert.match(commit, /aureliaUpiSessionId: s\.id/);
   const modal = extractFunction('openUpiVerifyModal', 'sessId, prefillUtr');
-  assert.match(modal, /UPI UTR \/ Bank Reference Number <small>\(Required\)<\/small>/);
-  assert.match(modal, /A payment cannot be posted without a valid, unused reference/);
-  assert.doesNotMatch(modal, /UTR entry is optional/);
+  assert.match(modal, /UTR \/ RRN <small>\(Optional\)<\/small>/);
+  assert.match(modal, /UTR\/RRN is optional/);
+  assert.match(modal, /verify the exact credit in the receiving bank account/);
   const handler = actionBlock('if (act === "upi-commit-verify")', 'if (act === "upi-cancel-session")');
-  assert.match(handler, /if \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(utr\)\)/);
+  assert.match(handler, /if \(utr && !\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(utr\)\)/);
 });
-
 test('manual folio, dining and checkout payments serialize duplicate submissions per business record', () => {
   for (const [name, signature, key] of [
     ['recordManualFolioPayment', 'bookingId', 'folio-payment:'],
