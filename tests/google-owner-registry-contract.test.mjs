@@ -50,3 +50,14 @@ test("generated Android project installs Firebase Firestore through the Firebase
   assert.ok(patch.includes("com.google.firebase:firebase-firestore"));
   assert.ok(patch.includes("com.google.firebase:firebase-bom"));
 });
+
+test("Google owner registry failures expose safe Firestore categories for actionable recovery", () => {
+  assert.ok(identity.includes("ownerRegistryFailureCode"));
+  assert.ok(identity.includes("PERMISSION_DENIED"));
+  assert.ok(identity.includes("UNAUTHENTICATED"));
+  assert.ok(identity.includes("OWNER_RECORD_INVALID"));
+  assert.ok(identity.includes("AURELIA_OWNER_REGISTRY_PERMISSION_DENIED"));
+  assert.ok(identity.includes("AURELIA_OWNER_REGISTRY_UNAVAILABLE"));
+  assert.ok(identity.includes("Firestore owner registry failed"));
+  assert.doesNotMatch(identity, /error\\.getMessage\\(\\).*call\\.reject/);
+});
