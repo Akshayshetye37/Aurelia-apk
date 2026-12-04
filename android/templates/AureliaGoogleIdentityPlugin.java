@@ -269,6 +269,23 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
    * Resolves the one active Property ID for the authenticated Google owner.
    * Only metadata is stored in Firestore; PMS records and encryption keys never leave the device.
    */
+  /** Returns a bounded Firestore failure category without exposing document data or provider messages. */
+  private static String ownerRegistryFailureCode(Exception error) {
+    for (Throwable current = error; current != null; current = current.getCause()) {
+      if (current instanceof SecurityException) return "OWNER_RECORD_INVALID";
+      if (current instanceof FirebaseFirestoreException) {
+        FirebaseFirestoreException.Code code = ((FirebaseFirestoreException) current).getCode();
+        if (code == FirebaseFirestoreException.Code.PERMISSION_DENIED) return "PERMISSION_DENIED";
+        if (code == FirebaseFirestoreException.Code.UNAUTHENTICATED) return "UNAUTHENTICATED";
+        if (code == FirebaseFirestoreException.Code.UNAVAILABLE) return "UNAVAILABLE";
+        if (code == FirebaseFirestoreException.Code.FAILED_PRECONDITION) return "FAILED_PRECONDITION";
+        return "FIRESTORE_" + code.name();
+      }
+      if (current.getCause() == current) break;
+    }
+    return "OWNER_REGISTRY_FAILED";
+  }
+
   @PluginMethod
   public void resolveOwnerProperty(PluginCall call) {
     final FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
@@ -321,8 +338,11 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
                 "AURELIA_OWNER_REGISTRY_UNAVAILABLE"));
         return;
       }
-      call.reject("Google owner/property authorization could not be verified. Continue in Local Mode.",
-          "AURELIA_OWNER_REGISTRY_UNAVAILABLE");
+      String failureCode = ownerRegistryFailureCode(error);
+      android.util.Log.e("AureliaGoogleIdentity", "Firestore owner registry failed: " + failureCode);
+      call.reject("Firestore owner registry failed (" + failureCode +
+          "). Check the deployed Firestore owner-registry rules and Firebase project configuration. Continue in Local Mode.",
+          "AURELIA_OWNER_REGISTRY_" + failureCode);
     });
   }
 
