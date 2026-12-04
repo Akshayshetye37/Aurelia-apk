@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const esbuild = require('esbuild');
+const { minifyWebAssets } = require('./minify-web-assets');
 
 const root = path.join(__dirname, '..');
 const sourceHtml = path.join(root, 'index.html');
@@ -109,6 +110,9 @@ async function main() {
   fs.mkdirSync(scriptsOutput, { recursive: true });
   fs.copyFileSync(stayExtensionSource, path.join(scriptsOutput, 'stay-extension.js'));
 
+  const minifyStats = await minifyWebAssets({ outputDir, esbuild });
+  console.log('Minified production WebView scripts and PMS modules (' +
+    minifyStats.inlineScriptsMinified + ' inline scripts, ' + minifyStats.modulesMinified + ' modules); no source maps emitted.');
   console.log('Prepared Aurelia PMS web app, local SVG QR engine, Aurelia UPI and Bluetooth ESC/POS printing modules.');
 }
 

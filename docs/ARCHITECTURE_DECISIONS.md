@@ -71,7 +71,7 @@ When a token expires or cannot be refreshed, restrict new protected/licensed cap
 
 ## 5. Anti-cloning and release controls
 
-- R8 protects Java/Kotlin bytecode, not WebView JavaScript. Bundle/minify JavaScript, disable production source maps and selectively obfuscate; regard this as a speed bump only.
+- R8 protects Java/Kotlin bytecode, not WebView JavaScript. The production web build minifies inline scripts and shipped ES modules without source maps. Selective obfuscation remains optional and must not break public module APIs; regard minification/obfuscation as a speed bump only.
 - Do not ship secrets or critical licensing/payment/backup authorization logic in the web bundle or APK.
 - Use protected Android release signing and Play App Signing. Verify the final application ID and signing identity before the first public release; changing package identity after publication is disruptive.
 - Use Play Integrity only for supported distribution channels. Bind requests to a fresh server-issued nonce and verify the verdict on the server. Integrity failure must restrict sensitive operations, not destroy local data.
@@ -90,7 +90,7 @@ Keep source repositories private, restrict collaborators, protect signing creden
 
 | Threat | Control | Required evidence |
 |---|---|---|
-| APK/JS extraction | Minification, selective obfuscation, no shipped secrets | Inspect release bundle with JADX/apktool and source-map scan |
+| APK/JS extraction | R8 + production JS minification, no source maps, no shipped secrets; selective obfuscation remains optional | Inspect release bundle with JADX/apktool and source-map scan |
 | Fake/modified app | Signing identity, native checks, server-side Play Integrity | Valid/invalid nonce and signature tests |
 | Local database theft | SQLCipher/equivalent + Keystore-wrapped DEK | Offline file inspection and wrong-key/tamper tests |
 | Data loss or migration corruption | Transactional migrations and verified backups | Upgrade, interruption, rollback and restore tests |

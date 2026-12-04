@@ -27,7 +27,7 @@ This section applies only to the isolated `feature/native-device-auth-sqlcipher-
 - WebView debugging is disabled in non-debuggable builds.
 - Node contract tests cover permission filtering, backup policy, release hardening, idempotency and fail-closed behaviour.
 
-These are source-level changes only. No APK build or physical-device verification is claimed for the current commit. R8 does not minify or obfuscate index.html JavaScript.
+These are source-level changes only. No APK build or physical-device verification is claimed for the current commit. Production web-asset preparation now minifies inline index.html scripts and shipped ES modules without source maps; this raises reverse-engineering cost but does not make client logic secret. Selective obfuscation and signed offline licensing remain outstanding.
 
 ## Security audit — 24 November 2026
 
@@ -121,7 +121,7 @@ A device-bound Android Keystore key from the old phone cannot be used by the new
 - User-facing errors must be generic and must not disclose stack traces, file paths, SQL statements, tokens, cryptographic material, guest details, payment details or raw provider responses.
 - Redact secrets and personal/financial data from logs and crash diagnostics.
 - Keep credentials and privileged API secrets out of HTML, JavaScript, APK resources and source control.
-- Use R8/resource shrinking, release debuggable=false, WebView debugging disabled, restrictive WebView settings, reviewed CSP and private/restricted repository access. Treat obfuscation as deterrence, not a guarantee against reverse engineering.
+- Use R8/resource shrinking, production JavaScript minification without source maps, release debuggable=false, WebView debugging disabled, restrictive WebView settings, reviewed CSP and private/restricted repository access. Treat minification/obfuscation as deterrence, not a guarantee against reverse engineering.
 - Protect app signing credentials outside source control and use protected release signing.
 
 No production-readiness claim is permitted until Credential Manager/Firebase, native screen-lock-bound DEK access, SQLCipher live-store migration, backup encryption, replacement-device key recovery, error redaction and physical-device verification pass.
