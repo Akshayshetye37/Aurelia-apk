@@ -133,7 +133,7 @@ test('native workspace boot diagnostics include stable plugin error codes withou
   assert.match(html, /function describeNativeError\(error, fallback\)/);
   assert.match(html, /error\?\.code/);
   assert.match(html, /describeNativeError\(migrationError/);
-  assert.match(html, /describeNativeError\(bootstrapError/);
+  assert.match(html, /describeNativeError\(projectionError/);
 });
 
 test('copy-first workspace migration preserves pre-existing native UPI entities instead of requiring an empty entity table', async () => {
