@@ -8232,6 +8232,10 @@ module.exports = QRCode;
       } catch (_) { try { window.location.assign(String(url)); return true; } catch (_) { return false; } }
     },
     applyFolioPayment: async (session, utr) => {
+      if (String(S.settings?.currencyCode || (S.settings?.countryCode && S.settings.countryCode !== "IN" ? "UNRESOLVED" : "INR")).trim().toUpperCase() !== "INR" ||
+          String(session?.currency || "INR").toUpperCase() !== "INR") {
+        throw new Error("Aurelia UPI settlement is available only for INR properties.");
+      }
       const booking = getBooking(session.bookingId);
       if (!booking) throw new Error("The linked guest folio no longer exists.");
       if (!bookingRateIsVerified(booking)) throw new Error("This legacy folio requires historical rate verification before payment posting.");
@@ -8266,6 +8270,10 @@ module.exports = QRCode;
       return true;
     },
     applyRestaurantPayment: async (session, utr) => {
+      if (String(S.settings?.currencyCode || (S.settings?.countryCode && S.settings.countryCode !== "IN" ? "UNRESOLVED" : "INR")).trim().toUpperCase() !== "INR" ||
+          String(session?.currency || "INR").toUpperCase() !== "INR") {
+        throw new Error("Aurelia UPI settlement is available only for INR properties.");
+      }
       const table = S.tables.find(row => String(row.n) === String(session.tableId));
       const amountPaise = Number(session.amountPaise);
       if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new Error("The dining payment amount is invalid.");

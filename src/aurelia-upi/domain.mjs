@@ -105,6 +105,12 @@ export function buildUpiIntent({
 }
 
 export function createPaymentSession(input = {}, nowMs = Date.now()) {
+  const currencyCode = String(input.currencyCode || input.currency || "INR").trim().toUpperCase();
+  if (currencyCode !== "INR") {
+    const error = new Error("Aurelia UPI is available only for INR properties.");
+    error.code = "UPI_CURRENCY_UNSUPPORTED";
+    throw error;
+  }
   const amountPaise = Number.isSafeInteger(input.amountPaise)
     ? input.amountPaise : parseMoneyToPaise(input.amount);
   const vpa = normalizeVpa(input.vpa);

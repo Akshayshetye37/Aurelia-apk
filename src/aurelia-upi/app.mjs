@@ -52,6 +52,23 @@ const dateMs = value => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 const settings = () => context?.getSettings?.() || {};
+const propertyCurrencyCode = () => {
+  const config = settings();
+  const explicit = String(config.currencyCode || "").trim().toUpperCase();
+  if (explicit) return explicit;
+  const country = String(config.countryCode || config.country || "").trim().toUpperCase();
+  return country && country !== "IN" ? "UNRESOLVED" : "INR";
+};
+function assertInrProperty() {
+  const code = propertyCurrencyCode();
+  if (code !== "INR") {
+    const error = new Error("Aurelia UPI is available only for INR properties. Current property currency: " +
+      (code === "UNRESOLVED" ? "unresolved" : code) + ".");
+    error.code = "UPI_CURRENCY_UNSUPPORTED";
+    throw error;
+  }
+  return code;
+}
 const vpa = () => {
   const config = settings();
   return String(config.upi || "").trim();
@@ -360,6 +377,7 @@ function renderRefunds() {
 }
 
 async function createCollection(form) {
+  assertInrProperty();
   const config = settings();
   const data = new FormData(form);
   const kind = String(data.get("kind") || "general");
@@ -389,6 +407,7 @@ async function createCollection(form) {
   const now = Date.now();
   const session = createPaymentSession({
     kind, bookingId, tableId, guestName, guestPhone, room, amountPaise, vpa: vpaValue,
+    currencyCode: propertyCurrencyCode(),
     payeeName: config.name || "Aurelia",
     note: String(data.get("note") || "Aurelia UPI payment").trim()
   }, now);
@@ -492,10 +511,12 @@ async function importStatementFile(file) {
 }
 
 async function confirmEvidence(id) {
+  assertInrProperty();
   const evidence = state.evidence.find(row => row.id === id);
   if (!evidence) throw new Error("Payment evidence was not found.");
   const session = state.sessions.find(row => row.id === evidence.suggestedSessionId);
   if (!session) throw new Error("This alert has no unique collection session. Manual folio allocation is required.");
+  if (String(session.currency || "INR").toUpperCase() !== "INR") throw new Error("Only INR Aurelia UPI sessions can be settled.");
   const terminalEvidenceStates = ["DUPLICATE", "CONFLICT", "REJECTED", "CONFIRMED"];
   if ([evidence.status, evidence.matchDecision].some(value => terminalEvidenceStates.includes(value))) {
     throw new Error("This evidence has already been reviewed and cannot settle another collection.");
@@ -632,10 +653,15 @@ async function confirmEvidence(id) {
 }
 
 async function retryPendingPosting(sessionId) {
+  assertInrProperty();
   const session = state.sessions.find(row => row.id === sessionId);
   const payment = state.payments.find(row => row.sessionId === sessionId && row.status === "CONFIRMED_PENDING_PMS");
   if (!session || !payment || payment.manualVerified !== true) {
     throw new Error("No manually verified Aurelia UPI payment is waiting for PMS posting.");
+  }
+  if (String(session.currency || "INR").toUpperCase() !== "INR" ||
+      String(payment.currency || "INR").toUpperCase() !== "INR") {
+    throw new Error("Only INR Aurelia UPI payments can be posted to the PMS ledger.");
   }
   if (!repository.isNative) throw new Error("Unlock encrypted Android PMS storage before retrying posting.");
 
@@ -849,13 +875,13 @@ function renderControls() {
 
 function render(ctx) {
   context = ctx || context || globalThis.AureliaPmsContext;
-  ensureLoaded();
-  const currencyCode = String(settings().currencyCode || "INR").toUpperCase();
-  const root = document.getElementById("upi-module-root");
-  if (currencyCode !== "INR" && root) {
-    root.innerHTML = '<section class="au-panel"><span class="au-kicker">AURELIA UPI</span><h3>UPI is available for INR properties</h3><p class="au-hint">This property uses ' + esc(currencyCode) + ' based on its country. Aurelia UPI is an Indian payment rail and cannot create a payment request in another currency. Use the property folio and supported cash or bank-transfer workflows instead.</p></section>';
-    return;
+  const currencyCode = propertyCurrencyCode();
+  if (currencyCode !== "INR") {
+    const displayCurrency = currencyCode === "UNRESOLVED" ? "an unresolved currency" : currencyCode;
+    return '<section class="au-panel"><span class="au-kicker">AURELIA UPI</span><h3>UPI is available for INR properties</h3><p class="au-hint">This property uses ' +
+      esc(displayCurrency) + ' based on its country. Aurelia UPI is an Indian payment rail and cannot create or settle a payment request in another currency. Use the property folio and supported cash or bank-transfer workflows instead.</p></section>';
   }
+  ensureLoaded();
   return renderView();
 }
 
@@ -884,6 +910,7 @@ function normalizeWhatsAppNumber(value) {
 }
 
 async function shareSessionOnWhatsApp(sessionId) {
+  assertInrProperty();
   const session = state.sessions.find(row => row.id === sessionId);
   if (!session || session.status !== SESSION_STATUS.ACTIVE || !session.upiUri) {
     throw new Error("Only an active Aurelia UPI request can be shared with the guest.");
@@ -916,6 +943,7 @@ async function shareSessionOnWhatsApp(sessionId) {
 }
 
 async function copySessionPaymentLink(sessionId) {
+  assertInrProperty();
   const session = state.sessions.find(row => row.id === sessionId);
   if (!session || session.status !== SESSION_STATUS.ACTIVE || !session.upiUri) {
     throw new Error("Only an active Aurelia UPI request can be copied.");
@@ -1109,6 +1137,7 @@ function startTicker() {
 }
 
 function openCollection(options = {}) {
+  assertInrProperty();
   state.draft = {
     kind: options.kind || "general",
     bookingId: options.bookingId ?? "",

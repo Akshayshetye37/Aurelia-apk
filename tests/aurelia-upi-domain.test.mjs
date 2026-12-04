@@ -183,3 +183,12 @@ test('new requests cannot jump ahead of an older FIFO queue when the slot is tem
   assert.equal(after.find(row => row.id === third.id).status, SESSION_STATUS.QUEUED);
 });
 
+
+
+test("Aurelia UPI payment sessions reject non-INR property currencies", () => {
+  assert.throws(
+    () => createPaymentSession({ amountPaise: 10000, currencyCode: "USD" }),
+    error => error?.code === "UPI_CURRENCY_UNSUPPORTED"
+  );
+  assert.equal(createPaymentSession({ amountPaise: 10000, currencyCode: "INR" }).currency, "INR");
+});
