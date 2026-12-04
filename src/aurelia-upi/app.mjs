@@ -8,7 +8,6 @@ import {
   transitionSession,
   enqueueSession,
   promoteNextSession,
-  parseBankStatementCsv,
   matchEvidenceToSessions,
   createRefundRecord,
   completeRefundRecord,
@@ -348,7 +347,7 @@ function renderReviewCard(evidence) {
     '<div class="au-evidence-grid"><div><small>UTR / RRN</small><strong>' + esc(evidence.utr || "Not entered") + '</strong></div><div><small>Suggested collection</small><strong>' + esc(candidateLabel) + '</strong></div></div>' +
     (evidence.matchReason ? '<p class="au-hint">Match result: ' + esc(evidence.matchReason) + '. Matching is a suggestion only.</p>' : '') +
     (canReview ? '<label class="au-review-check"><input type="checkbox" id="au-verify-' + esc(evidence.id) + '"><span>I checked the credit in the receiving bank account and verified this transaction.</span></label>' +
-      '<label class="au-review-utr"><span>Verified UTR / bank reference</span><input id="au-utr-' + esc(evidence.id) + '" value="' + esc(evidence.utr || "") + '" maxlength="30" placeholder="Enter bank UTR / RRN (required)"></label>' +
+      '<label class="au-review-utr"><span>Verified UTR / bank reference</span><input id="au-utr-' + esc(evidence.id) + '" value="' + esc(evidence.utr || "") + '" maxlength="30" placeholder="Optional UTR / RRN"></label>' +
       (session ? '<button class="au-primary au-wide" type="button" data-upi-action="confirm" data-id="' + esc(evidence.id) + '">Verify and apply payment</button>' :
       '<label><span>Assign exact-amount collection</span><select id="au-assign-' + esc(evidence.id) + '"><option value="">Select request</option>' +
       matchEvidenceToSessions(evidence, state.sessions).candidates.filter(row => ["ACTIVE", "EXPIRED", "CANCELLED", "REVIEW_REQUIRED"].includes(row.status)).map(row => '<option value="' + esc(row.id) + '">' + esc(row.reference + " · " + row.guestName) + '</option>').join("") +
@@ -360,10 +359,9 @@ function renderReviewCard(evidence) {
 
 function renderReview() {
   const rows = [...state.evidence].sort((a, b) => dateMs(b.receivedAt) - dateMs(a.receivedAt));
-  return '<section class="au-page-heading"><div><span class="au-kicker">EVIDENCE & RECONCILIATION</span><h3>Bank statement review</h3><p>Import a bank statement CSV to review an explicitly created collection session. No notification access or message parsing is used.</p></div></section>' +
-    '<section class="au-panel au-import"><div class="au-statement-import"><label><span>Import bank statement CSV</span><input id="au-statement-file" type="file" accept=".csv,text/csv"></label><p class="au-hint">Only dated UPI credit rows with an exact amount and UTR/RRN are imported. The original file is not retained. CSV rows remain unverified evidence and never settle a payment automatically.</p></div></section>' +
-    '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">REVIEW QUEUE</span><h3>' + rows.length + ' evidence record(s)</h3></div><button class="au-link" type="button" data-upi-action="refresh">Refresh</button></div>' +
-    (rows.length ? '<div class="au-evidence-list">' + rows.map(renderReviewCard).join("") + '</div>' : '<div class="au-empty"><strong>No bank evidence yet</strong><p>Imported bank statement rows appear here for operator review.</p></div>') +
+  return '<section class="au-page-heading"><div><span class="au-kicker">PAYMENT EVIDENCE REVIEW</span><h3>Verify received payments</h3><p>Check the actual credit directly in your receiving bank or UPI app. Aurelia never asks you to upload a bank statement.</p><p class="au-hint">UTR / RRN is optional. If recorded with supporting payment evidence, enter it below. A guest claim or screenshot alone does not verify a payment.</p></div></section>' +
+    '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">OPERATOR REVIEW</span><h3>' + rows.length + ' evidence record(s)</h3></div><button class="au-link" type="button" data-upi-action="refresh">Refresh</button></div>' +
+    (rows.length ? '<div class="au-evidence-list">' + rows.map(renderReviewCard).join("") + '</div>' : '<div class="au-empty"><strong>No payment claims awaiting review</strong><p>When a guest reports payment sent, open the request here, verify the credit in your account, and confirm it.</p></div>') +
     '</section>';
 }
 
@@ -445,71 +443,6 @@ async function assignEvidence(id) {
   rerender();
 }
 
-async function importStatementFile(file) {
-  if (!file || !/\.csv$/i.test(file.name || "") && !/text\/csv/i.test(file.type || "")) {
-    throw new Error("Select a bank statement CSV file.");
-  }
-  if (Number(file.size || 0) > 5 * 1024 * 1024) throw new Error("Bank statement CSV must be 5 MB or smaller.");
-  const csvText = typeof file.text === "function" ? await file.text() : await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("Could not read the selected CSV file."));
-    reader.readAsText(file);
-  });
-  const parsed = parseBankStatementCsv(csvText);
-  if (!parsed.rows.length) throw new Error("No dated UPI credit rows with a valid amount and UTR were found.");
-  let duplicates = 0, conflicts = 0, matched = 0;
-  for (let index = 0; index < parsed.rows.length; index++) {
-    const row = parsed.rows[index];
-    const evidence = {
-      ...row,
-      id: "statement_" + (globalThis.crypto?.randomUUID?.() || (Date.now() + "_" + index)),
-      sourcePackage: "LOCAL_BANK_STATEMENT_CSV",
-      fingerprint: [row.amountPaise, row.utr || "", row.receivedAt, row.rawText].join("|").slice(0, 1200),
-      status: "UNMATCHED",
-      matchDecision: "UNMATCHED",
-      candidateSessionIds: [],
-      suggestedSessionId: null,
-      createdAt: new Date().toISOString()
-    };
-    const duplicate = state.evidence.find(existing => existing.utr &&
-      String(existing.utr).toUpperCase() === String(evidence.utr).toUpperCase());
-    const sameFingerprint = state.evidence.find(existing => existing.fingerprint === evidence.fingerprint);
-    const match = matchEvidenceToSessions(evidence, state.sessions);
-    if (sameFingerprint || (duplicate && Number(duplicate.amountPaise) === evidence.amountPaise)) {
-      evidence.status = evidence.matchDecision = "DUPLICATE";
-      evidence.matchReason = "duplicate_evidence";
-      duplicates++;
-    } else if (duplicate && Number(duplicate.amountPaise) !== evidence.amountPaise) {
-      evidence.status = evidence.matchDecision = "CONFLICT";
-      evidence.matchReason = "same_utr_different_amount";
-      conflicts++;
-    } else {
-      evidence.matchDecision = match.decision;
-      evidence.matchReason = match.reason;
-      evidence.suggestedSessionId = match.suggestedSessionId || null;
-      evidence.candidateSessionIds = match.candidates.map(candidate => candidate.id);
-      evidence.status = match.decision;
-    }
-    // Persist the evidence before blocking its collection session for review.
-    await repository.saveEvidence(evidence, "AURELIA_UPI_BANK_STATEMENT_IMPORTED");
-    state.evidence.unshift(evidence);
-    if (evidence.suggestedSessionId) {
-      matched++;
-      const session = state.sessions.find(candidate => candidate.id === evidence.suggestedSessionId);
-      if (session && [SESSION_STATUS.ACTIVE, SESSION_STATUS.PROCESSING, SESSION_STATUS.EXPIRED, SESSION_STATUS.CANCELLED].includes(session.status)) {
-        const updated = transitionSession(session, SESSION_STATUS.REVIEW_REQUIRED, { observedEvidenceId: evidence.id });
-        await repository.saveSession(updated, "AURELIA_UPI_STATEMENT_MATCHED");
-        state.sessions = state.sessions.map(candidate => candidate.id === updated.id ? updated : candidate);
-      }
-    }
-  }
-  audit("Bank statement CSV imported", parsed.rows.length + " UPI row(s) · " + duplicates + " duplicate(s) · " + conflicts + " conflict(s)");
-  notify("Imported " + parsed.rows.length + " UPI statement row(s). " + matched + " matched for review; none were settled automatically.");
-  state.view = "review";
-  rerender();
-}
-
 async function confirmEvidence(id) {
   assertInrProperty();
   const evidence = state.evidence.find(row => row.id === id);
@@ -529,11 +462,11 @@ async function confirmEvidence(id) {
   if (!verified) throw new Error("Confirm that you checked the credit in the receiving bank account.");
   if (!repository.isNative) throw new Error("Preview mode cannot confirm or post payments. Unlock the Android PMS storage first.");
   const utr = String(document.getElementById("au-utr-" + id)?.value || evidence.utr || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{8,30}$/.test(utr)) throw new Error("A valid bank UTR / RRN is required to prevent duplicate settlement.");
-  if (state.payments.some(row => row.sessionId !== session.id && String(row.transactionReference || "").toUpperCase() === utr)) {
+  if (utr && !/^[A-Z0-9]{8,30}$/.test(utr)) throw new Error("Enter a valid UTR / RRN (8–30 letters or digits), or leave it blank.");
+  if (utr && state.payments.some(row => row.sessionId !== session.id && String(row.transactionReference || "").toUpperCase() === utr)) {
     throw new Error("This UTR is already linked to another Aurelia UPI payment, including pending or reversed records.");
   }
-  if (state.evidence.some(row => row.id !== evidence.id && String(row.utr || "").toUpperCase() === utr &&
+  if (utr && state.evidence.some(row => row.id !== evidence.id && String(row.utr || "").toUpperCase() === utr &&
       ![row.status, row.matchDecision].includes("DUPLICATE"))) {
     throw new Error("This UTR is already linked to another non-duplicate evidence record.");
   }
@@ -547,7 +480,7 @@ async function confirmEvidence(id) {
       Number(existingPayment.amountPaise) !== Number(session.amountPaise))) {
     throw new Error("The existing payment record conflicts with this collection's immutable folio, table or amount.");
   }
-  if (existingPayment?.transactionReference && String(existingPayment.transactionReference).toUpperCase() !== utr) {
+  if (utr && existingPayment?.transactionReference && String(existingPayment.transactionReference).toUpperCase() !== utr) {
     throw new Error("This collection already has a different bank UTR. Reconcile the existing payment; do not replace its reference.");
   }
   if (existingPayment?.status === "REVERSED") throw new Error("This collection payment was reversed and cannot be posted again.");
@@ -591,7 +524,7 @@ async function confirmEvidence(id) {
     manualVerified: true,
     confirmedBy: "LOCAL_OPERATOR",
     confirmedAt: now,
-    transactionReference: utr || null
+    transactionReference: utr || existingPayment?.transactionReference || session.transactionReference || null
   });
 
   try {
@@ -1073,16 +1006,6 @@ function onBookingChange(event) {
   }
 }
 
-function onStatementFileChange(event) {
-  if (event.target?.id !== "au-statement-file") return;
-  const input = event.target;
-  const file = input.files?.[0];
-  if (!file) return;
-  importStatementFile(file)
-    .catch(error => notify(error?.message || "Could not import bank statement CSV."))
-    .finally(() => { input.value = ""; });
-}
-
 function onTableChange(event) {
   if (event.target?.id !== "au-table") return;
   const table = (context?.getTables?.() || []).find(row => String(row.id) === String(event.target.value));
@@ -1167,7 +1090,6 @@ async function initialize() {
   document.addEventListener("change", onKindChange);
   document.addEventListener("change", onBookingChange);
   document.addEventListener("change", onTableChange);
-  document.addEventListener("change", onStatementFileChange);
   globalThis.addEventListener?.("focus", () => refreshData());
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshData(); });
   domObserver = new MutationObserver(records => {
