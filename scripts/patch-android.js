@@ -570,6 +570,8 @@ public class MainActivity extends BridgeActivity {
   private void copyPhotoToLocalBackup(String key) throws Exception {
     java.io.File source = photoFile(key);
     if (!source.isFile()) throw new IllegalStateException("Encrypted guest photo is unavailable for local backup.");
+    // readPhoto authenticates encrypted envelopes and migrates legacy plaintext files in place.
+    readPhoto(source, key);
     byte[] sourceDigest = sha256(source);
     java.io.File destination = new java.io.File(localPhotoBackupDir(), "aurelia-photo-" + key + ".bin");
     if (destination.isFile() && java.util.Arrays.equals(sourceDigest, sha256(destination))) return;
@@ -658,7 +660,9 @@ public class MainActivity extends BridgeActivity {
     return false;
   }
 
-  private byte[] readPrivatePhotoBytes(java.io.File file) throws Exception {
+  private byte[] readPrivatePhotoBytes(java.io.File file, String key) throws Exception {
+    // Never export the legacy plaintext format; migrate/authenticate before reading bytes.
+    readPhoto(file, key);
     try (java.io.FileInputStream input = new java.io.FileInputStream(file);
          java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
       byte[] buffer = new byte[8192];
@@ -685,7 +689,7 @@ public class MainActivity extends BridgeActivity {
     if (!granted) throw new SecurityException("The selected Drive folder permission was revoked. Select it again.");
     java.io.File source = photoFile(key);
     if (!source.isFile()) throw new IllegalStateException("The encrypted guest photo is not available on this device.");
-    byte[] bytes = readPrivatePhotoBytes(source);
+    byte[] bytes = readPrivatePhotoBytes(source, key);
     Uri stage = null, published = null;
     String name = "aurelia-photo-" + key + ".bin";
     Uri root = PmsBackupService.ensureBackupCategoryFolder(this, tree, "GuestPhotos");

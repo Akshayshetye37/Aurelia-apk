@@ -42,7 +42,7 @@ test("missing Block Store recovery material fails closed without key replacement
 test("global one-active-property enforcement requires an authoritative owner registry", () => {
   assert.match(recovery, /authoritative owner\/property registry/);
   assert.match(recovery, /one active property per installation\/device/);
-  assert.match(readme, /trusted online owner registry/);
+  assert.match(readme, /metadata-only Cloud Firestore owner registry/);
   assert.match(architecture, /Google owner\/property registry/);
 });
 
