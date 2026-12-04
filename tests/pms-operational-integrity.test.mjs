@@ -383,7 +383,9 @@ test('native PMS writes use the authenticated SQLCipher workspace and do not fal
   const start = html.indexOf('function saveState(');
   const end = html.indexOf('async function persistMutation', start);
   const save = html.slice(start, end);
-  assert.match(save, /nativePmsPlugin\.saveWorkspace\(\{ raw: serialized, expectedVersion: nativeWorkspaceVersion \}\)/);
+  assert.match(save, /nativePmsPlugin\.saveWorkspace\(\{ raw: serialized, expectedVersion \}\)/);
+  assert.match(save, /nativePmsPlugin\.getWorkspaceState\(\)/);
+  assert.match(save, /verifyNativeWorkspaceCommit\(\{ raw: serialized, result, workspace, expectedVersion \}\)/);
   assert.match(save, /Browser storage fallback is disabled to prevent split-brain PMS data/);
   assert.match(save, /nativeStorageRequired && !nativeStorageActive/);
 });
