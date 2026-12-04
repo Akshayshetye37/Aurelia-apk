@@ -46,6 +46,8 @@ test('native app boots from SQLCipher and saves to it after migration without br
   assert.match(html, /nativeMigrationSourceRaw/);
   assert.match(html, /sourceRaw, raw/);
   assert.match(html, /saveWorkspace/);
+  assert.match(html, /getWorkspaceState\(\)/);
+  assert.match(html, /verifyNativeWorkspaceCommit\(\{ raw: serialized, result, workspace, expectedVersion \}\)/);
   assert.match(html, /nativeStorageActive/);
   assert.match(html, /nativeWorkspaceVersion/);
   assert.match(html, /NATIVE_SQLCIPHER/);
