@@ -68,7 +68,7 @@ test('legacy APK and staging gates retain both qualification flags; qualificatio
 
   assert.match(qualificationApk, /AURELIA_RELEASE_SIGNING_REQUIRED: 'true'/);
   assert.match(qualificationApk, /assembleRelease/);
-  assert.match(qualificationApk, /apksigner verify --verbose/);
+  assert.match(qualificationApk, /APKSIGNER=.*\/apksigner[\s\S]*APKSIGNER" verify --verbose/);
   assert.match(qualificationApk, /aurelia-pms-qualification-apk/);
   assert.match(qualificationApk, /8e334d04fbd77f312b742f00231f66a82324922a/);
   assert.match(qualificationApk, /562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
