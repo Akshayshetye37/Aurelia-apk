@@ -68,6 +68,7 @@ test('legacy APK and staging gates retain both qualification flags; qualificatio
 
   assert.match(qualificationApk, /AURELIA_RELEASE_SIGNING_REQUIRED: 'true'/);
   assert.match(qualificationApk, /assembleRelease/);
+  assert.match(qualificationApk, /- name: Build canonical-signed qualification APK\\s+working-directory: android\\s+env:[\\s\\S]*?AURELIA_RELEASE_KEYSTORE_PATH: \\?\\$\\{\\{ runner\\.temp \\}\\}\\/aurelia-release\\.p12[\\s\\S]*?AURELIA_RELEASE_KEYSTORE_PASSWORD: \\?\\$\\{\\{ secrets\\.AURELIA_RELEASE_KEYSTORE_PASSWORD \\}\\}[\\s\\S]*?AURELIA_RELEASE_KEY_ALIAS: \\?\\$\\{\\{ secrets\\.AURELIA_RELEASE_KEY_ALIAS \\}\\}[\\s\\S]*?AURELIA_RELEASE_KEY_PASSWORD: \\?\\$\\{\\{ secrets\\.AURELIA_RELEASE_KEY_PASSWORD \\}\\}/);
   assert.match(qualificationApk, /APKSIGNER=.*\/apksigner[\s\S]*APKSIGNER" verify --verbose/);
   assert.match(qualificationApk, /aurelia-pms-qualification-apk/);
   assert.match(qualificationApk, /8e334d04fbd77f312b742f00231f66a82324922a/);
