@@ -415,3 +415,14 @@ test('Google identity failures log only sanitized exception classes and diagnost
   assert.doesNotMatch(plugin, /call\.reject\([^;]+,\s*(?:failure|error)\)/);
 });
 
+
+
+test('explicit database lock wipes the in-memory DEK even when repository close fails', () => {
+  const start = plugin.indexOf('@PluginMethod public void lockDatabase(PluginCall call)');
+  const end = plugin.indexOf('@PluginMethod public void initializeStorage(PluginCall call)', start);
+  assert.ok(start >= 0 && end > start, 'lockDatabase method must exist');
+  const block = plugin.slice(start, end);
+  assert.match(block, /finally[\\s\\S]*PmsUnlockManager\\.lock\\(\\)/);
+  assert.match(block, /repository = null/);
+});
+

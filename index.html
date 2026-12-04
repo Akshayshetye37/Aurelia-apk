@@ -2654,7 +2654,7 @@ module.exports = QRCode;
   ];
   const initialUiTheme = readUiThemePreference();
   if (initialUiTheme) S.settings.theme = initialUiTheme;
-  let googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", loading: true };
+  let googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", googleSubject: "", loading: true };
   let pendingBackupFolderResolver = null;
   let pendingBackupStatusResolver = null;
 
@@ -2665,10 +2665,10 @@ module.exports = QRCode;
   async function refreshGoogleIdentityState() {
     const plugin = googleIdentityPlugin();
     if (!plugin || typeof plugin.getCurrentUser !== "function") {
-      googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", loading: false };
+      googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", googleSubject: "", loading: false };
       return googleIdentityState;
     }
-    googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", loading: true };
+    googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", googleSubject: "", loading: true };
     try {
       const result = await plugin.getCurrentUser();
       googleIdentityState = {
@@ -2676,13 +2676,36 @@ module.exports = QRCode;
         signedIn: result?.signedIn === true,
         email: String(result?.email || ""),
         displayName: String(result?.displayName || ""),
+        googleSubject: String(result?.googleSubject || ""),
         loading: false
       };
     } catch (_) {
-      googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", loading: false };
+      googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", googleSubject: "", loading: false };
     }
     return googleIdentityState;
   }
+
+  async function verifyGoogleOwnerProperty() {
+    const identity = googleIdentityPlugin();
+    const storage = window.Capacitor?.Plugins?.CapacitorPmsStorage || null;
+    if (!identity || typeof identity.resolveOwnerProperty !== "function" ||
+        !storage || typeof storage.getOrCreateLocalIdentity !== "function") {
+      throw new Error("Native Google owner authorization is not available in this Android build.");
+    }
+    const local = await storage.getOrCreateLocalIdentity();
+    const candidatePropertyId = String(local?.identity?.propertyId || "");
+    if (!candidatePropertyId) throw new Error("The local Aurelia Property ID could not be verified.");
+    const result = await identity.resolveOwnerProperty({ candidatePropertyId });
+    if (result?.authorized !== true) {
+      const registered = String(result?.propertyId || "");
+      if (registered && registered !== candidatePropertyId) {
+        throw new Error("This Google account is already bound to a different Property ID. Cross-device recovery is not available on this installation. Continue in Local Mode to preserve this device's records.");
+      }
+      throw new Error("Google owner/property authorization could not be verified. Continue in Local Mode or retry when connected.");
+    }
+    return result;
+  }
+
   const ACCESS_MODE_STORAGE_KEY = "aurelia_access_mode_v1";
   let appAccessMode = "";
   let accessGateResolver = null;
@@ -2751,7 +2774,15 @@ module.exports = QRCode;
       return new Promise(resolve => { accessGateResolver = resolve; });
     }
     if (stored === "google" && googleIdentityState.signedIn) {
-      appAccessMode = "google"; return appAccessMode;
+      try {
+        await verifyGoogleOwnerProperty();
+        appAccessMode = "google";
+        return appAccessMode;
+      } catch (error) {
+        renderAccessGate("Google owner/property verification failed. " +
+          String(error?.message || "Authorization is unavailable.").slice(0, 220));
+        return new Promise(resolve => { accessGateResolver = resolve; });
+      }
     }
     if (googleIdentityState.signedIn) {
       renderAccessGate("Google is connected. Complete Drive authorization and choose the backup folder to continue in Google Mode.");
@@ -6284,8 +6315,18 @@ module.exports = QRCode;
       const wasAccessGate = !!accessGateResolver;
       try {
         const result = await plugin.signIn();
-        googleIdentityState = { available: true, signedIn: result?.signedIn === true, email: String(result?.email || ""), displayName: String(result?.displayName || ""), loading: false };
-        if (!googleIdentityState.signedIn) throw new Error("Firebase did not confirm the Google account.");
+        googleIdentityState = {
+          available: true,
+          signedIn: result?.signedIn === true,
+          email: String(result?.email || ""),
+          displayName: String(result?.displayName || ""),
+          googleSubject: String(result?.googleSubject || ""),
+          loading: false
+        };
+        if (!googleIdentityState.signedIn || !googleIdentityState.googleSubject) {
+          throw new Error("Firebase did not confirm the Google account identity.");
+        }
+        await verifyGoogleOwnerProperty();
         const folderReady = await chooseNativeBackupFolder();
         if (!folderReady) {
           const message = "Google sign-in succeeded, but Drive folder setup was not completed. Choose a folder to continue in Google Mode, or use Local Mode.";
@@ -6316,6 +6357,7 @@ module.exports = QRCode;
       return;
     }
     if (act === "connect-google-drive") {
+      await verifyGoogleOwnerProperty();
       const folderReady = await chooseNativeBackupFolder();
       if (!folderReady) { toast("Drive folder was not configured. Local Mode remains active."); return; }
       appAccessMode = "google";
@@ -6338,7 +6380,7 @@ module.exports = QRCode;
       if (!plugin || typeof plugin.signOut !== "function") { toast("Google sign-out is unavailable in this build."); return; }
       try {
         await plugin.signOut();
-        googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", loading: false };
+        googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", googleSubject: "", loading: false };
         if (nativeActionsAvailable()) nativeAction({ type: "backupAllPhotosLocal", requestId: "aurelia-local-photo-sync-" + Date.now() });
         appAccessMode = "local";
         persistAccessMode("local");

@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Metadata-only account registry. No PMS records, backups or key material.
+    match /aurelia_owner_registry/{uid} {
+      function signedInOwner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      function validOwnerRecord(data) {
+        return data.keys().hasAll([
+          'uid', 'googleSubject', 'activePropertyId', 'archivedPropertyIds',
+          'revision', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'googleSubject', 'activePropertyId', 'archivedPropertyIds',
+          'revision', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        data.googleSubject is string &&
+        data.googleSubject.size() > 0 &&
+        data.activePropertyId is string &&
+        data.activePropertyId.matches('^property_[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') &&
+        data.archivedPropertyIds is list &&
+        data.archivedPropertyIds.size() == 0 &&
+        data.revision is int &&
+        data.revision == 1 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+      }
+
+      allow get: if signedInOwner() && resource.data.uid == uid;
+      allow list: if false;
+      allow create: if signedInOwner() &&
+        validOwnerRecord(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      // Property replacement is deliberately unavailable until the native
+      // per-property archive/swap workflow can preserve the existing database.
+      allow update, delete: if false;
+    }
+  }
+}

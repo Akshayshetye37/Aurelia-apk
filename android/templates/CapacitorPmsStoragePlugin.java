@@ -379,13 +379,24 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
   }
 
   @PluginMethod public void lockDatabase(PluginCall call) {
-    io.execute(() -> { try {
-      synchronized(this) {
-        if(repository!=null) { repository.close(); repository=null; }
+    io.execute(() -> {
+      try {
+        synchronized (this) {
+          LocalPmsRepository current = repository;
+          repository = null;
+          if (current != null) current.close();
+        }
+        JSObject result = new JSObject();
+        result.put("locked", true);
+        call.resolve(result);
+      } catch (Exception error) {
+        call.reject("PMS database lock failed", "PMS_LOCK_FAILED", error);
+      } finally {
+        // Never retain the in-memory DEK when an explicit lock was requested,
+        // including when closing/checkpointing the repository reports an error.
+        PmsUnlockManager.lock();
       }
-      PmsUnlockManager.lock();
-      JSObject result=new JSObject(); result.put("locked",true); call.resolve(result);
-    } catch(Exception e) { call.reject("PMS database lock failed", "PMS_LOCK_FAILED", e); } });
+    });
   }
 
   @PluginMethod public void initializeStorage(PluginCall call) {

@@ -417,6 +417,31 @@ These are product and security requirements, not evidence that the complete life
 
 ## Account-wide property uniqueness and cross-device recovery — engineering resolution
 
+### Google owner/property registry
+
+Google Mode uses a metadata-only Cloud Firestore document at
+`aurelia_owner_registry/{Firebase UID}`. It binds the authenticated Firebase
+account and verified Google provider subject to one active Property ID. The
+registry stores no guest, booking, folio, payment, database-key or backup data.
+Firestore rules permit an owner to read only their own document, deny collection
+enumeration, and deny client-side update/deletion. Local Mode does not depend on
+Firestore and remains available offline.
+
+Before enabling Google Mode in a Firebase project, enable Cloud Firestore and
+deploy the checked-in rules:
+
+```sh
+npx firebase-tools deploy --only firestore:rules --project aurelia-production-763b7
+```
+
+The native app fails closed into Local Mode if the registry cannot be verified.
+A cached matching registry record may be used offline after the account has
+already been registered. A different Property ID on a replacement installation
+is not silently adopted; cross-device database recovery remains a separate gate.
+Property replacement is intentionally unavailable until the native per-property
+archive/swap workflow can preserve the existing SQLCipher database.
+
+
 The single-property lifecycle is a product requirement, but two platform constraints must be respected:
 
 - **Account-wide uniqueness needs an authority.** Offline clients and SAF folders cannot coordinate a globally unique active-property pointer across concurrent devices. A metadata-only owner registry is required in Google Mode if the product keeps the global one-active-property rule. It may store the verified Google subject, active/archived Property IDs, version and idempotent operation state only; it must not store PMS records, backup bytes, database keys or backup DEKs. This control-plane service has not been approved. Do not silently scope the guarantee to one active property per installation; keep Google Mode property creation/replacement gated until the owner approves the registry or explicitly changes the product rule.
