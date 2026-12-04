@@ -139,10 +139,12 @@ test('room edits reject duplicate room numbers and room changes are committed be
   assert.match(remove, /persistOrRollback\(previousState/);
 });
 
-test('reservation advances require a valid unused UPI bank reference before the booking is committed', () => {
+test('reservation advances accept cash, UPI or bank transfer with optional UTR/RRN', () => {
   const reservation = actionBlock('if (act === "submit-booking")', 'if (act === "checkin")');
-  assert.match(reservation, /advance > 0 && \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(advanceReference\) \|\| paymentReferenceExists\(advanceReference\)\)/);
-  assert.match(html, /UPI Bank UTR \/ RRN \(required when advance is paid\)/);
+  assert.match(reservation, /if \(advanceReference && \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(advanceReference\) \|\| paymentReferenceExists\(advanceReference\)\)\)/);
+  assert.match(html, /<option value="cash">Cash<\/option>/);
+  assert.match(html, /<option value="bank">Bank Transfer<\/option>/);
+  assert.match(html, /UTR \/ RRN <small>\(Optional\)<\/small>/);
   assert.doesNotMatch(reservation, /POS Approval/);
 });
 
@@ -202,13 +204,13 @@ test('legacy dining ticket inventory mapping tracks only future quantity changes
   assert.match(html, /Existing ticket quantity will not change inventory/);
 });
 
-test('manual bank-transfer folio and dining payments require a valid unused UTR or RRN', () => {
+test('manual bank-transfer folio and dining payments allow optional UTR or RRN', () => {
   for (const [name, signature] of [['recordManualFolioPayment','bookingId'],['recordManualDiningPayment','tableId'],['recordCheckoutPayment','bookingId']]) {
     const source = extractFunction(name, signature);
-    assert.match(source, /method === "bank" && \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(reference\) \|\| paymentReferenceExists\(reference\)\)/);
+    assert.match(source, /if \(reference && \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(reference\) \|\| paymentReferenceExists\(reference\)\)\)/);
   }
-  assert.match(html, /Bank UTR \/ RRN <small>\(Required for bank transfer\)<\/small>/);
-  assert.doesNotMatch(html, /UTR entry is optional/);
+  assert.match(html, /UTR \/ RRN <small>\(Optional\)<\/small>/);
+  assert.match(html, /reference\.required = false/);
 });
 
 test('legacy Aurelia UPI settlement requires a unique UTR, rejects stale balances and prevents duplicate session posting', () => {
