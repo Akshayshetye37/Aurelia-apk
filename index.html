@@ -3104,17 +3104,18 @@ module.exports = QRCode;
     }
     await nativePmsPlugin.ensureDatabaseUnlocked();
     const initialized = await nativePmsPlugin.initializeStorage();
-    if (!initialized || initialized.success !== true || !initialized.integrity || initialized.integrity.ok !== true) {
-      throw new Error("NATIVE_SQLCIPHER — encrypted database integrity could not be verified.");
-    }
+    const { assertNativeSqlCipherContract, verifyNativeWorkspaceSnapshot } =
+      await import("./src/storage/native-workspace-attestation.mjs");
+    assertNativeSqlCipherContract(initialized);
     const result = await nativePmsPlugin.getWorkspaceState();
     const workspace = result && result.workspace;
     if (workspace && typeof workspace.raw === "string") {
       const version = Number(workspace.version);
-      if (!Number.isSafeInteger(version) || version < 1 || !workspace.sha256) {
-        throw new Error("NATIVE_SQLCIPHER — canonical workspace metadata is invalid.");
+      if (!Number.isSafeInteger(version) || version < 1) {
+        throw new Error("NATIVE_SQLCIPHER — canonical workspace version is invalid.");
       }
-      normalizeLoadedState(JSON.parse(workspace.raw));
+      const verifiedState = await verifyNativeWorkspaceSnapshot(workspace);
+      normalizeLoadedState(verifiedState);
       nativeWorkspaceVersion = version;
       nativeStorageActive = true;
       markDeviceSaved();
@@ -3138,10 +3139,9 @@ module.exports = QRCode;
     });
     const verified = await nativePmsPlugin.getWorkspaceState();
     const workspace = verified && verified.workspace;
-    if (!workspace || workspace.raw !== raw || workspace.sha256 !== result.sha256 || !result.sourceSha256
-        || Number(workspace.version) !== Number(result.version) || Number(result.version) !== 1) {
-      throw new Error("NATIVE_SQLCIPHER — migrated workspace failed exact read-back verification.");
-    }
+    const { verifyNativeWorkspaceMigration } =
+      await import("./src/storage/native-workspace-attestation.mjs");
+    await verifyNativeWorkspaceMigration({ workspace, result, raw, sourceRaw });
     nativeWorkspaceVersion = 1;
     nativeStorageActive = true;
     nativeStorageMigrationPending = false;
@@ -3318,8 +3318,11 @@ module.exports = QRCode;
       pendingWrite = pendingWrite.catch(() => false).then(async () => {
         try {
           const result = await nativePmsPlugin.saveWorkspace({ raw: serialized, expectedVersion: nativeWorkspaceVersion });
+          const { verifyNativeWorkspaceDigest } =
+            await import("./src/storage/native-workspace-attestation.mjs");
+          await verifyNativeWorkspaceDigest(serialized, result && result.sha256);
           const nextVersion = Number(result && result.version);
-          if (!Number.isSafeInteger(nextVersion) || nextVersion !== nativeWorkspaceVersion + 1 || !result.sha256) {
+          if (!Number.isSafeInteger(nextVersion) || nextVersion !== nativeWorkspaceVersion + 1) {
             throw new Error("SQLCipher workspace write returned invalid version metadata.");
           }
           nativeWorkspaceVersion = nextVersion;
@@ -3344,7 +3347,7 @@ module.exports = QRCode;
           }
           return true;
         } catch (error) {
-          setPersistenceState("unavailable", "NOT SAVED — SQLCipher rejected the workspace write. Browser storage fallback is disabled to prevent split-brain PMS data.");
+          setPersistenceState("unavailable", "NOT SAVED — SQLCipher workspace write was not independently verified. " + describeNativeError(error, "Storage verification failed") + ". Browser storage fallback is disabled to prevent split-brain PMS data.");
           return false;
         }
       });
