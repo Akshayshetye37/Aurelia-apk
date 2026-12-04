@@ -83,9 +83,13 @@ test('local UPI and folio modules are required in the production web package', a
   assert.match(prepare, /path\.join\(outputDir, 'src', 'aurelia-upi', 'app\.mjs'\)/);
 });
 
-test('printer setup explains Android Print Service and provides a physical test receipt action', async () => {
+test('printer setup wires paired Bluetooth ESC/POS printing and retains Android Print Service fallback', async () => {
   const html = await read('../index.html');
-  assert.match(html, /Android Settings → Connected devices \(Bluetooth\)/);
-  assert.match(html, /Direct ESC\/POS Bluetooth pairing inside Aurelia is not currently provided/);
+  assert.match(html, /Android Bluetooth settings/);
+  assert.match(html, /Configure Bluetooth printer/);
+  assert.match(html, /data-action="printer-configure-bt"/);
+  assert.match(html, /data-action="bluetooth-print-thermal"/);
+  assert.match(html, /Android Print Service remains available/);
+  assert.match(html, /BLUETOOTH_CONNECT/);
   assert.match(html, /data-action="printer-test"/);
 });
