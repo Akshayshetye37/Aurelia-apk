@@ -6217,8 +6217,8 @@ module.exports = QRCode;
         <div class="row"><span>Session</span><strong>${esc(s.id)}</strong></div>
         <div class="row" style="margin-top:4px"><span>Locked Amount</span><strong style="color:var(--gold)">${fmtMoney(s.amount)}</strong></div>
       </div>
-      <label class="fld"><span>UPI UTR / Bank Reference Number <small>(Required)</small></span><input id="upi-utr-input" value="${esc(prefillUtr || "")}" inputmode="text" autocomplete="off" maxlength="30" placeholder="Enter bank UTR / RRN"></label>
-      <div class="checkout-note" style="margin:8px 0">Enter the bank UTR / RRN and verify the exact credit in the receiving bank account. A payment cannot be posted without a valid, unused reference.</div>
+      <label class="fld"><span>UTR / RRN <small>(Optional)</small></span><input id="upi-utr-input" value="${esc(prefillUtr || "")}" inputmode="text" autocomplete="off" maxlength="30" placeholder="Enter only if available"></label>
+      <div class="checkout-note" style="margin:8px 0">UTR/RRN is optional. If recorded with proper payment evidence, enter it here. You must still verify the exact credit in the receiving bank account before posting.</div>
       <label class="check-row">
         <input id="upi-manual-confirm" type="checkbox">
         <span>I have verified in the receiving bank account that <strong>${fmtMoney(s.amount)}</strong> has actually been credited.</span>
@@ -6277,11 +6277,11 @@ module.exports = QRCode;
     if (!s || s.status !== "ACTIVE") { toast("This UPI request is no longer active."); return; }
 
     const reference = String(utr || "").trim().toUpperCase();
-    if (!/^[A-Z0-9]{8,30}$/.test(reference)) {
-      toast("A valid bank UTR / RRN is required before posting.");
+    if (reference && !/^[A-Z0-9]{8,30}$/.test(reference)) {
+      toast("Enter a valid UTR / RRN (8–30 letters or digits), or leave it blank.");
       return;
     }
-    if (paymentReferenceExists(reference)) {
+    if (reference && paymentReferenceExists(reference)) {
       toast("This bank UTR / RRN has already been recorded in the PMS ledger.");
       return;
     }
@@ -6304,7 +6304,7 @@ module.exports = QRCode;
         return;
       }
       b.pays = b.pays || [];
-      b.pays.push({ a: s.amount, m: "Aurelia UPI", r: reference, at: now, source: "AURELIA_UPI_LEGACY_SESSION" });
+      b.pays.push({ a: s.amount, m: "Aurelia UPI", r: reference || null, at: now, source: "AURELIA_UPI_LEGACY_SESSION" });
       S.todayRevenue += s.amount;
       addAudit("Aurelia UPI payment posted", `${fmtMoney(s.amount)} · Room ${b.room} · UTR ${reference}`);
     } else if (s.kind === "restaurant") {
@@ -6328,7 +6328,7 @@ module.exports = QRCode;
         items: t.o.map(x => ({ ...x })),
         a: s.amount,
         m: "Aurelia UPI",
-        ref: reference,
+        ref: reference || null,
         aureliaUpiSessionId: s.id,
         at: now,
         status: "paid",
