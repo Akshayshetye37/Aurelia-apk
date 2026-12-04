@@ -3327,14 +3327,14 @@ module.exports = QRCode;
     if (nativeStorageActive) {
       pendingWrite = pendingWrite.catch(() => false).then(async () => {
         try {
-          const result = await nativePmsPlugin.saveWorkspace({ raw: serialized, expectedVersion: nativeWorkspaceVersion });
-          const { verifyNativeWorkspaceDigest } =
+          const expectedVersion = nativeWorkspaceVersion;
+          const result = await nativePmsPlugin.saveWorkspace({ raw: serialized, expectedVersion });
+          const readback = await nativePmsPlugin.getWorkspaceState();
+          const workspace = readback && readback.workspace;
+          const { verifyNativeWorkspaceCommit } =
             await import("./src/storage/native-workspace-attestation.mjs");
-          await verifyNativeWorkspaceDigest(serialized, result && result.sha256);
+          await verifyNativeWorkspaceCommit({ raw: serialized, result, workspace, expectedVersion });
           const nextVersion = Number(result && result.version);
-          if (!Number.isSafeInteger(nextVersion) || nextVersion !== nativeWorkspaceVersion + 1) {
-            throw new Error("SQLCipher workspace write returned invalid version metadata.");
-          }
           nativeWorkspaceVersion = nextVersion;
           markDeviceSaved();
           if (nativeDomainPersistence || nativeDomainSyncPending) {
