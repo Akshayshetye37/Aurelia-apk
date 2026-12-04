@@ -122,15 +122,15 @@ test('WhatsApp sharing uses a universal wa.me URL and supports saved guest phone
   assert.doesNotMatch(app, /package=com\\.whatsapp(?:\\.w4b)?/);
 });
 
-test('Aurelia UPI requires a bank UTR while receiving-bank confirmation remains mandatory', async () => {
+test('Aurelia UPI makes UTR optional while receiving-bank confirmation remains mandatory', async () => {
   const app = await read('src/aurelia-upi/app.mjs');
   const reviewStart = app.indexOf('function renderReviewCard');
   const reviewEnd = app.indexOf('function renderReview()', reviewStart);
   const review = app.slice(reviewStart, reviewEnd);
   const confirm = app.slice(app.indexOf('async function confirmEvidence'), app.indexOf('async function retryPendingPosting'));
-  assert.match(review, /Enter bank UTR \/ RRN \(required\)/);
+  assert.match(review, /Optional UTR \/ RRN/);
   assert.match(confirm, /Confirm that you checked the credit in the receiving bank account/);
-  assert.match(confirm, /if \(!\/\^\[A-Z0-9\]/);
+  assert.match(confirm, /if \(utr && !\/\^\[A-Z0-9\]/);
 });
 
 test('UPI evidence cannot auto-match or post payments to guest folios', async () => {
