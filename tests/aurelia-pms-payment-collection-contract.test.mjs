@@ -40,14 +40,14 @@ test('cash and bank payments require explicit receipt confirmation and are bound
   assert.match(html, /Confirm that the cash or bank payment was actually received/);
   assert.match(html, /amount > due \+ 0\.009/);
   assert.match(html, /I confirm the payment was actually received/);
-  assert.match(html, /Bank UTR \/ RRN <small>\(Required for bank transfer\)<\/small>/);
-  assert.match(html, /reference\.required = method\.value === "bank"/);
+  assert.match(html, /UTR \/ RRN is optional/);
+  assert.match(html, /reference\.required = false/);
   assert.match(html, /paymentReferenceExists\(reference\)/);
 });
 
-test('UPI reconciliation requires UTR and mandatory bank-credit verification', async () => {
+test('UPI reconciliation keeps bank-credit verification mandatory while UTR/RRN is optional', async () => {
   const app = await readFile(new URL('../src/aurelia-upi/app.mjs', import.meta.url), 'utf8');
-  assert.match(app, /Enter bank UTR \/ RRN \(required\)/);
+  assert.match(app, /Optional UTR \/ RRN/);
   assert.match(app, /Confirm that you checked the credit in the receiving bank account/);
   assert.match(app, /if \(!\/\^\[A-Z0-9\]/);
 });
