@@ -181,7 +181,7 @@ The following product decisions define the intended authentication, local-operat
 
 - Local PMS operation and local encrypted backup/restore must remain available without Google Sign-In, internet access or a cloud account.
 - Google Sign-In authenticates the owner; it does not grant access to a cloud account or to a backup folder.
-- Immediately after Google Sign-In succeeds, launch the Android SAF folder picker. The user must select and validate a writable backup folder before Google Mode setup continues. If the picker is cancelled, offer retry or Local Mode. A Local Mode user who links Google later in Settings follows the same flow.
+- Immediately after successful Google Sign-In and owner/property authorization, launch the Android SAF folder picker so the user can choose a cloud-backup destination. Cloud backup is optional: selecting and validating a writable folder enables it; cancelling or declining keeps encrypted local backups active and must never block PMS access. Google identity and backup destination are independent states. A Local Mode user who links Google later in Settings follows the same flow.
 - Allow launches Android's Storage Access Framework (SAF) folder picker. Search only the selected folder, retain its URI permission where Android/provider support allows, and verify read/write access before reporting setup success.
 - Google Drive is supported through its installed DocumentsProvider exposed by Android SAF. Other document providers may also be selected if they support persistent read/write tree access and the required create/read/replace operations. This is not Drive REST API access or permission to enumerate the user's Drive.
 - Do not add provider-specific OAuth adapters, Drive REST backup or proprietary OneDrive/Dropbox connectors. Provider choice remains through the Android SAF picker only; Aurelia must not enumerate or access accounts outside the user-selected tree.
@@ -192,7 +192,7 @@ The following product decisions define the intended authentication, local-operat
 ### Required product flows
 
 1. **First launch:** choose Local Mode or Google Sign-In.
-2. **Google path:** select Google account → Firebase authentication → immediately open SAF folder picker → select and validate the Drive/provider folder → property registration → guided tour → Get Started.
+2. **Google path:** select Google account → Firebase authentication → owner/property authorization → immediately open SAF folder picker → select and validate a provider folder to enable cloud backup, or cancel to continue with local backups → property registration → guided tour → Get Started.
 3. **Local path:** select Local Mode → initialize device Backups folder automatically → property registration → guided tour → Get Started.
 4. **Later account linking:** Settings → Account → Google Sign-In → immediately open the same SAF folder picker; preserve the existing local property and records.
 5. **Later backup changes:** Settings → Backup & Storage → change the selected Drive folder or create/restore a verified backup. Local Mode continues to use the device Backups folder.
@@ -222,8 +222,8 @@ This section supersedes the earlier optional backup-discovery popup wording.
 
 - First launch begins with **Local Mode** or **Google Sign-In**.
 - Local Mode requires no Google account, internet connection, storage permission, SAF picker or special Android app access. Its automatic encrypted backup destination is the app-specific device directory returned by `Context.getExternalFilesDir(null)`, under `Backups/`; use private `filesDir/Backups` only if app-specific external storage is unavailable.
-- After Google Sign-In succeeds, Aurelia immediately launches Android's Storage Access Framework folder picker. The user selects a folder from an available provider such as Google Drive. Persist the selected URI permission and verify read/write access before Google Mode is configured.
-- A Local Mode user who later signs in with Google from **Settings → Account** follows the same immediate Drive folder-selection flow. Existing property data and Property ID remain unchanged.
+- After Google Sign-In succeeds, Aurelia immediately launches Android's Storage Access Framework folder picker. Selecting a folder from an available provider such as Google Drive enables optional cloud backup after URI permission persistence and read/write validation. Cancelling keeps local encrypted backups active; Google identity does not require a cloud destination.
+- A Local Mode user who later signs in with Google from **Settings → Account** follows the same immediate SAF folder-selection flow. Existing property data and Property ID remain unchanged whether cloud backup is enabled or declined.
 - Google authentication and SAF folder access are separate grants. SAF is not Drive OAuth and does not grant access to the whole Drive account. Do not request broad Drive OAuth scopes or use Drive REST API as a substitute.
 - Cancelling or denying folder selection does not block the PMS. During initial access setup, offer retry or Local Mode. When linking Google from an existing Local Mode workspace, keep Local Mode active until the folder has been validated.
 - Revalidate the persisted URI grant on startup. If it has been revoked or is unavailable, fall back safely to Local Mode and let the user reconnect Google.
