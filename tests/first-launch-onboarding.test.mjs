@@ -117,3 +117,16 @@ test('first-run UI offers SAF immediately after Google sign-in while keeping clo
   assert.match(backupService, /getExternalFilesDir\(null\)/);
   assert.match(nativePatch, /syncGuestPhotosToDrive/);
 });
+
+
+test('first-open tour uses a dimmed screen, spotlight arrow and navigation guidance', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /function renderGuidedOnboardingTour/);
+  assert.match(html, /aurelia-tour-spotlight/);
+  assert.match(html, /aurelia-tour-arrow/);
+  assert.match(html, /data-action="onboarding-tour-back"/);
+  assert.match(html, /data-action="onboarding-tour-next"/);
+  assert.match(html, /data-action="onboarding-tour-skip"/);
+  assert.match(html, /data-nav="stays"/);
+  assert.match(html, /Complete Guest ID/);
+});
