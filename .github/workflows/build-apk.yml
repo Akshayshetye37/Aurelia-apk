@@ -65,7 +65,6 @@ jobs:
           [[ "$sha1" == "8e334d04fbd77f312b742f00231f66a82324922a" ]] || { echo "::error::Release keystore SHA-1 does not match the Firebase OAuth certificate."; exit 1; }
           [[ "$sha256" == "562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86" ]] || { echo "::error::Release keystore SHA-256 does not match the approved Aurelia signing identity."; exit 1; }
           echo "Aurelia signing certificate fingerprints verified."
-          echo "AURELIA_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
 
       - name: Verify Firebase OAuth configuration
         shell: bash
@@ -122,7 +121,7 @@ jobs:
       - name: Apply Aurelia native Android configuration with canonical signer
         env:
           AURELIA_RELEASE_SIGNING_REQUIRED: 'true'
-          AURELIA_RELEASE_KEYSTORE_PATH: ${{ env.AURELIA_KEYSTORE_PATH }}
+          AURELIA_RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/aurelia-release.p12
           AURELIA_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEYSTORE_PASSWORD }}
           AURELIA_RELEASE_KEY_ALIAS: ${{ secrets.AURELIA_RELEASE_KEY_ALIAS }}
           AURELIA_RELEASE_KEY_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEY_PASSWORD }}
@@ -158,7 +157,7 @@ jobs:
           printf '%s\\n' "$cert"
           printf '%s\\n' "$cert" | grep -Fqi "Signer #1 certificate SHA-1 digest: 8e334d04fbd77f312b742f00231f66a82324922a"
           printf '%s\\n' "$cert" | grep -Fqi "Signer #1 certificate SHA-256 digest: 562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86"
-          "$ANDROID_HOME/platform-tools/aapt" dump badging "$apk" | grep -F "package: name='com.aurelia.pms'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.aurelia.pms'"
           echo "APK signature and package identity verified."
 
       - name: Upload qualification APK
