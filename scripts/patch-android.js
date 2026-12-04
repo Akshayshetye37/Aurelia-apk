@@ -191,8 +191,8 @@ if (fs.existsSync(appGradleGroovy)) {
       "");
   }
   if (!gradle.includes("com.google.firebase:firebase-firestore")) {
-    gradle = gradle.replace(/dependencies\\s*\\{/, match =>
-      match + "\\n    implementation 'com.google.firebase:firebase-firestore'");
+    gradle = gradle.replace(/dependencies\s*\{/, match =>
+      match + "\n    implementation 'com.google.firebase:firebase-firestore'");
   }
   if (!gradle.includes("com.google.gms.google-services")) {
     gradle += "\napply plugin: 'com.google.gms.google-services'\n";

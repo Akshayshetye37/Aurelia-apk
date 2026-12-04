@@ -19,7 +19,7 @@ Aurelia PMS is an offline-first application. Hotel operations must remain availa
 | Google owner/property registry | Trusted online metadata registry only if account-wide one-active-property enforcement is required | Google Mode creation/replacement is blocked while the registry is unavailable; Local Mode remains fully offline |
 | Application integrity | Native checks plus server verification | Do not destroy or lock locally stored operational data |
 
-Local business rules are not confidential. Licensing secrets, signing private keys, API credentials and privileged authorization decisions must never be embedded in JavaScript, HTML, APK resources or source control. A metadata-only owner registry, if approved for Google Mode, is not a PMS data or backup service; it must not receive guest records, bookings, folios, financial records, backup bytes, database keys or backup DEKs. Without that registry, an account-wide one-active-property invariant cannot be enforced across offline or concurrent devices.
+Local business rules are not confidential. Licensing secrets, signing private keys, API credentials and privileged authorization decisions must never be embedded in JavaScript, HTML, APK resources or source control. Google Mode uses a metadata-only Cloud Firestore owner registry to bind a verified Firebase UID and Google provider subject to one active Property ID. The registry is not a PMS data or backup service; it must not receive guest records, bookings, folios, financial records, backup bytes, database keys or backup DEKs. Google Mode remains fail-closed until the checked-in Firestore rules are deployed.
 
 ## 2. Canonical storage
 

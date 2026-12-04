@@ -329,8 +329,8 @@ The current isolated implementation is under review in draft PR #98. Do not trea
 
 ### Explicitly not yet operational
 
-- Google Credential Manager sign-in, Firebase Authentication and trusted owner/property membership authorization are not yet configured or deployed.
-- The account-wide one-active-property invariant is not enforceable until a trusted online owner registry is selected, implemented and qualified. Until then, Google Mode creation/replacement must fail closed if the global rule remains in force; the product may instead explicitly revise the rule to one active workspace per installation.
+- Google Credential Manager and Firebase Authentication are wired in the Android native plugin. Google Mode resolves the verified Google provider subject and binds the installation's Property ID through the metadata-only Firestore owner registry.
+- The account-wide one-active-property check is implemented with an atomic Firestore transaction and restrictive rules. Google Mode remains fail-closed until Cloud Firestore is enabled and the checked-in rules are deployed; Local Mode remains independent and offline-capable.
 - Cross-device backup-key recovery is not yet implemented. The approved no-Aurelia-server direction is a random 256-bit recovery secret carried by Google Play services Block Store, only when its E2E-encryption availability check succeeds. Block Store is a byte carrier, not a global registry; see the recovery decision document for limits and release gates.
 - Existing legacy databases that have only the old PIN/recovery envelope still require the original legacy unlock factor. No replacement key is generated and the old database is not overwritten.
 - Physical-device qualification (biometric/device credential, process death, device credential change, restore and Keystore invalidation) is outstanding.
@@ -359,7 +359,7 @@ This section records the current product decision for Google Mode. It supersedes
 
 - In Google Mode, the owner must complete Google Sign-In through the approved passwordless account-login flow before creating a new Google-owned property. Aurelia does not collect or create an Aurelia password.
 - The authenticated Google account is the owner's account identity for the property. Bind the property to the verified Google identity (the stable Google account subject); show the associated Gmail address to the owner. Do not trust a manually typed email address as proof of identity.
-- Aurelia's product target is one active property per Google account, not a multi-property management interface. Enforcing this across devices requires an approved trusted owner registry with atomic compare-and-set semantics. That registry is not approved or qualified. Do not claim global uniqueness or silently downgrade the rule to per-installation uniqueness; Google Mode property creation/replacement remains gated until the registry is approved or the owner explicitly changes the requirement.
+- Aurelia's product target is one active property per Google account. The native Firestore owner registry uses an atomic transaction to create or resolve the active Property ID. This initial registry implementation does not yet implement property replacement; that remains blocked until the native per-property archive/swap workflow is complete.
 - Each property has its own permanent, unique Property ID. Replacing the active property creates a new Property ID; it never reuses or mutates the previous Property ID.
 - The previous property is archived and remains independently recoverable. "Delete old property" in the replacement confirmation means remove it from the active device workspace, not erase its property identity, cloud backup folder, backup generations or recovery metadata.
 - Local Mode remains a separate offline mode and does not claim or create a Google-account-owned property.
@@ -375,7 +375,7 @@ This section records the current product decision for Google Mode. It supersedes
 ### Create New Property / replace active property
 
 - Show **Create New Property** only after successful Google passwordless sign-in in Google Mode.
-- Only after an approved owner registry identifies the account's active Property ID may Aurelia offer the replacement flow. Without that registry (or an explicitly approved per-installation rule), fail closed and do not create or replace a Google-owned property.
+- The Firestore owner registry identifies the account's active Property ID. The current application does not expose property replacement; do not create or replace a Google-owned property until the native per-property archive/swap workflow is implemented.
 - The confirmation action should clearly say that the old property will be removed from the active device workspace. Do not claim that its cloud identity or backups will be deleted.
 - Require Android's native device-credential authentication (device PIN, pattern or password, with supported biometric authentication) before authorizing the replacement. This is the Android system credential prompt, not an Aurelia-created PIN or password.
 - If authentication is cancelled or fails, cancel the replacement and leave the existing property active and unchanged.
@@ -403,7 +403,7 @@ The final action should be explicit (for example, **Archive Old Property & Creat
 Before this lifecycle is considered implemented or release-qualified, verify:
 
 - Google Sign-In is required before Google Mode property creation; no Aurelia password is introduced.
-- An approved trusted owner registry resolves one active property per Google account, while archived Property IDs remain distinct and recoverable. The registry is not yet approved or qualified; until it is, Google Mode creation/replacement remains gated unless the owner explicitly approves a per-installation rule.
+- The metadata-only Firestore owner registry resolves one active Property ID per Google account. Archived-property replacement and recovery remain separate, unimplemented lifecycle work.
 - Native device authentication is required for replacing an existing active property.
 - Authentication cancellation, process death and initialization failure preserve the previous property.
 - The new property receives a fresh Property ID and isolated SQLCipher workspace.
@@ -444,7 +444,7 @@ archive/swap workflow can preserve the existing SQLCipher database.
 
 The single-property lifecycle is a product requirement, but two platform constraints must be respected:
 
-- **Account-wide uniqueness needs an authority.** Offline clients and SAF folders cannot coordinate a globally unique active-property pointer across concurrent devices. A metadata-only owner registry is required in Google Mode if the product keeps the global one-active-property rule. It may store the verified Google subject, active/archived Property IDs, version and idempotent operation state only; it must not store PMS records, backup bytes, database keys or backup DEKs. This control-plane service has not been approved. Do not silently scope the guarantee to one active property per installation; keep Google Mode property creation/replacement gated until the owner approves the registry or explicitly changes the product rule.
+- **Account-wide uniqueness needs an authority.** Offline clients and SAF folders cannot coordinate a globally unique active-property pointer across concurrent devices. A metadata-only owner registry is required in Google Mode if the product keeps the global one-active-property rule. It may store the verified Google subject, active/archived Property IDs, version and idempotent operation state only; it must not store PMS records, backup bytes, database keys or backup DEKs. The checked-in Firestore rules must be deployed before Google Mode can be used. Property replacement remains blocked until the native archive/swap operation is implemented.
 - **Google Restore Credentials is not backup-key recovery.** It restores WebAuthn sign-in credentials and requires a relying-party server; it does not expose a private key for arbitrary backup ciphertext.
 
 - **Google Block Store is a distinct candidate carrier for app-generated key material.** It can store a small byte array (key plus payload up to 1,024 bytes) and transfer it during supported Google cloud/device restore flows. The app must check `isEndToEndEncryptionAvailable()` and require `true` before relying on cloud recovery, store with cloud backup enabled, and verify retrieval. The API does not promise availability forever and data can be cleared. It is not a live registry and cannot serialize concurrent property creation across devices.

@@ -10,39 +10,41 @@ const rules = read("firestore.rules");
 const firebase = JSON.parse(read("firebase.json"));
 
 test("Firebase sign-in exposes a verified Google provider subject without exposing tokens", () => {
-  assert.match(identity, /getProviderData\\(\\)/);
-  assert.match(identity, /"google\\.com"/);
-  assert.match(identity, /googleSubject/);
-  assert.match(identity, /FirebaseAuth\\.getInstance\\(\\)\\.signInWithCredential/);
-  assert.doesNotMatch(identity, /put\\(["'](?:idToken|accessToken|refreshToken)["']/i);
+  assert.ok(identity.includes("getProviderData()"));
+  assert.ok(identity.includes('"google.com"'));
+  assert.ok(identity.includes("googleSubject"));
+  assert.ok(identity.includes("signInWithCredential"));
+  assert.equal(identity.includes('put("idToken"'), false);
+  assert.equal(identity.includes('put("accessToken"'), false);
+  assert.equal(identity.includes('put("refreshToken"'), false);
 });
 
 test("Google Mode resolves one owner-bound Property ID before backup folder selection", () => {
-  assert.match(identity, /collection\\("aurelia_owner_registry"\\)/);
-  assert.match(identity, /runTransaction/);
-  assert.match(identity, /activePropertyId/);
-  assert.match(identity, /user\\.getUid\\(\\)/);
-  assert.match(html, /async function verifyGoogleOwnerProperty/);
-  assert.match(html, /await verifyGoogleOwnerProperty\\(\\)/);
+  assert.ok(identity.includes('collection("aurelia_owner_registry")'));
+  assert.ok(identity.includes("runTransaction"));
+  assert.ok(identity.includes("activePropertyId"));
+  assert.ok(identity.includes("user.getUid()"));
+  assert.ok(html.includes("async function verifyGoogleOwnerProperty"));
+  assert.ok(html.includes("await verifyGoogleOwnerProperty()"));
   const signIn = html.slice(html.indexOf('if (act === "google-sign-in")'), html.indexOf('if (act === "connect-google-drive")'));
   assert.ok(signIn.indexOf("verifyGoogleOwnerProperty()") < signIn.indexOf("chooseNativeBackupFolder()"));
   const connect = html.slice(html.indexOf('if (act === "connect-google-drive")'), html.indexOf('if (act === "google-sign-out")'));
   assert.ok(connect.indexOf("verifyGoogleOwnerProperty()") < connect.indexOf("chooseNativeBackupFolder()"));
-  assert.match(html, /Google owner\\/property verification failed/);
+  assert.ok(html.includes("Google owner/property verification failed"));
 });
 
 test("Firestore owner registry stores metadata only and denies enumeration, mutation and deletion", () => {
   assert.equal(firebase.firestore.rules, "firestore.rules");
-  assert.match(rules, /match \\/aurelia_owner_registry\\/{uid}/);
-  assert.match(rules, /request\\.auth\\.uid == uid/);
-  assert.match(rules, /activePropertyId/);
-  assert.match(rules, /googleSubject/);
-  assert.match(rules, /allow list: if false/);
-  assert.match(rules, /allow update, delete: if false/);
+  assert.ok(rules.includes("match /aurelia_owner_registry/{uid}"));
+  assert.ok(rules.includes("request.auth.uid == uid"));
+  assert.ok(rules.includes("activePropertyId"));
+  assert.ok(rules.includes("googleSubject"));
+  assert.ok(rules.includes("allow list: if false"));
+  assert.ok(rules.includes("allow update, delete: if false"));
   assert.doesNotMatch(rules, /guest|booking|folio|payment|databaseKey|backupBytes/i);
 });
 
 test("generated Android project installs Firebase Firestore through the Firebase BOM", () => {
-  assert.match(patch, /com\\.google\\.firebase:firebase-firestore/);
-  assert.match(patch, /com\\.google\\.firebase:firebase-bom/);
+  assert.ok(patch.includes("com.google.firebase:firebase-firestore"));
+  assert.ok(patch.includes("com.google.firebase:firebase-bom"));
 });
