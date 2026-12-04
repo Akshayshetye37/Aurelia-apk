@@ -286,7 +286,6 @@ export async function bootstrapNativePmsDomains({ plugin, state } = {}) {
     bridge,
     projection,
     sync,
-    syncSnapshot,
-    repositories
+    syncSnapshot
   });
 }

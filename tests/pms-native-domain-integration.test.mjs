@@ -4,20 +4,22 @@ import { readFile } from "node:fs/promises";
 
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 
-test("Android boot verifies SQLCipher domain projection before enabling PMS writes", () => {
+test("Android boot keeps the verified SQLCipher workspace operational when the secondary projection fails", () => {
   assert.match(html, /bootstrapNativePmsDomains\(\{ plugin: nativePmsPlugin, state: S \}\)/);
-  assert.match(html, /nativeDomainBootstrapFailed = true/);
-  assert.match(html, /NATIVE_SQLCIPHER DOMAIN PROJECTION BLOCKED/);
-  assert.match(html, /getDomainRepositories: \(\) => nativeDomainPersistence\?\.repositories \|\| null/);
+  assert.match(html, /nativeDomainSyncPending = true/);
+  assert.match(html, /SQLCipher workspace is active and remains authoritative/);
+  assert.doesNotMatch(html, /nativeDomainBootstrapFailed/);
+  assert.doesNotMatch(html, /getDomainRepositories/);
+  assert.doesNotMatch(html, /AureliaPmsDomainPersistence/);
 });
 
 test("every native workspace save attempts a domain/outbox synchronization without browser fallback", () => {
   const start = html.indexOf('const result = await nativePmsPlugin.saveWorkspace');
   const end = html.indexOf('return true;', start);
   const block = html.slice(start, end);
-  assert.match(block, /await nativeDomainPersistence\.syncSnapshot\(JSON\.parse\(serialized\)\)/);
+  assert.match(block, /nativeDomainPersistence\.syncSnapshot\(JSON\.parse\(serialized\)\)/);
   assert.match(block, /nativeDomainSyncPending = true/);
-  assert.match(block, /compatibility workspace remains authoritative/);
+  assert.match(block, /SQLCipher workspace remains authoritative/);
   assert.doesNotMatch(block, /localStorage|IndexedDB|setItem/);
 });
 

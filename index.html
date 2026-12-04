@@ -2814,9 +2814,7 @@ module.exports = QRCode;
   let nativePmsPlugin = null;
   let nativeDomainPersistence = null;
   let nativeDomainSyncPending = false;
-  let nativeDomainBootstrapFailed = false;
   const NATIVE_STORAGE_BLOCKED_MESSAGE = "NATIVE_SQLCIPHER — PMS writes are blocked until the encrypted native workspace has been migrated and verified.";
-  const NATIVE_DOMAIN_BLOCKED_MESSAGE = "NATIVE_SQLCIPHER DOMAIN PROJECTION — PMS writes are blocked because canonical domain records could not be verified.";
 
   function describeNativeError(error, fallback) {
     const message = String(error?.message || fallback).slice(0, 160);
@@ -2976,8 +2974,8 @@ module.exports = QRCode;
     if (nativeStorageActive) {
       setPersistenceState(nativeDomainSyncPending ? "warning" : "verified",
         nativeDomainSyncPending
-          ? "PMS workspace is saved in SQLCipher; domain repository/outbox synchronization is pending and will be retried."
-          : "PMS workspace and domain records are saved in the authenticated SQLCipher database.");
+          ? "PMS workspace is saved in SQLCipher; secondary domain/outbox projection is pending and will be retried."
+          : "PMS workspace is saved and read-back verified in the authenticated SQLCipher database.");
       return;
     }
     if (persistentStorageGranted !== true) {
@@ -3307,12 +3305,6 @@ module.exports = QRCode;
       }
       return Promise.resolve(false);
     }
-    if (nativeDomainBootstrapFailed) {
-      if (!persistenceMessage || persistenceMessage === NATIVE_DOMAIN_BLOCKED_MESSAGE) {
-        setPersistenceState("unavailable", NATIVE_DOMAIN_BLOCKED_MESSAGE);
-      }
-      return Promise.resolve(false);
-    }
     if (persistenceLoadBlocked && !forceAfterValidatedRestore) {
       // Preserve the original load/migration failure so render() cannot hide the
       // actionable storage diagnostic behind a generic save-blocked message.
@@ -3332,14 +3324,22 @@ module.exports = QRCode;
           }
           nativeWorkspaceVersion = nextVersion;
           markDeviceSaved();
-          if (nativeDomainPersistence && typeof nativeDomainPersistence.syncSnapshot === "function") {
+          if (nativeDomainPersistence || nativeDomainSyncPending) {
             try {
-              await nativeDomainPersistence.syncSnapshot(JSON.parse(serialized));
+              if (!nativeDomainPersistence) {
+                const { bootstrapNativePmsDomains } = await import("./src/storage/pms-native-domain-bootstrap.mjs");
+                nativeDomainPersistence = await bootstrapNativePmsDomains({
+                  plugin: nativePmsPlugin,
+                  state: JSON.parse(serialized)
+                });
+              } else {
+                await nativeDomainPersistence.syncSnapshot(JSON.parse(serialized));
+              }
               nativeDomainSyncPending = false;
               markDeviceSaved();
             } catch (domainError) {
               nativeDomainSyncPending = true;
-              setPersistenceState("warning", "SQLCipher workspace was saved, but domain repository/outbox synchronization is pending. The compatibility workspace remains authoritative; retry by saving again. " + String(domainError.message || "Domain sync failed").slice(0, 140));
+              setPersistenceState("warning", "SQLCipher workspace was saved, but the secondary domain/outbox projection is pending. The SQLCipher workspace remains authoritative; retry will occur on the next save. " + String(domainError.message || "Domain projection failed").slice(0, 140));
             }
           }
           return true;
@@ -7615,7 +7615,7 @@ module.exports = QRCode;
         findings.unshift({ severity: "P0", code: "PERSISTENCE_NOT_READY", message: persistenceMessage || "Canonical native PMS storage is not ready." });
       }
       if (nativeStorageActive && nativeDomainSyncPending) {
-        findings.unshift({ severity: "P1", code: "DOMAIN_SYNC_PENDING", message: "The SQLCipher workspace is saved, but canonical domain/outbox synchronization is pending." });
+        findings.unshift({ severity: "P1", code: "DOMAIN_SYNC_PENDING", message: "The SQLCipher workspace is saved; secondary domain/outbox projection is pending." });
       }
       const rows = findings.map(item => '<div class="list-item"><div class="item-main"><strong>' +
         esc(item.severity + " · " + item.code) + '</strong><small>' + esc(item.message) + '</small></div></div>').join("");
@@ -8181,9 +8181,14 @@ module.exports = QRCode;
     try {
       const status = await prepareNativeWorkspace();
       if (status !== "loaded") throw new Error("Restored SQLCipher workspace could not be loaded.");
-      nativeDomainBootstrapFailed = false;
-      nativeDomainPersistence = await bootstrapNativePmsDomains({ plugin: nativePmsPlugin, state: S });
-      window.AureliaPmsDomainPersistence = nativeDomainPersistence;
+      try {
+        nativeDomainPersistence = await bootstrapNativePmsDomains({ plugin: nativePmsPlugin, state: S });
+        nativeDomainSyncPending = false;
+      } catch (projectionError) {
+        nativeDomainPersistence = null;
+        nativeDomainSyncPending = true;
+        setPersistenceState("warning", "Restored SQLCipher workspace is active; secondary domain/outbox projection is pending. " + describeNativeError(projectionError, "Projection retry is pending"));
+      }
       S.deviceBackup = { ...(S.deviceBackup || {}), recoveredAt: new Date().toISOString(), recoveredFile: String(fileName || "") };
       await persistMutation();
       render();
@@ -8195,7 +8200,6 @@ module.exports = QRCode;
 
   window.AureliaPmsContext = {
     getSettings: () => ({ name: S.settings.name || "Aurelia PMS", upi: S.settings.upi || "", currencyCode: S.settings.currencyCode || "INR", countryCode: S.settings.countryCode || "IN" }),
-    getDomainRepositories: () => nativeDomainPersistence?.repositories || null,
     getBookings: () => S.bookings.filter(booking => bookingDue(booking) > 0).map(booking => {
       const guest = getGuest(booking.g) || {};
       return {
@@ -8378,12 +8382,12 @@ module.exports = QRCode;
         const { bootstrapNativePmsDomains } = await import("./src/storage/pms-native-domain-bootstrap.mjs");
         nativeDomainPersistence = await bootstrapNativePmsDomains({ plugin: nativePmsPlugin, state: S });
         nativeDomainSyncPending = false;
-        window.AureliaPmsDomainPersistence = nativeDomainPersistence;
-      } catch (bootstrapError) {
-        persistenceLoadBlocked = true;
-        nativeDomainBootstrapFailed = true;
-        setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION BLOCKED — the workspace remains in SQLCipher, but domain/outbox verification failed. No browser fallback or domain read cutover was accepted. " + describeNativeError(bootstrapError, "Domain bootstrap failed"));
-        return false;
+      } catch (projectionError) {
+        // prepareNativeWorkspace() has already authenticated and integrity-checked
+        // the canonical SQLCipher workspace. Secondary projection failures are retryable.
+        nativeDomainPersistence = null;
+        nativeDomainSyncPending = true;
+        setPersistenceState("warning", "SQLCipher workspace is active and remains authoritative; secondary domain/outbox projection is pending. " + describeNativeError(projectionError, "Projection retry is pending"));
       }
     }
     accessModePending = false;
