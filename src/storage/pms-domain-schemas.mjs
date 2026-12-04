@@ -69,6 +69,27 @@ function validateFolioSequence(row, issues) {
   }
 }
 
+const PRINT_JOB_STATUSES = new Set(["QUEUED", "SENDING", "SENT_TO_PRINTER", "RETRY_REQUIRED", "UNKNOWN"]);
+function validatePrintJob(row, issues) {
+  validateBase(row, issues);
+  if (!isRecord(row)) return;
+  if (typeof row.jobId !== "string" || row.jobId !== row.id) issues.push(issue(["jobId"], "job ID must match canonical entity ID"));
+  if (!PRINT_JOB_STATUSES.has(row.status)) issues.push(issue(["status"], "unsupported print job state"));
+  if (!Number.isSafeInteger(row.attempts) || row.attempts < 0 || row.attempts > 3) issues.push(issue(["attempts"], "print attempts must be between zero and three"));
+  if (!isRecord(row.printer) || typeof row.printer.id !== "string" ||
+      !/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(String(row.printer.address || ""))) {
+    issues.push(issue(["printer"], "paired Bluetooth printer identity and address are required"));
+  }
+  if (row.transport !== "bluetooth-spp" || row.protocol !== "escpos" || row.jobKind !== "receipt") {
+    issues.push(issue(["transport"], "only Bluetooth SPP ESC/POS receipt jobs are supported"));
+  }
+  if (!isRecord(row.receipt) || !Array.isArray(row.receipt.items) || row.receipt.items.length > 100) {
+    issues.push(issue(["receipt"], "a bounded receipt model is required"));
+  }
+  try { if (JSON.stringify(row).length > 150000) issues.push(issue([], "print job exceeds storage size limit")); }
+  catch { issues.push(issue([], "print job must contain JSON-safe data")); }
+}
+
 const validators = {
   booking: validateBooking,
   folio: validateBase,
@@ -82,7 +103,8 @@ const validators = {
   restaurant_sale: validateBase,
   settings: validateBase,
   audit: validateBase,
-  folio_sequence: validateFolioSequence
+  folio_sequence: validateFolioSequence,
+  print_job: validatePrintJob
 };
 
 const schemas = Object.fromEntries(Object.entries(validators).map(([type, validate]) => [

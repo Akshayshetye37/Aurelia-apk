@@ -2524,6 +2524,7 @@ module.exports = QRCode;
         upi: "",
         logoDataUrl: "",
         cur: "₹",
+        bluetoothPrinter: null,
         checkInTime: "14:00",
         checkOutTime: "11:00",
         theme: "dark",
@@ -2813,6 +2814,9 @@ module.exports = QRCode;
   let nativeMigrationSourceKey = "";
   let nativePmsPlugin = null;
   let nativeDomainPersistence = null;
+  let activeThermalReceipt = null;
+  let pairedBluetoothPrinters = [];
+  let recentBluetoothPrintJobs = [];
   let nativeDomainSyncPending = false;
   const NATIVE_STORAGE_BLOCKED_MESSAGE = "NATIVE_SQLCIPHER — PMS writes are blocked until the encrypted native workspace has been migrated and verified.";
 
@@ -2864,6 +2868,12 @@ module.exports = QRCode;
     S.settings = Object.assign(defaults.settings, value.settings || {});
     // Legacy browser-delivered bearer tokens are not safe to retain in PMS state.
     delete S.settings.bookingApiKey;
+    const savedPrinter = S.settings.bluetoothPrinter;
+    if (savedPrinter && (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(String(savedPrinter.address || "")) ||
+        !((savedPrinter.modelId === "generic-bt-58mm" && Number(savedPrinter.paperWidthMm) === 58) ||
+          (savedPrinter.modelId === "generic-bt-80mm" && Number(savedPrinter.paperWidthMm) === 80)))) {
+      delete S.settings.bluetoothPrinter;
+    }
     S.restaurant = Object.assign(defaults.restaurant, value.restaurant || {});
     const hasPriorPropertyData = ["rooms", "bookings", "guests", "cancelled", "financialLedger", "tables", "sales", "inventory", "stockLedger", "expenses", "upiSessions", "audit"].some(key => Array.isArray(value[key]) && value[key].length > 0) || value.settings?.propertyProfileComplete === true;
     S.onboarding = value.onboarding && typeof value.onboarding === "object"
@@ -4751,9 +4761,12 @@ module.exports = QRCode;
                   <li>Install your printer maker's Android print plugin or app, then turn it on under Settings → Connected devices → Connection preferences → Printing.</li>
                   <li>Tap Print test receipt, pick the printer in the Android print dialog, set the paper to 80 mm or 58 mm with no margins, then print.</li>
                 </ol>
-                <p class="dim" style="margin:8px 0 0">Aurelia uses Android Print Service for this connection. Direct ESC/POS Bluetooth pairing inside Aurelia is not currently provided.</p>
+                <p class="dim" style="margin:8px 0 0">Use Direct Bluetooth for paired Classic SPP ESC/POS printers (58mm / 80mm). Android Print Service remains available for other printers and PDF output.</p>
               </div>
-              <button class="btn sm ghost" type="button" style="margin-top:12px" data-action="printer-test">Print test receipt</button>
+              <div class="row-wrap" style="margin-top:12px">
+                <button class="btn sm" type="button" data-action="printer-configure-bt">Configure Bluetooth printer</button>
+                <button class="btn sm ghost" type="button" data-action="printer-test">Preview test receipt</button>
+              </div>
             </div>
 
             <div class="card">
@@ -5756,12 +5769,200 @@ module.exports = QRCode;
     const terms = String(S.settings.terms || "").trim();
     return terms ? '<hr class="thermal-rule"><div style="font-weight:700;font-size:10.5px">GUEST TERMS</div><div style="font-size:9.5px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(terms) + '</div>' : "";
   }
+  async function openBluetoothPrinterSettingsModal() {
+    let pairedError = "";
+    try {
+      const transport = await import("./src/printing/native-printer-transport.mjs");
+      pairedBluetoothPrinters = await transport.listPairedBluetoothPrinters();
+    } catch (error) {
+      pairedError = describeNativeError(error, "Could not read paired Bluetooth devices");
+      pairedBluetoothPrinters = [];
+    }
+    let queueError = "";
+    try {
+      if (nativeDomainPersistence?.bridge) {
+        const { PmsPrintQueueRepository } = await import("./src/printing/print-queue-repository.mjs");
+        const repository = new PmsPrintQueueRepository({ bridge: nativeDomainPersistence.bridge });
+        await repository.recoverInterruptedJobs();
+        recentBluetoothPrintJobs = await repository.listRecentJobs();
+      } else {
+        queueError = "The encrypted native PMS repository is not ready. Direct Bluetooth printing is unavailable in browser preview.";
+      }
+    } catch (error) {
+      queueError = describeNativeError(error, "Could not read the encrypted print queue");
+    }
+    const saved = S.settings.bluetoothPrinter || {};
+    const options = pairedBluetoothPrinters.map(device =>
+      '<option value="' + esc(device.address) + '"' + (saved.address === device.address ? " selected" : "") + '>' +
+      esc(device.name) + " · " + esc(device.address) + '</option>'
+    ).join("");
+    const pendingJobs = recentBluetoothPrintJobs.filter(job => ["QUEUED", "RETRY_REQUIRED", "UNKNOWN"].includes(job.status));
+    openModal("Bluetooth Printer", "Paired Classic Bluetooth SPP · ESC/POS receipts", `
+      <div class="checkout-note">
+        Pair the printer first in Android Bluetooth settings. Aurelia lists already-paired devices only; it does not scan, request location, or use Bluetooth discovery.
+      </div>
+      <div class="row-wrap" style="margin:12px 0">
+        <button class="btn sm ghost" type="button" data-action="printer-open-bt-settings">Open Bluetooth settings</button>
+        <button class="btn sm ghost" type="button" data-action="printer-refresh-bt">Refresh paired devices</button>
+      </div>
+      ${pairedError ? '<p class="dim">' + esc(pairedError) + '</p>' : ""}
+      <label class="fld"><span>Paired printer</span>
+        <select id="bt-printer-address">${options || '<option value="">No paired Bluetooth devices found</option>'}</select>
+      </label>
+      <label class="fld"><span>Printer / paper profile</span>
+        <select id="bt-printer-model">
+          <option value="generic-bt-58mm" ${saved.modelId === "generic-bt-58mm" || !saved.modelId ? "selected" : ""}>Generic 58mm Bluetooth ESC/POS</option>
+          <option value="generic-bt-80mm" ${saved.modelId === "generic-bt-80mm" ? "selected" : ""}>Generic 80mm Bluetooth ESC/POS</option>
+        </select>
+      </label>
+      <button class="btn sm" type="button" data-action="printer-save-bt" ${pairedBluetoothPrinters.length ? "" : "disabled"}>Save selected printer</button>
+      <button class="btn sm ghost" type="button" data-action="printer-test">Preview test receipt</button>
+      <p class="dim" style="margin-top:10px">Android 12+ asks for Nearby devices permission (BLUETOOTH_CONNECT) when listing or connecting. No BLUETOOTH_SCAN or location permission is requested.</p>
+      ${queueError ? '<p class="dim">' + esc(queueError) + '</p>' : ""}
+      ${pendingJobs.length ? '<h4 style="margin-top:16px">Pending print jobs</h4>' + pendingJobs.map(job => {
+        const queued = job.status === "QUEUED";
+        return '<div class="list-item"><div class="item-main"><strong>' + esc(job.billNo || job.jobId) + '</strong><small>' +
+          esc(job.status) + ' · ' + esc(job.resultCode || (queued ? "Not sent yet" : "Check paper output before retrying")) +
+          '</small></div><button class="btn sm ghost" type="button" data-action="' + (queued ? "printer-resume-bt" : "printer-retry-bt") +
+          '" data-id="' + esc(job.jobId) + '">' + (queued ? "Send queued" : "Retry") + '</button></div>';
+      }).join("") : ""}
+      <p class="dim" style="margin-top:10px">Aurelia can confirm that the bytes were sent to the printer, not that paper physically emerged. After an interrupted or partial write, retry is blocked until an operator confirms the receipt was not printed.</p>
+    `);
+  }
+
+  async function saveBluetoothPrinterSettings() {
+    const address = document.getElementById("bt-printer-address")?.value || "";
+    const modelId = document.getElementById("bt-printer-model")?.value || "";
+    const device = pairedBluetoothPrinters.find(row => row.address === address);
+    if (!device) { toast("Select a paired Bluetooth printer first."); return; }
+    const { getPrinterModel } = await import("./src/printing/printer-catalog.mjs");
+    const model = getPrinterModel(modelId);
+    if (!model) { toast("Select a supported 58mm or 80mm ESC/POS printer profile."); return; }
+    const previousState = JSON.stringify(S);
+    S.settings.bluetoothPrinter = {
+      id: "bt-" + address.replace(/:/g, "").toLowerCase(),
+      name: device.name,
+      address: device.address,
+      modelId: model.id,
+      paperWidthMm: model.paperWidthMm
+    };
+    if (!(await persistOrRollback(previousState, "Bluetooth printer settings were not saved. The previous settings were restored."))) return;
+    toast("Bluetooth printer saved to this property's encrypted PMS settings.");
+    await openBluetoothPrinterSettingsModal();
+  }
+
+  async function printActiveThermalReceiptBluetooth() {
+    const printer = S.settings.bluetoothPrinter;
+    if (!printer?.address || !activeThermalReceipt) {
+      toast("Configure a paired Bluetooth printer in Settings first.");
+      await openBluetoothPrinterSettingsModal();
+      return;
+    }
+    if (!nativeDomainPersistence?.bridge) {
+      toast("Encrypted native PMS storage is not ready. Use Android Print Service for this session.");
+      return;
+    }
+    try {
+      const [{ createReceiptModel }, { PmsPrintQueueRepository }, { createPrintService }, { createNativePrinterTransports }] = await Promise.all([
+        import("./src/printing/receipt-model.mjs"),
+        import("./src/printing/print-queue-repository.mjs"),
+        import("./src/printing/print-service.mjs"),
+        import("./src/printing/native-printer-transport.mjs")
+      ]);
+      const source = activeThermalReceipt;
+      const amountMinor = value => {
+        const amount = Number(value);
+        if (!Number.isFinite(amount) || amount < 0 || amount > Number.MAX_SAFE_INTEGER / 100) {
+          throw new TypeError("Receipt contains an invalid amount.");
+        }
+        return Math.round(amount * 100);
+      };
+      const items = source.items.map(([name, amount]) => ({
+        name: String(name),
+        qtyMilli: 1000,
+        unitMinor: amountMinor(amount)
+      }));
+      const receipt = createReceiptModel({
+        kind: /DINING|POS/i.test(source.title) ? "pos-receipt" : "guest-invoice",
+        billNo: String(source.ref || ("AURELIA-" + Date.now().toString(36).toUpperCase())),
+        dateTime: fmtDateTime(new Date().toISOString()),
+        hotelName: S.settings.name || "Aurelia PMS",
+        address: S.settings.addr || "",
+        guest: source.guest || "",
+        room: source.room || "",
+        currency: S.settings.currencyCode || "INR",
+        items,
+        totals: [
+          { label: "TOTAL", minor: amountMinor(source.total) },
+          { label: "PAID", minor: amountMinor(source.paid) },
+          { label: "BALANCE", minor: amountMinor(source.due) }
+        ]
+      });
+      const repository = new PmsPrintQueueRepository({ bridge: nativeDomainPersistence.bridge });
+      const service = createPrintService({ repository, transports: createNativePrinterTransports() });
+      const result = await service.submit({ printer, receipt });
+      if (result.status === "SENT_TO_PRINTER") {
+        toast(result.auditLogPending
+          ? "Receipt data was sent to " + printer.name + ", but its audit record could not be saved. Do not retry; run Health Check."
+          : "Receipt data sent to " + printer.name + ". Confirm the paper output.");
+      } else if (result.status === "UNKNOWN") {
+        toast("Printer result is uncertain. Check the paper before retrying; Aurelia did not resend automatically.");
+      } else {
+        toast("Printer did not confirm a complete data transfer. Check the device, then use the queue's controlled retry.");
+      }
+    } catch (error) {
+      toast(describeNativeError(error, "Bluetooth receipt could not be sent"));
+    }
+  }
+
+  async function resumeBluetoothPrintJob(jobId) {
+    try {
+      if (!nativeDomainPersistence?.bridge) throw new Error("Encrypted native PMS repository is not ready.");
+      const [{ PmsPrintQueueRepository }, { createPrintService }, { createNativePrinterTransports }] = await Promise.all([
+        import("./src/printing/print-queue-repository.mjs"),
+        import("./src/printing/print-service.mjs"),
+        import("./src/printing/native-printer-transport.mjs")
+      ]);
+      const repository = new PmsPrintQueueRepository({ bridge: nativeDomainPersistence.bridge });
+      const service = createPrintService({ repository, transports: createNativePrinterTransports() });
+      const result = await service.dispatch(jobId);
+      toast(result.status === "SENT_TO_PRINTER" ? "Queued receipt data sent to printer. Confirm paper output." : "Queued print did not complete. Inspect the printer before retrying.");
+      await openBluetoothPrinterSettingsModal();
+    } catch (error) {
+      toast(describeNativeError(error, "Queued print could not be resumed"));
+    }
+  }
+
+  async function retryBluetoothPrintJob(jobId) {
+    if (!window.confirm("Check the printer and confirm this receipt was NOT printed. Retry only if no paper was produced.")) return;
+    try {
+      const [{ PmsPrintQueueRepository }, { createPrintService }, { createNativePrinterTransports }] = await Promise.all([
+        import("./src/printing/print-queue-repository.mjs"),
+        import("./src/printing/print-service.mjs"),
+        import("./src/printing/native-printer-transport.mjs")
+      ]);
+      if (!nativeDomainPersistence?.bridge) throw new Error("Encrypted native PMS repository is not ready.");
+      const repository = new PmsPrintQueueRepository({ bridge: nativeDomainPersistence.bridge });
+      const service = createPrintService({ repository, transports: createNativePrinterTransports() });
+      const result = await service.retry(jobId, { confirmedNotPrinted: true });
+      toast(result.status === "SENT_TO_PRINTER"
+        ? (result.auditLogPending ? "Retry data sent, but the audit record could not be saved. Do not retry again." : "Retry data sent to printer. Confirm paper output.")
+        : "Retry did not complete; inspect the printer before another attempt.");
+      await openBluetoothPrinterSettingsModal();
+    } catch (error) {
+      toast(describeNativeError(error, "Print retry failed"));
+    }
+  }
+
   function openThermalModal(title, guest, room, ref, items, total, paid, due, bookingId) {
+    activeThermalReceipt = { title, guest, room, ref, items: items.map(row => [...row]), total, paid, due, bookingId };
+
     openModal("Thermal Receipt", "80mm / 58mm roll preview", `
       <div class="row-wrap no-print" style="margin-bottom:12px">
         <button class="chip on" type="button" data-action="thermal-width" data-w="w80">80mm Roll</button>
         <button class="chip" type="button" data-action="thermal-width" data-w="w58">58mm Roll</button>
-        <button class="btn sm" type="button" data-action="print-now" style="margin-left:auto">Print Receipt</button>
+        <button class="btn sm ghost" type="button" data-action="bluetooth-print-thermal">Bluetooth Print</button>
+        <button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button>
         ${bookingId ? `<button class="btn sm ghost" type="button" data-action="invoice" data-id="${esc(bookingId)}">A4 Invoice</button>` : ""}
       </div>
       <div class="thermal-paper w80 print-area" id="thermal-doc">
@@ -6540,6 +6741,20 @@ module.exports = QRCode;
       openThermalModal("PRINTER TEST", "Test print", "", "TEST-" + Date.now().toString(36).toUpperCase(), [["Sample line item", 1000], ["Long description to check clipping on the roll", 250]], 1250, 1250, 0);
       return;
     }
+    if (act === "printer-configure-bt") { await openBluetoothPrinterSettingsModal(); return; }
+    if (act === "printer-open-bt-settings") {
+      try {
+        const { openBluetoothPairingSettings } = await import("./src/printing/native-printer-transport.mjs");
+        await openBluetoothPairingSettings();
+        toast("Pair the printer in Android Bluetooth settings, then return and refresh paired devices.");
+      } catch (error) { toast(describeNativeError(error, "Could not open Bluetooth settings")); }
+      return;
+    }
+    if (act === "printer-refresh-bt") { await openBluetoothPrinterSettingsModal(); return; }
+    if (act === "printer-save-bt") { await saveBluetoothPrinterSettings(); return; }
+    if (act === "bluetooth-print-thermal") { await printActiveThermalReceiptBluetooth(); return; }
+    if (act === "printer-retry-bt") { await retryBluetoothPrintJob(actEl.dataset.id); return; }
+    if (act === "printer-resume-bt") { await resumeBluetoothPrintJob(actEl.dataset.id); return; }
     if (act === "checkout-finish") { completeCheckout(actEl.dataset.id); return; }
     if (act === "upi-copy-link") { copyText(actEl.dataset.uri || "", "UPI payment link copied"); return; }
     if (act === "upi-share") { shareUpiPayment(actEl.dataset.uri || "", Number(actEl.dataset.amount) || 0); return; }

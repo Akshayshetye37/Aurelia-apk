@@ -127,3 +127,12 @@ test('native patch wires manifest policy, R8 rules and release WebView debugging
   assert.match(patchSource, /import android\.os\.Build/);
   assert.doesNotMatch(patchSource, /BuildConfig\.DEBUG/);
 });
+
+
+test('Bluetooth printing declares only paired-device connection permission and no scan/location access', () => {
+  assert.match(patchSource, /android\.permission\.BLUETOOTH_CONNECT/);
+  assert.ok(patchSource.includes('android.permission.BLUETOOTH" android:maxSdkVersion="30"'));
+  assert.match(patchSource, /registerPlugin\(BluetoothPrinterPlugin\.class\)/);
+  assert.match(patchSource, /BluetoothPrinterPlugin\.java/);
+  assert.doesNotMatch(patchSource, /BLUETOOTH_SCAN|BLUETOOTH_ADVERTISE|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION/);
+});

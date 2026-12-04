@@ -33,6 +33,18 @@ if (!manifest.includes('android.permission.INTERNET')) {
 }
 // Use Android Photo Picker and Storage Access Framework; remove broad permissions.
 manifest = stripForbiddenPermissions(manifest);
+// Direct Bluetooth printing connects to already-paired Classic SPP devices only.
+// No discovery, scan, advertising or location permission is requested.
+const bluetoothPermissions = [
+  '<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />',
+  '<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />'
+];
+for (const declaration of bluetoothPermissions) {
+  const permissionName = declaration.match(/android:name="([^"]+)"/)[1];
+  if (!manifest.includes('android:name="' + permissionName + '"')) {
+    manifest = manifest.replace(/<application\b/, declaration + '\n    <application');
+  }
+}
 manifest = disableManifestBackup(manifest);
 // PayBridge is the authenticated IPC boundary to the separate Aurelia Gateway app.
 // Discover only its exact package and require its signature-level bind permission.
@@ -290,6 +302,7 @@ const proguardRules = [
   '-keep class com.aurelia.pms.PayBridgeProtocol { *; }',
   '-keep class com.aurelia.pms.AureliaPayBridgePlugin { *; }',
   '-keep class com.aurelia.pms.AureliaGoogleIdentityPlugin { *; }',
+  '-keep class com.aurelia.pms.BluetoothPrinterPlugin { *; }',
   '-keep class net.zetetic.database.** { *; }',
   ''
 ].join('\n');
@@ -310,6 +323,7 @@ const nativeTemplates = [
   'PayBridgeProtocol.java',
   'PayBridgeClient.java',
   'AureliaPayBridgePlugin.java',
+  'BluetoothPrinterPlugin.java',
 ];
 for (const templateName of nativeTemplates) {
   const source = path.join(androidDir, 'templates', templateName);
@@ -375,6 +389,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(AureliaNativeActionsPlugin.class);
     registerPlugin(AureliaPayBridgePlugin.class);
     registerPlugin(AureliaGoogleIdentityPlugin.class);
+    registerPlugin(BluetoothPrinterPlugin.class);
     super.onCreate(savedInstanceState);
     if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) WebView.setWebContentsDebuggingEnabled(false);
     if (bridge != null && bridge.getWebView() != null) {
