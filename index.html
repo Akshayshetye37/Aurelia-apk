@@ -2771,7 +2771,7 @@ module.exports = QRCode;
     try { stored = (window.__aureliaStorage || window.localStorage).getItem(ACCESS_MODE_STORAGE_KEY) || ""; } catch (_) {}
     if (stored === "local") { appAccessMode = "local"; return appAccessMode; }
     if (stored === "google" && !googleIdentityState.signedIn) {
-      renderAccessGate("Your Google session is no longer connected. Sign in again and select your Drive backup folder, or explicitly choose Local Mode.");
+      renderAccessGate("Your Google session is no longer connected. Sign in again to retain Google Mode, or explicitly choose Local Mode. Cloud backup remains optional.");
       return new Promise(resolve => { accessGateResolver = resolve; });
     }
     if (stored === "google" && googleIdentityState.signedIn) {
@@ -4772,13 +4772,13 @@ module.exports = QRCode;
 
             <div class="card">
               <h3 style="font-size:22px;margin-bottom:8px">Backup, Restore &amp; Data Care</h3>
-              <div class="checkout-note" style="margin-bottom:12px">Cloud backup is optional. Aurelia always operates from encrypted local device storage. Choose Google Drive or another storage provider through Android's system folder picker; no provider is required.</div>
+              <div class="checkout-note" style="margin-bottom:12px">Cloud backup is optional. Aurelia always operates from encrypted local device storage. After Google sign-in, Android's system folder picker opens so you can choose Google Drive or another supported provider. Cancel to keep local-only backups; no cloud provider is required.</div>
               <div class="row-wrap">
                 <span class="checkout-note">${appAccessMode === "google" ? "Encrypted backups are stored in your selected Google Drive or other Android storage-provider Backups folder. Guest photos are stored under Backups/GuestPhotos." : "Encrypted backups are stored automatically in Aurelia's app-specific Backups folder (Android/data/com.aurelia.pms/files/Backups by default, with a private internal-storage fallback if unavailable)."}</span>
                 <button class="btn sm ghost" type="button" data-action="backup-device">Create Encrypted Backup Now</button>
                 ${appAccessMode === "google"
                   ? '<button class="btn sm ghost" type="button" data-action="backup-folder">Change Google Drive Folder</button>'
-                  : '<button class="btn sm ghost" type="button" data-action="google-sign-in">Connect Google Drive</button>'}
+                  : '<button class="btn sm ghost" type="button" data-action="google-sign-in">Connect Cloud Backup</button>'}
                 <button class="btn sm ghost" type="button" data-action="backup-recover">Restore Backup</button>
                 <button class="btn sm ghost" type="button" data-action="health-check">Health Check</button>
                 <button class="btn sm danger" type="button" data-action="reset-demo">Reset Sample Data</button>
@@ -6542,27 +6542,33 @@ module.exports = QRCode;
           throw new Error("Firebase did not confirm the Google account identity.");
         }
         await verifyGoogleOwnerProperty();
+        // Google identity and the optional cloud-backup destination are separate
+        // choices. Always offer SAF immediately after successful sign-in, but a
+        // cancellation must leave the local PMS fully usable.
         const folderReady = await chooseNativeBackupFolder();
-        if (!folderReady) {
-          const message = "Google sign-in succeeded, but Drive folder setup was not completed. Choose a folder to continue in Google Mode, or use Local Mode.";
-          if (wasAccessGate) renderAccessGate(message);
-          else toast(message + " Existing local PMS data is unchanged.");
-          return;
-        }
-        if (wasAccessGate) completeAccessGate("google");
+        const existingCloudFolder = S.deviceBackup?.folder === true &&
+          S.deviceBackup?.destination === "google";
+        const useCloudBackup = folderReady || existingCloudFolder;
+        const selectedMode = useCloudBackup ? "google" : "local";
+        S.deviceBackup = { ...(S.deviceBackup || {}), destination: selectedMode, folder: useCloudBackup };
+        if (wasAccessGate) completeAccessGate(selectedMode);
         else {
-          appAccessMode = "google";
-          persistAccessMode("google");
-          S.deviceBackup = { ...(S.deviceBackup || {}), destination: "google" };
+          appAccessMode = selectedMode;
+          persistAccessMode(selectedMode);
           if (!(await persistMutation())) {
             appAccessMode = "local";
             persistAccessMode("local");
-            throw new Error("Drive was selected, but the Google Mode setting could not be saved. Local Mode remains active.");
+            S.deviceBackup = { ...(S.deviceBackup || {}), destination: "local" };
+            throw new Error("The account choice could not be saved. Local Mode remains active and existing PMS data is preserved.");
           }
           render();
         }
-        if (nativeActionsAvailable()) nativeAction({ type: "syncGuestPhotosToDrive", requestId: "aurelia-photo-sync-" + Date.now() });
-        toast("Google account and backup folder connected.");
+        if (useCloudBackup && nativeActionsAvailable()) {
+          nativeAction({ type: "syncGuestPhotosToDrive", requestId: "aurelia-photo-sync-" + Date.now() });
+        }
+        toast(useCloudBackup
+          ? "Google account connected. Encrypted cloud backup is configured."
+          : "Google account connected. Cloud backup was skipped; Aurelia continues with encrypted local storage.");
       } catch (error) {
         await refreshGoogleIdentityState();
         const detail = String(error?.message || "Google identity verification failed.").slice(0, 240);
@@ -6574,7 +6580,10 @@ module.exports = QRCode;
     if (act === "connect-google-drive") {
       await verifyGoogleOwnerProperty();
       const folderReady = await chooseNativeBackupFolder();
-      if (!folderReady) { toast("Drive folder was not configured. Local Mode remains active."); return; }
+      if (!folderReady) {
+        toast("Cloud backup was not enabled. Existing local PMS data and local backups remain available.");
+        return;
+      }
       appAccessMode = "google";
       persistAccessMode("google");
       S.deviceBackup = { ...(S.deviceBackup || {}), destination: "google", folder: true };
@@ -6582,12 +6591,12 @@ module.exports = QRCode;
         appAccessMode = "local";
         persistAccessMode("local");
         S.deviceBackup.destination = "local";
-        toast("Drive setup could not be saved. Local Mode remains active.");
+        toast("Cloud backup setup could not be saved. Local Mode remains active.");
         return;
       }
       if (nativeActionsAvailable()) nativeAction({ type: "syncGuestPhotosToDrive", requestId: "aurelia-photo-sync-" + Date.now() });
       render();
-      toast("Google Drive backup is configured.");
+      toast("Encrypted cloud backup destination configured.");
       return;
     }
     if (act === "google-sign-out") {
