@@ -146,6 +146,13 @@ jobs:
 
       - name: Build canonical-signed qualification APK
         working-directory: android
+        env:
+          # Gradle evaluates the signing DSL in a new process, so re-export the
+          # exact protected signing inputs used by the configuration patcher.
+          AURELIA_RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/aurelia-release.p12
+          AURELIA_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEYSTORE_PASSWORD }}
+          AURELIA_RELEASE_KEY_ALIAS: ${{ secrets.AURELIA_RELEASE_KEY_ALIAS }}
+          AURELIA_RELEASE_KEY_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           chmod +x gradlew
