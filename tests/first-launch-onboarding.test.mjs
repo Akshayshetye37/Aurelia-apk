@@ -82,7 +82,7 @@ test('country selection determines the standard ISO 4217 currency without a manu
   assert.ok(getCountryOptions().length >= 190, 'country selector must cover international countries and territories');
 });
 
-test('first-run UI requires onboarding completion and immediate Google Drive folder setup', () => {
+test('first-run UI offers SAF immediately after Google sign-in while keeping cloud backup optional', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const prepareWeb = readFileSync(new URL('../scripts/prepare-web.js', import.meta.url), 'utf8');
   assert.match(prepareWeb, /src', 'onboarding'/);
@@ -93,7 +93,10 @@ test('first-run UI requires onboarding completion and immediate Google Drive fol
   assert.match(html, /renderOnboarding/);
   assert.match(html, /onboarding\.completed/);
   assert.match(html, /await chooseNativeBackupFolder/);
-  assert.doesNotMatch(html, /data-action="cloud-backup-later"/);
+  assert.match(html, /const useCloudBackup = folderReady \|\| existingCloudFolder/);
+  assert.match(html, /Cloud backup was skipped; Aurelia continues with encrypted local storage/);
+  assert.match(html, /Cloud backup is optional/);
+  assert.doesNotMatch(html, /Choose a folder to continue in Google Mode/);
   assert.match(html, /onboarding-property-next/);
   assert.match(html, /onboarding-get-started/);
   assert.match(html, /email address.*Optional/i);
