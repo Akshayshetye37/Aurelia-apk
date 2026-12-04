@@ -42,16 +42,34 @@ test('native SQLCipher initialization failures are captured in secure diagnostic
   assert.match(source, /saveStorageDiagnostic\("native-sqlite-initialize",e\)/);
 });
 
-test('all manual APK and staging-release workflows fail closed until both qualification flags are enabled', async () => {
+test('legacy APK and staging gates retain both qualification flags; qualification APK uses verified signing and explicit authorization', async () => {
   const read = path => readFile(new URL(path, import.meta.url), 'utf8');
-  const workflows = await Promise.all([
+  const [legacyApk, qualificationApk, staging] = await Promise.all([
     read('../.github/workflows/android-apk.yml'),
     read('../.github/workflows/build-apk.yml'),
     read('../.github/workflows/gate-3-real-sms-staging.yml')
   ]);
-  for (const workflow of workflows) {
+
+  for (const workflow of [legacyApk, staging]) {
     assert.match(workflow, /AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true'/);
     assert.match(workflow, /AURELIA_RELEASE_SIGNING_QUALIFIED == 'true'/);
     assert.match(workflow, /AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
   }
+
+  assert.match(qualificationApk, /workflow_dispatch/);
+  assert.match(qualificationApk, /if: vars\.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
+  assert.doesNotMatch(qualificationApk, /AURELIA_GOOGLE_SIGNIN_QUALIFIED|AURELIA_RELEASE_SIGNING_QUALIFIED/);
+  for (const secret of [
+    'AURELIA_RELEASE_KEYSTORE_BASE64',
+    'AURELIA_RELEASE_KEYSTORE_PASSWORD',
+    'AURELIA_RELEASE_KEY_ALIAS',
+    'AURELIA_RELEASE_KEY_PASSWORD'
+  ]) assert.ok(qualificationApk.includes(secret), `missing required signing secret reference: ${secret}`);
+
+  assert.match(qualificationApk, /AURELIA_RELEASE_SIGNING_REQUIRED: 'true'/);
+  assert.match(qualificationApk, /assembleRelease/);
+  assert.match(qualificationApk, /apksigner verify --verbose/);
+  assert.match(qualificationApk, /aurelia-pms-qualification-apk/);
+  assert.match(qualificationApk, /8e334d04fbd77f312b742f00231f66a82324922a/);
+  assert.match(qualificationApk, /562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
 });
