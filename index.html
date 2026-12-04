@@ -2742,7 +2742,7 @@ module.exports = QRCode;
         <div class="access-brand"><img src="./assets/aurelia-icon.svg" alt="Aurelia PMS"></div>
         <p class="eyebrow">AURELIA PMS</p>
         <h1>Welcome to Aurelia PMS</h1>
-        <p class="dim">Choose how to open this property workspace. Your existing PMS records are not changed by this choice.</p>
+        <p class="dim">Choose how to open this property workspace. Your existing PMS records are not changed by this choice. After Google sign-in, the Android folder picker opens automatically; cloud backup is optional and its archives are encrypted before being saved.</p>
         ${message ? `<div class="checkout-note access-gate-error" role="alert">${esc(message)}</div>` : ""}
         <button class="btn full" type="button" data-action="google-sign-in">Continue with Google</button>
         <button class="btn full ghost" type="button" data-action="choose-local-mode">Continue in Local Mode</button>
@@ -4712,11 +4712,11 @@ module.exports = QRCode;
 
             <div class="card">
               <h3 style="font-size:22px;margin-bottom:4px">Google Account</h3>
-              <div class="dim" style="margin-bottom:12px">Google-only account sign-in for Google Mode. Local Mode remains available offline without an account.</div>
+              <div class="dim" style="margin-bottom:12px">Google account sign-in is optional. Local Mode remains available offline without an account; cloud backup is a separate choice.</div>
               ${googleIdentityState.loading
                 ? '<div class="checkout-note">Checking Google account session…</div>'
                 : googleIdentityState.signedIn
-                  ? `<div class="list-item"><div class="item-main"><strong>${esc(googleIdentityState.displayName || "Google account connected")}</strong><small>${esc(googleIdentityState.email)}</small></div><span class="tag ready">Connected</span></div>${appAccessMode === "google" ? '<button class="btn sm ghost" style="margin-top:10px" type="button" data-action="backup-folder">Change Backup Folder</button>' : '<button class="btn sm full" style="margin-top:10px" type="button" data-action="connect-google-drive">Configure External Backup Folder</button>'}<button class="btn sm ghost" style="margin-top:10px" type="button" data-action="google-sign-out">Sign Out</button>`
+                  ? `<div class="list-item"><div class="item-main"><strong>${esc(googleIdentityState.displayName || "Google account connected")}</strong><small>${esc(googleIdentityState.email)}</small></div><span class="tag ready">Connected</span></div>${appAccessMode === "google" ? '<button class="btn sm ghost" style="margin-top:10px" type="button" data-action="backup-folder">Change Cloud Backup Folder</button>' : '<button class="btn sm full" style="margin-top:10px" type="button" data-action="connect-google-drive">Configure Cloud Backup</button>'}<button class="btn sm ghost" style="margin-top:10px" type="button" data-action="google-sign-out">Sign Out</button>`
                   : `<div class="checkout-note">${googleIdentityState.available ? "No Google account is connected." : "Google sign-in is available in the Android app. Browser preview remains local-only."}</div><button class="btn sm full" style="margin-top:10px" type="button" data-action="google-sign-in" ${googleIdentityState.available ? "" : "disabled"}>Sign in with Google</button>`}
               <div class="checkout-note" style="margin-top:10px">Authentication uses Google Credential Manager and Firebase Auth. Google ID tokens are exchanged natively and are not stored in browser state. No phone OTP, email OTP or Aurelia password is used.</div>
             </div>
@@ -4777,7 +4777,7 @@ module.exports = QRCode;
                 <span class="checkout-note">${appAccessMode === "google" ? "Encrypted backups are stored in your selected Google Drive or other Android storage-provider Backups folder. Guest photos are stored under Backups/GuestPhotos." : "Encrypted backups are stored automatically in Aurelia's app-specific Backups folder (Android/data/com.aurelia.pms/files/Backups by default, with a private internal-storage fallback if unavailable)."}</span>
                 <button class="btn sm ghost" type="button" data-action="backup-device">Create Encrypted Backup Now</button>
                 ${appAccessMode === "google"
-                  ? '<button class="btn sm ghost" type="button" data-action="backup-folder">Change Google Drive Folder</button>'
+                  ? '<button class="btn sm ghost" type="button" data-action="backup-folder">Change Cloud Backup Folder</button>'
                   : '<button class="btn sm ghost" type="button" data-action="google-sign-in">Connect Cloud Backup</button>'}
                 <button class="btn sm ghost" type="button" data-action="backup-recover">Restore Backup</button>
                 <button class="btn sm ghost" type="button" data-action="health-check">Health Check</button>
@@ -8395,7 +8395,7 @@ module.exports = QRCode;
     }
     if (nativeStorageActive || persistenceDb) await persistMutation();
     render();
-    toast(ok ? "Drive backup folder selected and validated." : String(label || "Folder selection cancelled. Existing local data was preserved."));
+    toast(ok ? "Cloud backup folder selected and validated." : String(label || "Cloud folder selection cancelled. Existing local data was preserved."));
   };
   window.aureliaNativeDeviceBackupStatusResult = async (id, selected, backupExists, driveFull) => {
     S.deviceBackup = { ...(S.deviceBackup || {}), folder: !!selected, backupExists: !!backupExists,
