@@ -461,11 +461,34 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     return "PMS_WORKSPACE_WRITE_FAILED";
   }
 
+  private static Long readSafeWorkspaceVersion(PluginCall call) {
+    Object raw = call.getData() == null ? null : call.getData().opt("expectedVersion");
+    if (!(raw instanceof Number)) return null;
+    Number number = (Number) raw;
+    double asDouble = number.doubleValue();
+    if (!Double.isFinite(asDouble) || asDouble < 1d ||
+        asDouble >= 9007199254740991d || asDouble != Math.rint(asDouble)) return null;
+    long value = number.longValue();
+    return (double) value == asDouble ? Long.valueOf(value) : null;
+  }
+
+  private static String workspaceWritePacketSummary(PluginCall call, Long expectedVersion) {
+    JSONObject packet = call.getData();
+    Object rawSnapshot = packet == null ? null : packet.opt("raw");
+    Object rawVersion = packet == null ? null : packet.opt("expectedVersion");
+    return "snapshotPresent=" + (rawSnapshot instanceof String && !((String) rawSnapshot).isEmpty()) +
+        ";snapshotType=" + (rawSnapshot == null ? "missing" : rawSnapshot.getClass().getSimpleName()) +
+        ";expectedVersionPresent=" + (expectedVersion != null) +
+        ";expectedVersionType=" + (rawVersion == null ? "missing" : rawVersion.getClass().getSimpleName()) +
+        ";expectedVersionValid=" + (expectedVersion != null && expectedVersion >= 1L && expectedVersion < 9007199254740991L);
+  }
+
   @PluginMethod public void saveWorkspace(PluginCall call) {
     String raw = call.getString("raw");
-    Long expected = call.getLong("expectedVersion");
-    if (raw == null || raw.isEmpty() || expected == null || expected < 1L) {
-      call.reject("A workspace snapshot and expected version are required.", "PMS_WORKSPACE_WRITE_INVALID"); return;
+    Long expected = readSafeWorkspaceVersion(call);
+    if (raw == null || raw.isEmpty() || expected == null) {
+      saveStorageDiagnostic("workspace-write-validation", workspaceWritePacketSummary(call, expected));
+      call.reject("A workspace snapshot and a valid positive expected version are required.", "PMS_WORKSPACE_WRITE_INVALID"); return;
     }
     io.execute(() -> {
       try {
