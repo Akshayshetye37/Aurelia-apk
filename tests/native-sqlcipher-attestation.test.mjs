@@ -113,3 +113,20 @@ test("native startup and migration paths are wired to the attestation helpers", 
   assert.match(html, /verifyNativeWorkspaceMigration\(\{ workspace, result, raw, sourceRaw \}\)/);
   assert.match(html, /verifyNativeWorkspaceDigest\(serialized, result && result\.sha256\)/);
 });
+
+test("workspace save is accepted only after independent committed SQLCipher read-back matches bytes, digest and version", async () => {
+  const { verifyNativeWorkspaceCommit } = await import("../src/storage/native-workspace-attestation.mjs");
+  const raw = JSON.stringify(workspaceState());
+  const digest = await sha256Hex(raw);
+  const workspace = { raw, sha256: digest, version: 2 };
+  const result = { version: 2, sha256: digest };
+  assert.deepEqual(await verifyNativeWorkspaceCommit({ raw, result, workspace, expectedVersion: 1 }), workspaceState());
+  await assert.rejects(
+    verifyNativeWorkspaceCommit({ raw, result, workspace: { ...workspace, raw: raw + " " }, expectedVersion: 1 }),
+    error => error.code === "PMS_SQLCIPHER_COMMIT_READBACK_MISMATCH"
+  );
+  await assert.rejects(
+    verifyNativeWorkspaceCommit({ raw, result: { ...result, version: 3 }, workspace, expectedVersion: 1 }),
+    error => error.code === "PMS_SQLCIPHER_COMMIT_VERSION_MISMATCH"
+  );
+});
