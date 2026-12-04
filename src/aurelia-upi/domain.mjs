@@ -340,14 +340,14 @@ export function completeRefundRecord(refund, {
   if (manualVerified !== true) {
     throw new TypeError("Refund completion requires explicit operator verification.");
   }
-  const reference = safeText(transferReference, 30, "Refund transfer reference").toUpperCase();
-  if (!/^[A-Z0-9]{8,30}$/.test(reference)) {
-    throw new TypeError("Enter a valid bank transfer UTR or reference.");
+  const reference = String(transferReference || "").trim().toUpperCase();
+  if (reference && (!/^[A-Z0-9]{8,30}$/.test(reference) || reference.length > 30)) {
+    throw new TypeError("Enter a valid UTR / RRN (8–30 letters or digits), or leave it blank.");
   }
   return {
     ...refund,
     status: "REFUND_RECORDED",
-    transferReference: reference,
+    transferReference: reference || null,
     confirmedBy: "LOCAL_OPERATOR",
     manualVerified: true,
     completedAt: new Date(nowMs).toISOString()
