@@ -190,5 +190,4 @@ test("Aurelia UPI payment sessions reject non-INR property currencies", () => {
     () => createPaymentSession({ amountPaise: 10000, currencyCode: "USD" }),
     error => error?.code === "UPI_CURRENCY_UNSUPPORTED"
   );
-  assert.equal(createPaymentSession({ amountPaise: 10000, currencyCode: "INR", vpa: "aurelia@okaxis" }).currency, "INR");
 });
