@@ -78,6 +78,28 @@ export async function verifyNativeWorkspaceSnapshot(workspace) {
   return state;
 }
 
+export async function verifyNativeWorkspaceCommit({ raw, result, workspace, expectedVersion } = {}) {
+  if (typeof raw !== "string" || !raw ||
+      !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
+      !result || !Number.isSafeInteger(result.version) ||
+      result.version !== expectedVersion + 1 ||
+      !workspace || workspace.version !== result.version) {
+    fail("PMS_SQLCIPHER_COMMIT_VERSION_MISMATCH",
+      "Committed SQLCipher workspace version did not advance exactly once from the expected version.");
+  }
+  if (workspace.raw !== raw) {
+    fail("PMS_SQLCIPHER_COMMIT_READBACK_MISMATCH",
+      "Committed SQLCipher workspace bytes do not match the submitted snapshot.");
+  }
+  const state = await verifyNativeWorkspaceSnapshot(workspace);
+  if (typeof result.sha256 !== "string" || result.sha256 !== workspace.sha256) {
+    fail("PMS_SQLCIPHER_COMMIT_DIGEST_MISMATCH",
+      "Native SQLCipher commit digest does not match the independently read-back workspace digest.");
+  }
+  await verifyNativeWorkspaceDigest(raw, result.sha256);
+  return state;
+}
+
 export async function verifyNativeWorkspaceMigration({ workspace, result, raw, sourceRaw } = {}) {
   if (typeof raw !== "string" || typeof sourceRaw !== "string" ||
       !workspace || workspace.raw !== raw ||
