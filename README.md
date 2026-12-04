@@ -430,8 +430,10 @@ Firestore and remains available offline.
 Before enabling Google Mode in a Firebase project, enable Cloud Firestore and
 deploy the checked-in rules:
 
+Before deployment, enable the default Cloud Firestore database in the Firebase project and add a GitHub Actions repository secret named `FIREBASE_SERVICE_ACCOUNT_AURELIA_PRODUCTION_763B7` containing a service-account JSON authorized to deploy Firestore rules. Then run **Actions → Deploy Firestore owner registry rules**, entering the exact confirmation value requested by the workflow. The workflow is manual-only and deploys rules, never an APK. Alternatively, an authorized local Firebase CLI session can run:
+
 ```sh
-npx firebase-tools deploy --only firestore:rules --project aurelia-production-763b7
+npx --yes firebase-tools@15.38.1 deploy --only firestore:rules --project aurelia-production-763b7 --non-interactive
 ```
 
 The native app fails closed into Local Mode if the registry cannot be verified.
