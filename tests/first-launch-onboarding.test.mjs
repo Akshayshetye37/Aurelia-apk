@@ -202,3 +202,13 @@ test('browser persistence warning reflects local-first backup policy without req
   assert.match(html, /Browser storage may be cleared by the browser or operating system/);
   assert.doesNotMatch(html, /authenticated Google owner session|server-managed key recovery service/);
 });
+
+
+test("guided tour targets the visible mobile navigation control for each step", () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const tab of ['home', 'rooms', 'stays', 'upi', 'dining', 'set']) {
+    assert.ok(html.includes("target: '#mobile-dock [data-nav=\"" + tab + "\"]'"), 'tour target ' + tab);
+  }
+  assert.match(html, /Array\\.from\\(document\\.querySelectorAll\\(item\\.target\\)\\)/);
+  assert.match(html, /bounds\\.width > 0 && bounds\\.height > 0/);
+});
