@@ -3012,7 +3012,7 @@ module.exports = QRCode;
     }
     if (persistentStorageGranted !== true) {
       setPersistenceState("warning",
-        "PMS records are saved in this browser's IndexedDB. Portable encrypted backups require an authenticated Google owner session and the server-managed key recovery service.");
+        "PMS records are saved in this browser's IndexedDB, but persistent-storage protection was not granted. Browser storage may be cleared by the browser or operating system; keep a separate verified backup before relying on this device.");
     } else {
       setPersistenceState("verified", "PMS records are saved in IndexedDB and browser storage-persistence protection was granted.");
     }
