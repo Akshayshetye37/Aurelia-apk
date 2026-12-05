@@ -7491,8 +7491,8 @@ module.exports = QRCode;
           <label class="fld"><span>ID Number</span><input id="gp-idn" value="${esc(g.idn)}"></label>
         </div>
         ${idx >= 0 ? `<section class="nb-repeat-section">
-          <div class="nb-repeat-section-head"><div><strong>Guest ID Photo</strong><div class="dim">${g.imgKey ? "Encrypted photo uploaded to your Drive and cached on this device. It is not yet portable to another device or reinstall." : "Optional · encrypted on this device and uploaded to your Drive folder. Recovery remains device-bound."}</div></div></div>
-          <button class="btn full ghost" type="button" data-action="guest-photo" data-idx="${idx}">Capture / Upload Photo</button>
+          <div class="nb-repeat-section-head"><div><strong>Guest ID Photo</strong><div class="dim">${g.imgKey ? "Encrypted on this device. An optional copy is synchronized to your selected cloud folder when available." : "Optional · encrypted and stored on this device. Cloud synchronization can be configured separately."}</div></div></div>
+          <button class="btn full ghost" type="button" data-action="guest-photo" data-idx="${idx}">Capture / Save Photo</button>
           <input id="gp-photo-input" data-idx="${idx}" type="file" accept="image/*" capture="environment" hidden>
         </section>` : ""}
         <button class="btn full" type="button" data-action="guest-save" data-idx="${idx}">Save Guest</button>
@@ -7502,12 +7502,9 @@ module.exports = QRCode;
 
     if (act === "guest-photo") {
       if (S.deviceBackup?.driveFull) {
-        openModal("Google Drive is Full", "Aurelia is saving PMS text records in encrypted device storage. Guest photo capture and upload are paused until Drive has free space.", '<button class="btn full" type="button" data-action="backup-retry">Retry Drive backup</button>');
-        return;
-      }
-      if (!S.deviceBackup?.folder) {
-        openModal("Connect Your Drive Folder", "Select your own Google Drive folder before capturing and uploading guest ID photos.", '<button class="btn full" type="button" data-action="choose-native-backup-folder">Select Backup Folder</button>');
-        return;
+        toast("Cloud storage is full. The photo will still be encrypted and saved on this device; cloud sync can be retried later.");
+      } else if (!S.deviceBackup?.folder) {
+        toast("No cloud folder selected. The photo will be encrypted and saved on this device.");
       }
       document.getElementById("gp-photo-input")?.click();
       return;
@@ -7964,10 +7961,7 @@ module.exports = QRCode;
       const guestIndex = Number(input.dataset.idx);
       input.value = "";
       if (!file) return;
-      if (appAccessMode === "google" && !S.deviceBackup?.folder) {
-        openModal("Connect Your Drive Folder", "Google Mode requires a selected backup folder. Select a Drive or other provider folder before uploading guest photos.", '<button class="btn full" type="button" data-action="choose-native-backup-folder">Select Drive Folder</button>');
-        return;
-      }
+      const cloudFolderSelected = appAccessMode === "google" && !!S.deviceBackup?.folder && !S.deviceBackup?.driveFull;
       void (async () => {
         let key = "";
         try {
@@ -7975,12 +7969,11 @@ module.exports = QRCode;
           if (!guest) throw new Error("Guest profile is no longer available. Reopen the guest record and try again.");
           const data = await compressGuestPhoto(file);
           key = "guest-" + (window.crypto?.randomUUID ? window.crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2));
-          await nativePhotoAction("photoStore", { key, data, backupDestination: appAccessMode === "google" ? "google" : "local" });
-          let photoBackupVerified = appAccessMode !== "google";
-          if (appAccessMode === "google") {
-            try { await nativePhotoAction("photoUploadToDrive", { key }); photoBackupVerified = true; }
+          await nativePhotoAction("photoStore", { key, data, backupDestination: cloudFolderSelected ? "google" : "local" });
+          let cloudPhotoBackupVerified = false;
+          if (cloudFolderSelected) {
+            try { await nativePhotoAction("photoUploadToDrive", { key }); cloudPhotoBackupVerified = true; }
             catch (uploadError) {
-              photoBackupVerified = false;
               S.deviceBackup = { ...(S.deviceBackup || {}), photoSyncPending: true, photoSyncError: String(uploadError?.message || "Drive photo upload failed.").slice(0, 160) };
             }
           }
@@ -7988,7 +7981,7 @@ module.exports = QRCode;
           addAudit("Guest ID photo saved", guest.n);
           await persistMutation();
           closeModal(); render();
-          toast(photoBackupVerified ? "Guest photo encrypted and saved in the selected backup destination." : "Guest photo saved securely on this device. Drive upload is pending; PMS operation continues.");
+          toast(cloudPhotoBackupVerified ? "Guest photo encrypted and synced to your selected cloud folder." : "Guest photo encrypted and saved on this device. Cloud backup is optional; sync can be configured or retried later.");
         } catch (error) {
           const message = String(error?.message || error || "Guest photo could not be saved.");
           if (message.startsWith("DRIVE_STORAGE_FULL:")) await markDriveStorageFull(message);
