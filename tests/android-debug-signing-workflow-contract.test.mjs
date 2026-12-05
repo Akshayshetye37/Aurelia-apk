@@ -57,6 +57,7 @@ test('legacy APK and staging gates retain both qualification flags; qualificatio
   }
 
   assert.match(qualificationApk, /workflow_dispatch/);
+  assert.doesNotMatch(qualificationApk, /\n  push:/);
   assert.match(qualificationApk, /if: vars\.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
   assert.doesNotMatch(qualificationApk, /AURELIA_GOOGLE_SIGNIN_QUALIFIED|AURELIA_RELEASE_SIGNING_QUALIFIED/);
   for (const secret of [
