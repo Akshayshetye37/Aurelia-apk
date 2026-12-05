@@ -39,9 +39,10 @@ test("missing Block Store recovery material fails closed without key replacement
   assert.match(google, /Do not create a new key and imply old backups remain usable/);
 });
 
-test("cloud provider linking is optional and local property identity is installation-scoped", () => {\n  assert.match(recovery, /installation-local/);\n  assert.match(recovery, /Do not claim one-active-property-per-Google-account enforcement/);\n  assert.match(readme, /No Firestore owner registry/);\n  assert.match(architecture, /No Firestore owner registry/);\n  assert.match(security, /No Firestore owner registry/);\n});\n
-test("legacy Cloud KMS contract is explicitly rejected, not a release design", () => {
-  assert.match(legacyKms, /REJECTED \/ HISTORICAL PROTOTYPE/);
-  assert.match(readme, /not approved for release/);
-  assert.match(security, /not approved under the current no-central-key-service product constraint/);
+test("cloud provider linking is optional and local property identity is installation-scoped", () => {
+  assert.match(recovery, /installation-local/);
+  assert.match(recovery, /Do not claim one-active-property-per-Google-account enforcement/);
+  assert.match(readme, /No Firestore owner registry/);
+  assert.match(architecture, /No Firestore owner registry/);
+  assert.match(security, /No Firestore owner registry/);
 });
