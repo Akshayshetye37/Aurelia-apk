@@ -171,3 +171,19 @@ test('Dining renders a first-table empty state instead of retaining the previous
   assert.match(dining, /Add first dining table/);
   assert.match(dining, /data-action="dining-add-table"/);
 });
+
+test('tour completion avoids a first-launch backup stall and returns the dashboard to the top', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /persistMutation\(undefined, \{ skipAutomaticBackup: true \}\)/);
+  assert.match(html, /skipAutomaticBackup/);
+  const completion = html.slice(html.indexOf('if (act === "onboarding-get-started")'), html.indexOf('if (act === "backup-consent-allow"'));
+  assert.match(completion, /window\.scrollTo\(\{ top: 0, behavior: "auto" \}\)/);
+});
+
+test('property logo is used in onboarding branding and live Settings header preview', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /propertyLogoMarkup\("", draft\.logoDataUrl \|\| S\.settings\?\.logoDataUrl \|\| ""\)/);
+  assert.match(html, /pendingPropertyLogoPreview/);
+  assert.match(html, /mark\.classList\.add\("has-property-logo"\)/);
+  assert.match(html, /pendingPropertyLogoPreview = ""/);
+});
