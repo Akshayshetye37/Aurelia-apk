@@ -3528,6 +3528,15 @@ module.exports = QRCode;
     return { stockDelta: tracked > 0 ? 1 : 0, nextTrackedQty: Math.max(0, tracked - 1) };
   }
 
+  function diningBillTotals(table) {
+    if (!diningCalculator?.calculateDiningBill) throw new Error("Dining calculation engine is not ready.");
+    return diningCalculator.calculateDiningBill({
+      lines: Array.isArray(table?.o) ? table.o : [],
+      discountPercent: Number(table?.discountPercent) || 0,
+      config: S.restaurant || {}
+    });
+  }
+
   function paymentReferenceExists(reference) {
     const key = String(reference || "").trim().toUpperCase();
     if (!key) return false;
@@ -4269,7 +4278,8 @@ module.exports = QRCode;
       const cats = Object.keys(S.menu);
       if (!cats.includes(S.activeCat)) S.activeCat = cats[0] || "Mains";
       const table = S.tables.find(t => Number(t.n) === Number(S.activeTable)) || S.tables[0] || null;
-      const ticketTotal = (table?.o || []).reduce((s, x) => s + x.unit * x.qty, 0);
+      const ticketTotals = diningBillTotals(table);
+      const ticketTotal = ticketTotals.total;
       const inHouse = S.bookings.filter(b => b.st === "in");
       const sellable = S.inventory.filter(x => x.sellable && Number(x.price) > 0 && Number(x.q) > 0);
 
@@ -4312,7 +4322,7 @@ module.exports = QRCode;
         <div class="card" style="margin-bottom:16px">
           <div class="table-grid">
             ${S.tables.map(t => {
-              const sum = (t.o || []).reduce((a, x) => a + x.unit * x.qty, 0);
+              const sum = diningBillTotals(t).total;
               return `
                 <button class="table-tile ${t.n === table.n ? "selected" : ""} ${sum > 0 ? "has-order" : ""}" type="button" data-action="dining-select-table" data-table="${t.n}">
                   <strong>T${t.n}</strong>
