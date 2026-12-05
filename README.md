@@ -350,109 +350,22 @@ The Drive-full warning remains until a subsequent verified backup or photo uploa
 
 The local fallback is the existing encrypted SQLCipher PMS database on the same device, not a second portable cloud backup. Android Keystore-protected database/photo keys remain device-bound. This behavior does not claim cross-device or post-uninstall recovery; that remains gated on a standards-based recovery mechanism that does not export or co-store a plaintext key.
 
-## Google passwordless sign-in and single-property lifecycle — 30 November 2026
+## Google sign-in and local property lifecycle — current product decision
 
-This section records the current product decision for Google Mode. It supersedes any earlier README wording that implies that one Google account can manage multiple active properties or that creating a new property permanently deletes the previous property's identity or backups.
+- Google Sign-In is optional. It authenticates the selected Google account for provider linking; it does not determine whether the PMS can open.
+- Firebase Authentication validates the Google ID token. Firestore, a Firebase owner registry, a service-account deployment secret or any other mandatory cloud control plane is not required for ordinary PMS use.
+- Each installation maintains its own immutable Property ID and encrypted SQLCipher workspace. A Google account does not automatically merge, overwrite or unlock another device's local property.
+- Local Mode remains fully operational without Google, internet access or a cloud provider.
+- After successful Google Sign-In, Aurelia explains that encrypted backups can be saved safely in Google Drive and immediately opens Android's SAF folder picker. Selecting and validating a writable folder enables optional backup. Cancelling leaves Local Mode and local encrypted backups available.
+- The Android SAF picker may expose Google Drive or another installed document provider. Aurelia may access only the folder explicitly selected by the user and must not enumerate other accounts or folders.
+- Property replacement, cross-device key recovery and cross-device restore remain unavailable until their separate secure workflows are implemented and physically qualified. Do not infer ownership of another installation from a Google email address or copy device-bound keys.
+- Existing local property identity, database, bookings, folios, payment records and backups must remain unchanged when Google is linked, disconnected or a folder selection is cancelled.
 
-### Account and property identity
+## Optional cloud and provider boundary
 
-- In Google Mode, the owner must complete Google Sign-In through the approved passwordless account-login flow before creating a new Google-owned property. Aurelia does not collect or create an Aurelia password.
-- The authenticated Google account is the owner's account identity for the property. Bind the property to the verified Google identity (the stable Google account subject); show the associated Gmail address to the owner. Do not trust a manually typed email address as proof of identity.
-- Aurelia's product target is one active property per Google account. The native Firestore owner registry uses an atomic transaction to create or resolve the active Property ID. This initial registry implementation does not yet implement property replacement; that remains blocked until the native per-property archive/swap workflow is complete.
-- Each property has its own permanent, unique Property ID. Replacing the active property creates a new Property ID; it never reuses or mutates the previous Property ID.
-- The previous property is archived and remains independently recoverable. "Delete old property" in the replacement confirmation means remove it from the active device workspace, not erase its property identity, cloud backup folder, backup generations or recovery metadata.
-- Local Mode remains a separate offline mode and does not claim or create a Google-account-owned property.
+Aurelia's cloud backup is an opt-in destination, not an operating dependency. Android SAF is the provider interface: the user may select Google Drive or another installed document provider that supports the required persistent folder operations. Aurelia must not enumerate accounts or access folders outside the exact URI grant chosen by the user. Backup archives are encrypted before they leave the device. Local encrypted backups remain available when the user does not connect a provider or when a provider becomes unavailable.
 
-### Sign-in and existing-property flow
-
-1. The owner completes Google Sign-In.
-2. Aurelia resolves the property already associated with that verified Google account.
-3. If the existing property's local workspace is present and valid, open it after the required Android native device-credential authorization. Do not ask the owner to restore a backup when valid local property data is already available.
-4. If local property data is missing on a replacement phone, do not promise restore merely because the SAF folder is available. The current backup key is device-bound; cross-device restore remains unavailable until the selected Block Store recovery design is implemented and physically qualified.
-5. Do not show a generic restore prompt before Aurelia has identified the signed-in account and its associated property.
-
-### Create New Property / replace active property
-
-- Show **Create New Property** only after successful Google passwordless sign-in in Google Mode.
-- The Firestore owner registry identifies the account's active Property ID. The current application does not expose property replacement; do not create or replace a Google-owned property until the native per-property archive/swap workflow is implemented.
-- The confirmation action should clearly say that the old property will be removed from the active device workspace. Do not claim that its cloud identity or backups will be deleted.
-- Require Android's native device-credential authentication (device PIN, pattern or password, with supported biometric authentication) before authorizing the replacement. This is the Android system credential prompt, not an Aurelia-created PIN or password.
-- If authentication is cancelled or fails, cancel the replacement and leave the existing property active and unchanged.
-- Preserve the old Property ID, authenticated property metadata, recovery metadata and all existing backup generations in the owner's previously selected storage location. Never delete the old Drive/SAF folder as part of property replacement.
-- Archive the old local workspace safely. Do not destroy or overwrite it until the new workspace has been initialized and validated. If new-property initialization fails, the previous property must remain recoverable.
-- Generate a new Property ID and initialize an independent SQLCipher workspace for the new property. Do not copy old bookings, guests, folios, payment history, settings or other business records into the new property.
-- After the new property is initialized, ask the owner to select a **new SAF backup destination** for it. Explain: "Do not select the previous property's Aurelia backup folder."
-- Create a new property-specific Aurelia folder beneath the selected parent folder where supported. Authenticate and inspect its manifest before accepting it. If the selected folder or its manifest belongs to the previous Property ID, reject it and ask the owner to select a different destination. A warning alone is not sufficient.
-- Keep the old property and new property backup namespaces isolated. A restore must match the authenticated owner and the exact Property ID selected for recovery; it must never overwrite another property's workspace.
-
-### Required user-facing warning
-
-When an owner with an existing property chooses **Create New Property**, show a destructive-action confirmation similar to:
-
-> **Replace the active property on this device?**
->
-> The approved owner registry has identified your current active property. It will be archived on this device and a new, separate property will be created only after the replacement operation is authorized. Your old property's identity and existing backups in its selected storage folder will remain intact and recoverable.
->
-> You will need to authenticate with your Android device lock before continuing. You must choose a different backup folder for the new property.
-
-The final action should be explicit (for example, **Archive Old Property & Create New**). A cancel action must leave the current property untouched.
-
-### Qualification requirements
-
-Before this lifecycle is considered implemented or release-qualified, verify:
-
-- Google Sign-In is required before Google Mode property creation; no Aurelia password is introduced.
-- The metadata-only Firestore owner registry resolves one active Property ID per Google account. Archived-property replacement and recovery remain separate, unimplemented lifecycle work.
-- Native device authentication is required for replacing an existing active property.
-- Authentication cancellation, process death and initialization failure preserve the previous property.
-- The new property receives a fresh Property ID and isolated SQLCipher workspace.
-- The previous property's SAF backup folder and generations remain unchanged.
-- Selecting the previous property's backup folder for the new property is detected and rejected by authenticated Property ID, not just by folder name.
-- Restore discovers only backups matching the authenticated owner and explicitly selected Property ID.
-- Cross-device restoration is not claimed until the approved PRK recovery mechanism is verified on a replacement device.
-
-These are product and security requirements, not evidence that the complete lifecycle is already implemented or physically tested.
-
-
-## Account-wide property uniqueness and cross-device recovery — engineering resolution
-
-### Google owner/property registry
-
-Google Mode uses a metadata-only Cloud Firestore document at
-`aurelia_owner_registry/{Firebase UID}`. It binds the authenticated Firebase
-account and verified Google provider subject to one active Property ID. The
-registry stores no guest, booking, folio, payment, database-key or backup data.
-Firestore rules permit an owner to read only their own document, deny collection
-enumeration, and deny client-side update/deletion. Local Mode does not depend on
-Firestore and remains available offline.
-
-Before enabling Google Mode in a Firebase project, enable Cloud Firestore and
-deploy the checked-in rules:
-
-Before deployment, enable the default Cloud Firestore database in the Firebase project and add a GitHub Actions repository secret named `FIREBASE_SERVICE_ACCOUNT_AURELIA_PRODUCTION_763B7` containing a service-account JSON authorized to deploy Firestore rules. Then run **Actions → Deploy Firestore owner registry rules**, entering the exact confirmation value requested by the workflow. The workflow is manual-only and deploys rules, never an APK. Alternatively, an authorized local Firebase CLI session can run:
-
-```sh
-npx --yes firebase-tools@15.38.1 deploy --only firestore:rules --project aurelia-production-763b7 --non-interactive
-```
-
-The native app fails closed into Local Mode if the registry cannot be verified.
-A cached matching registry record may be used offline after the account has
-already been registered. A different Property ID on a replacement installation
-is not silently adopted; cross-device database recovery remains a separate gate.
-Property replacement is intentionally unavailable until the native per-property
-archive/swap workflow can preserve the existing SQLCipher database.
-
-
-The single-property lifecycle is a product requirement, but two platform constraints must be respected:
-
-- **Account-wide uniqueness needs an authority.** Offline clients and SAF folders cannot coordinate a globally unique active-property pointer across concurrent devices. This branch implements a metadata-only Cloud Firestore owner registry for Google Mode. It stores only the verified Firebase UID, Google provider subject and active Property ID; it must not store PMS records, backup bytes, database keys or backup DEKs. The checked-in Firestore rules must be deployed before Google Mode can be used. Property replacement remains blocked until the native archive/swap operation is implemented.
-- **Google Restore Credentials is not backup-key recovery.** It restores WebAuthn sign-in credentials and requires a relying-party server; it does not expose a private key for arbitrary backup ciphertext.
-
-- **Google Block Store is a distinct candidate carrier for app-generated key material.** It can store a small byte array (key plus payload up to 1,024 bytes) and transfer it during supported Google cloud/device restore flows. The app must check `isEndToEndEncryptionAvailable()` and require `true` before relying on cloud recovery, store with cloud backup enabled, and verify retrieval. The API does not promise availability forever and data can be cleared. It is not a live registry and cannot serialize concurrent property creation across devices.
-
-The selected recovery design uses a random 256-bit PRK in Block Store, never derived from Google identity. Per-backup SQLCipher DEKs and Tink Streaming AEAD keysets are wrapped by this PRK with AAD binding owner subject, Property ID, backup ID, format and algorithm. On a replacement phone, the app must verify the Google owner identity, recover the PRK, unwrap the archive keys, require native device-lock authentication to protect the restored DEK under the new phone's Keystore, and validate the staged SQLCipher database before promotion. If Block Store E2EE is unavailable or the secret is absent, fail closed; do not silently generate a new PRK or claim recovery. No Aurelia server, Cloud KMS, user-held recovery code or plaintext fallback is introduced.
-
-See [the property lifecycle and recovery decision record](docs/PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md) for the exact boundaries and release gates.
+Google Block Store recovery remains a separate, unimplemented candidate for cross-device key recovery. It must not be treated as a live owner registry or a prerequisite for ordinary PMS operation. The current native backup key material is device-bound, so do not claim that Drive folder selection alone makes backups restorable on a replacement device.
 
 
 ## Direct Bluetooth thermal receipts
