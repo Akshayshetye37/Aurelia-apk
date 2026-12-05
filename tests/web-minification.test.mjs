@@ -15,16 +15,19 @@ test("production WebView minification transforms inline scripts and shipped modu
     fs.mkdirSync(path.join(outputDir, "src"), { recursive: true });
     fs.mkdirSync(path.join(outputDir, "scripts"), { recursive: true });
     fs.writeFileSync(path.join(outputDir, "index.html"),
-      '<!doctype html><script>(()=>{const longVariableName=1+2;window.__minifyCheck=longVariableName})()</script>' +
+      '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'unsafe-inline\'; style-src \'self\' \'unsafe-inline\'">' +
+      '<script>(()=>{const longVariableName=1+2;window.__minifyCheck=longVariableName})()</script>' +
       '<script src="./assets/qrcode.min.js"></script>' +
       '<script type="application/json" id="manifest">{"keep":"as-json"}</script>');
     fs.writeFileSync(path.join(outputDir, "src", "calculation.mjs"),
       'export function calculateLongName(longArgument){const internalLongName=longArgument+1;return internalLongName}');
     fs.writeFileSync(path.join(outputDir, "scripts", "stay-extension.js"),
       '(()=>{const stayExtensionLongName=()=>{window.__stayExtensionCheck=true};stayExtensionLongName()})()');
-    const stats = await minifyWebAssets({ outputDir, esbuild });
+    const scriptNonce = 'A'.repeat(24);
+    const stats = await minifyWebAssets({ outputDir, esbuild, scriptNonce });
     assert.equal(stats.inlineScriptsMinified, 1);
     assert.equal(stats.modulesMinified, 2);
+    assert.equal(stats.scriptNonceApplied, true);
     const html = fs.readFileSync(path.join(outputDir, "index.html"), "utf8");
     assert.match(html, /src="\.\/assets\/qrcode\.min\.js"/);
     assert.match(html, /type="application\/json" id="manifest">\{"keep":"as-json"\}/);
