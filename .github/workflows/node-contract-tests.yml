@@ -43,6 +43,5 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run repository contract tests
         run: npm test
-      - name: Verify web bundle preparation
-        if: github.ref != 'refs/heads/feat/first-launch-property-onboarding-20261203' && github.head_ref != 'feat/first-launch-property-onboarding-20261203'
+      - name: Verify production web bundle preparation
         run: npm run build
