@@ -51,3 +51,9 @@ test('mobile toast positioning cannot stretch between top and bottom viewport ed
   assert.ok(html.includes('#toast{left:50%;top:auto;bottom:calc(148px'));
   assert.ok(html.includes('max-height:30vh;width:fit-content'));
 });
+
+test('HTML output avoids inline event-handler attributes and javascript URLs', () => {
+  const markup = html.replace(/<script\\b[\\s\\S]*?<\\/script>/gi, '');
+  assert.doesNotMatch(markup, /\\son[a-z]+\\s*=/i);
+  assert.doesNotMatch(markup, /(?:href|src)\\s*=\\s*["']\\s*javascript:/i);
+});
