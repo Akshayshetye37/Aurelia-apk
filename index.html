@@ -7333,7 +7333,7 @@ module.exports = QRCode;
       const step = Number(dish.qtyStep) || 1;
       const existing = table.o.find(item => item.name === dish.name && (item.uom || "portion") === uom && !item.stockItem);
       if (existing) existing.qty = Number((Number(existing.qty) + step).toFixed(3));
-      else table.o.push({ name: dish.name, unit: dish.price, qty: 1, uom, qtyStep: step });
+      else table.o.push({ name: dish.name, unit: dish.price, qty: step, uom, qtyStep: step });
       if (!(await persistOrRollback(previousState, "Dining item was not saved. The open ticket was restored."))) { render(); return; }
       render(); toast(`${dish.name} added to Table ${table.n}`);
       return;
@@ -7589,7 +7589,7 @@ module.exports = QRCode;
         <label class="fld"><span>Description</span><input id="dd-desc" placeholder="Short description"></label>
         <label class="fld"><span>Price per unit (${esc(cur())})</span><input id="dd-price" type="number" min="0" step="0.01" value="350"></label>
         <div class="grid g2">
-          <label class="fld"><span>Unit</span><select id="dd-uom"><option value="portion">Portion</option><option value="plate">Plate</option><option value="piece">Piece</option><option value="glass">Glass</option><option value="bottle">Bottle</option><option value="kg">Kilogram</option><option value="g">Gram</option><option value="litre">Litre</option><option value="ml">Millilitre</option><option value="pack">Pack</option></select></label>
+          <label class="fld"><span>Unit</span><select id="dd-uom"><option value="portion">Portion</option><option value="plate">Plate</option><option value="piece">Piece</option><option value="glass">Glass</option><option value="bottle">Bottle</option><option value="cup">Cup</option><option value="bowl">Bowl</option><option value="serving">Serving</option><option value="scoop">Scoop</option><option value="dozen">Dozen</option><option value="set">Set</option><option value="box">Box</option><option value="packet">Packet</option><option value="sachet">Sachet</option><option value="can">Can</option><option value="jar">Jar</option><option value="tray">Tray</option><option value="kg">Kilogram</option><option value="g">Gram</option><option value="litre">Litre</option><option value="ml">Millilitre</option><option value="pack">Pack</option></select></label>
           <label class="fld"><span>Quantity step</span><input id="dd-step" type="number" min="0.001" max="100" step="0.001" value="1"></label>
         </div>
         <button class="btn full" type="button" data-action="dining-save-dish">Add to Menu</button>
