@@ -7911,6 +7911,16 @@ module.exports = QRCode;
     }
 
     /* Settings & Backup */
+    if (act === "clear-restaurant-logo") {
+      const previousState = JSON.stringify(S);
+      S.restaurant.logoDataUrl = "";
+      pendingRestaurantLogoPreview = "";
+      if (!(await persistOrRollback(previousState, "Restaurant logo was not removed. Previous identity was restored."))) { render(); return; }
+      render();
+      toast("Restaurant logo removed.");
+      return;
+    }
+
     if (act === "clear-property-logo") {
       const previousSettings = { ...S.settings };
       const previousAudit = S.audit.slice();
@@ -8152,28 +8162,32 @@ module.exports = QRCode;
 
   /* Change Handlers (Room Link, Guest Photo Capture and JSON Restore) */
   document.addEventListener("change", async e => {
-    if (e.target.id === "ob-logo" || e.target.id === "set-logo") {
+    if (e.target.id === "ob-logo" || e.target.id === "set-logo" || e.target.id === "rset-logo") {
       const file = e.target.files?.[0];
       if (!file) return;
       try {
         const previewData = await optimizePropertyLogo(file);
-        const preview = document.getElementById(e.target.id === "ob-logo" ? "ob-logo-preview" : "set-logo-preview");
-        if (preview) preview.innerHTML = '<img class="property-logo-preview-image" src="' + esc(previewData) + '" alt="Selected property logo preview">';
+        const previewId = e.target.id === "ob-logo" ? "ob-logo-preview" : e.target.id === "set-logo" ? "set-logo-preview" : "rset-logo-preview";
+        const preview = document.getElementById(previewId);
+        if (preview) preview.innerHTML = '<img class="property-logo-preview-image" src="' + esc(previewData) + '" alt="Selected logo preview">';
         if (e.target.id === "ob-logo") {
           S.onboarding.draft = { ...(S.onboarding.draft || {}), logoDataUrl: previewData };
           const brandLogo = document.querySelector(".onboarding-brand img");
           if (brandLogo) brandLogo.src = previewData;
-        } else {
+        } else if (e.target.id === "set-logo") {
           pendingPropertyLogoPreview = previewData;
           document.querySelectorAll(".brand-mark").forEach(mark => {
             mark.innerHTML = '<img class="brand-logo" src="' + esc(previewData) + '" alt="Property logo">';
             mark.classList.add("has-property-logo");
           });
+        } else {
+          pendingRestaurantLogoPreview = previewData;
         }
       } catch (error) {
         e.target.value = "";
         if (e.target.id === "set-logo") pendingPropertyLogoPreview = "";
-        toast(error?.message || "Property logo preview could not be generated.");
+        if (e.target.id === "rset-logo") pendingRestaurantLogoPreview = "";
+        toast(error?.message || "Logo preview could not be generated.");
       }
       return;
     }
