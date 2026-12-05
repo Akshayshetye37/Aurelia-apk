@@ -6,58 +6,35 @@ const read = path => fs.readFileSync(path, "utf8");
 const identity = read("android/templates/AureliaGoogleIdentityPlugin.java");
 const html = read("index.html");
 const patch = read("scripts/patch-android.js");
-const rules = read("firestore.rules");
-const firebase = JSON.parse(read("firebase.json"));
 
-test("Firebase sign-in exposes a verified Google provider subject without exposing tokens", () => {
-  assert.ok(identity.includes("getProviderData()"));
+test("Google authentication returns identity without requiring Firestore owner registry", () => {
   assert.ok(identity.includes('"google.com"'));
   assert.ok(identity.includes("googleSubject"));
   assert.ok(identity.includes("signInWithCredential"));
+  assert.equal(identity.includes("FirebaseFirestore"), false);
+  assert.equal(identity.includes("resolveOwnerProperty"), false);
   assert.equal(identity.includes('put("idToken"'), false);
   assert.equal(identity.includes('put("accessToken"'), false);
   assert.equal(identity.includes('put("refreshToken"'), false);
+  assert.equal(patch.includes("firebase-firestore"), false);
 });
 
-test("Google Mode resolves one owner-bound Property ID before backup folder selection", () => {
-  assert.ok(identity.includes('collection("aurelia_owner_registry")'));
-  assert.ok(identity.includes("runTransaction"));
-  assert.ok(identity.includes("activePropertyId"));
-  assert.ok(identity.includes("user.getUid()"));
-  assert.ok(html.includes("async function verifyGoogleOwnerProperty"));
-  assert.ok(html.includes("await verifyGoogleOwnerProperty()"));
+test("successful Google sign-in immediately offers optional encrypted Drive folder selection", () => {
+  assert.equal(html.includes("verifyGoogleOwnerProperty"), false);
   const signIn = html.slice(html.indexOf('if (act === "google-sign-in")'), html.indexOf('if (act === "connect-google-drive")'));
-  assert.ok(signIn.indexOf("verifyGoogleOwnerProperty()") < signIn.indexOf("chooseNativeBackupFolder()"));
-  const connect = html.slice(html.indexOf('if (act === "connect-google-drive")'), html.indexOf('if (act === "google-sign-out")'));
-  assert.ok(connect.indexOf("verifyGoogleOwnerProperty()") < connect.indexOf("chooseNativeBackupFolder()"));
-  assert.ok(html.includes("Google owner/property verification failed"));
+  assert.ok(signIn.indexOf("plugin.signIn()") < signIn.indexOf("chooseNativeBackupFolder()"));
+  assert.ok(signIn.includes("encrypted Aurelia PMS backups"));
+  assert.ok(signIn.includes("const selectedMode = useCloudBackup ? "google" : "local""));
+  assert.ok(signIn.includes("Cloud backup was skipped; Aurelia continues with encrypted local storage"));
+  assert.ok(html.includes("stored === "google" && googleIdentityState.signedIn"));
+  assert.ok(!html.includes("Google owner/property verification failed"));
 });
 
-test("Firestore owner registry stores metadata only and denies enumeration, mutation and deletion", () => {
-  assert.equal(firebase.firestore.rules, "firestore.rules");
-  assert.ok(rules.includes("match /aurelia_owner_registry/{uid}"));
-  assert.ok(rules.includes("request.auth.uid == uid"));
-  assert.ok(rules.includes("activePropertyId"));
-  assert.ok(rules.includes("googleSubject"));
-  assert.ok(rules.includes("allow get: if signedInOwner();"));
-  assert.ok(rules.includes("allow list: if false"));
-  assert.ok(rules.includes("allow update, delete: if false"));
-  assert.equal(rules.includes("allow get: if signedInOwner() && resource.data.uid == uid;"), false);
-  assert.doesNotMatch(rules, /guest|booking|folio|payment|databaseKey|backupBytes/i);
-});
-
-test("generated Android project installs Firebase Firestore through the Firebase BOM", () => {
-  assert.ok(patch.includes("com.google.firebase:firebase-firestore"));
-  assert.ok(patch.includes("com.google.firebase:firebase-bom"));
-});
-
-test("Google owner registry failures expose safe Firestore categories for actionable recovery", () => {
-  assert.ok(identity.includes("ownerRegistryFailureCode"));
-  assert.ok(identity.includes("PERMISSION_DENIED"));
-  assert.ok(identity.includes("UNAUTHENTICATED"));
-  assert.ok(identity.includes("OWNER_RECORD_INVALID"));
-  assert.ok(identity.includes('"AURELIA_OWNER_REGISTRY_" + failureCode'));
-  assert.ok(identity.includes("AURELIA_OWNER_REGISTRY_UNAVAILABLE"));
-  assert.ok(identity.includes("Firestore owner registry failed"));
-  assert.doesNotMatch(identity, /error\.getMessage\(\).*call\.reject/);
+test("Drive folder cancellation or absence never blocks local PMS access", () => {
+  assert.ok(html.includes("completeAccessGate(selectedMode)"));
+  assert.ok(html.includes("folderReady || existingCloudFolder"));
+  assert.ok(html.includes("Local Mode works offline without an account"));
+  assert.ok(patch.includes("Intent.ACTION_OPEN_DOCUMENT_TREE"));
+  assert.ok(patch.includes("PmsBackupService.validateBackupFolder"));
+  assert.ok(patch.includes("takePersistableUriPermission"));
 });
