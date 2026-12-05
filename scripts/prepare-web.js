@@ -1,4 +1,5 @@
 const fs = require('fs');
+const { randomBytes } = require('crypto');
 const path = require('path');
 const vm = require('vm');
 const esbuild = require('esbuild');
@@ -114,9 +115,10 @@ async function main() {
   fs.mkdirSync(scriptsOutput, { recursive: true });
   fs.copyFileSync(stayExtensionSource, path.join(scriptsOutput, 'stay-extension.js'));
 
-  const minifyStats = await minifyWebAssets({ outputDir, esbuild });
+  const scriptNonce = randomBytes(18).toString('base64');
+  const minifyStats = await minifyWebAssets({ outputDir, esbuild, scriptNonce });
   console.log('Minified production WebView scripts and PMS modules (' +
-    minifyStats.inlineScriptsMinified + ' inline scripts, ' + minifyStats.modulesMinified + ' modules); no source maps emitted.');
+    minifyStats.inlineScriptsMinified + ' inline scripts, ' + minifyStats.modulesMinified + ' modules); nonce-based script CSP applied; no source maps emitted.');
   console.log('Prepared Aurelia PMS web app, local SVG QR engine, Aurelia UPI and Bluetooth ESC/POS printing modules.');
 }
 
