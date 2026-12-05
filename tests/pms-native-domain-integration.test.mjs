@@ -2,7 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+const [html, nativeBootstrap] = await Promise.all([
+  readFile(new URL("../index.html", import.meta.url), "utf8"),
+  readFile(new URL("../src/storage/pms-native-domain-bootstrap.mjs", import.meta.url), "utf8")
+]);
 
 test("Android boot keeps the verified SQLCipher workspace operational when the secondary projection fails", () => {
   assert.match(html, /bootstrapNativePmsDomains\(\{ plugin: nativePmsPlugin, state: S \}\)/);
@@ -27,4 +30,12 @@ test("storage status no longer recommends plaintext JSON backup export", () => {
   assert.doesNotMatch(html, /export regular JSON backups|export a JSON backup/);
   assert.match(html, /Browser storage may be cleared by the browser or operating system/);
   assert.doesNotMatch(html, /authenticated Google owner session|server-managed key recovery service/);
+});
+
+
+test("append-only audit synchronization uses stable IDs and never aliases legacy array positions", () => {
+  assert.match(html, /S\\.audit\\.unshift\\(\\{ id: "audit-"/);
+  assert.match(nativeBootstrap, /next\\.aud\\.filter\\(row =>[\\s\\S]*row\\.id\\.startsWith\\("audit-"\\)/);
+  assert.match(nativeBootstrap, /idFor: row => row\\.id/);
+  assert.doesNotMatch(nativeBootstrap, /idFor: \\(row, index\\) => "legacy-audit-" \\+ index/);
 });
