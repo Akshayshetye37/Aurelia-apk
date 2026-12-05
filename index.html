@@ -2647,6 +2647,8 @@ module.exports = QRCode;
     catch (_) { return false; }
   }
   let S = createDefaultState();
+  let diningCalculator = null;
+  const diningCalculatorPromise = import("./src/dining/calculations.mjs");
   let onboardingBusy = false;
   let automaticBackupTimer = null;
   let automaticBackupSuppressed = false;
@@ -2701,6 +2703,9 @@ module.exports = QRCode;
     catch (_) { return false; }
   }
   function renderStorageBlocked() {
+    if (automaticBackupTimer) { clearTimeout(automaticBackupTimer); automaticBackupTimer = null; }
+    pendingDeviceBackup = null;
+    document.getElementById("toast")?.classList.remove("show");
     document.body.classList.remove("access-gate");
     document.body.classList.add("storage-locked");
     const title = document.getElementById("topbar-title");
@@ -2719,7 +2724,38 @@ module.exports = QRCode;
       </section>`;
   }
 
-  function renderAccessGate(message = "") {
+  async function retryNativeSecureStartup() {
+    if (secureStartupRetryInFlight) return;
+    if (!nativeStorageRequired || !nativePmsPlugin) { window.location.reload(); return; }
+    secureStartupRetryInFlight = true;
+    try {
+      persistenceLoadBlocked = false;
+      nativeStorageActive = false;
+      const loaded = await loadState();
+      if (!loaded) throw new Error(persistenceMessage || "Encrypted PMS storage could not be opened.");
+      if (nativeStorageMigrationPending) await migrateNativeWorkspace();
+      if (nativeStorageActive) {
+        const { bootstrapNativePmsDomains } = await import("./src/storage/pms-native-domain-bootstrap.mjs");
+        nativeDomainPersistence = await bootstrapNativePmsDomains({ plugin: nativePmsPlugin, state: S });
+        await recoverInterruptedBluetoothPrintJobs();
+        nativeDomainSyncPending = false;
+      }
+      persistenceLoadBlocked = false;
+      markDeviceSaved();
+      render();
+      toast("Secure storage unlocked and verified. Your existing PMS records are available.");
+    } catch (error) {
+      persistenceLoadBlocked = true;
+      nativeStorageActive = false;
+      setPersistenceState("unavailable", "NATIVE_SQLCIPHER RETRY FAILED — existing records were not modified. " + describeNativeError(error, "Secure storage remains locked"));
+      renderStorageBlocked();
+      toast("Secure startup could not be verified. Existing records remain protected.");
+    } finally {
+      secureStartupRetryInFlight = false;
+    }
+  }
+
+  function renderAccessGate(message = "")
     document.body.classList.add("access-gate");
     const main = document.getElementById("main-view");
     if (!main) return;
@@ -2782,6 +2818,7 @@ module.exports = QRCode;
   let persistenceState = "checking";
   let persistenceMessage = "Checking durable device storage…";
   let persistenceLoadBlocked = false;
+  let secureStartupRetryInFlight = false;
   let accessModePending = false;
   let persistentStorageGranted = null;
   let pendingWrite = Promise.resolve();
@@ -3378,10 +3415,14 @@ module.exports = QRCode;
   }
 
   function scheduleAutomaticBackup() {
-    if (automaticBackupSuppressed || !S.onboarding?.completed || !nativeActionsAvailable()) return;
+    if (automaticBackupSuppressed || !S.onboarding?.completed || !nativeActionsAvailable() ||
+        persistenceLoadBlocked || (nativeStorageRequired && !nativeStorageActive) ||
+        document.visibilityState === "hidden") return;
     if (automaticBackupTimer) clearTimeout(automaticBackupTimer);
     automaticBackupTimer = window.setTimeout(() => {
       automaticBackupTimer = null;
+      if (persistenceLoadBlocked || (nativeStorageRequired && !nativeStorageActive) ||
+          document.visibilityState === "hidden") return;
       if (pendingDeviceBackup) { scheduleAutomaticBackup(); return; }
       createNativeDeviceBackup();
     }, 12000);
@@ -6610,7 +6651,7 @@ module.exports = QRCode;
       }
       return;
     }
-    if (act === "retry-storage-unlock") { window.location.reload(); return; }
+    if (act === "retry-storage-unlock") { await retryNativeSecureStartup(); return; }
     if (act === "choose-local-mode") {
       S.deviceBackup = { ...(S.deviceBackup || {}), destination: "local" };
       if (nativeActionsAvailable()) nativeAction({ type: "backupAllPhotosLocal", requestId: "aurelia-local-photo-sync-" + Date.now() });
@@ -8117,8 +8158,16 @@ module.exports = QRCode;
       setPersistenceState("conflict", "This PMS data changed in another tab/window. Reload before making further changes to avoid overwriting newer records.");
     }
   });
-  window.addEventListener("pagehide", () => { saveState(); });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveState(); });
+  window.addEventListener("pagehide", () => {
+    if (automaticBackupTimer) { clearTimeout(automaticBackupTimer); automaticBackupTimer = null; }
+    saveState();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      if (automaticBackupTimer) { clearTimeout(automaticBackupTimer); automaticBackupTimer = null; }
+      saveState();
+    }
+  });
 
   function updateClock() {
     const el = document.getElementById("topbar-clock");
@@ -8424,6 +8473,11 @@ module.exports = QRCode;
 
   async function createNativeDeviceBackup() {
     if (!nativeActionsAvailable()) { toast("Encrypted SQLCipher backup is available in the installed Android app."); return; }
+    if (persistenceLoadBlocked || (nativeStorageRequired && !nativeStorageActive)) {
+      toast("Backup paused. Unlock and verify secure PMS storage before creating a backup.");
+      return;
+    }
+    if (document.visibilityState === "hidden") return;
     if (pendingDeviceBackup) return;
     const requestId = "aurelia-backup-" + Date.now();
     pendingDeviceBackup = { requestId, name: "" };
@@ -8494,6 +8548,7 @@ module.exports = QRCode;
   window.aureliaNativeDeviceBackupResult = async (id, ok, error, fileName) => {
     if (!pendingDeviceBackup || String(id) !== String(pendingDeviceBackup.requestId)) return;
     pendingDeviceBackup = null;
+    if (persistenceLoadBlocked || (nativeStorageRequired && !nativeStorageActive)) return;
     if (!ok) {
       if (String(error || "").startsWith("DRIVE_STORAGE_FULL:")) { await markDriveStorageFull(error); return; }
       toast("Device backup failed: " + String(error || "unknown error")); return;
@@ -8736,6 +8791,7 @@ module.exports = QRCode;
   /* Publish storage readiness before the UPI module is loaded. */
   const pmsStorageReady = propertySetupPromise.then(() => prepareAccessMode()).then(() => loadState()).then(async loaded => {
     if (!loaded) return loaded;
+    diningCalculator = await diningCalculatorPromise;
     if (nativeStorageMigrationPending) {
       try { await migrateNativeWorkspace(); }
       catch (migrationError) {
