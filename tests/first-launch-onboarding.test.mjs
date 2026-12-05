@@ -192,6 +192,6 @@ test('Dining tab is routed to the dining module and uses its configured section 
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /\["dining", "Dining", "dining"\]/);
   assert.match(html, /const viewFn = VIEWS\[S\.tab\] \|\| VIEWS\.home/);
-  assert.match(html, /dining: \s*\(/);
+  assert.match(html, /dining\(\) \{/);
   assert.match(html, /S\.tab === "dining" \? \(S\.restaurant\.name \|\| "Aurelia Dinning"\)/);
 });
