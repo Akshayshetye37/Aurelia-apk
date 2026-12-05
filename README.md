@@ -149,8 +149,8 @@ The following product decisions define the intended authentication, local-operat
 - The first-run welcome screen offers **Continue with Google** and **Use without login**.
 - Google Sign-In is the only account-login method. Do not add email/password login, email verification, SMS OTP or recovery-key prompts to the Google login flow.
 - Use Android Credential Manager for Google account selection. Present eligible accounts through Google's supported account picker; allow the user to choose or add another Google account through that flow.
-- Validate the Google ID token with Firebase Authentication, then independently verify the authenticated UID's owner/property membership before granting cloud-linked owner access.
-- An authenticated but unauthorized Google account must not silently create a new property or gain access to an existing property.
+- Validate the Google ID token with Firebase Authentication. Google authentication is used to connect the chosen backup provider; it does not create a mandatory cloud account or authorize access to another device's local PMS database.
+- Do not require a Firestore owner registry, Firebase database deployment or online owner-membership lookup to open or operate the local PMS workspace.
 - Local Mode is not a trial or restricted demo. Core PMS operations use the same PMS engine and business rules in both modes and remain available offline.
 - Keep Google account identity, Aurelia owner identity, tenant/property identity and device/installation identity separate.
 - A Local Mode property may later be linked to an authorized Google owner from Settings. Linking must preserve the existing property ID, device identity and all local business records; it must not create a duplicate property or overwrite local data.
@@ -181,7 +181,7 @@ The following product decisions define the intended authentication, local-operat
 
 - Local PMS operation and local encrypted backup/restore must remain available without Google Sign-In, internet access or a cloud account.
 - Google Sign-In authenticates the owner; it does not grant access to a cloud account or to a backup folder.
-- Immediately after successful Google Sign-In and owner/property authorization, launch the Android SAF folder picker so the user can choose a cloud-backup destination. Cloud backup is optional: selecting and validating a writable folder enables it; cancelling or declining keeps encrypted local backups active and must never block PMS access. Google identity and backup destination are independent states. A Local Mode user who links Google later in Settings follows the same flow.
+- Immediately after successful Google Sign-In, show a short explanation that Aurelia can save encrypted backups safely in a user-selected Google Drive folder, then launch the Android SAF folder picker. Cloud backup remains optional; cancelling leaves local encrypted backups active. Cloud backup is optional: selecting and validating a writable folder enables it; cancelling or declining keeps encrypted local backups active and must never block PMS access. Google identity and backup destination are independent states. A Local Mode user who links Google later in Settings follows the same flow.
 - Allow launches Android's Storage Access Framework (SAF) folder picker. Search only the selected folder, retain its URI permission where Android/provider support allows, and verify read/write access before reporting setup success.
 - Google Drive is supported through its installed DocumentsProvider exposed by Android SAF. Other document providers may also be selected if they support persistent read/write tree access and the required create/read/replace operations. This is not Drive REST API access or permission to enumerate the user's Drive.
 - Do not add provider-specific OAuth adapters, Drive REST backup or proprietary OneDrive/Dropbox connectors. Provider choice remains through the Android SAF picker only; Aurelia must not enumerate or access accounts outside the user-selected tree.
@@ -192,7 +192,7 @@ The following product decisions define the intended authentication, local-operat
 ### Required product flows
 
 1. **First launch:** choose Local Mode or Google Sign-In.
-2. **Google path:** select Google account → Firebase authentication → owner/property authorization → immediately open SAF folder picker → select and validate a provider folder to enable cloud backup, or cancel to continue with local backups → property registration → guided tour → Get Started.
+2. **Google path:** select Google account → Firebase authentication → explain encrypted Google Drive backup → immediately open SAF folder picker → select and validate a provider folder to enable optional cloud backup, or cancel to continue with local backups → property registration → guided tour → Get Started.
 3. **Local path:** select Local Mode → initialize device Backups folder automatically → property registration → guided tour → Get Started.
 4. **Later account linking:** Settings → Account → Google Sign-In → immediately open the same SAF folder picker; preserve the existing local property and records.
 5. **Later backup changes:** Settings → Backup & Storage → change the selected Drive folder or create/restore a verified backup. Local Mode continues to use the device Backups folder.
@@ -203,7 +203,7 @@ These decisions are not evidence that the features are already implemented. Befo
 - Offline Local Mode creation, restart and continued operation.
 - Canonical SQLCipher-backed live reads/writes and safe legacy-data migration/rollback.
 - Native screen-lock prompt, process-kill/relaunch behavior, temporary background behavior and device-credential-change failure cases.
-- Google Credential Manager, Firebase token validation and owner/property authorization, including unauthorized-account denial.
+- Google Credential Manager, Firebase token validation, and the optional SAF folder-picker flow including cancellation and provider-permission revocation.
 - SAF folder selection, persisted URI permission, folder read/write verification, backup integrity and restore rollback.
 - Explicit denial, permission revocation and provider-unavailable behavior without blocking local PMS operation.
 - Encrypted backup upload, negative integrity cases, restore staging, financial reconciliation and rollback.
@@ -275,15 +275,15 @@ This section is the authoritative product decision and supersedes earlier README
 
 ### Authentication policy
 
-- Google Sign-In through Android Credential Manager is the only account-login method in Google Mode.
-- Firebase Authentication validates the Google ID token; Aurelia then independently verifies owner/property membership. An authenticated but unauthorized Google account receives no property access and must not silently create a property.
+- Google Sign-In through Android Credential Manager is an optional identity/provider-linking method, not a prerequisite for Local Mode or local PMS access.
+- Firebase Authentication validates the Google ID token. No Firestore owner registry or cloud membership lookup is required to open the device's local property.
 - No Aurelia email/password login, email verification link, email OTP, SMS OTP, verification email/message, separate Aurelia password, recovery PIN, recovery passphrase or user-held recovery key.
 - Local Mode remains permanent and available without Google Sign-In. It uses the same PMS business rules and must not be a restricted demo.
 - Google identity, Aurelia owner identity, tenant/property identity and device/installation identity remain separate.
 
 ### Device screen-lock authorization
 
-- After Google authentication and owner/property authorization, a device with an existing local encrypted property must request Android's genuine native device credential prompt before opening the database.
+- A device with an existing local encrypted property must request Android's genuine native device credential prompt before opening the database. Google authentication is not a prerequisite for this local unlock.
 - Accept the device's configured PIN, pattern or password and supported biometric authenticators through AndroidX BiometricPrompt / Android Keystore. Do not create or store an Aurelia-specific passcode.
 - Use an authentication-bound Android Keystore key to protect access to the random 256-bit SQLCipher DEK. The screen-lock credential is an authorization factor handled by Android; it is not the DEK and must never be copied into Aurelia storage.
 - After successful authentication, make the database available only for the lifetime of the authenticated app process/session. Lock and clear in-memory key material on process termination and explicit lock. Do not re-prompt for ordinary navigation or temporary app switching while the same authorized process remains alive.
@@ -329,8 +329,7 @@ The current isolated implementation is under review in draft PR #98. Do not trea
 
 ### Explicitly not yet operational
 
-- Google Credential Manager and Firebase Authentication are wired in the Android native plugin. Google Mode resolves the verified Google provider subject and binds the installation's Property ID through the metadata-only Firestore owner registry.
-- The account-wide one-active-property check is implemented with an atomic Firestore transaction and restrictive rules. Google Mode remains fail-closed until Cloud Firestore is enabled and the checked-in rules are deployed; Local Mode remains independent and offline-capable.
+- Google Credential Manager and Firebase Authentication are wired in the Android native plugin. Google authentication no longer depends on Firestore owner-registry access; selecting a SAF folder is a separate, optional backup decision. Local PMS access remains independent of all cloud services.
 - Cross-device backup-key recovery is not yet implemented. The approved no-Aurelia-server direction is a random 256-bit recovery secret carried by Google Play services Block Store, only when its E2E-encryption availability check succeeds. Block Store is a byte carrier, not a global registry; see the recovery decision document for limits and release gates.
 - Existing legacy databases that have only the old PIN/recovery envelope still require the original legacy unlock factor. No replacement key is generated and the old database is not overwritten.
 - Physical-device qualification (biometric/device credential, process death, device credential change, restore and Keystore invalidation) is outstanding.
