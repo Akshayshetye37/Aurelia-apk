@@ -8,17 +8,17 @@ async function transformJavaScript(source, esbuild, sourcefile) {
 function applyProductionScriptNonce(html, nonce) {
   if (!nonce) return html;
   if (!/^[A-Za-z0-9+/_=-]{16,128}$/.test(nonce)) throw new TypeError('A valid production script nonce is required');
-  const metaPattern = /<meta\s+http-equiv=["']Content-Security-Policy["']\s+content=["']([^"']+)["']\s*\/?\s*>/i;
+  const metaPattern = /<meta\s+http-equiv=(["'])Content-Security-Policy\1\s+content=(["'])([\s\S]*?)\2\s*\/?\s*>/i;
   const meta = html.match(metaPattern);
   if (!meta) throw new Error('Production HTML must declare a Content-Security-Policy meta element');
-  const policy = meta[1].replace(
+  const policy = meta[3].replace(
     /script-src\s+'self'\s+'unsafe-inline'/i,
     "script-src 'self' 'nonce-" + nonce + "'; script-src-attr 'none'"
   );
-  if (policy === meta[1] || /script-src[^;]*unsafe-inline/i.test(policy)) {
+  if (policy === meta[3] || /script-src[^;]*unsafe-inline/i.test(policy)) {
     throw new Error('Production script policy could not be hardened');
   }
-  html = html.replace(meta[0], meta[0].replace(meta[1], policy));
+  html = html.replace(meta[0], meta[0].replace(meta[3], policy));
   let nonceCount = 0;
   html = html.replace(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi, (tag, rawAttributes, source) => {
     const attributes = rawAttributes || '';
