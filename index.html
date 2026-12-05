@@ -3894,7 +3894,7 @@ module.exports = QRCode;
       const alertsHtml = (cleanRooms.length || lowStock.length || S.deviceBackup?.driveFull)
         ? `<div class="dashboard-alerts">
             ${S.deviceBackup?.driveFull ? `<div class="card card-tight row" role="alert" aria-live="assertive">
-              <div><span class="tag out">Google Drive Full</span> <strong style="margin-left:6px">Cloud backup and guest photo uploads are paused</strong>
+              <div><span class="tag out">Cloud Storage Full</span> <strong style="margin-left:6px">Cloud backup and guest photo uploads are paused</strong>
                 <div class="dim" style="margin-top:3px">PMS text records continue saving in encrypted device storage. Images are not included in this local fallback. Free Drive space or select another folder to resume uploads.</div>
               </div>
               <button class="btn sm ghost" type="button" data-action="backup-retry">Retry</button>
@@ -6584,7 +6584,7 @@ module.exports = QRCode;
         // Google identity and the optional cloud-backup destination are separate
         // choices. Always offer SAF immediately after successful sign-in, but a
         // cancellation must leave the local PMS fully usable.
-        toast("Choose a Google Drive folder for encrypted Aurelia PMS backups. Backup is optional; your local PMS records remain on this device.");
+        toast("Choose a Google Drive or other supported cloud folder for encrypted Aurelia PMS backups. Backup is optional; your local PMS records remain on this device.");
         const folderReady = await chooseNativeBackupFolder();
         const existingCloudFolder = S.deviceBackup?.folder === true &&
           S.deviceBackup?.destination === "google";
@@ -6618,7 +6618,7 @@ module.exports = QRCode;
       return;
     }
     if (act === "connect-google-drive") {
-      toast("Choose a Google Drive folder for encrypted Aurelia PMS backups. Your local PMS records remain on this device.");
+      toast("Choose a Google Drive or other supported cloud folder for encrypted Aurelia PMS backups. Your local PMS records remain on this device.");
       const folderReady = await chooseNativeBackupFolder();
       if (!folderReady) {
         toast("Cloud backup was not enabled. Existing local PMS data and local backups remain available.");
@@ -8194,7 +8194,7 @@ module.exports = QRCode;
     S.deviceBackup = { ...(S.deviceBackup || {}), driveFull: true, textOnlyMode: true, driveErrorAt: new Date().toISOString() };
     await persistMutation();
     render();
-    openModal("Google Drive is Full", "PMS text records continue saving in encrypted device storage. Guest photo capture and upload are paused. No guest images are included in this text-only local fallback. Free Drive space or choose another folder, then retry the backup.");
+    openModal("Cloud Backup Storage Full", "PMS records and new guest photos continue saving in encrypted device storage. Cloud backup and photo synchronization are paused. Free storage or choose another supported folder, then retry the backup.");
   }
   function compressGuestPhoto(file) {
     return new Promise((resolve, reject) => {
@@ -8442,7 +8442,7 @@ module.exports = QRCode;
       appAccessMode = "local";
       persistAccessMode("local");
       S.deviceBackup.destination = "local";
-      toast("Google Drive folder access is unavailable. Aurelia switched to Local Mode; reconnect Google to select a folder again.");
+      toast("The selected cloud folder is unavailable. Aurelia switched to Local Mode; choose another backup folder in Settings when ready.");
     }
     if (nativeStorageActive || persistenceDb) await persistMutation();
     render();
