@@ -2537,11 +2537,16 @@ module.exports = QRCode;
         terms: "Check-in from 14:00 and check-out by 11:00. Valid government photo ID is mandatory for every adult guest. Quiet hours run from 22:00 to 06:00."
       },
       restaurant: {
-        name: "The Courtyard Dining Room",
+        name: "Aurelia Dinning",
         phone: "",
         addr: "",
         tax: "",
-        gst: 5,
+        gst: 0,
+        taxEnabled: false,
+        taxInclusive: false,
+        serviceChargeEnabled: false,
+        serviceChargePercent: 0,
+        logoDataUrl: "",
         cur: "₹"
       },
       autopilot: {
@@ -4778,10 +4783,24 @@ module.exports = QRCode;
             <div class="card">
               <h3 style="font-size:22px;margin-bottom:4px">Aurelia Dinning Identity</h3>
               <div class="dim" style="margin-bottom:12px">Dining invoices, kitchen orders and walk-in receipts.</div>
-              <label class="fld"><span>Aurelia Dinning Name</span><input id="rset-name" value="${esc(r.name || "Aurelia Dinning")}"></label>
-              <label class="fld"><span>Dining Contact</span><input id="rset-phone" value="${esc(r.phone)}"></label>
-              <label class="fld"><span>Dining Address</span><input id="rset-addr" value="${esc(r.addr)}"></label>
-              <button class="btn sm ghost" type="button" data-action="save-rest-settings">Save Aurelia Dinning Identity</button>
+              <label class="fld"><span>Restaurant name</span><input id="rset-name" value="${esc(r.name || "Aurelia Dinning")}"></label>
+              <label class="fld"><span>Restaurant contact number (Optional)</span><input id="rset-phone" type="tel" value="${esc(r.phone || "")}" placeholder="Enter same property number only if you choose"></label>
+              <p class="checkout-note">Restaurant contact is independent from the property contact. Aurelia never copies or synchronizes the property phone number automatically.</p>
+              <label class="fld"><span>Restaurant address</span><input id="rset-addr" value="${esc(r.addr || "")}"></label>
+              <label class="fld"><span>Restaurant logo · PNG, JPEG or WebP (max 5 MB)</span><input id="rset-logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+              <div class="property-logo-preview" id="rset-logo-preview">${restaurantLogoMarkup("property-logo-preview-image")}</div>
+              ${r.logoDataUrl ? '<button class="btn xs ghost" type="button" data-action="clear-restaurant-logo">Remove restaurant logo</button>' : ""}
+              <label class="fld"><span>Restaurant GSTIN / Tax Registration (Optional)</span><input id="rset-tax" value="${esc(r.tax || "")}" placeholder="Restaurant GSTIN"></label>
+              <div class="row-wrap">
+                <label class="check"><input id="rset-tax-enabled" type="checkbox" ${r.taxEnabled === true ? "checked" : ""}> Calculate GST on dining bills</label>
+                <label class="check"><input id="rset-tax-inclusive" type="checkbox" ${r.taxInclusive === true ? "checked" : ""}> Menu prices include GST</label>
+              </div>
+              <label class="fld"><span>GST rate (%)</span><input id="rset-gst" type="number" min="0" max="50" step="0.01" value="${Number(r.gst) || 0}"></label>
+              <div class="row-wrap">
+                <label class="check"><input id="rset-service-charge-enabled" type="checkbox" ${r.serviceChargeEnabled === true ? "checked" : ""}> Apply service charge</label>
+                <label class="fld"><span>Service charge (%)</span><input id="rset-service-charge-percent" type="number" min="0" max="30" step="0.01" value="${Number(r.serviceChargePercent) || 0}"></label>
+              </div>
+              <button class="btn sm ghost" type="button" data-action="save-rest-settings">Save Restaurant Identity &amp; Billing</button>
             </div>
 
             <div class="card">
@@ -8010,11 +8029,31 @@ module.exports = QRCode;
     }
 
     if (act === "save-rest-settings") {
+      const gst = Number(document.getElementById("rset-gst").value || 0);
+      const serviceChargePercent = Number(document.getElementById("rset-service-charge-percent").value || 0);
+      if (!Number.isFinite(gst) || gst < 0 || gst > 50 || !Number.isFinite(serviceChargePercent) || serviceChargePercent < 0 || serviceChargePercent > 30) {
+        toast("GST must be 0–50% and service charge must be 0–30%.");
+        return;
+      }
+      let restaurantLogoDataUrl = String(S.restaurant.logoDataUrl || "");
+      const restaurantLogoFile = document.getElementById("rset-logo")?.files?.[0];
+      if (restaurantLogoFile) {
+        try { restaurantLogoDataUrl = await optimizePropertyLogo(restaurantLogoFile); }
+        catch (error) { toast(error?.message || "Restaurant logo could not be processed."); return; }
+      }
       const previousState = JSON.stringify(S);
       S.restaurant.name = document.getElementById("rset-name").value.trim() || "Aurelia Dinning";
       S.restaurant.phone = document.getElementById("rset-phone").value.trim();
       S.restaurant.addr = document.getElementById("rset-addr").value.trim();
-      addAudit("Settings updated", "Restaurant identity saved");
+      S.restaurant.logoDataUrl = restaurantLogoDataUrl;
+      S.restaurant.tax = document.getElementById("rset-tax").value.trim();
+      S.restaurant.taxEnabled = document.getElementById("rset-tax-enabled").checked;
+      S.restaurant.taxInclusive = document.getElementById("rset-tax-inclusive").checked;
+      S.restaurant.gst = gst;
+      S.restaurant.serviceChargeEnabled = document.getElementById("rset-service-charge-enabled").checked;
+      S.restaurant.serviceChargePercent = serviceChargePercent;
+      pendingRestaurantLogoPreview = "";
+      addAudit("Settings updated", "Independent restaurant identity and billing settings saved");
       if (!(await persistOrRollback(previousState, "Restaurant settings were not saved. Previous settings were restored."))) { render(); return; }
       render(); toast("Restaurant identity saved");
       return;
