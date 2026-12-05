@@ -53,7 +53,7 @@ test('mobile toast positioning cannot stretch between top and bottom viewport ed
 });
 
 test('HTML output avoids inline event-handler attributes and javascript URLs', () => {
-  const markup = html.replace(/<script\\b[\\s\\S]*?<\\/script>/gi, '');
-  assert.doesNotMatch(markup, /\\son[a-z]+\\s*=/i);
-  assert.doesNotMatch(markup, /(?:href|src)\\s*=\\s*["']\\s*javascript:/i);
+  const markup = html.replace(/<script\b[\s\S]*?<\/script>/gi, '');
+  assert.doesNotMatch(markup, /\son[a-z]+\s*=/i);
+  assert.doesNotMatch(markup, /(?:href|src)\s*=\s*["']\s*javascript:/i);
 });
