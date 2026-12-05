@@ -365,7 +365,7 @@ The local fallback is the existing encrypted SQLCipher PMS database on the same 
 
 Aurelia's cloud backup is an opt-in destination, not an operating dependency. Android SAF is the provider interface: the user may select Google Drive or another installed document provider that supports the required persistent folder operations. Aurelia must not enumerate accounts or access folders outside the exact URI grant chosen by the user. Backup archives are encrypted before they leave the device. Local encrypted backups remain available when the user does not connect a provider or when a provider becomes unavailable.
 
-Google Block Store recovery remains a separate, unimplemented candidate for cross-device key recovery. It must not be treated as a live owner registry or a prerequisite for ordinary PMS operation. The current native backup key material is device-bound, so do not claim that Drive folder selection alone makes backups restorable on a replacement device.
+Google Restore Credentials restores WebAuthn sign-in credentials; it does not expose a private key or arbitrary backup database-encryption key. Google Block Store recovery remains a separate, unimplemented candidate for cross-device key recovery. It must not be treated as a live owner registry or a prerequisite for ordinary PMS operation. The current native backup key material is device-bound, so do not claim that Drive folder selection alone makes backups restorable on a replacement device.
 
 
 ## Direct Bluetooth thermal receipts
