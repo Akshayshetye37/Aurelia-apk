@@ -32,7 +32,10 @@ test("production WebView minification transforms inline scripts and shipped modu
     assert.match(html, /src="\.\/assets\/qrcode\.min\.js"/);
     assert.match(html, /type="application\/json" id="manifest">\{"keep":"as-json"\}/);
     assert.doesNotMatch(html, /longVariableName|sourceMappingURL/);
-    const inlineCode = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    assert.ok(html.includes("script-src 'self' 'nonce-" + scriptNonce + "'; script-src-attr 'none'"));
+    assert.ok(html.includes('<script nonce="' + scriptNonce + '"'));
+    assert.doesNotMatch(html, /script-src 'self' 'unsafe-inline'/);
+    const inlineCode = html.match(/<script\b[^>]*>([\s\S]*?)<\/script>/)[1];
     const sandbox = { window: {} };
     vm.runInNewContext(inlineCode, sandbox);
     assert.equal(sandbox.window.__minifyCheck, 3);
