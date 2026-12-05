@@ -158,3 +158,16 @@ test("restore supports latest local backup and explicit SAF file selection for p
   assert.match(service, /The selected file is not an Aurelia encrypted PMS backup/);
   assert.doesNotMatch(patch, /PmsBackupService\.hasBackup/);
 });
+
+test("local encrypted backups stay in private internal storage and latest restore fails closed", async () => {
+  const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+  const localDirectory = service.slice(service.indexOf("static File localBackupCategoryDirectory"), service.indexOf("static JSONObject createBackup"));
+  const restore = service.slice(service.indexOf("static JSONObject restoreLatestLocalBackup"), service.indexOf("private static JSONObject restoreBackupStream"));
+  assert.match(localDirectory, /context\.getFilesDir\(\)/);
+  assert.doesNotMatch(localDirectory, /getExternalFilesDir/);
+  assert.match(restore, /readLocalBackupCreatedAt/);
+  assert.doesNotMatch(restore, /lastModified\(\)/);
+  assert.doesNotMatch(restore, /for \(int index = 0; index < files\.length/);
+  assert.match(restore, /File newest = files\[0\]/);
+  assert.match(restore, /usedFallbackBackup", false/);
+});
