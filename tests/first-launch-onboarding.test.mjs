@@ -195,3 +195,10 @@ test('Dining tab is routed to the dining module and uses its configured section 
   assert.match(html, /dining\(\) \{/);
   assert.match(html, /S\.tab === "dining" \? \(S\.restaurant\.name \|\| "Aurelia Dinning"\)/);
 });
+
+
+test('browser persistence warning reflects local-first backup policy without requiring Google owner services', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /Browser storage may be cleared by the browser or operating system/);
+  assert.doesNotMatch(html, /authenticated Google owner session|server-managed key recovery service/);
+});
