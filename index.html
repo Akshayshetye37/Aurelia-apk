@@ -5622,7 +5622,7 @@ module.exports = QRCode;
   function openManualDiningPaymentModal() {
     const table = S.tables.find(x => Number(x.n) === Number(S.activeTable));
     if (!table || !table.o.length) { toast("There is no open dining bill on this table."); return; }
-    const amount = table.o.reduce((sum, item) => sum + Number(item.unit) * Number(item.qty), 0);
+    const amount = diningBillTotals(table).total;
     openManualPaymentForm("Settle Dining Bill", `Table ${table.n} · ${esc(table.guest || "Walk-in")} · ${fmtMoney(amount)}`, amount, "dining-record-manual-payment", table.n, false);
   }
 
@@ -5632,7 +5632,8 @@ module.exports = QRCode;
     businessMutationLocks.add(lockKey);
     try {
     const table = S.tables.find(x => Number(x.n) === Number(tableId)); if (!table || !table.o.length) return;
-    const amount = table.o.reduce((sum, item) => sum + Number(item.unit) * Number(item.qty), 0);
+    const totals = diningBillTotals(table);
+    const amount = totals.total;
     const entered = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
     const method = document.getElementById("manual-pay-method").value;
     const reference = document.getElementById("manual-pay-reference").value.trim();
@@ -5645,7 +5646,15 @@ module.exports = QRCode;
     }
     const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
-    const sale = { id: "RS-" + Date.now() + "-" + (++S.nextId), t: table.n, guest: table.guest || "Walk-in", phone: table.phone || "", items: table.o.map(x => ({ ...x })), a: amount, m: label, ref: method === "bank" ? reference.toUpperCase() : "CASH-" + Date.now(), at: new Date().toISOString(), status: "paid", postedToHotel: false };
+    const sale = {
+      id: "RS-" + Date.now() + "-" + (++S.nextId), t: table.n, guest: table.guest || "Walk-in",
+      phone: table.phone || "", items: table.o.map(x => ({ ...x })),
+      subtotal: totals.subtotal, discount: totals.discount, discountPercent: totals.discountPercent,
+      serviceCharge: totals.serviceCharge, serviceChargePercent: totals.serviceChargePercent,
+      tax: totals.tax, taxPercent: totals.taxPercent, taxInclusive: totals.taxInclusive,
+      a: amount, m: label, ref: method === "bank" ? reference.toUpperCase() : "CASH-" + Date.now(),
+      restaurantIdentity: { ...S.restaurant }, at: new Date().toISOString(), status: "paid", postedToHotel: false
+    };
     S.sales.push(sale); table.o = []; S.todayRevenue += amount;
     addAudit("Dining bill settled", `${sale.guest} · Table ${table.n} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
     if (!(await persistOrRollback(previousState, "Dining settlement was not saved. The open ticket and previous records were restored."))) { render(); return; }
@@ -7415,10 +7424,18 @@ module.exports = QRCode;
       const table = S.tables.find(x => Number(x.n) === Number(S.activeTable));
       if (!b || b.st !== "in" || !table || !table.o.length) { toast("Select a checked-in guest and an open dining ticket."); return; }
       const previousState = JSON.stringify(S);
-      const sum = table.o.reduce((total, item) => total + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
+      const totals = diningBillTotals(table);
+      const sum = totals.total;
       b.ch = Array.isArray(b.ch) ? b.ch : [];
-      table.o.forEach(item => b.ch.push({ l: `Dining · ${item.name}${item.qty > 1 ? " (x" + item.qty + ")" : ""}`, a: item.unit * item.qty, c: "din" }));
-      S.sales.push({ id: "RP-" + Date.now() + "-" + (++S.nextId), t: table.n, guest: b.g, phone: "", items: table.o.map(item => ({ ...item })), a: sum, m: "Posted to Room " + b.room, at: new Date().toISOString(), status: "paid", postedToHotel: true });
+      b.ch.push({ l: `Dining · Table ${table.n} · ${table.o.length} item line(s)`, a: sum, c: "din" });
+      S.sales.push({
+        id: "RP-" + Date.now() + "-" + (++S.nextId), t: table.n, guest: b.g, phone: "",
+        items: table.o.map(item => ({ ...item })), subtotal: totals.subtotal, discount: totals.discount,
+        discountPercent: totals.discountPercent, serviceCharge: totals.serviceCharge,
+        serviceChargePercent: totals.serviceChargePercent, tax: totals.tax, taxPercent: totals.taxPercent,
+        taxInclusive: totals.taxInclusive, a: sum, m: "Posted to Room " + b.room,
+        restaurantIdentity: { ...S.restaurant }, at: new Date().toISOString(), status: "paid", postedToHotel: true
+      });
       table.o = [];
       addAudit("Dining charged to room", `Room ${b.room} · ${fmtMoney(sum)}`);
       if (!(await persistOrRollback(previousState, "Dining charge was not saved. The guest folio and open table ticket were restored."))) { render(); return; }
@@ -7430,7 +7447,7 @@ module.exports = QRCode;
     if (act === "dining-upi-settle") {
       const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
       if (!t || !t.o.length) return;
-      const sum = t.o.reduce((s, x) => s + x.unit * x.qty, 0);
+      const sum = diningBillTotals(t).total;
       S.tab = "upi";
       createUpiSession({ kind: "restaurant", tableId: t.n, guestName: t.guest || ("Table " + t.n + " Guest"), amount: sum, note: "Dining Table " + t.n });
       return;
