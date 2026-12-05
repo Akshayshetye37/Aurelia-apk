@@ -23,7 +23,7 @@ test("dining billing applies the same calculated total to tickets, cash/bank, UP
   assert.match(html, /const ticketTotals = diningBillTotals\(table\)/);
   assert.match(html, /const amount = diningBillTotals\(table\)\.total/);
   assert.match(html, /const totals = diningBillTotals\(table\)/);
-  assert.match(html, /const sum = diningBillTotals\(table\)\.total/);
+  assert.match(html, /const sum = totals\.total/);
   assert.match(html, /const sum = diningBillTotals\(t\)\.total/);
   assert.match(html, /const totals = diningBillTotals\(t\)/);
   assert.match(html, /discountPercent: totals\.discountPercent/);
