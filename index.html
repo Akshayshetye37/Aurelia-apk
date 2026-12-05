@@ -5524,13 +5524,20 @@ module.exports = QRCode;
     const paid = bookingPaid(b);
     const linkedRooms = b.groupId ? S.bookings.filter(x => x.groupId === b.groupId) : [b];
     openModal(b.g, `Folio · Room ${esc(b.room)} · ${fmtDate(b.in)} → ${fmtDate(b.out)}`, `
-      ${linkedRooms.length > 1 ? `<div class="card card-tight" style="margin-bottom:12px"><strong>Shared reservation · ${esc(b.groupId)}</strong><div class="dim">Lead guest: ${esc(b.g)} · Rooms ${linkedRooms.map(x => esc(x.room)).join(", ")}</div><div class="row" style="margin-top:6px"><span>Group advance paid</span><strong style="color:var(--emerald)">${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingPaid(x), 0))}</strong></div><div class="row"><span>Group balance due</span><strong>${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingDue(x), 0))}</strong></div></div>` : ""}
+      ${linkedRooms.length > 1 ? `<div class="card card-tight" style="margin-bottom:12px"><strong>One guest folio · Shared reservation ${esc(b.groupId)}</strong><div class="dim">Lead guest: ${esc(b.g)} · Rooms ${linkedRooms.map(x => esc(x.room)).join(", ")}</div><div class="row" style="margin-top:6px"><span>Combined room and extras total</span><strong>${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingTotal(x), 0))}</strong></div><div class="row"><span>Group advance / payments received</span><strong style="color:var(--emerald)">${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingPaid(x), 0))}</strong></div><div class="row"><span>Group balance due</span><strong>${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingDue(x), 0))}</strong></div></div>` : ""}
       <div class="list-rows" style="margin-bottom:12px">
-        <div class="list-item"><div class="item-main"><strong>Room ${esc(b.room)} · ${nightsOf(b)} night(s)</strong></div><strong>${rateVerified ? fmtMoney(roomSubtotal(b)) : "Rate unverified"}</strong></div>
-        ${(b.ch || []).map(c => `<div class="list-item"><div class="item-main"><strong>${esc(c.l)}</strong></div><strong>${fmtMoney(c.a)}</strong></div>`).join("")}
-        ${b.dc ? `<div class="list-item"><div class="item-main"><strong>Discount</strong></div><strong style="color:var(--emerald)">−${fmtMoney(b.dc)}</strong></div>` : ""}
-        <div class="list-item"><div class="item-main"><strong>Payments Received</strong></div><strong style="color:var(--emerald)">−${fmtMoney(paid)}</strong></div>
-        ${(b.pays || []).map((pay, index) => `<div class="list-item"><div class="item-main"><strong>${esc(pay.m || "Payment")}</strong><small>${esc(pay.r || "—")} · ${fmtDateTime(pay.at)}${isPaymentReversed(pay) ? " · REVERSED" : ""}</small></div><div class="row-wrap" style="justify-content:flex-end"><strong style="color:var(--emerald)">${fmtMoney(pay.a)}</strong>${isPaymentReversed(pay) ? "" : `<button class="btn sm ghost" type="button" data-action="payment-receipt" data-id="${esc(b.id)}" data-payment-index="${index}">Print Receipt</button>`}</div></div>`).join("")}
+        ${linkedRooms.map(roomBooking => `
+          <div class="card card-tight">
+            <div class="row"><strong>Room ${esc(roomBooking.room)} · ${nightsOf(roomBooking)} night(s)</strong><strong>${bookingRateIsVerified(roomBooking) ? fmtMoney(bookingTotal(roomBooking)) : "Rate unverified"}</strong></div>
+            <div class="dim">Accommodation: ${bookingRateIsVerified(roomBooking) ? fmtMoney(roomSubtotal(roomBooking)) : "Historical rate review required"}</div>
+            ${(roomBooking.ch || []).map(charge => `<div class="row"><span>${esc(charge.l)}</span><span>${fmtMoney(charge.a)}</span></div>`).join("")}
+            ${roomBooking.dc ? `<div class="row"><span>Discount</span><strong style="color:var(--emerald)">−${fmtMoney(roomBooking.dc)}</strong></div>` : ""}
+            <div class="row"><span>Payments received</span><strong style="color:var(--emerald)">−${fmtMoney(bookingPaid(roomBooking))}</strong></div>
+            <div class="row"><span>Room balance</span><strong>${fmtMoney(bookingDue(roomBooking))}</strong></div>
+            ${(roomBooking.pays || []).map((pay, index) => `<div class="list-item"><div class="item-main"><strong>${esc(pay.m || "Payment")}</strong><small>${esc(pay.r || "—")} · ${fmtDateTime(pay.at)}${isPaymentReversed(pay) ? " · REVERSED" : ""}</small></div><div class="row-wrap" style="justify-content:flex-end"><strong style="color:var(--emerald)">${fmtMoney(pay.a)}</strong>${isPaymentReversed(pay) ? "" : `<button class="btn sm ghost" type="button" data-action="payment-receipt" data-id="${esc(roomBooking.id)}" data-payment-index="${index}">Print Receipt</button>`}</div></div>`).join("")}
+            ${bookingDue(roomBooking) > 0 && bookingRateIsVerified(roomBooking) ? `<div class="row-wrap"><button class="btn xs ghost" type="button" data-action="upi-create-folio" data-id="${esc(roomBooking.id)}">Collect UPI · Room ${esc(roomBooking.room)}</button><button class="btn xs ghost" type="button" data-action="folio-manual-payment" data-id="${esc(roomBooking.id)}">Record payment</button></div>` : ""}
+          </div>
+        `).join("")}
       </div>
 
       <div class="row" style="padding:12px 14px;border-radius:12px;background:var(--bg-card-2);margin-bottom:14px">
@@ -5882,9 +5889,62 @@ module.exports = QRCode;
     }
   }
 
+  function openGroupInvoiceModal(booking, linkedRooms) {
+    const settings = S.settings;
+    const guest = getGuest(booking.g) || {};
+    const total = linkedRooms.reduce((sum, row) => sum + bookingTotal(row), 0);
+    const paid = linkedRooms.reduce((sum, row) => sum + bookingPaid(row), 0);
+    const due = linkedRooms.reduce((sum, row) => sum + bookingDue(row), 0);
+    const invoiceNumber = "INV-GRP-" + String(booking.groupId || booking.id).replace(/[^A-Za-z0-9_-]/g, "");
+    const taxAmount = settings.gst > 0 ? Math.round((total * settings.gst) / (100 + Number(settings.gst))) : 0;
+    const roomLines = linkedRooms.map(roomBooking =>
+      `<tr><td>Room ${esc(roomBooking.room)} accommodation</td><td>${nightsOf(roomBooking)}</td><td>${fmtMoney(roomSubtotal(roomBooking))}</td></tr>` +
+      (roomBooking.ch || []).map(charge => `<tr><td>Room ${esc(roomBooking.room)} · ${esc(charge.l)}</td><td>1</td><td>${fmtMoney(charge.a)}</td></tr>`).join("") +
+      (roomBooking.dc ? `<tr><td>Room ${esc(roomBooking.room)} discount</td><td>—</td><td>−${fmtMoney(roomBooking.dc)}</td></tr>` : "")
+    ).join("");
+    openModal("Group Tax Invoice", invoiceNumber, `
+      <div class="invoice-paper print-area">
+        ${due <= 0 ? '<div class="paid-stamp">PAID</div>' : ""}
+        <div class="row" style="align-items:flex-start;border-bottom:1px solid #cfe7ec;padding-bottom:14px">
+          <div>${propertyLogoMarkup("invoice-logo")}<h3>${esc(settings.name)}</h3>
+            <div style="font-size:12px;color:#3f7488">${esc(settings.addr)}<br>${esc(settings.phone)} · GSTIN ${esc(settings.tax || "—")}</div>
+          </div>
+          <div style="text-align:right"><strong style="font:700 22px var(--serif);color:#0b3b52;display:block">GROUP INVOICE</strong>
+            <span style="font-size:12px;color:#0a74a6;font-weight:600">${esc(invoiceNumber)}</span>
+            <div style="font-size:11.5px;color:#5b8594">${fmtDateFull(new Date().toISOString())}</div>
+          </div>
+        </div>
+        <div style="margin:14px 0;font-size:13px">
+          <div style="font-size:11px;text-transform:uppercase;color:#5b8594">Billed To</div>
+          <strong style="font:600 20px var(--serif);color:#0b3b52">${esc(booking.g)}</strong>
+          <div style="color:#2f6074">Rooms ${linkedRooms.map(row => esc(row.room)).join(", ")} · ${fmtDate(booking.in)} to ${fmtDate(booking.out)}</div>
+          <div style="font-size:12px;color:#5b8594">${esc(guest.ph || "")}</div>
+        </div>
+        <table class="invoice-table"><thead><tr><th>Description</th><th>Qty</th><th>Amount</th></tr></thead><tbody>${roomLines}</tbody></table>
+        <div style="margin-left:auto;max-width:280px;font-size:13px">
+          ${taxAmount ? `<div class="row" style="padding:4px 0;color:#3f7488"><span>Incl. GST (${settings.gst}%)</span><span>${fmtMoney(taxAmount)}</span></div>` : ""}
+          <div class="row" style="padding:6px 0;font-weight:700;border-top:1px solid #c4dfe5"><span>Group Total</span><span>${fmtMoney(total)}</span></div>
+          <div class="row" style="padding:4px 0;color:#0e8f6b"><span>Payments Received</span><span>−${fmtMoney(paid)}</span></div>
+          <div class="row" style="padding:7px 0;font:700 18px var(--serif);color:#0b3b52;border-top:1px solid #c4dfe5"><span>Balance Due</span><span>${fmtMoney(due)}</span></div>
+        </div>
+        <div style="margin-top:16px;padding-top:10px;border-top:1px solid #d8ecf0;font-size:11.5px;color:#5b8594">${esc(settings.terms || "")}</div>
+      </div>
+      <div class="row-wrap no-print" style="margin-top:14px">
+        <button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button>
+        <button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="${esc(booking.id)}">Thermal Group Folio</button>
+      </div>
+    `);
+  }
+
   async function openInvoiceModal(id) {
     const b = getBooking(id);
     if (!b) return;
+    const linkedRooms = b.groupId ? S.bookings.filter(row => row.groupId === b.groupId) : [b];
+    if (linkedRooms.length > 1) {
+      if (!linkedRooms.every(bookingRateIsVerified)) { toast("Group invoice is blocked until every room's original booked rate is verified."); return; }
+      openGroupInvoiceModal(b, linkedRooms);
+      return;
+    }
     if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
     if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
     const s = S.settings;
@@ -7098,8 +7158,20 @@ module.exports = QRCode;
     if (act === "thermal-folio") {
       const b = getBooking(actEl.dataset.id);
       if (!b) return;
-      if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate using booking evidence; this operation remains blocked."); return; }
-      const items = [[`Room ${b.room} (${nightsOf(b)}n)`, roomSubtotal(b)], ...(b.ch || []).map(c => [c.l, c.a])];
+      const linkedRooms = b.groupId ? S.bookings.filter(row => row.groupId === b.groupId) : [b];
+      if (!linkedRooms.every(bookingRateIsVerified)) { toast("Verify the original booked rate for every room before printing this folio."); return; }
+      if (linkedRooms.length > 1) {
+        const items = linkedRooms.flatMap(roomBooking => [
+          [`Room ${roomBooking.room} (${nightsOf(roomBooking)}n)`, roomSubtotal(roomBooking)],
+          ...(roomBooking.ch || []).map(charge => [`Room ${roomBooking.room} · ${charge.l}`, charge.a]),
+          ...(Number(roomBooking.dc) > 0 ? [["Room discount", -Number(roomBooking.dc)]] : [])
+        ]);
+        const total = linkedRooms.reduce((sum, row) => sum + bookingTotal(row), 0);
+        const paid = linkedRooms.reduce((sum, row) => sum + bookingPaid(row), 0);
+        openThermalModal("GUEST GROUP FOLIO", b.g, "Rooms " + linkedRooms.map(row => row.room).join(", "), "GRP-" + b.groupId, items, total, paid, Math.max(0, total - paid));
+        return;
+      }
+      const items = [[`Room ${b.room} (${nightsOf(b)}n)`, roomSubtotal(b)], ...(b.ch || []).map(charge => [charge.l, charge.a])];
       openThermalModal("GUEST FOLIO", b.g, b.room, b.iv || ("BK-" + b.id), items, bookingTotal(b), bookingPaid(b), bookingDue(b), b.id);
       return;
     }
