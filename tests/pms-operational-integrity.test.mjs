@@ -402,17 +402,17 @@ test('multi-room reservations render as one guest group with combined totals and
   const staysStart = html.indexOf('    stays() {');
   const staysEnd = html.indexOf('    dining() {', staysStart);
   const stays = html.slice(staysStart, staysEnd);
-  assert.match(stays, /const matchingKeys = new Set/);
-  assert.match(stays, /const groups = Array\\.from\\(grouped\\.values\\(\\)\\)/);
-  assert.match(stays, /groupTotal = members\\.reduce/);
-  assert.match(stays, /data-action="invoice"/);
-  assert.match(stays, /data-action="folio"/);
-  assert.match(stays, /data-action="checkin"/);
+  assert.ok(stays.includes('const matchingKeys = new Set'));
+  assert.ok(stays.includes('const groups = Array.from(grouped.values())'));
+  assert.ok(stays.includes('groupTotal = members.reduce'));
+  assert.ok(stays.includes('data-action="invoice"'));
+  assert.ok(stays.includes('data-action="folio"'));
+  assert.ok(stays.includes('data-action="checkin"'));
   const folio = extractFunction('openFolioModal', 'id');
-  assert.match(folio, /linkedRooms\\.map\\(roomBooking/);
-  assert.match(folio, /data-action="payment-receipt"/);
-  assert.match(html, /function openGroupInvoiceModal\\(booking, linkedRooms\\)/);
-  assert.match(html, /INV-GRP-/);
+  assert.ok(folio.includes('linkedRooms.map(roomBooking'));
+  assert.ok(folio.includes('data-action="payment-receipt"'));
+  assert.ok(html.includes('function openGroupInvoiceModal(booking, linkedRooms)'));
+  assert.ok(html.includes('INV-GRP-'));
 });
 
 test('native UPI folio and restaurant payment posting allow a blank optional UTR/RRN', () => {
@@ -421,8 +421,8 @@ test('native UPI folio and restaurant payment posting allow a blank optional UTR
   const restaurantEnd = html.indexOf('    }\n  };', restaurantStart);
   const folio = html.slice(folioStart, restaurantStart);
   const restaurant = html.slice(restaurantStart, restaurantEnd);
-  assert.match(folio, /if \\(reference && !\\/\\^\\[A-Z0-9\\]\\{8,30\\}\\$\\/\\.test\\(reference\\)\\)/);
-  assert.match(folio, /if \\(reference && paymentReferenceExists\\(reference\\)\\)/);
-  assert.match(restaurant, /if \\(reference && !\\/\\^\\[A-Z0-9\\]\\{8,30\\}\\$\\/\\.test\\(reference\\)\\)/);
-  assert.match(restaurant, /if \\(reference && paymentReferenceExists\\(reference\\)\\)/);
+  assert.ok(folio.includes('if (reference && !/^[A-Z0-9]{8,30}$/.test(reference))'));
+  assert.ok(folio.includes('if (reference && paymentReferenceExists(reference))'));
+  assert.ok(restaurant.includes('if (reference && !/^[A-Z0-9]{8,30}$/.test(reference))'));
+  assert.ok(restaurant.includes('if (reference && paymentReferenceExists(reference))'));
 });
