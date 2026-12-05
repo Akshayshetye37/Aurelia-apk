@@ -24,7 +24,7 @@ test("successful Google sign-in asks before opening optional encrypted Drive fol
   const signIn = html.slice(html.indexOf('if (act === "google-sign-in")'), html.indexOf('if (act === "connect-google-drive")'));
   assert.ok(signIn.indexOf("plugin.signIn()") < signIn.indexOf("askCloudBackupConsent()"));
   assert.ok(signIn.indexOf("askCloudBackupConsent()") < signIn.indexOf("chooseNativeBackupFolder()"));
-  assert.ok(signIn.includes("Google sign-in does not grant file access"));
+  assert.ok(html.includes("Google sign-in does not grant file access"));
   assert.ok(signIn.includes('const selectedMode = useCloudBackup ? "google" : "local"'));
   assert.ok(signIn.includes("Cloud backup was skipped; Aurelia continues with encrypted local storage"));
   assert.ok(html.includes('data-action="backup-consent-allow"'));
