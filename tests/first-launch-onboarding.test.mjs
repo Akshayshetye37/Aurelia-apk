@@ -137,10 +137,11 @@ test('first-open tour uses a glass focus marker, spotlight and complete navigati
 
 test('tour completion defers backup work until after the dashboard is interactive', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const completion = html.slice(html.indexOf('if (act === "onboarding-get-started")'), html.indexOf('if (act === "close-modal")'));
-  assert.match(completion, /aurelia-guided-tour.*remove/s);
+  const completion = html.slice(html.indexOf('if (act === "onboarding-get-started")'), html.indexOf('if (act === "backup-consent-allow"'));
   assert.doesNotMatch(completion, /createNativeDeviceBackup\(\)/);
-  assert.match(html, /aurelia-guided-tour-style.*remove/);
+  const renderer = html.slice(html.indexOf('function render()'), html.indexOf('function collectPmsIntegrityFindings'));
+  assert.match(renderer, /aurelia-guided-tour.*remove/);
+  assert.match(renderer, /aurelia-guided-tour-style.*remove/);
 });
 
 test('Google sign-in asks before opening the Android backup-folder picker', () => {
