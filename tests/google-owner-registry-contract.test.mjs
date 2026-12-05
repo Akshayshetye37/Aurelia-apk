@@ -19,21 +19,24 @@ test("Google authentication returns identity without requiring Firestore owner r
   assert.equal(patch.includes("firebase-firestore"), false);
 });
 
-test("successful Google sign-in immediately offers optional encrypted Drive folder selection", () => {
+test("successful Google sign-in asks before opening optional encrypted Drive folder selection", () => {
   assert.equal(html.includes("verifyGoogleOwnerProperty"), false);
   const signIn = html.slice(html.indexOf('if (act === "google-sign-in")'), html.indexOf('if (act === "connect-google-drive")'));
-  assert.ok(signIn.indexOf("plugin.signIn()") < signIn.indexOf("chooseNativeBackupFolder()"));
-  assert.ok(signIn.includes("encrypted Aurelia PMS backups"));
-  assert.ok(html.includes("select a Google Drive folder to save encrypted backups safely"));
+  assert.ok(signIn.indexOf("plugin.signIn()") < signIn.indexOf("askCloudBackupConsent()"));
+  assert.ok(signIn.indexOf("askCloudBackupConsent()") < signIn.indexOf("chooseNativeBackupFolder()"));
+  assert.ok(signIn.includes("Google sign-in does not grant file access"));
   assert.ok(signIn.includes('const selectedMode = useCloudBackup ? "google" : "local"'));
   assert.ok(signIn.includes("Cloud backup was skipped; Aurelia continues with encrypted local storage"));
+  assert.ok(html.includes("data-action=\\"backup-consent-allow\\""));
+  assert.ok(html.includes("data-action=\\"backup-consent-skip\\""));
   assert.ok(html.includes('stored === "google" && googleIdentityState.signedIn'));
   assert.ok(!html.includes("Google owner/property verification failed"));
 });
 
 test("Drive folder cancellation or absence never blocks local PMS access", () => {
   assert.ok(html.includes("completeAccessGate(selectedMode)"));
-  assert.ok(html.includes("folderReady || existingCloudFolder"));
+  assert.ok(html.includes("wantsCloudBackup"));
+  assert.ok(html.includes("folderReady === true"));
   assert.ok(html.includes("Local Mode works offline without an account"));
   assert.ok(patch.includes("Intent.ACTION_OPEN_DOCUMENT_TREE"));
   assert.ok(patch.includes("PmsBackupService.validateBackupFolder"));
