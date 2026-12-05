@@ -8893,7 +8893,7 @@ module.exports = QRCode;
       if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new Error("The linked folio payment amount is invalid.");
       const amount = amountPaise / 100;
       const reference = String(utr || "").trim().toUpperCase();
-      if (!/^[A-Z0-9]{8,30}$/.test(reference)) throw new Error("A valid bank UTR / RRN is required.");
+      if (reference && !/^[A-Z0-9]{8,30}$/.test(reference)) throw new Error("The optional bank UTR / RRN is invalid.");
       booking.pays = Array.isArray(booking.pays) ? booking.pays : [];
       const sessionMarker = "AURELIA-UPI:" + String(session.id);
       const existing = S.bookings.flatMap(row => (row.pays || []).map(payment => ({ booking: row, payment })))
@@ -8906,7 +8906,7 @@ module.exports = QRCode;
         if (isPaymentReversed(existing.payment)) throw new Error("This collection payment was reversed and cannot be reposted.");
         return true;
       }
-      if (paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
+      if (reference && paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
       if (amount > bookingDue(booking) + 0.009) throw new Error("The folio balance changed. Refresh the collection before posting.");
       const beforePays = booking.pays.slice(), beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
       booking.pays.push({ a: amount, m: "Aurelia UPI", r: reference, sessionId: session.id, at: new Date().toISOString(), source: "AURELIA_UPI", reversedAt: null });
@@ -8955,7 +8955,7 @@ module.exports = QRCode;
         subtotal: totals.subtotal, discount: totals.discount, discountPercent: totals.discountPercent,
         serviceCharge: totals.serviceCharge, serviceChargePercent: totals.serviceChargePercent,
         tax: totals.tax, taxPercent: totals.taxPercent, taxInclusive: totals.taxInclusive,
-        a: amount, m: "Aurelia UPI", ref: reference,
+        a: amount, m: "Aurelia UPI", ref: reference || null,
         restaurantIdentity: { ...S.restaurant },
         aureliaUpiSessionId: session.id, at: now, status: "paid", postedToHotel: false
       };
