@@ -4226,10 +4226,34 @@ module.exports = QRCode;
     dining() {
       const cats = Object.keys(S.menu);
       if (!cats.includes(S.activeCat)) S.activeCat = cats[0] || "Mains";
-      const table = S.tables.find(t => Number(t.n) === Number(S.activeTable)) || S.tables[0];
-      const ticketTotal = (table.o || []).reduce((s, x) => s + x.unit * x.qty, 0);
+      const table = S.tables.find(t => Number(t.n) === Number(S.activeTable)) || S.tables[0] || null;
+      const ticketTotal = (table?.o || []).reduce((s, x) => s + x.unit * x.qty, 0);
       const inHouse = S.bookings.filter(b => b.st === "in");
       const sellable = S.inventory.filter(x => x.sellable && Number(x.price) > 0 && Number(x.q) > 0);
+
+      if (!table) {
+        return `
+          <div class="row" style="margin-bottom:14px;flex-wrap:wrap">
+            <div><div class="dim">${esc(S.restaurant.name)} · Independent Restaurant Ledger</div></div>
+            <div class="row-wrap">
+              <button class="btn sm" type="button" data-action="dining-add-table">+ Add Table</button>
+              <button class="chip ${S.editMenu ? "on" : ""}" type="button" data-action="dining-toggle-edit">${S.editMenu ? "Done Editing Menu" : "Edit Menu"}</button>
+            </div>
+          </div>
+          <div class="card empty-state" style="padding:28px 18px;text-align:center">
+            <h3 style="font-size:22px;margin-bottom:8px">Dining is ready to set up</h3>
+            <p class="dim">Add your first dining table to open orders, assign walk-in guests and create restaurant bills. Your Rooms and Bookings remain separate.</p>
+            <button class="btn" type="button" data-action="dining-add-table">Add first dining table</button>
+          </div>
+          <div class="card" style="margin-top:16px">
+            <div class="row" style="margin-bottom:12px;flex-wrap:wrap">
+              <div><h3 style="font-size:20px">Menu setup</h3><div class="dim">Create categories and dishes for table orders.</div></div>
+              ${S.editMenu ? '<button class="btn sm" type="button" data-action="dining-add-cat">+ Category</button>' : ""}
+            </div>
+            ${Object.entries(S.menu).map(([category, dishes]) => '<div class="menu-row"><strong>' + esc(category) + '</strong><span class="dim">' + dishes.length + ' dishes</span></div>').join("") || '<div class="empty-state">No menu categories yet. Turn on Edit Menu to add your first category.</div>'}
+          </div>
+        `;
+      }
 
       return `
         <div class="row" style="margin-bottom:14px;flex-wrap:wrap">
