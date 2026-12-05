@@ -87,24 +87,27 @@ test("first Dining order quantity honors the configured fractional unit step", (
 
 
 test("settled dining sales expose independent restaurant A4 invoices and thermal receipts", () => {
-  assert.match(html, /Restaurant Folio &amp; Settled Bills/);
-  assert.match(html, /data-action="rest-invoice"/);
-  assert.match(html, /data-action="rest-receipt"/);
-  assert.match(html, /function openRestaurantInvoiceModal\\(saleId\\)/);
-  assert.match(html, /RESTAURANT INVOICE/);
-  assert.match(html, /restaurantIdentity \\?\\? S\\.restaurant/);
-  assert.match(html, /This invoice belongs to the independent restaurant ledger/);
+  assert.ok(html.includes("Restaurant Folio &amp; Settled Bills"));
+  assert.ok(html.includes('data-action="rest-invoice"'));
+  assert.ok(html.includes('data-action="rest-receipt"'));
+  assert.ok(html.includes("function openRestaurantInvoiceModal(saleId)"));
+  assert.ok(html.includes("RESTAURANT INVOICE"));
+  assert.ok(html.includes('sale.restaurantIdentity && typeof sale.restaurantIdentity === "object"'));
+  assert.ok(html.includes("This invoice belongs to the independent restaurant ledger"));
 });
 
 test("UPI dining settlement stores the canonical bill calculation and restaurant identity snapshot", () => {
   const start = html.indexOf('applyRestaurantPayment: async (session, utr) =>');
   const end = html.indexOf('    }\n  };', start);
   const callback = html.slice(start, end);
-  assert.match(callback, /const totals = diningBillTotals\\(table\\)/);
-  assert.match(callback, /subtotal: totals\\.subtotal/);
-  assert.match(callback, /discount: totals\\.discount/);
-  assert.match(callback, /serviceCharge: totals\\.serviceCharge/);
-  assert.match(callback, /tax: totals\\.tax/);
-  assert.match(callback, /restaurantIdentity: \\{ \.\.\.S\\.restaurant \\}/);
-  assert.match(callback, /if \\(reference && !\\/\\^\\[A-Z0-9\\]\\{8,30\\}\\$\\/\\.test\\(reference\\)\\)/);
+  for (const expected of [
+    'const totals = diningBillTotals(table)',
+    'subtotal: totals.subtotal',
+    'discount: totals.discount',
+    'serviceCharge: totals.serviceCharge',
+    'tax: totals.tax',
+    'restaurantIdentity: { ...S.restaurant }',
+    'if (reference && !/^[A-Z0-9]{8,30}$/.test(reference))',
+    'if (reference && paymentReferenceExists(reference))'
+  ]) assert.ok(callback.includes(expected), expected);
 });
