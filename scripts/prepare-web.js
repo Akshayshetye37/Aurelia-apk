@@ -9,11 +9,13 @@ const sourceHtml = path.join(root, 'index.html');
 const outputDir = path.join(root, 'www');
 const sourceAssets = path.join(root, 'assets');
 const sourceUpi = path.join(root, 'src', 'aurelia-upi');
+const sourceDining = path.join(root, 'src', 'dining');
 const qrBundle = path.join(outputDir, 'assets', 'qrcode.min.js');
 
 async function main() {
   if (!fs.existsSync(sourceHtml)) throw new Error('index.html not found');
   if (!fs.existsSync(sourceUpi)) throw new Error('Aurelia UPI browser modules are missing.');
+  if (!fs.existsSync(sourceDining)) throw new Error('Aurelia Dining calculation module is missing.');
 
   fs.rmSync(outputDir, { recursive: true, force: true });
   fs.mkdirSync(outputDir, { recursive: true });
@@ -50,13 +52,15 @@ async function main() {
   if (!String(smokeSvg).includes('<svg')) throw new Error('Local SVG QR smoke test failed.');
 
   fs.cpSync(sourceUpi, path.join(outputDir, 'src', 'aurelia-upi'), { recursive: true });
+  fs.cpSync(sourceDining, path.join(outputDir, 'src', 'dining'), { recursive: true });
 
   for (const required of [
     path.join(outputDir, 'assets', 'aurelia-upi.css'),
     path.join(outputDir, 'assets', 'qrcode.min.js'),
     path.join(outputDir, 'src', 'aurelia-upi', 'app.mjs'),
     path.join(outputDir, 'src', 'aurelia-upi', 'domain.mjs'),
-    path.join(outputDir, 'src', 'aurelia-upi', 'repository.mjs')
+    path.join(outputDir, 'src', 'aurelia-upi', 'repository.mjs'),
+    path.join(outputDir, 'src', 'dining', 'calculations.mjs')
   ]) {
     if (!fs.existsSync(required)) throw new Error('Prepared web asset is missing: ' + path.relative(outputDir, required));
   }
