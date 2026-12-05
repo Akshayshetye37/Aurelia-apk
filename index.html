@@ -3516,10 +3516,11 @@ module.exports = QRCode;
     return true;
   }
   function diningStockDeltaForQuantityChange(line, delta) {
-    if (!line || ![-1, 1].includes(delta)) throw new Error("Invalid dining quantity change.");
+    if (!line || !Number.isFinite(delta) || delta === 0) throw new Error("Invalid dining quantity change.");
     const quantity = Number(line.qty);
-    if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new Error("Dining ticket quantity is invalid.");
+    if (!Number.isFinite(quantity) || quantity <= 0 || Math.abs(quantity * 1000 - Math.round(quantity * 1000)) > 1e-7) throw new Error("Dining ticket quantity is invalid.");
     if (!line.stockItem) return { stockDelta: 0, nextTrackedQty: 0 };
+    if (![-1, 1].includes(delta) || !Number.isSafeInteger(quantity)) throw new Error("Inventory-linked dining quantities must use whole stock units.");
     const tracked = line.stockTrackedQty == null ? quantity : Number(line.stockTrackedQty);
     if (!Number.isSafeInteger(tracked) || tracked < 0 || tracked > quantity) {
       throw new Error("Tracked stock quantity is inconsistent with the dining ticket.");
@@ -7337,7 +7338,7 @@ module.exports = QRCode;
     if (act === "dining-qty") {
       const table = S.tables.find(x => Number(x.n) === Number(S.activeTable));
       const idx = Number(actEl.dataset.idx), delta = Number(actEl.dataset.delta);
-      if (!table || !table.o[idx] || ![-1, 1].includes(delta)) return;
+      if (!table || !table.o[idx] || !Number.isFinite(delta) || delta === 0) return;
       const line = table.o[idx];
       const previousState = JSON.stringify(S);
       let stockChange;
@@ -7352,7 +7353,7 @@ module.exports = QRCode;
         }
       }
       line.stockTrackedQty = stockChange.nextTrackedQty;
-      line.qty = (Number(line.qty) || 0) + delta;
+      line.qty = Number(((Number(line.qty) || 0) + delta).toFixed(3));
       if (line.qty <= 0) table.o.splice(idx, 1);
       if (!(await persistOrRollback(previousState, "Dining quantity was not saved. Inventory and the open ticket were restored."))) { render(); return; }
       render();
@@ -7360,6 +7361,21 @@ module.exports = QRCode;
     }
 
 
+
+    if (act === "dining-save-discount") {
+      const table = S.tables.find(x => Number(x.n) === Number(S.activeTable));
+      const discount = Number(document.getElementById("dining-discount")?.value || 0);
+      if (!table || !Number.isFinite(discount) || discount < 0 || discount > 100) {
+        toast("Bill discount must be between 0% and 100%.");
+        return;
+      }
+      const previousState = JSON.stringify(S);
+      table.discountPercent = discount;
+      if (!(await persistOrRollback(previousState, "Dining discount was not saved. Previous ticket values were restored."))) { render(); return; }
+      render();
+      toast("Dining discount applied.");
+      return;
+    }
 
     if (act === "dining-save-meta") {
       const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
