@@ -24,6 +24,7 @@ test("successful Google sign-in immediately offers optional encrypted Drive fold
   const signIn = html.slice(html.indexOf('if (act === "google-sign-in")'), html.indexOf('if (act === "connect-google-drive")'));
   assert.ok(signIn.indexOf("plugin.signIn()") < signIn.indexOf("chooseNativeBackupFolder()"));
   assert.ok(signIn.includes("encrypted Aurelia PMS backups"));
+  assert.ok(html.includes("select a Google Drive folder to save encrypted backups safely"));
   assert.ok(signIn.includes('const selectedMode = useCloudBackup ? "google" : "local"'));
   assert.ok(signIn.includes("Cloud backup was skipped; Aurelia continues with encrypted local storage"));
   assert.ok(html.includes('stored === "google" && googleIdentityState.signedIn'));
