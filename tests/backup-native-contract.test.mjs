@@ -119,7 +119,12 @@ test("Aurelia inline application script parses after the Drive-full UI integrati
   const start = html.indexOf("<script>");
   const end = html.indexOf("</script>", start + 8);
   assert.ok(start >= 0 && end > start, "main inline application script must exist");
-  assert.doesNotThrow(() => new vm.Script(html.slice(start + 8, end), { filename: "index.html inline application script" }));
+  try {
+    new vm.Script(html.slice(start + 8, end), { filename: "index.html inline application script" });
+  } catch (error) {
+    console.error(error.stack);
+    throw error;
+  }
 });
 
 test("Google Sign-In asks for backup consent before SAF while Local Mode stays usable", async () => {
