@@ -3522,8 +3522,9 @@ module.exports = QRCode;
     if (!Object.prototype.hasOwnProperty.call(CONFIRM_ACTIONS, actionKey)) { toast("Confirmation action is invalid"); return; }
     openModal(t, "", `<h2 class="foil">${esc(t)}</h2><p class="lab">${esc(m)}</p><div class="row"><button class="btn ghost sm" type="button" data-action="close-modal">Keep it</button><button class="btn sm danger" type="button" data-action="confirm-safe-action" data-confirm="${esc(actionKey)}">${esc(l)}</button></div>`);
   }
-  function propertyLogoMarkup(className = "") {
-    const value = String(S.settings?.logoDataUrl || "");
+  let pendingPropertyLogoPreview = "";
+  function propertyLogoMarkup(className = "", overrideValue = null) {
+    const value = String(overrideValue == null ? (pendingPropertyLogoPreview || S.settings?.logoDataUrl || "") : overrideValue);
     if (value.length <= 420000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return '<img class="' + esc(className) + '" src="' + esc(value) + '" alt="Property logo">';
     return '<img class="' + esc(className) + '" src="./assets/aurelia-icon.svg" alt="Aurelia PMS">';
   }
@@ -5012,7 +5013,7 @@ module.exports = QRCode;
         '<div class="row-wrap onboarding-actions">' + (index > 0 ? '<button class="btn ghost" type="button" data-action="onboarding-tour-back">Back</button>' : '') +
         (index < tour.length - 1 ? '<button class="btn" type="button" data-action="onboarding-tour-next">Next</button>' : '<button class="btn" type="button" data-action="onboarding-get-started">Get Started</button>') + '</div>';
     }
-    main.innerHTML = '<section class="onboarding-shell"><div class="onboarding-brand"><img src="./assets/aurelia-icon.svg" alt="Aurelia PMS"><strong>Aurelia PMS</strong></div>' +
+    main.innerHTML = '<section class="onboarding-shell"><div class="onboarding-brand">' + propertyLogoMarkup("", draft.logoDataUrl || S.settings?.logoDataUrl || "") + '<strong>Aurelia PMS</strong></div>' +
       (step === "tour" ? '' : progressMarkup) + '<div class="onboarding-content">' + body + '</div></section>';
   }
 
@@ -6437,6 +6438,7 @@ module.exports = QRCode;
 
     const navBtn = e.target.closest("[data-nav]");
     if (navBtn) {
+      if (S.tab === "set" && navBtn.dataset.nav !== "set") pendingPropertyLogoPreview = "";
       S.tab = navBtn.dataset.nav;
       window.scrollTo({ top: 0, behavior: "auto" });
       render();
@@ -7861,6 +7863,7 @@ module.exports = QRCode;
       S.settings.upi = upi;
       S.settings.logoDataUrl = propertyLogoDataUrl;
       pendingPropertyLogoPreview = "";
+      pendingPropertyLogoPreview = "";
       S.settings.bookingApiEnabled = document.getElementById("set-booking-api-enabled")?.value === "true";
       S.settings.bookingApiUrl = validatedApiUrl;
       delete S.settings.bookingApiKey;
@@ -7992,9 +7995,20 @@ module.exports = QRCode;
         const previewData = await optimizePropertyLogo(file);
         const preview = document.getElementById(e.target.id === "ob-logo" ? "ob-logo-preview" : "set-logo-preview");
         if (preview) preview.innerHTML = '<img class="property-logo-preview-image" src="' + esc(previewData) + '" alt="Selected property logo preview">';
-        if (e.target.id === "ob-logo") S.onboarding.draft = { ...(S.onboarding.draft || {}), logoDataUrl: previewData };
+        if (e.target.id === "ob-logo") {
+          S.onboarding.draft = { ...(S.onboarding.draft || {}), logoDataUrl: previewData };
+          const brandLogo = document.querySelector(".onboarding-brand img");
+          if (brandLogo) brandLogo.src = previewData;
+        } else {
+          pendingPropertyLogoPreview = previewData;
+          document.querySelectorAll(".brand-mark").forEach(mark => {
+            mark.innerHTML = '<img class="brand-logo" src="' + esc(previewData) + '" alt="Property logo">';
+            mark.classList.add("has-property-logo");
+          });
+        }
       } catch (error) {
         e.target.value = "";
+        if (e.target.id === "set-logo") pendingPropertyLogoPreview = "";
         toast(error?.message || "Property logo preview could not be generated.");
       }
       return;
