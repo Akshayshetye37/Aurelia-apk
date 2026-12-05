@@ -32,7 +32,7 @@ test("dining billing applies the same calculated total to tickets, cash/bank, UP
 });
 
 test("dining menu supports units and fractional quantities without corrupting integer inventory links", () => {
-  for (const unit of ["portion", "plate", "piece", "glass", "bottle", "kg", "g", "litre", "ml", "pack"]) {
+  for (const unit of ["portion", "plate", "piece", "glass", "bottle", "cup", "bowl", "serving", "scoop", "dozen", "set", "box", "packet", "sachet", "can", "jar", "tray", "kg", "g", "litre", "ml", "pack"]) {
     assert.ok(html.includes('value="' + unit + '"'), "menu unit option " + unit);
   }
   assert.match(html, /id="dd-step"/);
@@ -74,4 +74,13 @@ test("web build includes the local dining calculation module in the APK web root
   assert.match(prepareWeb, /sourceDining = path\.join\(root, 'src', 'dining'\)/);
   assert.match(prepareWeb, /fs\.cpSync\(sourceDining, path\.join\(outputDir, 'src', 'dining'\)/);
   assert.match(prepareWeb, /src', 'dining', 'calculations\.mjs'/);
+});
+
+
+test("first Dining order quantity honors the configured fractional unit step", () => {
+  const start = html.indexOf('if (act === "dining-add-item")');
+  const end = html.indexOf('if (act === "dining-sell-stock")', start);
+  const addItem = html.slice(start, end);
+  assert.match(addItem, /const step = Number\(dish\.qtyStep\) \|\| 1/);
+  assert.match(addItem, /qty: step, uom, qtyStep: step/);
 });
