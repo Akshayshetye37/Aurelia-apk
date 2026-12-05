@@ -426,3 +426,20 @@ test('native UPI folio and restaurant payment posting allow a blank optional UTR
   assert.ok(restaurant.includes('if (reference && !/^[A-Z0-9]{8,30}$/.test(reference))'));
   assert.ok(restaurant.includes('if (reference && paymentReferenceExists(reference))'));
 });
+
+test('render persistence deduplicates navigation-only changes and still tracks business mutations', () => {
+  const signatureSource = extractFunction('persistentStateSignature', 'state');
+  const signature = new Function(signatureSource + String.fromCharCode(10) + 'return persistentStateSignature;')();
+  const base = {
+    tab: 'home', stayFilter: 'all', roomFilter: 'all', finTab: 'pl', calOffset: 0,
+    activeTable: 1, activeCat: 'Mains', editMenu: false,
+    bookings: [{ id: 1, room: '101' }], sales: [], settings: { name: 'Property' }
+  };
+  const navigated = { ...base, tab: 'dining', activeTable: 4, activeCat: 'Drinks', editMenu: true };
+  assert.equal(signature(base), signature(navigated), 'navigation and table selection must not trigger a database rewrite');
+  assert.notEqual(signature(base), signature({ ...navigated, sales: [{ id: 'sale-1', a: 100 }] }), 'business mutations must still be persisted');
+  const saveState = extractFunction('saveState', 'forceAfterValidatedRestore = false');
+  assert.match(saveState, /businessSerialized === lastSavedBusinessSerialized/);
+  assert.match(saveState, /businessSerialized === lastQueuedBusinessSerialized/);
+  assert.match(saveState, /nativeDomainSyncPending/);
+});
