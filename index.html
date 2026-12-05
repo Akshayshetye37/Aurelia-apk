@@ -7858,6 +7858,7 @@ module.exports = QRCode;
       S.settings.addr = [profile.address, profile.city, profile.state, profile.postalCode, selectedCountryName].filter(Boolean).join(", ");
       S.settings.upi = upi;
       S.settings.logoDataUrl = propertyLogoDataUrl;
+      pendingPropertyLogoPreview = "";
       S.settings.bookingApiEnabled = document.getElementById("set-booking-api-enabled")?.value === "true";
       S.settings.bookingApiUrl = validatedApiUrl;
       delete S.settings.bookingApiKey;
