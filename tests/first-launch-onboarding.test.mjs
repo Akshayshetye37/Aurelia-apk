@@ -121,14 +121,40 @@ test('first-run UI offers SAF immediately after Google sign-in while keeping clo
 });
 
 
-test('first-open tour uses a dimmed screen, spotlight arrow and navigation guidance', () => {
+test('first-open tour uses a glass focus marker, spotlight and complete navigation guidance', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /function renderGuidedOnboardingTour/);
   assert.match(html, /aurelia-tour-spotlight/);
-  assert.match(html, /aurelia-tour-arrow/);
+  assert.match(html, /aurelia-tour-glass-marker/);
+  assert.doesNotMatch(html, /aurelia-tour-arrow/);
   assert.match(html, /data-action="onboarding-tour-back"/);
   assert.match(html, /data-action="onboarding-tour-next"/);
   assert.match(html, /data-action="onboarding-tour-skip"/);
+  assert.match(html, /data-action="onboarding-get-started"/);
   assert.match(html, /data-nav="stays"/);
   assert.match(html, /Complete Guest ID/);
+});
+
+test('tour completion defers backup work until after the dashboard is interactive', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const completion = html.slice(html.indexOf('if (act === "onboarding-get-started")'), html.indexOf('if (act === "close-modal")'));
+  assert.match(completion, /aurelia-guided-tour.*remove/s);
+  assert.doesNotMatch(completion, /createNativeDeviceBackup\(\)/);
+  assert.match(html, /aurelia-guided-tour-style.*remove/);
+});
+
+test('Google sign-in asks before opening the Android backup-folder picker', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const signIn = html.slice(html.indexOf('if (act === "google-sign-in")'), html.indexOf('if (act === "connect-google-drive")'));
+  assert.match(signIn, /askCloudBackupConsent\(\)/);
+  assert.match(signIn, /chooseNativeBackupFolder\(\)/);
+  assert.match(html, /data-action="backup-consent-allow"/);
+  assert.match(html, /data-action="backup-consent-skip"/);
+});
+
+test('selected property logos preview in onboarding and Settings before saving', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="ob-logo-preview"/);
+  assert.match(html, /id="set-logo-preview"/);
+  assert.match(html, /e\.target\.id === "ob-logo" \|\| e\.target\.id === "set-logo"/);
 });
