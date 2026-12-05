@@ -47,7 +47,7 @@ test('README documents the actual local build and test workflow', () => {
 
 
 test('mobile toast positioning cannot stretch between top and bottom viewport edges', () => {
-  assert.match(html, /#toast \\{ top: auto; bottom: calc\\(148px/);
-  assert.match(html, /#toast\\{left:50%;top:auto;bottom:calc\\(148px/);
-  assert.match(html, /max-height:30vh;width:fit-content/);
+  assert.ok(html.includes('#toast { top: auto; bottom: calc(148px'));
+  assert.ok(html.includes('#toast{left:50%;top:auto;bottom:calc(148px'));
+  assert.ok(html.includes('max-height:30vh;width:fit-content'));
 });
