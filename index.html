@@ -8930,7 +8930,7 @@ module.exports = QRCode;
       const amount = amountPaise / 100;
       S.sales = Array.isArray(S.sales) ? S.sales : [];
       const reference = String(utr || "").trim().toUpperCase();
-      if (!/^[A-Z0-9]{8,30}$/.test(reference)) throw new Error("A valid bank UTR / RRN is required.");
+      if (reference && !/^[A-Z0-9]{8,30}$/.test(reference)) throw new Error("The optional bank UTR / RRN is invalid.");
       const existingSale = S.sales.find(sale => sale.aureliaUpiSessionId === session.id);
       if (existingSale) {
         if (String(existingSale.t) !== String(session.tableId) || Math.round(Number(existingSale.a) * 100) !== Number(session.amountPaise) ||
@@ -8942,7 +8942,7 @@ module.exports = QRCode;
       if (!table || !Array.isArray(table.o) || !table.o.length) throw new Error("The linked dining ticket is no longer open.");
       const totals = diningBillTotals(table);
       const current = totals.total;
-      if (paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
+      if (reference && paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
       if (!(amount > 0) || Math.abs(current - amount) > 0.009) throw new Error("The dining bill changed. Refresh the ticket before posting.");
       const beforeOrders = table.o.map(item => ({ ...item })), beforeSales = S.sales.slice();
       const beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
