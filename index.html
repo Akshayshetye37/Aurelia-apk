@@ -3387,13 +3387,13 @@ module.exports = QRCode;
     }, 12000);
   }
 
-  async function persistMutation(successMessage) {
+  async function persistMutation(successMessage, options = {}) {
     const saved = await saveState();
     if (!saved) {
       toast("NOT SAVED — device storage could not confirm this change. Do not rely on it; restore storage or backup first.");
       return false;
     }
-    if (!automaticBackupSuppressed) scheduleAutomaticBackup();
+    if (!automaticBackupSuppressed && options.skipAutomaticBackup !== true) scheduleAutomaticBackup();
     if (successMessage) toast(successMessage);
     return true;
   }
@@ -6551,12 +6551,13 @@ module.exports = QRCode;
       if (S.onboarding?.step !== "tour") return;
       S.onboarding.completed = true;
       S.onboarding.step = "complete";
-      if (!(await persistMutation())) {
+      if (!(await persistMutation(undefined, { skipAutomaticBackup: true }))) {
         S.onboarding.completed = false;
         S.onboarding.step = "tour";
         toast("Aurelia could not save onboarding completion. Please retry.");
         return;
       }
+      window.scrollTo({ top: 0, behavior: "auto" });
       render();
       toast("Guided tour skipped. Aurelia PMS is ready.");
       return;
@@ -6565,12 +6566,13 @@ module.exports = QRCode;
       if (S.onboarding?.step !== "tour") return;
       S.onboarding.completed = true;
       S.onboarding.step = "complete";
-      if (!(await persistMutation())) {
+      if (!(await persistMutation(undefined, { skipAutomaticBackup: true }))) {
         S.onboarding.completed = false;
         S.onboarding.step = "tour";
         toast("Aurelia could not save onboarding completion. Please retry.");
         return;
       }
+      window.scrollTo({ top: 0, behavior: "auto" });
       render();
       toast("Aurelia PMS is ready. Your new property starts with an empty workspace.");
       return;
