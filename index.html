@@ -4496,7 +4496,7 @@ module.exports = QRCode;
               <h3 style="font-size:19px;margin-bottom:8px">Restaurant Folio &amp; Settled Bills (${S.sales.length})</h3>
               <p class="dim" style="margin-bottom:10px">Independent restaurant sales ledger. Restaurant invoices and receipts use the restaurant's saved identity, not the property identity.</p>
               <div class="list-rows">
-                ${S.sales.slice().reverse().slice(0, 20).map(s => `
+                ${S.sales.slice(-20).reverse().map(s => `
                   <div class="list-item">
                     <div class="item-main">
                       <strong>${esc(s.guest || "Walk-in")} · ${fmtMoney(s.a)}</strong>
