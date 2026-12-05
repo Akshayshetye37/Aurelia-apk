@@ -2731,7 +2731,7 @@ module.exports = QRCode;
 
   async function retryNativeSecureStartup() {
     if (secureStartupRetryInFlight) return;
-    if (!nativeStorageRequired || !nativePmsPlugin) { window.location.reload(); return; }
+    if (!nativeStorageRequired || !nativePmsPlugin) { toast("Secure storage retry is unavailable on this device."); return; }
     secureStartupRetryInFlight = true;
     try {
       persistenceLoadBlocked = false;
@@ -2760,7 +2760,7 @@ module.exports = QRCode;
     }
   }
 
-  function renderAccessGate(message = "")
+  function renderAccessGate(message = "") {
     document.body.classList.add("access-gate");
     const main = document.getElementById("main-view");
     if (!main) return;
