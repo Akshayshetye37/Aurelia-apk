@@ -396,3 +396,33 @@ test('legacy booking API bearer tokens are removed from persisted settings and n
   assert.doesNotMatch(html, /S\.settings\.bookingApiKey\s*=/);
   assert.doesNotMatch(html, /headers\.Authorization\s*=/);
 });
+
+
+test('multi-room reservations render as one guest group with combined totals and room-level actions', () => {
+  const staysStart = html.indexOf('    stays() {');
+  const staysEnd = html.indexOf('    dining() {', staysStart);
+  const stays = html.slice(staysStart, staysEnd);
+  assert.match(stays, /const matchingKeys = new Set/);
+  assert.match(stays, /const groups = Array\\.from\\(grouped\\.values\\(\\)\\)/);
+  assert.match(stays, /groupTotal = members\\.reduce/);
+  assert.match(stays, /data-action="invoice"/);
+  assert.match(stays, /data-action="folio"/);
+  assert.match(stays, /data-action="checkin"/);
+  const folio = extractFunction('openFolioModal', 'id');
+  assert.match(folio, /linkedRooms\\.map\\(roomBooking/);
+  assert.match(folio, /data-action="payment-receipt"/);
+  assert.match(html, /function openGroupInvoiceModal\\(booking, linkedRooms\\)/);
+  assert.match(html, /INV-GRP-/);
+});
+
+test('native UPI folio and restaurant payment posting allow a blank optional UTR/RRN', () => {
+  const folioStart = html.indexOf('applyFolioPayment: async (session, utr) =>');
+  const restaurantStart = html.indexOf('applyRestaurantPayment: async (session, utr) =>');
+  const restaurantEnd = html.indexOf('    }\n  };', restaurantStart);
+  const folio = html.slice(folioStart, restaurantStart);
+  const restaurant = html.slice(restaurantStart, restaurantEnd);
+  assert.match(folio, /if \\(reference && !\\/\\^\\[A-Z0-9\\]\\{8,30\\}\\$\\/\\.test\\(reference\\)\\)/);
+  assert.match(folio, /if \\(reference && paymentReferenceExists\\(reference\\)\\)/);
+  assert.match(restaurant, /if \\(reference && !\\/\\^\\[A-Z0-9\\]\\{8,30\\}\\$\\/\\.test\\(reference\\)\\)/);
+  assert.match(restaurant, /if \\(reference && paymentReferenceExists\\(reference\\)\\)/);
+});
