@@ -835,7 +835,7 @@ body[data-active-tab="set"] .mobile-new-booking { display: none !important; }
   .mobile-new-booking { display: flex; }
   .topbar { padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px; }
   .main-pad { padding: 16px 14px calc(164px + env(safe-area-inset-bottom, 0px)); }
-#toast { bottom: calc(148px + env(safe-area-inset-bottom, 0px)); }
+#toast { top: auto; bottom: calc(148px + env(safe-area-inset-bottom, 0px)); }
 
 
   .g2, .g3 { grid-template-columns: 1fr; }
@@ -994,7 +994,7 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .
 .dock-btn{border-radius:999px;font-weight:700;padding:8px 2px}
 .dock-btn.active{background:var(--grad);color:#fff}
 .mobile-new-booking{display:flex;left:auto;right:max(16px,calc(50% - 264px));width:auto;bottom:calc(86px + env(safe-area-inset-bottom,0px));border-radius:999px;padding:12px 18px;background:var(--grad);color:#fff;box-shadow:var(--shadow)}
-#toast{left:50%;bottom:calc(148px + env(safe-area-inset-bottom,0px));background:var(--text);color:var(--bg);font-weight:700}
+#toast{left:50%;top:auto;bottom:calc(148px + env(safe-area-inset-bottom,0px));height:auto;min-height:0;max-height:30vh;width:fit-content;max-width:calc(100vw - 32px);overflow:auto;background:var(--text);color:var(--bg);font-weight:700}
 
 /* bottom-sheet modal */
 .modal-backdrop{align-items:flex-end;padding:0}
@@ -2658,13 +2658,13 @@ module.exports = QRCode;
   let automaticBackupTimer = null;
   let automaticBackupSuppressed = false;
   const ONBOARDING_TOUR = [
-    { title: "Your dashboard", body: "This is your property overview. Arrivals, occupancy and operating summaries appear here as you add real records.", target: '[data-nav="home"]' },
-    { title: "Rooms and rates", body: "Open Rooms to add chambers, room types, nightly rates and availability.", target: '[data-nav="rooms"]' },
-    { title: "Bookings and guest IDs", body: "Create reservations, enter each adult guest's identity details, record an advance and manage arrival or check-in.", target: '[data-nav="stays"]' },
-    { title: "Folios and payments", body: "Review advances, balances, invoices and payment requests. Confirm a payment only after checking the actual credit.", target: '[data-nav="upi"]' },
-    { title: "Aurelia Dinning", body: "Open dining to manage tables, menus, kitchen orders and restaurant bills. You can configure it later.", target: '[data-nav="dining"]' },
-    { title: "Payment verification", body: "Guest claims are not payment proof. Check your receiving account; record UTR/RRN only when available with evidence.", target: '[data-nav="upi"]' },
-    { title: "Backups and settings", body: "Manage property identity, printer setup and encrypted local or optional Google Drive backups.", target: '[data-nav="set"]' }
+    { title: "Your dashboard", body: "This is your property overview. Arrivals, occupancy and operating summaries appear here as you add real records.", target: '#mobile-dock [data-nav="home"]' },
+    { title: "Rooms and rates", body: "Open Rooms to add chambers, room types, nightly rates and availability.", target: '#mobile-dock [data-nav="rooms"]' },
+    { title: "Bookings and guest IDs", body: "Create reservations, enter each adult guest's identity details, record an advance and manage arrival or check-in.", target: '#mobile-dock [data-nav="stays"]' },
+    { title: "Folios and payments", body: "Review advances, balances, invoices and payment requests. Confirm a payment only after checking the actual credit.", target: '#mobile-dock [data-nav="upi"]' },
+    { title: "Dining", body: "Open Dining to manage the independent restaurant, tables, menu, orders, bills and invoices.", target: '#mobile-dock [data-nav="dining"]' },
+    { title: "Payment verification", body: "Guest claims are not payment proof. Check your receiving account; record UTR/RRN only when available with evidence.", target: '#mobile-dock [data-nav="upi"]' },
+    { title: "Backups and settings", body: "Manage property identity, printer setup and encrypted local or optional Google Drive backups.", target: '#mobile-dock [data-nav="set"]' }
   ];
   const initialUiTheme = readUiThemePreference();
   if (initialUiTheme) S.settings.theme = initialUiTheme;
@@ -3508,7 +3508,9 @@ module.exports = QRCode;
     Number(b.out) > Number(start)
   );
   const addAudit = (a, d) => {
-    S.audit.unshift({ a, d, at: new Date().toISOString() });
+    const eventId = globalThis.crypto?.randomUUID?.() ||
+      (Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
+    S.audit.unshift({ id: "audit-" + eventId, a, d, at: new Date().toISOString() });
     if (S.audit.length > 120) S.audit.length = 120;
   };
 
@@ -5141,7 +5143,10 @@ module.exports = QRCode;
       @media(max-width:420px){.aurelia-tour-card{left:12px;right:12px;padding:15px}.aurelia-tour-card h2{font-size:21px}.aurelia-tour-card p{font-size:14px}}
     `;
     document.head.appendChild(style);
-    const target=document.querySelector(item.target)||document.querySelector('[data-nav="home"]');
+    const target = Array.from(document.querySelectorAll(item.target)).find(element => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.width > 0 && bounds.height > 0 && getComputedStyle(element).visibility !== "hidden";
+    }) || document.querySelector('#mobile-dock [data-nav="home"]');
     if(target)target.scrollIntoView({block:"nearest",inline:"nearest",behavior:"auto"});
     const rect=target?.getBoundingClientRect()||{left:window.innerWidth/2-32,top:window.innerHeight/2-24,width:64,height:48};
     const pad=8,left=Math.max(6,rect.left-pad),top=Math.max(6,rect.top-pad);
