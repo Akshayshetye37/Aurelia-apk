@@ -5758,7 +5758,7 @@ module.exports = QRCode;
     if (!b || b.st !== "in") { toast("This reservation is not currently checked in."); return; }
     if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
     const due = bookingDue(b);
-    if (due > 0) { openCheckoutPage(b.id); toast("Settle the remaining balance before checkout."); return; }
+    if (due > 0) { await openCheckoutPage(b.id); toast("Settle the remaining balance before checkout."); return; }
     const previousState = JSON.stringify(S);
     b.st = "done";
     b.actualCheckOutAt = new Date().toISOString();
@@ -5770,7 +5770,7 @@ module.exports = QRCode;
   }
 
   let checkoutBookingId = null;
-  function openCheckoutPage(bookingId) {
+  async function openCheckoutPage(bookingId) {
     const b = getBooking(bookingId);
     if (!b || (b.st !== "in" && b.st !== "done")) { toast("Only an in-house reservation can be checked out."); return; }
     if (b.st === "in" && !bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
@@ -5999,7 +5999,11 @@ module.exports = QRCode;
       return;
     }
     if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
-    if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
+    if (!b.iv) {
+      const previousState = JSON.stringify(S);
+      b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
+      if (!(await persistOrRollback(previousState, "Invoice number was not saved. The previous folio was restored."))) return;
+    }
     const s = S.settings;
     const g = getGuest(b.g) || {};
     const total = bookingTotal(b), paid = bookingPaid(b), due = bookingDue(b);
@@ -6697,7 +6701,7 @@ module.exports = QRCode;
     s.utr = reference;
     s.verifiedAt = now;
     upiVerificationInFlight.add(sessionId);
-    Promise.resolve().then(() => persistMutation()).then(saved => {
+    Promise.resolve().then(() => persistMutation()).then(async saved => {
       if (!saved) {
         try { normalizeLoadedState(JSON.parse(before)); render(); openUpiIntentModal(sessionId); }
         catch (_) { setPersistenceState("unavailable", "NOT SAVED — verification could not be committed. Restore a verified backup before further changes."); }
@@ -6706,7 +6710,7 @@ module.exports = QRCode;
       closeModal();
       render();
       toast(`${fmtMoney(s.amount)} bank credit verified and posted.`);
-      if (checkoutBookingId) openCheckoutPage(checkoutBookingId);
+      if (checkoutBookingId) await openCheckoutPage(checkoutBookingId);
     }).catch(error => {
       try { normalizeLoadedState(JSON.parse(before)); render(); }
       catch (_) { setPersistenceState("unavailable", "NOT SAVED — verification could not be committed. Restore a verified backup before further changes."); }
@@ -7190,7 +7194,7 @@ module.exports = QRCode;
     if (act === "folio-record-manual-payment") { recordManualFolioPayment(actEl.dataset.id); return; }
     if (act === "dining-manual-settle") { openManualDiningPaymentModal(); return; }
     if (act === "dining-record-manual-payment") { recordManualDiningPayment(actEl.dataset.id); return; }
-    if (act === "checkout") { openCheckoutPage(actEl.dataset.id); return; }
+    if (act === "checkout") { await openCheckoutPage(actEl.dataset.id); return; }
     if (act === "checkout-record-payment") { recordCheckoutPayment(actEl.dataset.id); return; }
     if (act === "co-quick") {
       const dueNow = bookingDue(getBooking(checkoutBookingId) || {});
