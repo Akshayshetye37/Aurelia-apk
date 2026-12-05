@@ -27,8 +27,8 @@ test("successful Google sign-in asks before opening optional encrypted Drive fol
   assert.ok(signIn.includes("Google sign-in does not grant file access"));
   assert.ok(signIn.includes('const selectedMode = useCloudBackup ? "google" : "local"'));
   assert.ok(signIn.includes("Cloud backup was skipped; Aurelia continues with encrypted local storage"));
-  assert.ok(html.includes("data-action=\\"backup-consent-allow\\""));
-  assert.ok(html.includes("data-action=\\"backup-consent-skip\\""));
+  assert.ok(html.includes('data-action="backup-consent-allow"'));
+  assert.ok(html.includes('data-action="backup-consent-skip"'));
   assert.ok(html.includes('stored === "google" && googleIdentityState.signedIn'));
   assert.ok(!html.includes("Google owner/property verification failed"));
 });
