@@ -1,0 +1,77 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const prepareWeb = readFileSync(new URL("../scripts/prepare-web.js", import.meta.url), "utf8");
+
+test("restaurant identity is independent and its phone is never copied from property identity", () => {
+  assert.match(html, /Restaurant contact is independent from the property contact/);
+  assert.match(html, /id="rset-name"/);
+  assert.match(html, /id="rset-phone"/);
+  assert.match(html, /id="rset-addr"/);
+  assert.match(html, /id="rset-logo"/);
+  assert.match(html, /id="rset-logo-preview"/);
+  assert.match(html, /S\.restaurant\.phone = document\.getElementById\("rset-phone"\)\.value\.trim\(\)/);
+  assert.doesNotMatch(html, /S\.settings\.phone\s*=\s*S\.restaurant\.phone/);
+  assert.match(html, /restaurantLogoMarkup\("thermal-logo"/);
+  assert.match(html, /restaurantIdentity: \{ \.\.\.S\.restaurant \}/);
+});
+
+test("dining billing applies the same calculated total to tickets, cash/bank, UPI and room folios", () => {
+  assert.match(html, /function diningBillTotals\(table\)/);
+  assert.match(html, /const ticketTotals = diningBillTotals\(table\)/);
+  assert.match(html, /const amount = diningBillTotals\(table\)\.total/);
+  assert.match(html, /const totals = diningBillTotals\(table\)/);
+  assert.match(html, /const sum = diningBillTotals\(table\)\.total/);
+  assert.match(html, /const sum = diningBillTotals\(t\)\.total/);
+  assert.match(html, /const totals = diningBillTotals\(t\)/);
+  assert.match(html, /discountPercent: totals\.discountPercent/);
+  assert.match(html, /serviceChargePercent: totals\.serviceChargePercent/);
+  assert.match(html, /taxInclusive: totals\.taxInclusive/);
+});
+
+test("dining menu supports units and fractional quantities without corrupting integer inventory links", () => {
+  for (const unit of ["portion", "plate", "piece", "glass", "bottle", "kg", "g", "litre", "ml", "pack"]) {
+    assert.ok(html.includes('value="' + unit + '"'), "menu unit option " + unit);
+  }
+  assert.match(html, /id="dd-step"/);
+  assert.match(html, /qtyStep/);
+  assert.match(html, /Inventory-linked dining quantities must use whole stock units/);
+  assert.match(html, /toFixed\(3\)/);
+});
+
+test("restaurant billing settings default to no tax or service charge until configured", () => {
+  assert.match(html, /taxEnabled: false/);
+  assert.match(html, /serviceChargeEnabled: false/);
+  assert.match(html, /id="rset-tax-enabled"/);
+  assert.match(html, /id="rset-tax-inclusive"/);
+  assert.match(html, /id="rset-gst"/);
+  assert.match(html, /id="rset-service-charge-enabled"/);
+  assert.match(html, /id="rset-service-charge-percent"/);
+});
+
+test("secure storage retry reauthenticates in place and backup work cannot run while locked or hidden", () => {
+  const blocked = html.slice(html.indexOf("function renderStorageBlocked()"), html.indexOf("function renderAccessGate"));
+  assert.match(blocked, /automaticBackupTimer/);
+  assert.match(blocked, /pendingDeviceBackup = null/);
+  assert.match(blocked, /toast.*classList\.remove/);
+  const retry = html.slice(html.indexOf("async function retryNativeSecureStartup"), html.indexOf("function renderAccessGate"));
+  assert.match(retry, /await loadState\(\)/);
+  assert.match(retry, /bootstrapNativePmsDomains/);
+  assert.doesNotMatch(retry, /window\.location\.reload/);
+  const scheduler = html.slice(html.indexOf("function scheduleAutomaticBackup"), html.indexOf("async function persistMutation"));
+  assert.match(scheduler, /persistenceLoadBlocked/);
+  assert.match(scheduler, /nativeStorageActive/);
+  assert.match(scheduler, /visibilityState === "hidden"/);
+  const backup = html.slice(html.indexOf("async function createNativeDeviceBackup"), html.indexOf("function requestNativeBackupFolderStatus"));
+  assert.match(backup, /Backup paused/);
+  assert.match(backup, /visibilityState === "hidden"/);
+  assert.match(html, /document\.visibilityState === "hidden"[\s\S]*?clearTimeout\(automaticBackupTimer\)/);
+});
+
+test("web build includes the local dining calculation module in the APK web root", () => {
+  assert.match(prepareWeb, /sourceDining = path\.join\(root, 'src', 'dining'\)/);
+  assert.match(prepareWeb, /fs\.cpSync\(sourceDining, path\.join\(outputDir, 'src', 'dining'\)/);
+  assert.match(prepareWeb, /src', 'dining', 'calculations\.mjs'/);
+});
