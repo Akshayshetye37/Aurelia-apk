@@ -202,10 +202,6 @@ if (fs.existsSync(appGradleGroovy)) {
       "\n    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'" +
       "");
   }
-  if (!gradle.includes("com.google.firebase:firebase-firestore")) {
-    gradle = gradle.replace(/dependencies\s*\{/, match =>
-      match + "\n    implementation 'com.google.firebase:firebase-firestore'");
-  }
   if (!gradle.includes("com.google.gms.google-services")) {
     gradle += "\napply plugin: 'com.google.gms.google-services'\n";
   }
@@ -214,7 +210,6 @@ if (fs.existsSync(appGradleGroovy)) {
       !gradle.includes('androidx.biometric:biometric:1.1.0') ||
       !gradle.includes('com.google.crypto.tink:tink-android:1.24.0') ||
       !gradle.includes("com.google.firebase:firebase-auth") ||
-      !gradle.includes("com.google.firebase:firebase-firestore") ||
       !gradle.includes("androidx.credentials:credentials:1.5.0") ||
       !gradle.includes("com.google.android.libraries.identity.googleid:googleid:1.1.1") ||
       !gradle.includes("com.google.gms.google-services")) {
