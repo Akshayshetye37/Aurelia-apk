@@ -209,6 +209,6 @@ test("guided tour targets the visible mobile navigation control for each step", 
   for (const tab of ['home', 'rooms', 'stays', 'upi', 'dining', 'set']) {
     assert.ok(html.includes("target: '#mobile-dock [data-nav=\"" + tab + "\"]'"), 'tour target ' + tab);
   }
-  assert.match(html, /Array\\.from\\(document\\.querySelectorAll\\(item\\.target\\)\\)/);
-  assert.match(html, /bounds\\.width > 0 && bounds\\.height > 0/);
+  assert.ok(html.includes('Array.from(document.querySelectorAll(item.target))'));
+  assert.ok(html.includes('bounds.width > 0 && bounds.height > 0'));
 });
