@@ -115,7 +115,8 @@ test('first-run UI offers SAF immediately after Google sign-in while keeping clo
   assert.match(backupService, /ensureBackupCategoryFolder/);
   assert.match(nativePatch, /PmsBackupService\.validateBackupFolder/);
   assert.match(backupService, /context\.getFilesDir\(\)/);
-  assert.match(backupService, /migrateLegacyExternalBackups/);\n  assert.match(backupService, /sha256\(source\)\.equals\(sha256\(staging\)\)/);
+  assert.match(backupService, /migrateLegacyExternalBackups/);
+  assert.match(backupService, /sha256\(source\)\.equals\(sha256\(staging\)\)/);
   assert.match(nativePatch, /syncGuestPhotosToDrive/);
 });
 
