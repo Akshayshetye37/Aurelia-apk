@@ -111,7 +111,7 @@ test("guest photos remain encrypted and are routed into the active Backups desti
   assert.match(generator, /Backups.*GuestPhotos/);
   assert.match(generator, /PmsBackupService\.ensureBackupCategoryFolder\(this, tree, "GuestPhotos"\)/);
   assert.match(html, /nativePhotoAction\("photoStore"/);
-  assert.match(html, /backupDestination: appAccessMode === "google" \? "google" : "local"/);
+  assert.match(html, /backupDestination: cloudFolderSelected \? "google" : "local"/);
   assert.match(html, /nativePhotoAction\("photoUploadToDrive"/);
 });
 
