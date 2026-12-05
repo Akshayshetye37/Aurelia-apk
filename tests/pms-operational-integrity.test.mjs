@@ -89,7 +89,7 @@ test('Google Mode uses native Credential Manager and Firebase Auth while Local M
 test('Android settings identify SQLCipher as canonical and browser storage only as a non-native fallback', () => {
   assert.match(html, /Android native SQLCipher is the canonical PMS database/);
   assert.doesNotMatch(html, /IndexedDB is primary storage/);
-  assert.match(html, /unique bank UTR \/ RRN is required/);
+  assert.match(html, /UTR \/ RRN <small>\(Optional\)<\/small>/);
   assert.match(html, /nativeDomainPersistence\.syncSnapshot\(JSON\.parse\(serialized\)\)/);
   assert.doesNotMatch(html, /nativeDomainPersistence\.syncSnapshot\(S\)/);
 });
@@ -287,7 +287,7 @@ test('room renames preserve dining links and dining room-link changes are saved'
 test('dining sale identifiers are monotonic and stock ticket quantity arithmetic is numeric', () => {
   assert.match(html, /id: "RS-" \+ Date\.now\(\) \+ "-" \+ \(\+\+S\.nextId\)/);
   assert.match(html, /id: "RP-" \+ Date\.now\(\) \+ "-" \+ \(\+\+S\.nextId\)/);
-  assert.match(actionBlock('if (act === "dining-qty")', 'if (act === "dining-save-meta")'), /line\.qty = \(Number\(line\.qty\) \|\| 0\) \+ delta/);
+  assert.match(actionBlock('if (act === "dining-qty")', 'if (act === "dining-save-meta")'), /line\.qty = Number\(\(\(Number\(line\.qty\) \|\| 0\) \+ delta\)\.toFixed\(3\)\)/);
 });
 
 test('stock-linked dining quantity reductions restore inventory and increases consume it', () => {
