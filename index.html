@@ -3574,10 +3574,16 @@ module.exports = QRCode;
     openModal(t, "", `<h2 class="foil">${esc(t)}</h2><p class="lab">${esc(m)}</p><div class="row"><button class="btn ghost sm" type="button" data-action="close-modal">Keep it</button><button class="btn sm danger" type="button" data-action="confirm-safe-action" data-confirm="${esc(actionKey)}">${esc(l)}</button></div>`);
   }
   let pendingPropertyLogoPreview = "";
+  let pendingRestaurantLogoPreview = "";
   function propertyLogoMarkup(className = "", overrideValue = null) {
     const value = String(overrideValue == null ? (pendingPropertyLogoPreview || S.settings?.logoDataUrl || "") : overrideValue);
     if (value.length <= 420000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return '<img class="' + esc(className) + '" src="' + esc(value) + '" alt="Property logo">';
     return '<img class="' + esc(className) + '" src="./assets/aurelia-icon.svg" alt="Aurelia PMS">';
+  }
+  function restaurantLogoMarkup(className = "", overrideValue = null) {
+    const value = String(overrideValue == null ? (pendingRestaurantLogoPreview || S.restaurant?.logoDataUrl || "") : overrideValue);
+    if (value.length <= 420000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return '<img class="' + esc(className) + '" src="' + esc(value) + '" alt="Restaurant logo">';
+    return '<img class="' + esc(className) + '" src="./assets/aurelia-icon.svg" alt="Restaurant logo placeholder">';
   }
 
   async function optimizePropertyLogo(file) {
@@ -6092,8 +6098,13 @@ module.exports = QRCode;
     }
   }
 
-  function openThermalModal(title, guest, room, ref, items, total, paid, due, bookingId) {
-    activeThermalReceipt = { title, guest, room, ref, items: items.map(row => [...row]), total, paid, due, bookingId };
+  function openThermalModal(title, guest, room, ref, items, total, paid, due, bookingId, identitySnapshot = null) {
+    const restaurantReceipt = String(title || "").toUpperCase().includes("DINING");
+    const receiptIdentity = identitySnapshot || (restaurantReceipt ? S.restaurant : S.settings);
+    const receiptLogo = restaurantReceipt
+      ? restaurantLogoMarkup("thermal-logo", receiptIdentity.logoDataUrl || "")
+      : propertyLogoMarkup("thermal-logo", receiptIdentity.logoDataUrl || "");
+    activeThermalReceipt = { title, guest, room, ref, items: items.map(row => [...row]), total, paid, due, bookingId, receiptIdentity, restaurantReceipt };
 
     openModal("Thermal Receipt", "80mm / 58mm roll preview", `
       <div class="row-wrap no-print" style="margin-bottom:12px">
@@ -6105,8 +6116,10 @@ module.exports = QRCode;
       </div>
       <div class="thermal-paper w80 print-area" id="thermal-doc">
         <div style="text-align:center">
-          ${propertyLogoMarkup("thermal-logo")}
-          <strong style="font-size:15px">${esc(S.settings.name)}</strong><br>
+          ${receiptLogo}
+          <strong style="font-size:15px">${esc(receiptIdentity.name || S.settings.name)}</strong><br>
+          ${receiptIdentity.phone ? '<span>Phone: ' + esc(receiptIdentity.phone) + '</span><br>' : ""}
+          ${receiptIdentity.addr ? '<span>' + esc(receiptIdentity.addr) + '</span><br>' : ""}
           <span>${esc(title)}</span><br>
           <span style="font-size:10.5px">${fmtDateTime(new Date().toISOString())}</span>
         </div>
@@ -6122,7 +6135,7 @@ module.exports = QRCode;
         <div class="row"><span>BALANCE</span><span>${fmtMoney(due)}</span></div>
         ${bookingId ? thermalTermsBlock() : ""}
         <hr class="thermal-rule">
-        <div style="text-align:center;font-size:10.5px">Thank you · Aurelia PMS</div>
+        <div style="text-align:center;font-size:10.5px">Thank you · ${esc(restaurantReceipt ? (receiptIdentity.name || "Restaurant") : "Aurelia PMS")}</div>
       </div>
     `);
   }
@@ -7456,7 +7469,11 @@ module.exports = QRCode;
     if (act === "rest-receipt") {
       const s = S.sales.find(x => x.id === actEl.dataset.sale);
       if (!s) return;
-      openThermalModal("DINING RECEIPT", s.guest || "Walk-in", s.t ? "Table " + s.t : "", s.id, (s.items || []).map(x => [`${x.name} x${x.qty}`, x.unit * x.qty]), s.a, s.a, 0);
+      const receiptLines = (s.items || []).map(x => [`${x.name} x${x.qty} ${x.uom || ""}`, x.unit * x.qty]);
+      if (Number(s.discount) > 0) receiptLines.push(["Bill discount", -Number(s.discount)]);
+      if (Number(s.serviceCharge) > 0) receiptLines.push(["Service charge", Number(s.serviceCharge)]);
+      if (Number(s.tax) > 0) receiptLines.push(["GST" + (s.taxInclusive ? " included" : ""), Number(s.tax)]);
+      openThermalModal("DINING RECEIPT", s.guest || "Walk-in", s.t ? "Table " + s.t : "", s.id, receiptLines, s.a, s.a, 0, null, s.restaurantIdentity || S.restaurant);
       return;
     }
 
