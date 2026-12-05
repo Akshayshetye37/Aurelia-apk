@@ -2686,27 +2686,6 @@ module.exports = QRCode;
     return googleIdentityState;
   }
 
-  async function verifyGoogleOwnerProperty() {
-    const identity = googleIdentityPlugin();
-    const storage = window.Capacitor?.Plugins?.CapacitorPmsStorage || null;
-    if (!identity || typeof identity.resolveOwnerProperty !== "function" ||
-        !storage || typeof storage.getOrCreateLocalIdentity !== "function") {
-      throw new Error("Native Google owner authorization is not available in this Android build.");
-    }
-    const local = await storage.getOrCreateLocalIdentity();
-    const candidatePropertyId = String(local?.identity?.propertyId || "");
-    if (!candidatePropertyId) throw new Error("The local Aurelia Property ID could not be verified.");
-    const result = await identity.resolveOwnerProperty({ candidatePropertyId });
-    if (result?.authorized !== true) {
-      const registered = String(result?.propertyId || "");
-      if (registered && registered !== candidatePropertyId) {
-        throw new Error("This Google account is already bound to a different Property ID. Cross-device recovery is not available on this installation. Continue in Local Mode to preserve this device's records.");
-      }
-      throw new Error("Google owner/property authorization could not be verified. Continue in Local Mode or retry when connected.");
-    }
-    return result;
-  }
-
   const ACCESS_MODE_STORAGE_KEY = "aurelia_access_mode_v1";
   let appAccessMode = "";
   let accessGateResolver = null;
@@ -2775,15 +2754,8 @@ module.exports = QRCode;
       return new Promise(resolve => { accessGateResolver = resolve; });
     }
     if (stored === "google" && googleIdentityState.signedIn) {
-      try {
-        await verifyGoogleOwnerProperty();
-        appAccessMode = "google";
-        return appAccessMode;
-      } catch (error) {
-        renderAccessGate("Google owner/property verification failed. " +
-          String(error?.message || "Authorization is unavailable.").slice(0, 220));
-        return new Promise(resolve => { accessGateResolver = resolve; });
-      }
+      appAccessMode = "google";
+      return appAccessMode;
     }
     if (googleIdentityState.signedIn) {
       renderAccessGate("Google is connected. Complete Drive authorization and choose the backup folder to continue in Google Mode.");
@@ -6609,10 +6581,10 @@ module.exports = QRCode;
         if (!googleIdentityState.signedIn || !googleIdentityState.googleSubject) {
           throw new Error("Firebase did not confirm the Google account identity.");
         }
-        await verifyGoogleOwnerProperty();
         // Google identity and the optional cloud-backup destination are separate
         // choices. Always offer SAF immediately after successful sign-in, but a
         // cancellation must leave the local PMS fully usable.
+        toast("Choose a Google Drive folder for encrypted Aurelia PMS backups. Backup is optional; your local PMS records remain on this device.");
         const folderReady = await chooseNativeBackupFolder();
         const existingCloudFolder = S.deviceBackup?.folder === true &&
           S.deviceBackup?.destination === "google";
@@ -6646,7 +6618,7 @@ module.exports = QRCode;
       return;
     }
     if (act === "connect-google-drive") {
-      await verifyGoogleOwnerProperty();
+      toast("Choose a Google Drive folder for encrypted Aurelia PMS backups. Your local PMS records remain on this device.");
       const folderReady = await chooseNativeBackupFolder();
       if (!folderReady) {
         toast("Cloud backup was not enabled. Existing local PMS data and local backups remain available.");
