@@ -167,7 +167,7 @@ test('Dining renders a first-table empty state instead of retaining the previous
   const end = html.indexOf('    upi()', start);
   const dining = html.slice(start, end);
   assert.match(dining, /S\.tables\[0\] \|\| null/);
-  assert.match(dining, /if \(!table\) return/);
+  assert.match(dining, /if \\(!table\\) \\{/);
   assert.match(dining, /Add first dining table/);
   assert.match(dining, /data-action="dining-add-table"/);
 });
