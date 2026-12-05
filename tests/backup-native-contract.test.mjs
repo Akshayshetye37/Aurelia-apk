@@ -83,7 +83,7 @@ test("native SQLCipher backup snapshot is checkpointed, encrypted and integrity-
   assert.match(repository, /aurelia_upi_evidence/);
 });
 
-test("Drive quota exhaustion triggers text-only local PMS mode and blocks guest photo upload", () => {
+test("Cloud quota exhaustion keeps local PMS and guest-photo capture available while pausing cloud upload", () => {
   assert.ok(backupService.includes("import java.io.IOException;"));
   assert.match(backupService, /DriveStorageFullException extends IOException/);
   assert.match(backupService, /hasProviderQuotaError\(error\)/);
@@ -95,22 +95,24 @@ test("Drive quota exhaustion triggers text-only local PMS mode and blocks guest 
   assert.match(generator, /photoUploadToDrive/);
   assert.ok(generator.includes('"photoUploadToDrive".equals(operationType) && isDriveStorageFull(error)'));
   assert.match(generator, /drive_storage_full/);
-  assert.match(html, /Google Drive Full/);
+  assert.match(html, /Cloud Storage Full/);
   assert.match(html, /textOnlyMode/);
-  assert.match(html, /PMS text records continue saving in encrypted device storage/);
+  assert.match(html, /PMS records and new guest photos continue saving in encrypted device storage/);
   assert.match(html, /data-action="guest-photo"/);
-  assert.match(html, /not yet portable to another device or reinstall/);
+  assert.match(html, /Cloud synchronization can be configured separately/);
   assert.match(html, /data-action="backup-retry"/);
 });
 
-test("guest photo upload copies only the Android-Keystore-encrypted photo file and verifies Drive read-back", () => {
+test("guest photos remain encrypted and are routed into the active Backups destination", () => {
   assert.match(generator, /uploadPhotoToDrive/);
   assert.match(generator, /photoFile\(key\)/);
   assert.match(generator, /sha256\(bytes\)\.equals\(sha256\(readDocument\(stage\)\)\)/);
-  assert.match(generator, /photoDelete/);
+  assert.match(generator, /copyPhotoToLocalBackup/);
+  assert.match(generator, /Backups.*GuestPhotos/);
+  assert.match(generator, /PmsBackupService\.ensureBackupCategoryFolder\(this, tree, "GuestPhotos"\)/);
   assert.match(html, /nativePhotoAction\("photoStore"/);
+  assert.match(html, /backupDestination: cloudFolderSelected \? "google" : "local"/);
   assert.match(html, /nativePhotoAction\("photoUploadToDrive"/);
-  assert.match(html, /nativePhotoAction\("photoDelete"/);
 });
 
 test("Aurelia inline application script parses after the Drive-full UI integration", () => {
@@ -120,30 +122,57 @@ test("Aurelia inline application script parses after the Drive-full UI integrati
   assert.doesNotThrow(() => new vm.Script(html.slice(start + 8, end), { filename: "index.html inline application script" }));
 });
 
-test("cloud backup is optional after Google sign-in and Not Now preserves local-only operation", async () => {
-  assert.match(html, /CLOUD_BACKUP_PROMPT_KEY/);
-  assert.match(html, /Protect Your Property Data/);
-  assert.match(html, /Allow · Choose Drive Folder/);
-  assert.match(html, /data-action="cloud-backup-later"/);
-  assert.match(html, /encrypted local device storage/);
-  assert.match(html, /Choose Cloud Backup Folder/);
+test("Google Sign-In asks for backup consent before SAF while Local Mode stays usable", async () => {
+  assert.match(html, /askCloudBackupConsent\(\)/);
+  assert.match(html, /await chooseNativeBackupFolder\(\)/);
+  assert.match(html, /const wantsCloudBackup = existingCloudFolder \|\| await askCloudBackupConsent\(\)/);
+  assert.match(html, /const useCloudBackup = folderReady === true/);
+  assert.match(html, /completeAccessGate\(selectedMode\)/);
+  assert.match(html, /const selectedMode = useCloudBackup \? "google" : "local"/);
+  assert.match(html, /Cloud backup was skipped; Aurelia continues with encrypted local storage/);
+  assert.match(html, /Encrypted backups are stored automatically/);
+  assert.match(html, /data-action="backup-consent-allow"/);
+  assert.match(html, /data-action="backup-consent-skip"/);
+  assert.doesNotMatch(html, /Choose a folder to continue in Google Mode/);
   const patch = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
   assert.match(patch, /Intent\.ACTION_OPEN_DOCUMENT_TREE/);
+  assert.match(patch, /PmsBackupService\.validateBackupFolder/);
+  assert.match(patch, /getPersistedUriPermissions/);
+  assert.match(patch, /releasePersistableUriPermission/);
+  assert.match(patch, /optString\("destination", "local"\)/);
 });
 
-test("restore requires an explicitly selected SAF document and a separate confirmation", async () => {
+test("restore supports latest local backup and explicit SAF file selection for provider backups", async () => {
   const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
   const plugin = await readFile(new URL("../android/templates/CapacitorPmsStoragePlugin.java", import.meta.url), "utf8");
   const patch = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
   assert.match(html, /selectBackupToRestore/);
+  assert.match(html, /restore-local-latest/);
+  assert.match(html, /restoreLatestLocalBackup/);
   assert.match(html, /Confirm Backup Restore/);
   assert.match(html, /confirm-selected-backup-restore/);
   assert.match(patch, /Intent\.ACTION_OPEN_DOCUMENT/);
   assert.match(patch, /PICK_BACKUP_FILE/);
+  assert.match(patch, /restoreLatestLocalBackup/);
   assert.match(patch, /restoreSelectedBackup/);
   assert.match(plugin, /restoreNativeBackup\(String documentUri/);
   assert.match(service, /restoreSelectedBackup\(Context context, Uri selected/);
+  assert.match(service, /restoreLatestLocalBackup\(Context context/);
   assert.match(service, /The selected file is not an Aurelia encrypted PMS backup/);
-  assert.doesNotMatch(service, /findLatestBackup/);
   assert.doesNotMatch(patch, /PmsBackupService\.hasBackup/);
+});
+
+test("local encrypted backups stay in private internal storage and latest restore fails closed", async () => {
+  const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+  const localDirectory = service.slice(service.indexOf("static File localBackupCategoryDirectory"), service.indexOf("static JSONObject createBackup"));
+  const restore = service.slice(service.indexOf("static JSONObject restoreLatestLocalBackup"), service.indexOf("private static JSONObject restoreBackupStream"));
+  assert.match(localDirectory, /context\.getFilesDir\(\)/);
+  assert.match(localDirectory, /return internalDirectory/);
+  assert.match(localDirectory, /migrateLegacyExternalBackups/);
+  assert.match(localDirectory, /sha256\(source\)\.equals\(sha256\(staging\)\)/);
+  assert.match(restore, /readLocalBackupCreatedAt/);
+  assert.doesNotMatch(restore, /lastModified\(\)/);
+  assert.doesNotMatch(restore, /for \(int index = 0; index < files\.length/);
+  assert.match(restore, /File newest = files\[0\]/);
+  assert.match(restore, /usedFallbackBackup", false/);
 });

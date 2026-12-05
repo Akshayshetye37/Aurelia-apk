@@ -663,20 +663,26 @@ img { max-width: 100%; height: auto; }
 #toast {
   position: fixed;
   left: 50%;
-  bottom: 28px;
-  transform: translate(-50%, 90px);
-  z-index: 90;
-  padding: 11px 18px;
-  border-radius: 99px;
-  background: var(--gold);
-  color: #ffffff;
-  font-weight: 600;
-  font-size: 13.5px;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
-  transition: transform 0.28s cubic-bezier(0.2, 1.2, 0.3, 1), opacity 0.25s;
+  top: calc(72px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+  transform: translate(-50%, -14px);
+  z-index: 10050;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 11px 16px;
+  border: 1px solid rgba(126,224,232,.42);
+  border-radius: 16px;
+  background: rgba(226,248,250,.94);
+  color: #123746;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 12px 32px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.8);
+  backdrop-filter: blur(18px) saturate(1.35);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  transition: transform .22s ease, opacity .2s ease;
   opacity: 0;
   pointer-events: none;
-  max-width: calc(100vw - 32px);
   text-align: center;
 }
 #toast.show { transform: translate(-50%, 0); opacity: 1; }
@@ -1084,6 +1090,9 @@ body[data-active-tab="checkout"] .mobile-new-booking{display:none !important}
 .invoice-paper [style*="max-width:260px"]{width:100%;max-width:100%!important;margin-left:0!important}
 @media(max-width:380px){.co-line{grid-template-columns:60px minmax(0,1fr) auto;gap:7px;padding:10px 0;font-size:13px}.co-tag{font-size:10px;padding:4px 6px}.co-money{font-size:12px}.co-pays li{align-items:flex-start;flex-wrap:wrap}}
 body.access-gate .topbar,body.access-gate .mobile-dock,body.access-gate #mobile-new-booking,body.access-gate #persistence-alert{display:none!important}body.storage-locked .mobile-dock,body.storage-locked #mobile-new-booking,body.storage-locked #btn-global-search{display:none!important}.storage-locked-card{max-width:680px;margin:28px auto;padding:26px 22px;border:1px solid var(--crimson);border-radius:24px;background:var(--bg-card);box-shadow:var(--shadow)}.storage-locked-card h1{font-size:clamp(24px,6vw,34px);margin:0 0 12px}.storage-locked-detail{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--crimson);font-size:13px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--bg-card-2);margin:14px 0}.storage-locked-card .btn{margin-top:14px}.access-gate-card{max-width:520px;margin:clamp(28px,8vh,90px) auto 30px;padding:30px 24px;border:1px solid var(--border-strong);border-radius:28px;background:var(--bg-card);box-shadow:var(--shadow);text-align:center}.access-brand{width:62px;height:62px;margin:0 auto 16px;border-radius:22px;display:grid;place-items:center;background:var(--grad);color:white;font-size:30px;font-weight:800}.access-gate-card h1{font-size:clamp(28px,7vw,38px);margin:8px 0 12px}.access-gate-card>.btn{margin-top:14px;min-height:54px}.access-gate-foot{font-size:13px;line-height:1.55;margin:18px 0 0}.access-gate-error{display:block;width:100%;max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;word-break:break-word;text-align:left;line-height:1.5;max-height:34vh;overflow:auto;padding:14px;margin:16px 0}.access-gate-card{box-sizing:border-box;min-width:0;overflow:hidden}.access-gate-card>*{min-width:0}
+
+.access-brand img{width:56px;height:56px;object-fit:contain;display:block}.onboarding-mode .shell{min-height:100vh}.onboarding-mode .topbar,.onboarding-mode .mobile-dock,.onboarding-mode .mobile-new-booking,.onboarding-mode .desktop-sidebar{display:none!important}.onboarding-mode .main-view{margin:0!important;padding:0!important}.onboarding-shell{max-width:820px;margin:20px auto 42px;padding:clamp(18px,4vw,34px);border:1px solid var(--border);border-radius:26px;background:var(--bg-elev);box-shadow:var(--shadow)}.onboarding-brand{display:flex;align-items:center;gap:10px;margin-bottom:26px;font-size:18px}.onboarding-brand img{width:42px;height:42px;object-fit:contain;border-radius:12px}.onboarding-progress{margin-bottom:24px}.onboarding-progress>span{font-size:11px;letter-spacing:.12em;color:var(--text-muted);font-weight:700}.onboarding-progress>strong{float:right;font-size:12px}.onboarding-content h1{font-size:clamp(25px,4vw,34px);margin:0 0 8px}.onboarding-content>.muted{margin-bottom:20px}.onboarding-content .fld{display:block;margin-bottom:12px}.onboarding-content .fld>span{display:block;font-size:12px;font-weight:700;margin-bottom:5px}.onboarding-content .fld input,.onboarding-content .fld select{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--border-strong);border-radius:10px;background:var(--bg-input);color:var(--text)}.onboarding-content .fld small{color:var(--text-muted);font-weight:400}.onboarding-actions{justify-content:flex-end;margin-top:22px}.onboarding-actions .btn{min-width:150px}.onboarding-review{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}.onboarding-review small{display:block;color:var(--text-muted);font-size:11px}.onboarding-review strong{display:block;overflow-wrap:anywhere}.onboarding-tour-mark{width:58px;height:58px;display:grid;place-items:center;border-radius:18px;background:var(--grad);font-size:28px;font-weight:900;color:white;margin-bottom:22px}.onboarding-tour-copy{font-size:17px;line-height:1.7;max-width:640px;margin:16px 0 26px}.onboarding-tour-count{font-size:12px;color:var(--text-muted);margin:18px 0 8px}.onboarding-content .property-logo-preview{min-height:82px}.onboarding-content .property-logo-preview-image{max-width:130px;max-height:72px;object-fit:contain}.onboarding-content input[type=checkbox]{width:20px;height:20px;accent-color:var(--gold)}@media(max-width:620px){.onboarding-shell{margin:8px 0 24px;padding:18px;border-radius:18px}.onboarding-content .grid.g2,.onboarding-review{grid-template-columns:1fr}.onboarding-actions{display:grid;grid-template-columns:1fr}.onboarding-actions .btn{width:100%}}
+
 </style>
 <link rel="stylesheet" href="./assets/aurelia-upi.css">
 </head>
@@ -1137,6 +1146,8 @@ body.access-gate .topbar,body.access-gate .mobile-dock,body.access-gate #mobile-
   "use strict";
 
   const folioDocumentModelPromise = import("./src/folios/folio-document-model.mjs");
+  let propertySetup = null;
+  const propertySetupPromise = import("./src/onboarding/property-setup.mjs").then(module => { propertySetup = module; return module; });
 
 /* Offline QR encoder: QRCode for JavaScript, Copyright (c) 2009 Kazuhiko Arase; MIT License. */
 (function(global){
@@ -2519,6 +2530,7 @@ module.exports = QRCode;
         upi: "",
         logoDataUrl: "",
         cur: "₹",
+        bluetoothPrinter: null,
         checkInTime: "14:00",
         checkOutTime: "11:00",
         theme: "dark",
@@ -2635,23 +2647,24 @@ module.exports = QRCode;
     catch (_) { return false; }
   }
   let S = createDefaultState();
+  let onboardingBusy = false;
+  let automaticBackupTimer = null;
+  let automaticBackupSuppressed = false;
+  const ONBOARDING_TOUR = [
+    { title: "Your dashboard", body: "This is your property overview. Arrivals, occupancy and operating summaries appear here as you add real records.", target: '[data-nav="home"]' },
+    { title: "Rooms and rates", body: "Open Rooms to add chambers, room types, nightly rates and availability.", target: '[data-nav="rooms"]' },
+    { title: "Bookings and guest IDs", body: "Create reservations, enter each adult guest's identity details, record an advance and manage arrival or check-in.", target: '[data-nav="stays"]' },
+    { title: "Folios and payments", body: "Review advances, balances, invoices and payment requests. Confirm a payment only after checking the actual credit.", target: '[data-nav="upi"]' },
+    { title: "Aurelia Dinning", body: "Open dining to manage tables, menus, kitchen orders and restaurant bills. You can configure it later.", target: '[data-nav="dining"]' },
+    { title: "Payment verification", body: "Guest claims are not payment proof. Check your receiving account; record UTR/RRN only when available with evidence.", target: '[data-nav="upi"]' },
+    { title: "Backups and settings", body: "Manage property identity, printer setup and encrypted local or optional Google Drive backups.", target: '[data-nav="set"]' }
+  ];
   const initialUiTheme = readUiThemePreference();
   if (initialUiTheme) S.settings.theme = initialUiTheme;
-  let googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", loading: true };
-  const CLOUD_BACKUP_PROMPT_KEY = "aurelia_cloud_backup_prompt_dismissed_v1";
-  let cloudBackupPromptShown = false;
-  function showCloudBackupPrompt() {
-    if (cloudBackupPromptShown || appAccessMode !== "google" || !googleIdentityState.signedIn || S.deviceBackup?.folder) return;
-    let dismissed = false;
-    try { dismissed = (window.__aureliaStorage || window.localStorage).getItem(CLOUD_BACKUP_PROMPT_KEY) === "1"; } catch (_) {}
-    if (dismissed) return;
-    cloudBackupPromptShown = true;
-    openModal("Protect Your Property Data", "Save an encrypted backup to your Google Drive. Choose a folder where Aurelia can securely store backups. You can change this later in Settings. Not Now keeps Aurelia working locally on this device.",
-      '<div class="stack"><button class="btn full" type="button" data-action="cloud-backup-allow">Allow · Choose Drive Folder</button><button class="btn full ghost" type="button" data-action="cloud-backup-later">Not Now</button></div>');
-  }
-  function dismissCloudBackupPrompt() {
-    try { (window.__aureliaStorage || window.localStorage).setItem(CLOUD_BACKUP_PROMPT_KEY, "1"); } catch (_) {}
-  }
+  let googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", googleSubject: "", loading: true };
+  let pendingBackupFolderResolver = null;
+  let pendingBackupStatusResolver = null;
+  let backupConsentResolver = null;
 
   function googleIdentityPlugin() {
     return window.Capacitor?.Plugins?.AureliaGoogleIdentity || null;
@@ -2660,10 +2673,10 @@ module.exports = QRCode;
   async function refreshGoogleIdentityState() {
     const plugin = googleIdentityPlugin();
     if (!plugin || typeof plugin.getCurrentUser !== "function") {
-      googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", loading: false };
+      googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", googleSubject: "", loading: false };
       return googleIdentityState;
     }
-    googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", loading: true };
+    googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", googleSubject: "", loading: true };
     try {
       const result = await plugin.getCurrentUser();
       googleIdentityState = {
@@ -2671,13 +2684,15 @@ module.exports = QRCode;
         signedIn: result?.signedIn === true,
         email: String(result?.email || ""),
         displayName: String(result?.displayName || ""),
+        googleSubject: String(result?.googleSubject || ""),
         loading: false
       };
     } catch (_) {
-      googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", loading: false };
+      googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", googleSubject: "", loading: false };
     }
     return googleIdentityState;
   }
+
   const ACCESS_MODE_STORAGE_KEY = "aurelia_access_mode_v1";
   let appAccessMode = "";
   let accessGateResolver = null;
@@ -2710,10 +2725,10 @@ module.exports = QRCode;
     if (!main) return;
     main.innerHTML = `
       <section class="access-gate-card">
-        <div class="access-brand">A</div>
-        <p class="eyebrow">AURELIA PROPERTY MANAGEMENT</p>
+        <div class="access-brand"><img src="./assets/aurelia-icon.svg" alt="Aurelia PMS"></div>
+        <p class="eyebrow">AURELIA PMS</p>
         <h1>Welcome to Aurelia PMS</h1>
-        <p class="dim">Choose how to open this property workspace. Your existing PMS records are not changed by this choice.</p>
+        <p class="dim">Choose how to open this property workspace. Your existing PMS records are not changed by this choice. After Google sign-in, you can select a Google Drive folder to save encrypted backups safely. Cloud backup is optional; cancel to continue using Aurelia locally. Other supported document providers may also appear in Android's folder picker.</p>
         ${message ? `<div class="checkout-note access-gate-error" role="alert">${esc(message)}</div>` : ""}
         <button class="btn full" type="button" data-action="google-sign-in">Continue with Google</button>
         <button class="btn full ghost" type="button" data-action="choose-local-mode">Continue in Local Mode</button>
@@ -2742,11 +2757,16 @@ module.exports = QRCode;
     try { stored = (window.__aureliaStorage || window.localStorage).getItem(ACCESS_MODE_STORAGE_KEY) || ""; } catch (_) {}
     if (stored === "local") { appAccessMode = "local"; return appAccessMode; }
     if (stored === "google" && !googleIdentityState.signedIn) {
-      renderAccessGate("Your Google session is no longer connected. Sign in again to continue in Google Mode, or explicitly choose Local Mode.");
+      renderAccessGate("Your Google session is no longer connected. Sign in again to retain Google Mode, or explicitly choose Local Mode. Cloud backup remains optional.");
       return new Promise(resolve => { accessGateResolver = resolve; });
     }
+    if (stored === "google" && googleIdentityState.signedIn) {
+      appAccessMode = "google";
+      return appAccessMode;
+    }
     if (googleIdentityState.signedIn) {
-      appAccessMode = "google"; persistAccessMode("google"); return appAccessMode;
+      renderAccessGate("Google is connected. Complete Drive authorization and choose the backup folder to continue in Google Mode.");
+      return new Promise(resolve => { accessGateResolver = resolve; });
     }
     renderAccessGate();
     return new Promise(resolve => { accessGateResolver = resolve; });
@@ -2773,10 +2793,11 @@ module.exports = QRCode;
   let nativeMigrationSourceKey = "";
   let nativePmsPlugin = null;
   let nativeDomainPersistence = null;
+  let activeThermalReceipt = null;
+  let pairedBluetoothPrinters = [];
+  let recentBluetoothPrintJobs = [];
   let nativeDomainSyncPending = false;
-  let nativeDomainBootstrapFailed = false;
   const NATIVE_STORAGE_BLOCKED_MESSAGE = "NATIVE_SQLCIPHER — PMS writes are blocked until the encrypted native workspace has been migrated and verified.";
-  const NATIVE_DOMAIN_BLOCKED_MESSAGE = "NATIVE_SQLCIPHER DOMAIN PROJECTION — PMS writes are blocked because canonical domain records could not be verified.";
 
   function describeNativeError(error, fallback) {
     const message = String(error?.message || fallback).slice(0, 160);
@@ -2826,10 +2847,26 @@ module.exports = QRCode;
     S.settings = Object.assign(defaults.settings, value.settings || {});
     // Legacy browser-delivered bearer tokens are not safe to retain in PMS state.
     delete S.settings.bookingApiKey;
+    const savedPrinter = S.settings.bluetoothPrinter;
+    if (savedPrinter && (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(String(savedPrinter.address || "")) ||
+        !((savedPrinter.modelId === "generic-bt-58mm" && Number(savedPrinter.paperWidthMm) === 58) ||
+          (savedPrinter.modelId === "generic-bt-80mm" && Number(savedPrinter.paperWidthMm) === 80)))) {
+      delete S.settings.bluetoothPrinter;
+    }
     S.restaurant = Object.assign(defaults.restaurant, value.restaurant || {});
+    const hasPriorPropertyData = ["rooms", "bookings", "guests", "cancelled", "financialLedger", "tables", "sales", "inventory", "stockLedger", "expenses", "upiSessions", "audit"].some(key => Array.isArray(value[key]) && value[key].length > 0) || value.settings?.propertyProfileComplete === true;
+    S.onboarding = value.onboarding && typeof value.onboarding === "object"
+      ? Object.assign({ completed: false, step: "property", tourStep: 0, draft: {} }, value.onboarding)
+      : { completed: hasPriorPropertyData || value.settings?.propertyProfileComplete === true, step: "complete", tourStep: 0, draft: {} };
+    if (!S.settings.countryCode) S.settings.countryCode = "IN";
+    S.settings.currencyCode = propertySetup?.currencyForCountry(S.settings.countryCode) || "INR";
+    S.settings.currencySymbol = propertySetup?.currencySymbolForCountry(S.settings.countryCode) || "₹";
+    S.settings.cur = S.settings.currencySymbol;
+    S.restaurant.cur = S.settings.cur;
+    if (!S.restaurant.name || ["The Dining Room", "The Courtyard Dining Room"].includes(String(S.restaurant.name).trim())) S.restaurant.name = "Aurelia Dinning";
     S.autopilot = Object.assign(defaults.autopilot, value.autopilot || {});
     delete S.autopilot.suggestUpiMatch;
-    S.menu = Object.assign(defaults.menu, value.menu || {});
+    S.menu = value.menu && typeof value.menu === "object" ? Object.assign({}, value.menu) : Object.assign({}, defaults.menu);
     ["inventory", "expenses", "tables", "sales", "audit", "histRevenue", "stockLedger", "upiSessions", "cancelled", "financialLedger"].forEach(key => {
       if (!Array.isArray(value[key])) S[key] = [];
     });
@@ -2864,7 +2901,7 @@ module.exports = QRCode;
     S.tables = S.tables.map(table => Object.assign({ s: 4, guest: "", phone: "", room: "", o: [] }, table, {
       o: Array.isArray(table.o) ? table.o : []
     }));
-    if (!S.settings.name || S.settings.name === "Hari Om Retreat") S.settings.name = "Aurelia PMS";
+    if (S.onboarding?.completed !== false && (!S.settings.name || S.settings.name === "Hari Om Retreat")) S.settings.name = "Aurelia PMS";
     if (S.settings.tag === "Peace, comfort and mindful hospitality.") S.settings.tag = "Property operations, unified.";
     if (S.settings.addr === "14 Lotus Courtyard Road, Nashik, Maharashtra 422005") S.settings.addr = "";
     if (S.settings.upi === "hariomretreat@icici") S.settings.upi = "";
@@ -2926,8 +2963,8 @@ module.exports = QRCode;
     if (nativeStorageActive) {
       setPersistenceState(nativeDomainSyncPending ? "warning" : "verified",
         nativeDomainSyncPending
-          ? "PMS workspace is saved in SQLCipher; domain repository/outbox synchronization is pending and will be retried."
-          : "PMS workspace and domain records are saved in the authenticated SQLCipher database.");
+          ? "PMS workspace is saved in SQLCipher; secondary domain/outbox projection is pending and will be retried."
+          : "PMS workspace is saved and read-back verified in the authenticated SQLCipher database.");
       return;
     }
     if (persistentStorageGranted !== true) {
@@ -3056,17 +3093,18 @@ module.exports = QRCode;
     }
     await nativePmsPlugin.ensureDatabaseUnlocked();
     const initialized = await nativePmsPlugin.initializeStorage();
-    if (!initialized || initialized.success !== true || !initialized.integrity || initialized.integrity.ok !== true) {
-      throw new Error("NATIVE_SQLCIPHER — encrypted database integrity could not be verified.");
-    }
+    const { assertNativeSqlCipherContract, verifyNativeWorkspaceSnapshot } =
+      await import("./src/storage/native-workspace-attestation.mjs");
+    assertNativeSqlCipherContract(initialized);
     const result = await nativePmsPlugin.getWorkspaceState();
     const workspace = result && result.workspace;
     if (workspace && typeof workspace.raw === "string") {
       const version = Number(workspace.version);
-      if (!Number.isSafeInteger(version) || version < 1 || !workspace.sha256) {
-        throw new Error("NATIVE_SQLCIPHER — canonical workspace metadata is invalid.");
+      if (!Number.isSafeInteger(version) || version < 1) {
+        throw new Error("NATIVE_SQLCIPHER — canonical workspace version is invalid.");
       }
-      normalizeLoadedState(JSON.parse(workspace.raw));
+      const verifiedState = await verifyNativeWorkspaceSnapshot(workspace);
+      normalizeLoadedState(verifiedState);
       nativeWorkspaceVersion = version;
       nativeStorageActive = true;
       markDeviceSaved();
@@ -3090,10 +3128,9 @@ module.exports = QRCode;
     });
     const verified = await nativePmsPlugin.getWorkspaceState();
     const workspace = verified && verified.workspace;
-    if (!workspace || workspace.raw !== raw || workspace.sha256 !== result.sha256 || !result.sourceSha256
-        || Number(workspace.version) !== Number(result.version) || Number(result.version) !== 1) {
-      throw new Error("NATIVE_SQLCIPHER — migrated workspace failed exact read-back verification.");
-    }
+    const { verifyNativeWorkspaceMigration } =
+      await import("./src/storage/native-workspace-attestation.mjs");
+    await verifyNativeWorkspaceMigration({ workspace, result, raw, sourceRaw });
     nativeWorkspaceVersion = 1;
     nativeStorageActive = true;
     nativeStorageMigrationPending = false;
@@ -3105,7 +3142,7 @@ module.exports = QRCode;
   async function loadState() {
     try {
       const nativeStatus = await prepareNativeWorkspace();
-      if (nativeStatus === "loaded") { window.setTimeout(showCloudBackupPrompt, 1400); return true; }
+      if (nativeStatus === "loaded") return true;
     } catch (nativeError) {
       persistenceLoadBlocked = true;
       setPersistenceState("unavailable", "NATIVE_SQLCIPHER — encrypted PMS storage could not be unlocked or verified. Existing browser records were not modified. " + describeNativeError(nativeError, "Native storage unavailable"));
@@ -3169,6 +3206,7 @@ module.exports = QRCode;
       }
       if (projectLegacy.error) throw new Error("Could not read the previous Aurelia PMS data key safely.");
 
+      S = propertySetup.createFreshWorkspaceState(createDefaultState());
       normalizeLoadedState(S);
       nativeMigrationSourceRaw = JSON.stringify(S);
       nativeMigrationSourceKey = "new-empty-workspace";
@@ -3229,6 +3267,8 @@ module.exports = QRCode;
       }
       if (!legacy.error && !deviceRecordPresent && (!deviceDbWasOpened || deviceDbReadCompleted)) {
         try {
+          S = propertySetup.createFreshWorkspaceState(createDefaultState());
+          normalizeLoadedState(S);
           const raw = JSON.stringify(S);
           nativeMigrationSourceRaw = raw;
           nativeMigrationSourceKey = "new-empty-workspace";
@@ -3254,12 +3294,6 @@ module.exports = QRCode;
       }
       return Promise.resolve(false);
     }
-    if (nativeDomainBootstrapFailed) {
-      if (!persistenceMessage || persistenceMessage === NATIVE_DOMAIN_BLOCKED_MESSAGE) {
-        setPersistenceState("unavailable", NATIVE_DOMAIN_BLOCKED_MESSAGE);
-      }
-      return Promise.resolve(false);
-    }
     if (persistenceLoadBlocked && !forceAfterValidatedRestore) {
       // Preserve the original load/migration failure so render() cannot hide the
       // actionable storage diagnostic behind a generic save-blocked message.
@@ -3272,26 +3306,38 @@ module.exports = QRCode;
     if (nativeStorageActive) {
       pendingWrite = pendingWrite.catch(() => false).then(async () => {
         try {
-          const result = await nativePmsPlugin.saveWorkspace({ raw: serialized, expectedVersion: nativeWorkspaceVersion });
+          const expectedVersion = nativeWorkspaceVersion;
+          const result = await nativePmsPlugin.saveWorkspace({ raw: serialized, expectedVersion });
+          const readback = await nativePmsPlugin.getWorkspaceState();
+          const workspace = readback && readback.workspace;
+          const { verifyNativeWorkspaceCommit } =
+            await import("./src/storage/native-workspace-attestation.mjs");
+          await verifyNativeWorkspaceCommit({ raw: serialized, result, workspace, expectedVersion });
           const nextVersion = Number(result && result.version);
-          if (!Number.isSafeInteger(nextVersion) || nextVersion !== nativeWorkspaceVersion + 1 || !result.sha256) {
-            throw new Error("SQLCipher workspace write returned invalid version metadata.");
-          }
           nativeWorkspaceVersion = nextVersion;
           markDeviceSaved();
-          if (nativeDomainPersistence && typeof nativeDomainPersistence.syncSnapshot === "function") {
+          if (nativeDomainPersistence || nativeDomainSyncPending) {
             try {
-              await nativeDomainPersistence.syncSnapshot(JSON.parse(serialized));
+              if (!nativeDomainPersistence) {
+                const { bootstrapNativePmsDomains } = await import("./src/storage/pms-native-domain-bootstrap.mjs");
+                nativeDomainPersistence = await bootstrapNativePmsDomains({
+                  plugin: nativePmsPlugin,
+                  state: JSON.parse(serialized)
+                });
+                await recoverInterruptedBluetoothPrintJobs();
+              } else {
+                await nativeDomainPersistence.syncSnapshot(JSON.parse(serialized));
+              }
               nativeDomainSyncPending = false;
               markDeviceSaved();
             } catch (domainError) {
               nativeDomainSyncPending = true;
-              setPersistenceState("warning", "SQLCipher workspace was saved, but domain repository/outbox synchronization is pending. The compatibility workspace remains authoritative; retry by saving again. " + String(domainError.message || "Domain sync failed").slice(0, 140));
+              setPersistenceState("warning", "SQLCipher workspace was saved, but the secondary domain/outbox projection is pending. The SQLCipher workspace remains authoritative; retry will occur on the next save. " + String(domainError.message || "Domain projection failed").slice(0, 140));
             }
           }
           return true;
         } catch (error) {
-          setPersistenceState("unavailable", "NOT SAVED — SQLCipher rejected the workspace write. Browser storage fallback is disabled to prevent split-brain PMS data.");
+          setPersistenceState("unavailable", "NOT SAVED — SQLCipher workspace write was not independently verified. " + describeNativeError(error, "Storage verification failed") + ". Browser storage fallback is disabled to prevent split-brain PMS data.");
           return false;
         }
       });
@@ -3331,12 +3377,23 @@ module.exports = QRCode;
     return pendingWrite;
   }
 
+  function scheduleAutomaticBackup() {
+    if (automaticBackupSuppressed || !S.onboarding?.completed || !nativeActionsAvailable()) return;
+    if (automaticBackupTimer) clearTimeout(automaticBackupTimer);
+    automaticBackupTimer = window.setTimeout(() => {
+      automaticBackupTimer = null;
+      if (pendingDeviceBackup) { scheduleAutomaticBackup(); return; }
+      createNativeDeviceBackup();
+    }, 12000);
+  }
+
   async function persistMutation(successMessage) {
     const saved = await saveState();
     if (!saved) {
       toast("NOT SAVED — device storage could not confirm this change. Do not rely on it; restore storage or backup first.");
       return false;
     }
+    if (!automaticBackupSuppressed) scheduleAutomaticBackup();
     if (successMessage) toast(successMessage);
     return true;
   }
@@ -3356,7 +3413,13 @@ module.exports = QRCode;
 
   /* Core Calculations */
   const cur = () => (S.settings && S.settings.cur) || "₹";
-  const fmtMoney = n => cur() + Math.round(Number(n) || 0).toLocaleString("en-IN");
+  const fmtMoney = n => {
+    const amount = Number(n) || 0;
+    const code = String(S.settings?.currencyCode || "INR").toUpperCase();
+    const country = String(S.settings?.countryCode || "IN").toUpperCase();
+    try { return new Intl.NumberFormat("en-" + country, { style: "currency", currency: code }).format(amount); }
+    catch (_) { return cur() + Math.round(amount).toLocaleString("en"); }
+  };
   const getRoom = num => S.rooms.find(r => String(r.n) === String(num));
   const getBooking = id => S.bookings.find(b => Number(b.id) === Number(id));
   const bookingCreatedAt = booking => {
@@ -3437,7 +3500,8 @@ module.exports = QRCode;
   }
   const businessMutationLocks = new Set();
 
-  const idComplete = g => !!(g && String(g.idn || "").trim());
+  const idComplete = g => !!(g && String(g.idt || "").trim() && String(g.idn || "").trim() &&
+    (Array.isArray(g.occ) ? g.occ.every(person => !person || !String(person.n || "").trim() || (!!String(person.idt || "").trim() && !!String(person.idn || "").trim())) : true));
 
   /* Toast & Modal */
   let toastTimer = null;
@@ -3460,8 +3524,8 @@ module.exports = QRCode;
   }
   function propertyLogoMarkup(className = "") {
     const value = String(S.settings?.logoDataUrl || "");
-    if (value.length > 420000 || !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return "";
-    return '<img class="' + esc(className) + '" src="' + esc(value) + '" alt="">';
+    if (value.length <= 420000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return '<img class="' + esc(className) + '" src="' + esc(value) + '" alt="Property logo">';
+    return '<img class="' + esc(className) + '" src="./assets/aurelia-icon.svg" alt="Aurelia PMS">';
   }
 
   async function optimizePropertyLogo(file) {
@@ -3593,6 +3657,7 @@ module.exports = QRCode;
   }
 
   function buildUpiUri(amount, note, ref) {
+    if (String(S.settings?.currencyCode || "INR").toUpperCase() !== "INR") return "";
     const vpa = String(S.settings.upi || "").trim();
     if (!vpa || !vpa.includes("@")) return "";
     const value = Math.max(0, Number(amount) || 0);
@@ -3609,6 +3674,7 @@ module.exports = QRCode;
   }
 
   function buildUpiVpaUri() {
+    if (String(S.settings?.currencyCode || "INR").toUpperCase() !== "INR") return "";
     const vpa = String(S.settings.upi || "").trim();
     if (!/^[^\s@]+@[^\s@]+$/.test(vpa)) return "";
     return "upi://pay?" + new URLSearchParams({ pa: vpa, pn: S.settings.name || "Aurelia PMS", cu: "INR", tn: "Aurelia PMS Payment" }).toString();
@@ -3759,7 +3825,7 @@ module.exports = QRCode;
     home: "Overview",
     rooms: "Rooms",
     stays: "Bookings",
-    dining: "The Dining Room",
+    dining: "Dining",
     upi: "Folios & Payments",
     guests: "Guest Directory",
     hk: "Housekeeping",
@@ -3800,7 +3866,7 @@ module.exports = QRCode;
       mark.classList.toggle("has-property-logo", !!logoMarkup);
     });
     document.getElementById("mob-property-name").textContent = propertyLabel;
-    document.getElementById("topbar-title").textContent = TAB_TITLES[S.tab] || "Aurelia PMS";
+    document.getElementById("topbar-title").textContent = S.tab === "home" ? "Aurelia PMS" : (TAB_TITLES[S.tab] || "Aurelia PMS");
     const dock = document.getElementById("mobile-dock");
     const settingsChildren = ["guests", "hk", "inv", "exp", "rep", "aud", "set", "more"];
     dock.innerHTML = MOBILE_TABS.map(([key, label, icon]) => {
@@ -3835,7 +3901,7 @@ module.exports = QRCode;
       const alertsHtml = (cleanRooms.length || lowStock.length || S.deviceBackup?.driveFull)
         ? `<div class="dashboard-alerts">
             ${S.deviceBackup?.driveFull ? `<div class="card card-tight row" role="alert" aria-live="assertive">
-              <div><span class="tag out">Google Drive Full</span> <strong style="margin-left:6px">Cloud backup and guest photo uploads are paused</strong>
+              <div><span class="tag out">Cloud Storage Full</span> <strong style="margin-left:6px">Cloud backup and guest photo uploads are paused</strong>
                 <div class="dim" style="margin-top:3px">PMS text records continue saving in encrypted device storage. Images are not included in this local fallback. Free Drive space or select another folder to resume uploads.</div>
               </div>
               <button class="btn sm ghost" type="button" data-action="backup-retry">Retry</button>
@@ -4130,7 +4196,8 @@ module.exports = QRCode;
                   <div><span class="dim">Balance</span> <strong style="margin-left:4px;color:${due > 0 ? "var(--gold)" : "var(--emerald)"}">${fmtMoney(due)}</strong></div>
                 </div>
                 <div class="row" style="flex-wrap:wrap">
-                  <span class="tag ${idComplete(g) ? "ready" : "out"}">${idComplete(g) ? "ID Verified" : "ID Incomplete"}</span>
+                  <span class="tag ${idComplete(g) ? "ready" : "out"}">${idComplete(g) ? "ID Complete" : "ID Incomplete"}</span>
+                  ${!idComplete(g) && S.guests.some(guest => guest.n === b.g) ? `<button class="btn xs ghost" type="button" data-action="guest-edit" data-idx="${S.guests.findIndex(guest => guest.n === b.g)}">Complete Guest ID</button>` : ""}
                   ${guestPhone ? `<div class="row-wrap"><button class="wa-link" type="button" data-action="guest-whatsapp" data-phone="${esc(guestPhone)}" data-name="${esc(b.g)}" aria-label="Open WhatsApp chat with ${esc(b.g)}">${esc(guestPhone)}</button><a class="btn xs subtle" href="tel:${esc(guestPhone.replace(/[^\d+]/g, ""))}">Call</a></div>` : ""}
                 </div>
                 <div class="row-wrap">
@@ -4159,10 +4226,34 @@ module.exports = QRCode;
     dining() {
       const cats = Object.keys(S.menu);
       if (!cats.includes(S.activeCat)) S.activeCat = cats[0] || "Mains";
-      const table = S.tables.find(t => Number(t.n) === Number(S.activeTable)) || S.tables[0];
-      const ticketTotal = (table.o || []).reduce((s, x) => s + x.unit * x.qty, 0);
+      const table = S.tables.find(t => Number(t.n) === Number(S.activeTable)) || S.tables[0] || null;
+      const ticketTotal = (table?.o || []).reduce((s, x) => s + x.unit * x.qty, 0);
       const inHouse = S.bookings.filter(b => b.st === "in");
       const sellable = S.inventory.filter(x => x.sellable && Number(x.price) > 0 && Number(x.q) > 0);
+
+      if (!table) {
+        return `
+          <div class="row" style="margin-bottom:14px;flex-wrap:wrap">
+            <div><div class="dim">${esc(S.restaurant.name)} · Independent Restaurant Ledger</div></div>
+            <div class="row-wrap">
+              <button class="btn sm" type="button" data-action="dining-add-table">+ Add Table</button>
+              <button class="chip ${S.editMenu ? "on" : ""}" type="button" data-action="dining-toggle-edit">${S.editMenu ? "Done Editing Menu" : "Edit Menu"}</button>
+            </div>
+          </div>
+          <div class="card empty-state" style="padding:28px 18px;text-align:center">
+            <h3 style="font-size:22px;margin-bottom:8px">Dining is ready to set up</h3>
+            <p class="dim">Add your first dining table to open orders, assign walk-in guests and create restaurant bills. Your Rooms and Bookings remain separate.</p>
+            <button class="btn" type="button" data-action="dining-add-table">Add first dining table</button>
+          </div>
+          <div class="card" style="margin-top:16px">
+            <div class="row" style="margin-bottom:12px;flex-wrap:wrap">
+              <div><h3 style="font-size:20px">Menu setup</h3><div class="dim">Create categories and dishes for table orders.</div></div>
+              ${S.editMenu ? '<button class="btn sm" type="button" data-action="dining-add-cat">+ Category</button>' : ""}
+            </div>
+            ${Object.entries(S.menu).map(([category, dishes]) => '<div class="menu-row"><strong>' + esc(category) + '</strong><span class="dim">' + dishes.length + ' dishes</span></div>').join("") || '<div class="empty-state">No menu categories yet. Turn on Edit Menu to add your first category.</div>'}
+          </div>
+        `;
+      }
 
       return `
         <div class="row" style="margin-bottom:14px;flex-wrap:wrap">
@@ -4581,13 +4672,25 @@ module.exports = QRCode;
           <div class="card">
             <h3 style="font-size:22px;margin-bottom:4px">Property Identity</h3>
             <div class="dim" style="margin-bottom:14px">Appears across the dashboard, folios, and printed invoices.</div>
-            <label class="fld"><span>Business Name</span><input id="set-name" value="${esc(s.name)}"></label>
+            <label class="fld"><span>Property Name</span><input id="set-name" value="${esc(s.name)}"></label>
             <label class="fld"><span>Tagline</span><input id="set-tag" value="${esc(s.tag)}"></label>
             <div class="grid g2">
+              <label class="fld"><span>Owner / Business Contact</span><input id="set-owner" value="${esc(s.ownerName || "")}"></label>
+              <label class="fld"><span>Email address (Optional)</span><input id="set-email" type="email" value="${esc(s.email || "")}"></label>
+            </div>
+            <div class="grid g2">
+              <label class="fld"><span>Property type</span><input id="set-property-type" value="${esc(s.propertyType || "")}"></label>
               <label class="fld"><span>Phone</span><input id="set-phone" value="${esc(s.phone)}"></label>
               <label class="fld"><span>GSTIN / Tax ID</span><input id="set-tax" value="${esc(s.tax)}"></label>
             </div>
-            <label class="fld"><span>Address</span><input id="set-addr" value="${esc(s.addr)}"></label>
+            <label class="fld"><span>Street address</span><input id="set-addr" value="${esc(s.addressLine || s.addr)}"></label>
+            <div class="grid g2">
+              <label class="fld"><span>City / town</span><input id="set-city" value="${esc(s.city || "")}"></label>
+              <label class="fld"><span>State / province</span><input id="set-state" value="${esc(s.state || "")}"></label>
+              <label class="fld"><span>PIN / postal code</span><input id="set-postal" value="${esc(s.postalCode || "")}"></label>
+              <label class="fld"><span>Property country</span><select id="set-country">${(propertySetup?.getCountryOptions?.() || []).map(country => '<option value="' + esc(country.code) + '"' + (String(s.countryCode || "IN").toUpperCase() === country.code ? " selected" : "") + '>' + esc(country.name) + ' · ' + esc(country.currencyCode) + '</option>').join("")}</select></label>
+            </div>
+            <div class="checkout-note">Property currency is automatically set to <strong>${esc(s.currencyCode || "INR")}</strong> from the selected country. There is no separate currency picker.</div>
             <label class="fld"><span>Property branding logo · PNG, JPEG or WebP (max 5 MB)</span><input id="set-logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
             <div class="property-logo-preview" id="set-logo-preview">${propertyLogoMarkup("property-logo-preview-image") || '<span class="dim">No property logo uploaded.</span>'}</div>
             ${S.settings.logoDataUrl ? '<button class="btn xs ghost" type="button" data-action="clear-property-logo">Remove property logo</button>' : ""}
@@ -4604,21 +4707,21 @@ module.exports = QRCode;
 
           <div class="stack">
             <div class="card">
-              <h3 style="font-size:22px;margin-bottom:4px">Restaurant Identity</h3>
-              <div class="dim" style="margin-bottom:12px">Independent dining invoices &amp; walk-in receipts.</div>
-              <label class="fld"><span>Restaurant Name</span><input id="rset-name" value="${esc(r.name)}"></label>
-              <label class="fld"><span>Restaurant Phone</span><input id="rset-phone" value="${esc(r.phone)}"></label>
-              <label class="fld"><span>Restaurant Address</span><input id="rset-addr" value="${esc(r.addr)}"></label>
-              <button class="btn sm ghost" type="button" data-action="save-rest-settings">Save Restaurant Identity</button>
+              <h3 style="font-size:22px;margin-bottom:4px">Aurelia Dinning Identity</h3>
+              <div class="dim" style="margin-bottom:12px">Dining invoices, kitchen orders and walk-in receipts.</div>
+              <label class="fld"><span>Aurelia Dinning Name</span><input id="rset-name" value="${esc(r.name || "Aurelia Dinning")}"></label>
+              <label class="fld"><span>Dining Contact</span><input id="rset-phone" value="${esc(r.phone)}"></label>
+              <label class="fld"><span>Dining Address</span><input id="rset-addr" value="${esc(r.addr)}"></label>
+              <button class="btn sm ghost" type="button" data-action="save-rest-settings">Save Aurelia Dinning Identity</button>
             </div>
 
             <div class="card">
               <h3 style="font-size:22px;margin-bottom:4px">Google Account</h3>
-              <div class="dim" style="margin-bottom:12px">Google-only account sign-in for Google Mode. Local Mode remains available offline without an account.</div>
+              <div class="dim" style="margin-bottom:12px">Google account sign-in is optional. Local Mode remains available offline without an account; cloud backup is a separate choice.</div>
               ${googleIdentityState.loading
                 ? '<div class="checkout-note">Checking Google account session…</div>'
                 : googleIdentityState.signedIn
-                  ? `<div class="list-item"><div class="item-main"><strong>${esc(googleIdentityState.displayName || "Google account connected")}</strong><small>${esc(googleIdentityState.email)}</small></div><span class="tag ready">Connected</span></div><button class="btn sm ghost" style="margin-top:10px" type="button" data-action="google-sign-out">Sign Out</button>`
+                  ? `<div class="list-item"><div class="item-main"><strong>${esc(googleIdentityState.displayName || "Google account connected")}</strong><small>${esc(googleIdentityState.email)}</small></div><span class="tag ready">Connected</span></div>${appAccessMode === "google" ? '<button class="btn sm ghost" style="margin-top:10px" type="button" data-action="backup-folder">Change Cloud Backup Folder</button>' : '<button class="btn sm full" style="margin-top:10px" type="button" data-action="connect-google-drive">Configure Cloud Backup</button>'}<button class="btn sm ghost" style="margin-top:10px" type="button" data-action="google-sign-out">Sign Out</button>`
                   : `<div class="checkout-note">${googleIdentityState.available ? "No Google account is connected." : "Google sign-in is available in the Android app. Browser preview remains local-only."}</div><button class="btn sm full" style="margin-top:10px" type="button" data-action="google-sign-in" ${googleIdentityState.available ? "" : "disabled"}>Sign in with Google</button>`}
               <div class="checkout-note" style="margin-top:10px">Authentication uses Google Credential Manager and Firebase Auth. Google ID tokens are exchanged natively and are not stored in browser state. No phone OTP, email OTP or Aurelia password is used.</div>
             </div>
@@ -4664,25 +4767,30 @@ module.exports = QRCode;
                   <li>Install your printer maker's Android print plugin or app, then turn it on under Settings → Connected devices → Connection preferences → Printing.</li>
                   <li>Tap Print test receipt, pick the printer in the Android print dialog, set the paper to 80 mm or 58 mm with no margins, then print.</li>
                 </ol>
-                <p class="dim" style="margin:8px 0 0">Aurelia uses Android Print Service for this connection. Direct ESC/POS Bluetooth pairing inside Aurelia is not currently provided.</p>
+                <p class="dim" style="margin:8px 0 0">Use Direct Bluetooth for paired Classic SPP ESC/POS printers (58mm / 80mm). Android Print Service remains available for other printers and PDF output.</p>
               </div>
-              <button class="btn sm ghost" type="button" style="margin-top:12px" data-action="printer-test">Print test receipt</button>
+              <div class="row-wrap" style="margin-top:12px">
+                <button class="btn sm" type="button" data-action="printer-configure-bt">Configure Bluetooth printer</button>
+                <button class="btn sm ghost" type="button" data-action="printer-test">Preview test receipt</button>
+              </div>
             </div>
 
             <div class="card">
               <h3 style="font-size:22px;margin-bottom:8px">Backup, Restore &amp; Data Care</h3>
-              <div class="checkout-note" style="margin-bottom:12px">Cloud backup is optional. Aurelia always operates from encrypted local device storage. Choose Google Drive or another storage provider through Android's system folder picker; no provider is required.</div>
+              <div class="checkout-note" style="margin-bottom:12px">Cloud backup is optional. Aurelia always operates from encrypted local device storage. After Google sign-in, Android's system folder picker opens so you can choose Google Drive or another supported provider. Cancel to keep local-only backups; no cloud provider is required.</div>
               <div class="row-wrap">
-                <span class="checkout-note">Portable browser JSON export is disabled. Encrypted SQLCipher backups can be saved to a provider you select; nothing is uploaded until you choose a folder and request a backup.</span>
-                <button class="btn sm ghost" type="button" data-action="backup-device">Create Encrypted Backup</button>
-                <button class="btn sm ghost" type="button" data-action="backup-folder">Choose Cloud Backup Folder</button>
-                <button class="btn sm ghost" type="button" data-action="backup-recover">Choose Backup to Restore</button>
+                <span class="checkout-note">${appAccessMode === "google" ? "Encrypted backups are stored in your selected Google Drive or other Android storage-provider Backups folder. Guest photos are stored under Backups/GuestPhotos." : "Encrypted backups are stored automatically in Aurelia's app-specific Backups folder (Android/data/com.aurelia.pms/files/Backups by default, with a private internal-storage fallback if unavailable)."}</span>
+                <button class="btn sm ghost" type="button" data-action="backup-device">Create Encrypted Backup Now</button>
+                ${appAccessMode === "google"
+                  ? '<button class="btn sm ghost" type="button" data-action="backup-folder">Change Cloud Backup Folder</button>'
+                  : '<button class="btn sm ghost" type="button" data-action="google-sign-in">Connect Cloud Backup</button>'}
+                <button class="btn sm ghost" type="button" data-action="backup-recover">Restore Backup</button>
                 <button class="btn sm ghost" type="button" data-action="health-check">Health Check</button>
                 <button class="btn sm danger" type="button" data-action="reset-demo">Reset Sample Data</button>
               </div>
               <div class="checkout-note" style="margin-top:12px">
-                Device backup: ${S.deviceBackup?.verified ? "Verified · " + esc(S.deviceBackup.file || "latest restore point") : "No verified native restore point recorded"}.
-                ${S.deviceBackup?.folder ? " Backup folder selected." : " Select a device folder to enable managed restore points."}
+                Backup destination: ${appAccessMode === "google" ? "External provider · " + esc(S.deviceBackup?.folderLabel || "Selected folder") : "Device · Backups"}.
+                ${S.deviceBackup?.verified ? " Latest backup verified: " + esc(S.deviceBackup.file || "backup archive") + "." : " No verified backup has been recorded yet."}
               </div>
               </div>
             </div>
@@ -4838,6 +4946,149 @@ module.exports = QRCode;
     }
   }
 
+
+  function onboardingField(id, label, value, type = "text", required = true, placeholder = "") {
+    return '<label class="fld"><span>' + esc(label) + (required ? ' <b aria-hidden="true">*</b>' : ' <small>(Optional)</small>') + '</span><input id="' + esc(id) + '" type="' + esc(type) + '" value="' + esc(value || "") + '" placeholder="' + esc(placeholder) + '"' + (required ? ' required' : '') + '></label>';
+  }
+
+  function renderOnboarding() {
+    document.body.classList.add("onboarding-mode");
+    const main = document.getElementById("main-view");
+    if (!main) return;
+    const onboarding = S.onboarding || (S.onboarding = { completed: false, step: "property", tourStep: 0, draft: {} });
+    const draft = onboarding.draft || (onboarding.draft = {});
+    const step = onboarding.step || "property";
+    const stepIndex = ["property", "branding", "review", "tour"].indexOf(step);
+    const progress = Math.max(1, stepIndex + 1);
+    const progressMarkup = '<div class="onboarding-progress"><span>SET UP YOUR PROPERTY</span><strong>Step ' + progress + ' of 4</strong><div class="bar"><i style="width:' + (progress * 25) + '%"></i></div></div>';
+    const countryOptions = (propertySetup?.getCountryOptions?.() || []).map(country =>
+      '<option value="' + esc(country.code) + '"' + (String(draft.countryCode || "IN").toUpperCase() === country.code ? " selected" : "") + '>' +
+      esc(country.name) + ' · ' + esc(country.currencyCode) + '</option>').join("");
+    let body = "";
+    if (step === "property") {
+      body = '<h1>Tell us about your property</h1><p class="muted">These details appear on your dashboard, invoices, receipts and guest documents. Fields marked * are required.</p>' +
+        '<div class="grid g2">' +
+        onboardingField("ob-property-name", "Property name", draft.propertyName) +
+        '<label class="fld"><span>Property type *</span><select id="ob-property-type" required><option value="">Select property type</option>' +
+        ["Hotel","Homestay","Resort","Guest House","Lodge","Serviced Apartment","Hostel","Other"].map(v => '<option value="' + esc(v) + '"' + (draft.propertyType === v ? " selected" : "") + '>' + esc(v) + '</option>').join("") +
+        '</select></label>' +
+        onboardingField("ob-owner-name", "Owner / business name", draft.ownerName) +
+        onboardingField("ob-phone", "Primary contact number", draft.phone, "tel") +
+        onboardingField("ob-email", "Email address", draft.email, "email", false) +
+        onboardingField("ob-address", "Street address", draft.address) +
+        onboardingField("ob-city", "City / town", draft.city) +
+        onboardingField("ob-state", "State / province", draft.state) +
+        onboardingField("ob-postal", "PIN / postal code", draft.postalCode) +
+        '<label class="fld"><span>Property country *</span><select id="ob-country" required>' + countryOptions + '</select><small id="ob-currency-preview">Currency is selected automatically from the property country.</small></label>' +
+        '</div><div class="row-wrap onboarding-actions"><button class="btn full" type="button" data-action="onboarding-property-next">Continue</button></div>';
+    } else if (step === "branding") {
+      body = '<h1>Property branding and dining</h1><p class="muted">Your property logo and dining setup are optional. Without a property logo, Aurelia PMS branding appears on the dashboard and invoices.</p>' +
+        '<div class="card card-tight"><label class="fld"><span>Property logo <small>(Optional · PNG, JPEG or WebP, up to 5 MB)</small></span><input id="ob-logo" type="file" accept="image/png,image/jpeg,image/webp"></label>' +
+        '<div class="property-logo-preview" id="ob-logo-preview">' + (draft.logoDataUrl ? '<img class="property-logo-preview-image" src="' + esc(draft.logoDataUrl) + '" alt="Selected property logo">' : '<img class="property-logo-preview-image" src="./assets/aurelia-icon.svg" alt="Aurelia PMS default logo">') + '</div></div>' +
+        '<div class="card card-tight" style="margin-top:14px"><label class="row"><span><strong>Dining / restaurant facility</strong><small class="dim">Optional</small></span><input id="ob-dining-enabled" type="checkbox"' + (draft.diningEnabled ? " checked" : "") + '></label>' +
+        (draft.diningEnabled ? '<div class="grid g2" style="margin-top:12px">' + onboardingField("ob-dining-name", "Dining name", draft.diningName || "Aurelia Dinning", "text", false) + onboardingField("ob-dining-phone", "Dining contact", draft.diningPhone, "tel", false) + onboardingField("ob-dining-address", "Dining address", draft.diningAddress, "text", false) + '</div>' : '<p class="muted">If you do not configure dining, the module name will be Aurelia Dinning.</p>') +
+        '</div><div class="row-wrap onboarding-actions"><button class="btn ghost" type="button" data-action="onboarding-back-property">Back</button><button class="btn" type="button" data-action="onboarding-branding-next">Continue</button></div>';
+    } else if (step === "review") {
+      const currencyCode = propertySetup?.currencyForCountry?.(draft.countryCode || "IN") || "INR";
+      const currencySymbol = propertySetup?.currencySymbolForCountry?.(draft.countryCode || "IN") || "₹";
+      const countryName = propertySetup?.getCountryOptions?.().find(c => c.code === draft.countryCode)?.name || draft.countryCode;
+      body = '<h1>Review your property details</h1><p class="muted">Confirm these details before Aurelia creates your new property workspace.</p><div class="card card-tight onboarding-review">' +
+        '<div><small>Property</small><strong>' + esc(draft.propertyName) + '</strong></div>' +
+        '<div><small>Type</small><strong>' + esc(draft.propertyType) + '</strong></div>' +
+        '<div><small>Owner / business</small><strong>' + esc(draft.ownerName) + '</strong></div>' +
+        '<div><small>Contact</small><strong>' + esc(draft.phone) + '</strong></div>' +
+        '<div><small>Email</small><strong>' + esc(draft.email || "Not provided") + '</strong></div>' +
+        '<div><small>Address</small><strong>' + esc([draft.address,draft.city,draft.state,draft.postalCode,countryName].filter(Boolean).join(", ")) + '</strong></div>' +
+        '<div><small>Property currency</small><strong>' + esc(currencySymbol + " · " + currencyCode) + '</strong></div>' +
+        '<div><small>Dining</small><strong>' + esc(draft.diningEnabled ? (draft.diningName || "Aurelia Dinning") : "Aurelia Dinning (default)") + '</strong></div>' +
+        '</div><div class="checkout-note">A new empty PMS workspace will be created. No sample guests, bookings, orders, revenue or transactions will be inserted.</div>' +
+        '<div class="row-wrap onboarding-actions"><button class="btn ghost" type="button" data-action="onboarding-back-branding">Back</button><button class="btn" type="button" data-action="onboarding-confirm-property">Save Property and Continue</button></div>';
+    } else {
+      const tour = ONBOARDING_TOUR.filter(item => item.title !== "Aurelia Dinning" || draft.diningEnabled);
+      const index = Math.max(0, Math.min(Number(onboarding.tourStep) || 0, tour.length - 1));
+      const item = tour[index];
+      body = '<div class="onboarding-tour-mark">A</div><p class="eyebrow">AURELIA PMS · QUICK TOUR</p><h1>' + esc(item.title) + '</h1><p class="onboarding-tour-copy">' + esc(item.body) + '</p>' +
+        '<div class="onboarding-tour-count">Lesson ' + (index + 1) + ' of ' + tour.length + '</div><div class="bar"><i style="width:' + (((index + 1) / tour.length) * 100) + '%"></i></div>' +
+        '<div class="row-wrap onboarding-actions">' + (index > 0 ? '<button class="btn ghost" type="button" data-action="onboarding-tour-back">Back</button>' : '') +
+        (index < tour.length - 1 ? '<button class="btn" type="button" data-action="onboarding-tour-next">Next</button>' : '<button class="btn" type="button" data-action="onboarding-get-started">Get Started</button>') + '</div>';
+    }
+    main.innerHTML = '<section class="onboarding-shell"><div class="onboarding-brand"><img src="./assets/aurelia-icon.svg" alt="Aurelia PMS"><strong>Aurelia PMS</strong></div>' +
+      (step === "tour" ? '' : progressMarkup) + '<div class="onboarding-content">' + body + '</div></section>';
+  }
+
+  function renderGuidedOnboardingTour() {
+    document.body.classList.remove("onboarding-mode");
+    const tour = ONBOARDING_TOUR.filter(item => item.title !== "Aurelia Dinning" || S.onboarding?.draft?.diningEnabled);
+    const index = Math.max(0, Math.min(Number(S.onboarding?.tourStep) || 0, tour.length - 1));
+    const item = tour[index] || tour[0];
+    S.tab = "home";
+    document.body.dataset.activeTab = S.tab;
+    renderNav();
+    const main = document.getElementById("main-view");
+    main.innerHTML = VIEWS.home();
+    document.getElementById("aurelia-guided-tour")?.remove();
+    document.getElementById("aurelia-guided-tour-style")?.remove();
+    const style = document.createElement("style");
+    style.id = "aurelia-guided-tour-style";
+    style.textContent = `
+      .aurelia-tour-dim{position:fixed;inset:0;z-index:10040;background:rgba(2,13,20,.64)}
+      .aurelia-tour-spotlight{position:fixed;z-index:10041;border:3px solid #28d4df;border-radius:18px;box-shadow:0 0 0 9999px rgba(2,13,20,.68),0 0 0 7px rgba(40,212,223,.22),0 0 28px rgba(40,212,223,.8);pointer-events:none}
+      .aurelia-tour-glass-marker{position:fixed;z-index:10042;display:flex;align-items:center;gap:8px;max-width:150px;padding:8px 12px;border:1px solid rgba(125,239,245,.72);border-radius:999px;background:linear-gradient(135deg,rgba(16,112,139,.76),rgba(25,190,185,.58));color:#f2ffff;font:700 11px/1.2 var(--sans,system-ui);letter-spacing:.04em;box-shadow:0 8px 26px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.35);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);pointer-events:none}
+      .aurelia-tour-glass-marker:before{content:"";width:7px;height:7px;flex:none;border-radius:50%;background:#9afff4;box-shadow:0 0 12px #9afff4}
+      .aurelia-tour-card{position:fixed;z-index:10043;top:calc(env(safe-area-inset-top,0px) + 76px);left:16px;right:16px;max-width:520px;margin:0 auto;padding:18px;border:2px solid #39d9e2;border-radius:20px;background:#f5fbff;color:#123746;box-shadow:0 18px 55px rgba(0,0,0,.38)}
+      .aurelia-tour-card h2{margin:5px 0 8px;font:700 23px/1.15 var(--serif,Georgia,serif);color:#123746}
+      .aurelia-tour-card p{margin:0 0 12px;font-size:15px;line-height:1.45;color:#315969}
+      .aurelia-tour-kicker{color:#087f9b;font-size:11px;font-weight:800;letter-spacing:.16em}
+      .aurelia-tour-progress{height:6px;background:#d5e6eb;border-radius:99px;overflow:hidden;margin:10px 0 14px}
+      .aurelia-tour-progress i{display:block;height:100%;background:linear-gradient(90deg,#169bd1,#24c9c3)}
+      .aurelia-tour-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .aurelia-tour-actions button{min-height:42px;border-radius:12px;padding:8px 13px;border:1px solid #9bbcc7;background:#e7f2f6;color:#123746;font-weight:700}
+      .aurelia-tour-actions button.primary{margin-left:auto;border:0;color:white;background:linear-gradient(100deg,#168fd0,#18bdb6)}
+      .aurelia-tour-actions button.skip{border:0;background:transparent;color:#3e7180}
+      @media(max-width:420px){.aurelia-tour-card{left:12px;right:12px;padding:15px}.aurelia-tour-card h2{font-size:21px}.aurelia-tour-card p{font-size:14px}}
+    `;
+    document.head.appendChild(style);
+    const target=document.querySelector(item.target)||document.querySelector('[data-nav="home"]');
+    if(target)target.scrollIntoView({block:"nearest",inline:"nearest",behavior:"auto"});
+    const rect=target?.getBoundingClientRect()||{left:window.innerWidth/2-32,top:window.innerHeight/2-24,width:64,height:48};
+    const pad=8,left=Math.max(6,rect.left-pad),top=Math.max(6,rect.top-pad);
+    const width=Math.min(window.innerWidth-12,rect.width+pad*2),height=rect.height+pad*2;
+    const markerLeft=Math.max(8,Math.min(window.innerWidth-142,left+width/2-67));
+    const markerTop=Math.max(8,top-42);
+    const tourRoot=document.createElement("div");tourRoot.id="aurelia-guided-tour";
+    tourRoot.innerHTML='<div class="aurelia-tour-dim" aria-hidden="true"></div><div class="aurelia-tour-spotlight" style="left:'+left+'px;top:'+top+'px;width:'+width+'px;height:'+height+'px" aria-hidden="true"></div>'+
+      '<div class="aurelia-tour-glass-marker" style="left:'+markerLeft+'px;top:'+markerTop+'px" aria-hidden="true">GUIDED FOCUS</div>'+
+      '<section class="aurelia-tour-card" role="dialog" aria-modal="true" aria-labelledby="aurelia-tour-title"><div class="aurelia-tour-kicker">AURELIA PMS · INTERACTIVE TOUR</div><h2 id="aurelia-tour-title">'+esc(item.title)+'</h2><p>'+esc(item.body)+'</p><div class="aurelia-tour-kicker">STEP '+(index+1)+' OF '+tour.length+'</div><div class="aurelia-tour-progress"><i style="width:'+(((index+1)/tour.length)*100)+'%"></i></div><div class="aurelia-tour-actions">'+(index>0?'<button type="button" data-action="onboarding-tour-back">Previous</button>':'')+'<button type="button" class="skip" data-action="onboarding-tour-skip">Skip tour</button>'+(index<tour.length-1?'<button type="button" class="primary" data-action="onboarding-tour-next">Next</button>':'<button type="button" class="primary" data-action="onboarding-get-started">Get Started</button>')+'</div></section>';
+    document.body.appendChild(tourRoot);
+    if(!window.__aureliaTourResizeBound){window.__aureliaTourResizeBound=true;window.addEventListener("resize",()=>{if(S.onboarding?.step==="tour")render()},{passive:true});}
+  }
+
+  async function saveOnboardingStep() {
+    if (onboardingBusy) return false;
+    onboardingBusy = true;
+    try {
+      const saved = await persistMutation();
+      if (!saved) return false;
+      render();
+      return true;
+    } finally { onboardingBusy = false; }
+  }
+
+  function collectPropertyDraft() {
+    return {
+      propertyName: document.getElementById("ob-property-name")?.value.trim() || "",
+      propertyType: document.getElementById("ob-property-type")?.value || "",
+      ownerName: document.getElementById("ob-owner-name")?.value.trim() || "",
+      phone: document.getElementById("ob-phone")?.value.trim() || "",
+      email: document.getElementById("ob-email")?.value.trim() || "",
+      address: document.getElementById("ob-address")?.value.trim() || "",
+      city: document.getElementById("ob-city")?.value.trim() || "",
+      state: document.getElementById("ob-state")?.value.trim() || "",
+      postalCode: document.getElementById("ob-postal")?.value.trim() || "",
+      countryCode: document.getElementById("ob-country")?.value || "IN"
+    };
+  }
+
   /* Main Render */
   function render() {
     const savedUiTheme = readUiThemePreference();
@@ -4853,6 +5104,14 @@ module.exports = QRCode;
       renderAccessGate();
       return;
     }
+    if (S.onboarding && S.onboarding.completed !== true) {
+      if (S.onboarding.step === "tour") renderGuidedOnboardingTour();
+      else renderOnboarding();
+      return;
+    }
+    document.getElementById("aurelia-guided-tour")?.remove();
+    document.getElementById("aurelia-guided-tour-style")?.remove();
+    document.body.classList.remove("onboarding-mode");
     // Render never blocks the UI on a write; callers that commit business mutations
     // must await persistMutation() before showing a success state.
     saveState();
@@ -5110,10 +5369,11 @@ module.exports = QRCode;
         <div class="nb-repeat-section-head"><div><strong>Advance Paid at Booking</strong><div class="dim">Record only money actually received. The advance will be allocated across selected room folios.</div></div></div>
         <div class="grid g2">
           <label class="fld"><span>Advance Amount (${esc(cur())})</span><input id="nb-advance" type="number" min="0" step="1" value="0" placeholder="0"></label>
-          <label class="fld"><span>Payment Method</span><select id="nb-advance-method"><option value="upi">Aurelia UPI · Bank credit verified</option></select></label>
+          <label class="fld"><span>Payment Method</span><select id="nb-advance-method"><option value="upi">UPI</option><option value="cash">Cash</option><option value="bank">Bank Transfer</option></select></label>
         </div>
-        <label class="fld"><span>UPI Bank UTR / RRN (required when advance is paid)</span><input id="nb-advance-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter bank UTR / RRN"></label>
-        <label class="check-row"><input id="nb-advance-confirm" type="checkbox"><span>I confirm this advance has actually been received and verified.</span></label>
+        <label class="fld"><span>UTR / RRN <small>(Optional)</small></span><input id="nb-advance-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter only if available"></label>
+        <small class="dim">UTR/RRN is optional. If recorded with proper payment evidence, enter the transaction reference. A reference alone does not verify payment.</small>
+        <label class="check-row"><input id="nb-advance-confirm" type="checkbox"><span>I confirm this advance has actually been received. For UPI or bank transfer, I checked the credit in the receiving account.</span></label>
       </section>
       <section class="nb-repeat-section">
         <div class="nb-repeat-section-head"><div><strong>Additional Occupants</strong><div class="dim">Capture each occupant's relationship and government ID.</div></div><button class="btn xs ghost" type="button" data-action="add-booking-occupant">+ Add Occupant</button></div>
@@ -5239,8 +5499,7 @@ module.exports = QRCode;
     openModal(title, subtitle, `
       <label class="fld"><span>Payment Method</span><select id="manual-pay-method"><option value="cash">Cash</option><option value="bank">Bank Transfer</option></select></label>
       <label class="fld"><span>${allowPartial ? "Amount received" : "Exact bill amount"} (${esc(cur())})</span><input id="manual-pay-amount" type="number" min="0.01" max="${Number(amount).toFixed(2)}" step="0.01" value="${Number(amount).toFixed(2)}"></label>
-      
-      <label class="fld"><span>Bank UTR / RRN <small>(Required for bank transfer)</small></span><input id="manual-pay-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter bank UTR / RRN"></label>
+      <label class="fld"><span>UTR / RRN <small>(Optional)</small></span><input id="manual-pay-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter only if available"><small class="dim">Optional. If recorded with proper payment evidence, enter the reference number.</small></label>
       <div class="checkout-note" id="manual-pay-note">Cash: confirm the amount received at the front desk.</div>
       <label class="check-row"><input id="manual-pay-confirm" type="checkbox"><span>I confirm the payment was actually received / approved outside Aurelia PMS.</span></label>
       <div class="checkout-note"><strong>Card payment unavailable:</strong> Card/POS payments are not supported. Use Aurelia UPI or manually record cash/bank transfer.</div>
@@ -5250,12 +5509,12 @@ module.exports = QRCode;
     method.addEventListener("change", () => {
       document.getElementById("manual-pay-note").textContent = ({
         cash: "Cash: confirm the amount received at the front desk.",
-        bank: "Bank transfer: verify the credit in your receiving bank account and enter its unique UTR / RRN."
+        bank: "Bank transfer: verify the credit in your receiving bank account. UTR / RRN is optional; record it only when available with supporting evidence."
       })[method.value] || "Select an available payment method.";
       const reference = document.getElementById("manual-pay-reference");
       if (reference) {
-        reference.required = method.value === "bank";
-        reference.placeholder = method.value === "bank" ? "Required bank UTR / RRN" : "Not required for cash";
+        reference.required = false;
+        reference.placeholder = method.value === "bank" ? "Optional bank UTR / RRN" : "Optional transaction reference";
       }
     });
   }
@@ -5280,14 +5539,14 @@ module.exports = QRCode;
     if (!(amount > 0) || amount > due + 0.009) { toast(`Enter an amount no more than ${fmtMoney(due)}.`); return; }
     if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
     if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
-    if (method === "bank" && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
-      toast("Bank reference is invalid or has already been recorded.");
+    if (reference && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+      toast("UTR / RRN is invalid or has already been recorded. Leave it blank if unavailable.");
       return;
     }
     const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
     b.pays = b.pays || [];
-    b.pays.push({ a: amount, m: label, r: method === "bank" ? reference.toUpperCase() : "CASH-" + Date.now(), at: new Date().toISOString(), source: "front-desk" });
+    b.pays.push({ a: amount, m: label, r: reference ? reference.toUpperCase() : null, at: new Date().toISOString(), source: "front-desk" });
     S.todayRevenue += amount;
     addAudit("Folio payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
     if (!(await persistOrRollback(previousState, "Folio payment was not saved. The payment entry was rolled back."))) { render(); return; }
@@ -5317,8 +5576,8 @@ module.exports = QRCode;
     if (Math.abs(entered - amount) > 0.009) { toast(`Dining bill must be settled in full: ${fmtMoney(amount)}.`); return; }
     if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
     if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
-    if (method === "bank" && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
-      toast("Bank reference is invalid or has already been recorded.");
+    if (reference && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+      toast("UTR / RRN is invalid or has already been recorded. Leave it blank if unavailable.");
       return;
     }
     const previousState = JSON.stringify(S);
@@ -5469,20 +5728,20 @@ module.exports = QRCode;
     if (!(amount > 0) || amount > due + 0.009) { toast(`Enter an amount greater than zero and no more than ${fmtMoney(due)}.`); return; }
     if (!["cash", "bank", "upi"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
     if (method === "upi") {
-      if (!/^[^\\s@]+@[^\\s@]+$/.test(String(S.settings.upi || "").trim())) { toast("Configure a valid Aurelia UPI ID in Settings before creating a payment request."); return; }
+      if (!/^[^\s@]+@[^\s@]+$/.test(String(S.settings.upi || "").trim())) { toast("Configure a valid Aurelia UPI ID in Settings before creating a payment request."); return; }
       if (typeof window.openAureliaUpiForFolio !== "function") { toast("The Aurelia UPI checkout action is unavailable. Reopen this folio and retry."); return; }
       window.openAureliaUpiForFolio(b.id, amount);
       return;
     }
     if (!confirmed) { toast("Confirm that the cash or bank payment was actually received."); return; }
-    if (method === "bank" && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
-      toast("Bank reference is invalid or has already been recorded.");
+    if (reference && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
+      toast("UTR / RRN is invalid or has already been recorded. Leave it blank if unavailable.");
       return;
     }
     const previousState = JSON.stringify(S);
     const label = method === "bank" ? "Bank Transfer" : "Cash";
     b.pays = b.pays || [];
-    b.pays.push({ a: amount, m: label, r: method === "bank" ? reference.toUpperCase() : "CASH-" + Date.now(), at: new Date().toISOString(), source: "front-desk" });
+    b.pays.push({ a: amount, m: label, r: reference ? reference.toUpperCase() : null, at: new Date().toISOString(), source: "front-desk" });
     S.todayRevenue += amount;
     addAudit("Front-desk payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
     if (!(await persistOrRollback(previousState, "Checkout payment was not saved. The folio balance and payment history were restored."))) { render(); return; }
@@ -5566,12 +5825,210 @@ module.exports = QRCode;
     const terms = String(S.settings.terms || "").trim();
     return terms ? '<hr class="thermal-rule"><div style="font-weight:700;font-size:10.5px">GUEST TERMS</div><div style="font-size:9.5px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(terms) + '</div>' : "";
   }
+  async function recoverInterruptedBluetoothPrintJobs() {
+    if (!nativeDomainPersistence?.bridge) return;
+    try {
+      const { PmsPrintQueueRepository } = await import("./src/printing/print-queue-repository.mjs");
+      const repository = new PmsPrintQueueRepository({ bridge: nativeDomainPersistence.bridge });
+      await repository.recoverInterruptedJobs();
+    } catch (error) {
+      console.warn("Aurelia printer queue recovery deferred", describeNativeError(error, "Print queue recovery unavailable"));
+    }
+  }
+
+  async function openBluetoothPrinterSettingsModal() {
+    let pairedError = "";
+    try {
+      const transport = await import("./src/printing/native-printer-transport.mjs");
+      pairedBluetoothPrinters = await transport.listPairedBluetoothPrinters();
+    } catch (error) {
+      pairedError = describeNativeError(error, "Could not read paired Bluetooth devices");
+      pairedBluetoothPrinters = [];
+    }
+    let queueError = "";
+    try {
+      if (nativeDomainPersistence?.bridge) {
+        const { PmsPrintQueueRepository } = await import("./src/printing/print-queue-repository.mjs");
+        const repository = new PmsPrintQueueRepository({ bridge: nativeDomainPersistence.bridge });
+        recentBluetoothPrintJobs = await repository.listRecentJobs();
+      } else {
+        queueError = "The encrypted native PMS repository is not ready. Direct Bluetooth printing is unavailable in browser preview.";
+      }
+    } catch (error) {
+      queueError = describeNativeError(error, "Could not read the encrypted print queue");
+    }
+    const saved = S.settings.bluetoothPrinter || {};
+    const options = pairedBluetoothPrinters.map(device =>
+      '<option value="' + esc(device.address) + '"' + (saved.address === device.address ? " selected" : "") + '>' +
+      esc(device.name) + " · " + esc(device.address) + '</option>'
+    ).join("");
+    const pendingJobs = recentBluetoothPrintJobs.filter(job => ["QUEUED", "RETRY_REQUIRED", "UNKNOWN"].includes(job.status));
+    openModal("Bluetooth Printer", "Paired Classic Bluetooth SPP · ESC/POS receipts", `
+      <div class="checkout-note">
+        Pair the printer first in Android Bluetooth settings. Aurelia lists already-paired devices only; it does not scan, request location, or use Bluetooth discovery.
+      </div>
+      <div class="row-wrap" style="margin:12px 0">
+        <button class="btn sm ghost" type="button" data-action="printer-open-bt-settings">Open Bluetooth settings</button>
+        <button class="btn sm ghost" type="button" data-action="printer-refresh-bt">Refresh paired devices</button>
+      </div>
+      ${pairedError ? '<p class="dim">' + esc(pairedError) + '</p>' : ""}
+      <label class="fld"><span>Paired printer</span>
+        <select id="bt-printer-address">${options || '<option value="">No paired Bluetooth devices found</option>'}</select>
+      </label>
+      <label class="fld"><span>Printer / paper profile</span>
+        <select id="bt-printer-model">
+          <option value="generic-bt-58mm" ${saved.modelId === "generic-bt-58mm" || !saved.modelId ? "selected" : ""}>Generic 58mm Bluetooth ESC/POS</option>
+          <option value="generic-bt-80mm" ${saved.modelId === "generic-bt-80mm" ? "selected" : ""}>Generic 80mm Bluetooth ESC/POS</option>
+        </select>
+      </label>
+      <button class="btn sm" type="button" data-action="printer-save-bt" ${pairedBluetoothPrinters.length ? "" : "disabled"}>Save selected printer</button>
+      <button class="btn sm ghost" type="button" data-action="printer-test">Preview test receipt</button>
+      <p class="dim" style="margin-top:10px">Android 12+ asks for Nearby devices permission (BLUETOOTH_CONNECT) when listing or connecting. No BLUETOOTH_SCAN or location permission is requested.</p>
+      ${queueError ? '<p class="dim">' + esc(queueError) + '</p>' : ""}
+      ${pendingJobs.length ? '<h4 style="margin-top:16px">Pending print jobs</h4>' + pendingJobs.map(job => {
+        const queued = job.status === "QUEUED";
+        return '<div class="list-item"><div class="item-main"><strong>' + esc(job.billNo || job.jobId) + '</strong><small>' +
+          esc(job.status) + ' · ' + esc(job.resultCode || (queued ? "Not sent yet" : "Check paper output before retrying")) +
+          '</small></div><button class="btn sm ghost" type="button" data-action="' + (queued ? "printer-resume-bt" : "printer-retry-bt") +
+          '" data-id="' + esc(job.jobId) + '">' + (queued ? "Send queued" : "Retry") + '</button></div>';
+      }).join("") : ""}
+      <p class="dim" style="margin-top:10px">Aurelia can confirm that the bytes were sent to the printer, not that paper physically emerged. After an interrupted or partial write, retry is blocked until an operator confirms the receipt was not printed.</p>
+    `);
+  }
+
+  async function saveBluetoothPrinterSettings() {
+    const address = document.getElementById("bt-printer-address")?.value || "";
+    const modelId = document.getElementById("bt-printer-model")?.value || "";
+    const device = pairedBluetoothPrinters.find(row => row.address === address);
+    if (!device) { toast("Select a paired Bluetooth printer first."); return; }
+    const { getPrinterModel } = await import("./src/printing/printer-catalog.mjs");
+    const model = getPrinterModel(modelId);
+    if (!model) { toast("Select a supported 58mm or 80mm ESC/POS printer profile."); return; }
+    const previousState = JSON.stringify(S);
+    S.settings.bluetoothPrinter = {
+      id: "bt-" + address.replace(/:/g, "").toLowerCase(),
+      name: device.name,
+      address: device.address,
+      modelId: model.id,
+      paperWidthMm: model.paperWidthMm
+    };
+    if (!(await persistOrRollback(previousState, "Bluetooth printer settings were not saved. The previous settings were restored."))) return;
+    toast("Bluetooth printer saved to this property's encrypted PMS settings.");
+    await openBluetoothPrinterSettingsModal();
+  }
+
+  async function printActiveThermalReceiptBluetooth() {
+    const printer = S.settings.bluetoothPrinter;
+    if (!printer?.address || !activeThermalReceipt) {
+      toast("Configure a paired Bluetooth printer in Settings first.");
+      await openBluetoothPrinterSettingsModal();
+      return;
+    }
+    if (!nativeDomainPersistence?.bridge) {
+      toast("Encrypted native PMS storage is not ready. Use Android Print Service for this session.");
+      return;
+    }
+    try {
+      const [{ createReceiptModel }, { PmsPrintQueueRepository }, { createPrintService }, { createNativePrinterTransports }] = await Promise.all([
+        import("./src/printing/receipt-model.mjs"),
+        import("./src/printing/print-queue-repository.mjs"),
+        import("./src/printing/print-service.mjs"),
+        import("./src/printing/native-printer-transport.mjs")
+      ]);
+      const source = activeThermalReceipt;
+      const amountMinor = value => {
+        const amount = Number(value);
+        if (!Number.isFinite(amount) || amount < 0 || amount > Number.MAX_SAFE_INTEGER / 100) {
+          throw new TypeError("Receipt contains an invalid amount.");
+        }
+        return Math.round(amount * 100);
+      };
+      const items = source.items.map(([name, amount]) => ({
+        name: String(name),
+        qtyMilli: 1000,
+        unitMinor: amountMinor(amount)
+      }));
+      const receipt = createReceiptModel({
+        kind: /DINING|POS/i.test(source.title) ? "pos-receipt" : "guest-invoice",
+        billNo: String(source.ref || ("AURELIA-" + Date.now().toString(36).toUpperCase())),
+        dateTime: fmtDateTime(new Date().toISOString()),
+        hotelName: S.settings.name || "Aurelia PMS",
+        address: S.settings.addr || "",
+        guest: source.guest || "",
+        room: source.room || "",
+        currency: S.settings.currencyCode || "INR",
+        items,
+        totals: [
+          { label: "TOTAL", minor: amountMinor(source.total) },
+          { label: "PAID", minor: amountMinor(source.paid) },
+          { label: "BALANCE", minor: amountMinor(source.due) }
+        ]
+      });
+      const repository = new PmsPrintQueueRepository({ bridge: nativeDomainPersistence.bridge });
+      const service = createPrintService({ repository, transports: createNativePrinterTransports() });
+      const result = await service.submit({ printer, receipt });
+      if (result.status === "SENT_TO_PRINTER") {
+        toast(result.auditLogPending
+          ? "Receipt data was sent to " + printer.name + ", but its audit record could not be saved. Do not retry; run Health Check."
+          : "Receipt data sent to " + printer.name + ". Confirm the paper output.");
+      } else if (result.status === "UNKNOWN") {
+        toast("Printer result is uncertain. Check the paper before retrying; Aurelia did not resend automatically.");
+      } else {
+        toast("Printer did not confirm a complete data transfer. Check the device, then use the queue's controlled retry.");
+      }
+    } catch (error) {
+      toast(describeNativeError(error, "Bluetooth receipt could not be sent"));
+    }
+  }
+
+  async function resumeBluetoothPrintJob(jobId) {
+    try {
+      if (!nativeDomainPersistence?.bridge) throw new Error("Encrypted native PMS repository is not ready.");
+      const [{ PmsPrintQueueRepository }, { createPrintService }, { createNativePrinterTransports }] = await Promise.all([
+        import("./src/printing/print-queue-repository.mjs"),
+        import("./src/printing/print-service.mjs"),
+        import("./src/printing/native-printer-transport.mjs")
+      ]);
+      const repository = new PmsPrintQueueRepository({ bridge: nativeDomainPersistence.bridge });
+      const service = createPrintService({ repository, transports: createNativePrinterTransports() });
+      const result = await service.dispatch(jobId);
+      toast(result.status === "SENT_TO_PRINTER" ? "Queued receipt data sent to printer. Confirm paper output." : "Queued print did not complete. Inspect the printer before retrying.");
+      await openBluetoothPrinterSettingsModal();
+    } catch (error) {
+      toast(describeNativeError(error, "Queued print could not be resumed"));
+    }
+  }
+
+  async function retryBluetoothPrintJob(jobId) {
+    if (!window.confirm("Check the printer and confirm this receipt was NOT printed. Retry only if no paper was produced.")) return;
+    try {
+      const [{ PmsPrintQueueRepository }, { createPrintService }, { createNativePrinterTransports }] = await Promise.all([
+        import("./src/printing/print-queue-repository.mjs"),
+        import("./src/printing/print-service.mjs"),
+        import("./src/printing/native-printer-transport.mjs")
+      ]);
+      if (!nativeDomainPersistence?.bridge) throw new Error("Encrypted native PMS repository is not ready.");
+      const repository = new PmsPrintQueueRepository({ bridge: nativeDomainPersistence.bridge });
+      const service = createPrintService({ repository, transports: createNativePrinterTransports() });
+      const result = await service.retry(jobId, { confirmedNotPrinted: true });
+      toast(result.status === "SENT_TO_PRINTER"
+        ? (result.auditLogPending ? "Retry data sent, but the audit record could not be saved. Do not retry again." : "Retry data sent to printer. Confirm paper output.")
+        : "Retry did not complete; inspect the printer before another attempt.");
+      await openBluetoothPrinterSettingsModal();
+    } catch (error) {
+      toast(describeNativeError(error, "Print retry failed"));
+    }
+  }
+
   function openThermalModal(title, guest, room, ref, items, total, paid, due, bookingId) {
+    activeThermalReceipt = { title, guest, room, ref, items: items.map(row => [...row]), total, paid, due, bookingId };
+
     openModal("Thermal Receipt", "80mm / 58mm roll preview", `
       <div class="row-wrap no-print" style="margin-bottom:12px">
         <button class="chip on" type="button" data-action="thermal-width" data-w="w80">80mm Roll</button>
         <button class="chip" type="button" data-action="thermal-width" data-w="w58">58mm Roll</button>
-        <button class="btn sm" type="button" data-action="print-now" style="margin-left:auto">Print Receipt</button>
+        <button class="btn sm ghost" type="button" data-action="bluetooth-print-thermal">Bluetooth Print</button>
+        <button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button>
         ${bookingId ? `<button class="btn sm ghost" type="button" data-action="invoice" data-id="${esc(bookingId)}">A4 Invoice</button>` : ""}
       </div>
       <div class="thermal-paper w80 print-area" id="thermal-doc">
@@ -5616,7 +6073,7 @@ module.exports = QRCode;
           gstin: S.settings.tax, logoDataUrl: S.settings.logoDataUrl
         }
       });
-      const receiptMoney = value => cur() + Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const receiptMoney = value => fmtMoney(Number(value || 0));
       const balanceText = receipt.balanceAfterPayment == null
         ? "Pending room-rate recovery" : receiptMoney(receipt.balanceAfterPayment);
       const body = '<div class="row-wrap no-print" style="margin-bottom:12px">' +
@@ -5763,8 +6220,8 @@ module.exports = QRCode;
         <div class="row"><span>Session</span><strong>${esc(s.id)}</strong></div>
         <div class="row" style="margin-top:4px"><span>Locked Amount</span><strong style="color:var(--gold)">${fmtMoney(s.amount)}</strong></div>
       </div>
-      <label class="fld"><span>UPI UTR / Bank Reference Number <small>(Required)</small></span><input id="upi-utr-input" value="${esc(prefillUtr || "")}" inputmode="text" autocomplete="off" maxlength="30" placeholder="Enter bank UTR / RRN"></label>
-      <div class="checkout-note" style="margin:8px 0">Enter the bank UTR / RRN and verify the exact credit in the receiving bank account. A payment cannot be posted without a valid, unused reference.</div>
+      <label class="fld"><span>UTR / RRN <small>(Optional)</small></span><input id="upi-utr-input" value="${esc(prefillUtr || "")}" inputmode="text" autocomplete="off" maxlength="30" placeholder="Enter only if available"></label>
+      <div class="checkout-note" style="margin:8px 0">UTR/RRN is optional. If recorded with proper payment evidence, enter it here. You must still verify the exact credit in the receiving bank account before posting.</div>
       <label class="check-row">
         <input id="upi-manual-confirm" type="checkbox">
         <span>I have verified in the receiving bank account that <strong>${fmtMoney(s.amount)}</strong> has actually been credited.</span>
@@ -5823,11 +6280,11 @@ module.exports = QRCode;
     if (!s || s.status !== "ACTIVE") { toast("This UPI request is no longer active."); return; }
 
     const reference = String(utr || "").trim().toUpperCase();
-    if (!/^[A-Z0-9]{8,30}$/.test(reference)) {
-      toast("A valid bank UTR / RRN is required before posting.");
+    if (reference && !/^[A-Z0-9]{8,30}$/.test(reference)) {
+      toast("Enter a valid UTR / RRN (8–30 letters or digits), or leave it blank.");
       return;
     }
-    if (paymentReferenceExists(reference)) {
+    if (reference && paymentReferenceExists(reference)) {
       toast("This bank UTR / RRN has already been recorded in the PMS ledger.");
       return;
     }
@@ -5850,7 +6307,7 @@ module.exports = QRCode;
         return;
       }
       b.pays = b.pays || [];
-      b.pays.push({ a: s.amount, m: "Aurelia UPI", r: reference, at: now, source: "AURELIA_UPI_LEGACY_SESSION" });
+      b.pays.push({ a: s.amount, m: "Aurelia UPI", r: reference || null, at: now, source: "AURELIA_UPI_LEGACY_SESSION" });
       S.todayRevenue += s.amount;
       addAudit("Aurelia UPI payment posted", `${fmtMoney(s.amount)} · Room ${b.room} · UTR ${reference}`);
     } else if (s.kind === "restaurant") {
@@ -5874,7 +6331,7 @@ module.exports = QRCode;
         items: t.o.map(x => ({ ...x })),
         a: s.amount,
         m: "Aurelia UPI",
-        ref: reference,
+        ref: reference || null,
         aureliaUpiSessionId: s.id,
         at: now,
         status: "paid",
@@ -5968,7 +6425,15 @@ module.exports = QRCode;
 
   /* ================= DELEGATED EVENT HANDLER ================= */
   document.addEventListener("click", async e => {
-    if (e.target.id === "modal-root") { closeModal(); return; }
+    if (e.target.id === "modal-root") {
+      if (backupConsentResolver) {
+        const resolve = backupConsentResolver;
+        backupConsentResolver = null;
+        resolve(false);
+      }
+      closeModal();
+      return;
+    }
 
     const navBtn = e.target.closest("[data-nav]");
     if (navBtn) {
@@ -5991,7 +6456,141 @@ module.exports = QRCode;
     if (!actEl) return;
     const act = actEl.dataset.action;
 
-    if (act === "close-modal") { closeModal(); return; }
+    if (act === "onboarding-property-next") {
+      const draft = collectPropertyDraft();
+      const errors = propertySetup.validatePropertyProfile(draft);
+      if (errors.length) { toast("Complete the required property fields. Email is optional; check the highlighted details."); return; }
+      S.onboarding.draft = { ...S.onboarding.draft, ...draft };
+      S.onboarding.step = "branding";
+      await saveOnboardingStep();
+      return;
+    }
+    if (act === "onboarding-back-property") {
+      S.onboarding.step = "property";
+      render();
+      return;
+    }
+    if (act === "onboarding-branding-next") {
+      const draft = S.onboarding.draft || {};
+      const logoFile = document.getElementById("ob-logo")?.files?.[0];
+      if (logoFile) {
+        try { draft.logoDataUrl = await optimizePropertyLogo(logoFile); }
+        catch (error) { toast(error?.message || "Property logo could not be processed."); return; }
+      }
+      draft.diningEnabled = !!document.getElementById("ob-dining-enabled")?.checked;
+      draft.diningName = draft.diningEnabled ? (document.getElementById("ob-dining-name")?.value.trim() || "Aurelia Dinning") : "Aurelia Dinning";
+      draft.diningPhone = draft.diningEnabled ? (document.getElementById("ob-dining-phone")?.value.trim() || "") : "";
+      draft.diningAddress = draft.diningEnabled ? (document.getElementById("ob-dining-address")?.value.trim() || "") : "";
+      S.onboarding.draft = draft;
+      S.onboarding.step = "review";
+      await saveOnboardingStep();
+      return;
+    }
+    if (act === "onboarding-back-branding") {
+      S.onboarding.step = "branding";
+      render();
+      return;
+    }
+    if (act === "onboarding-confirm-property") {
+      const draft = S.onboarding.draft || {};
+      const errors = propertySetup.validatePropertyProfile(draft);
+      if (errors.length) { S.onboarding.step = "property"; render(); toast("Property details need correction before setup can continue."); return; }
+      const currencyCode = propertySetup.currencyForCountry(draft.countryCode);
+      const currencySymbol = propertySetup.currencySymbolForCountry(draft.countryCode);
+      if (!currencyCode || !currencySymbol) { toast("Select a supported property country."); return; }
+      const previousState = JSON.stringify(S);
+      S.settings = {
+        ...S.settings,
+        name: draft.propertyName,
+        propertyType: draft.propertyType,
+        ownerName: draft.ownerName,
+        phone: draft.phone,
+        email: draft.email || "",
+        addr: [draft.address, draft.city, draft.state, draft.postalCode, propertySetup.getCountryOptions().find(country => country.code === draft.countryCode)?.name || draft.countryCode].filter(Boolean).join(", "),
+        addressLine: draft.address,
+        city: draft.city,
+        state: draft.state,
+        postalCode: draft.postalCode,
+        countryCode: draft.countryCode,
+        currencyCode,
+        currencySymbol,
+        cur: currencySymbol,
+        logoDataUrl: draft.logoDataUrl || "",
+        propertyProfileComplete: true
+      };
+      S.restaurant = {
+        ...S.restaurant,
+        name: draft.diningEnabled ? (draft.diningName || "Aurelia Dinning") : "Aurelia Dinning",
+        phone: draft.diningEnabled ? (draft.diningPhone || "") : "",
+        addr: draft.diningEnabled ? (draft.diningAddress || "") : "",
+        enabled: !!draft.diningEnabled,
+        cur: currencySymbol
+      };
+      S.onboarding.step = "tour";
+      S.onboarding.tourStep = 0;
+      if (!(await persistMutation())) {
+        normalizeLoadedState(JSON.parse(previousState));
+        toast("Property setup could not be saved. Your previous workspace was preserved.");
+        return;
+      }
+      render();
+      return;
+    }
+    if (act === "onboarding-tour-back") {
+      S.onboarding.tourStep = Math.max(0, Number(S.onboarding.tourStep || 0) - 1);
+      await saveOnboardingStep();
+      return;
+    }
+    if (act === "onboarding-tour-next") {
+      const tour = ONBOARDING_TOUR.filter(item => item.title !== "Aurelia Dinning" || S.onboarding?.draft?.diningEnabled);
+      S.onboarding.tourStep = Math.min(tour.length - 1, Number(S.onboarding.tourStep || 0) + 1);
+      await saveOnboardingStep();
+      return;
+    }
+    if (act === "onboarding-tour-skip") {
+      if (S.onboarding?.step !== "tour") return;
+      S.onboarding.completed = true;
+      S.onboarding.step = "complete";
+      if (!(await persistMutation())) {
+        S.onboarding.completed = false;
+        S.onboarding.step = "tour";
+        toast("Aurelia could not save onboarding completion. Please retry.");
+        return;
+      }
+      render();
+      toast("Guided tour skipped. Aurelia PMS is ready.");
+      return;
+    }
+    if (act === "onboarding-get-started") {
+      if (S.onboarding?.step !== "tour") return;
+      S.onboarding.completed = true;
+      S.onboarding.step = "complete";
+      if (!(await persistMutation())) {
+        S.onboarding.completed = false;
+        S.onboarding.step = "tour";
+        toast("Aurelia could not save onboarding completion. Please retry.");
+        return;
+      }
+      render();
+      toast("Aurelia PMS is ready. Your new property starts with an empty workspace.");
+      return;
+    }
+    if (act === "backup-consent-allow" || act === "backup-consent-skip") {
+      const resolve = backupConsentResolver;
+      backupConsentResolver = null;
+      closeModal();
+      if (resolve) resolve(act === "backup-consent-allow");
+      return;
+    }
+    if (act === "close-modal") {
+      if (backupConsentResolver) {
+        const resolve = backupConsentResolver;
+        backupConsentResolver = null;
+        resolve(false);
+      }
+      closeModal();
+      return;
+    }
     if (act === "share-storage-diagnostic") {
       try {
         const result = await nativePmsPlugin?.getLastStorageDiagnostic?.();
@@ -6009,31 +6608,84 @@ module.exports = QRCode;
     }
     if (act === "retry-storage-unlock") { window.location.reload(); return; }
     if (act === "choose-local-mode") {
+      S.deviceBackup = { ...(S.deviceBackup || {}), destination: "local" };
+      if (nativeActionsAvailable()) nativeAction({ type: "backupAllPhotosLocal", requestId: "aurelia-local-photo-sync-" + Date.now() });
       completeAccessGate("local");
-      toast("Local Mode selected. Google sign-in is not required.");
+      toast("Local Mode selected. Aurelia will use encrypted device backups.");
       return;
     }
     if (act === "google-sign-in") {
       const plugin = googleIdentityPlugin();
       if (!plugin || typeof plugin.signIn !== "function") { toast("Google sign-in is available only in the Android app."); return; }
+      const wasAccessGate = !!accessGateResolver;
       try {
         const result = await plugin.signIn();
-        googleIdentityState = { available: true, signedIn: result?.signedIn === true, email: String(result?.email || ""), displayName: String(result?.displayName || ""), loading: false };
-        if (!googleIdentityState.signedIn) throw new Error("Firebase did not confirm the Google account.");
-        const wasAccessGate = !!accessGateResolver;
-        completeAccessGate("google");
-        toast("Google account connected.");
-        if (!wasAccessGate) render();
-        window.setTimeout(showCloudBackupPrompt, wasAccessGate ? 1400 : 250);
+        googleIdentityState = {
+          available: true,
+          signedIn: result?.signedIn === true,
+          email: String(result?.email || ""),
+          displayName: String(result?.displayName || ""),
+          googleSubject: String(result?.googleSubject || ""),
+          loading: false
+        };
+        if (!googleIdentityState.signedIn || !googleIdentityState.googleSubject) {
+          throw new Error("Firebase did not confirm the Google account identity.");
+        }
+        // Google identity is not file permission. Ask first; only an explicit
+        // Allow action may launch Android's Storage Access Framework picker.
+        const existingCloudFolder = S.deviceBackup?.folder === true &&
+          S.deviceBackup?.destination === "google";
+        const wantsCloudBackup = existingCloudFolder || await askCloudBackupConsent();
+        const folderReady = existingCloudFolder || (wantsCloudBackup && await chooseNativeBackupFolder());
+        const useCloudBackup = folderReady === true;
+        const selectedMode = useCloudBackup ? "google" : "local";
+        S.deviceBackup = { ...(S.deviceBackup || {}), destination: selectedMode, folder: useCloudBackup };
+        if (wasAccessGate) completeAccessGate(selectedMode);
+        else {
+          appAccessMode = selectedMode;
+          persistAccessMode(selectedMode);
+          if (!(await persistMutation())) {
+            appAccessMode = "local";
+            persistAccessMode("local");
+            S.deviceBackup = { ...(S.deviceBackup || {}), destination: "local" };
+            throw new Error("The account choice could not be saved. Local Mode remains active and existing PMS data is preserved.");
+          }
+          render();
+        }
+        if (useCloudBackup && nativeActionsAvailable()) {
+          nativeAction({ type: "syncGuestPhotosToDrive", requestId: "aurelia-photo-sync-" + Date.now() });
+        }
+        toast(useCloudBackup
+          ? "Google account connected. Encrypted cloud backup is configured."
+          : "Google account connected. Cloud backup was skipped; Aurelia continues with encrypted local storage.");
       } catch (error) {
         await refreshGoogleIdentityState();
         const detail = String(error?.message || "Google identity verification failed.").slice(0, 240);
-        if (accessGateResolver) renderAccessGate(detail + " No PMS data was changed.");
-        else {
-          toast("Google sign-in failed. No PMS data was changed.");
-          render();
-        }
+        if (wasAccessGate) renderAccessGate(detail + " No PMS data was changed.");
+        else { toast("Google sign-in or Drive setup failed. Existing local PMS data was preserved."); render(); }
       }
+      return;
+    }
+    if (act === "connect-google-drive") {
+      toast("Choose a Google Drive or other supported cloud folder for encrypted Aurelia PMS backups. Your local PMS records remain on this device.");
+      const folderReady = await chooseNativeBackupFolder();
+      if (!folderReady) {
+        toast("Cloud backup was not enabled. Existing local PMS data and local backups remain available.");
+        return;
+      }
+      appAccessMode = "google";
+      persistAccessMode("google");
+      S.deviceBackup = { ...(S.deviceBackup || {}), destination: "google", folder: true };
+      if (!(await persistMutation())) {
+        appAccessMode = "local";
+        persistAccessMode("local");
+        S.deviceBackup.destination = "local";
+        toast("Cloud backup setup could not be saved. Local Mode remains active.");
+        return;
+      }
+      if (nativeActionsAvailable()) nativeAction({ type: "syncGuestPhotosToDrive", requestId: "aurelia-photo-sync-" + Date.now() });
+      render();
+      toast("Encrypted cloud backup destination configured.");
       return;
     }
     if (act === "google-sign-out") {
@@ -6041,8 +6693,13 @@ module.exports = QRCode;
       if (!plugin || typeof plugin.signOut !== "function") { toast("Google sign-out is unavailable in this build."); return; }
       try {
         await plugin.signOut();
-        googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", loading: false };
-        toast("Google account signed out. Local PMS data was preserved.");
+        googleIdentityState = { available: true, signedIn: false, email: "", displayName: "", googleSubject: "", loading: false };
+        if (nativeActionsAvailable()) nativeAction({ type: "backupAllPhotosLocal", requestId: "aurelia-local-photo-sync-" + Date.now() });
+        appAccessMode = "local";
+        persistAccessMode("local");
+        S.deviceBackup = { ...(S.deviceBackup || {}), destination: "local" };
+        await persistMutation();
+        toast("Google account signed out. Local PMS data and local backup mode were preserved.");
       } catch (_) {
         await refreshGoogleIdentityState();
         toast("Google sign-out could not be completed.");
@@ -6100,8 +6757,9 @@ module.exports = QRCode;
       const reservationValue = selectedRooms.reduce((sum, roomNum) => sum + (Number(getRoom(roomNum)?.r) || 0) * (z - a), 0);
       if (advance < 0 || advance > reservationValue) { toast(`Advance must be between 0 and the reservation total (${fmtMoney(reservationValue)}).`); return; }
       if (advance > 0 && !advanceConfirmed) { toast("Confirm that the advance was actually received and verified."); return; }
-      if (advance > 0 && (!/^[A-Z0-9]{8,30}$/i.test(advanceReference) || paymentReferenceExists(advanceReference))) {
-        toast("Enter a valid, unused bank UTR / RRN (8–30 letters or digits) for this advance.");
+      if (advance > 0 && !["upi", "cash", "bank"].includes(advanceMethod)) { toast("Select UPI, cash or bank transfer for the advance."); return; }
+      if (advanceReference && (!/^[A-Z0-9]{8,30}$/i.test(advanceReference) || paymentReferenceExists(advanceReference))) {
+        toast("UTR / RRN is invalid or has already been recorded. Leave it blank if unavailable.");
         return;
       }
       if (occupants.some(x => !x.n || !x.idn)) { toast("Each additional occupant needs a name and government ID number."); return; }
@@ -6123,7 +6781,8 @@ module.exports = QRCode;
         const proportionalShare = totalWeight > 0 ? advance * roomWeights[index] / totalWeight : advance / selectedRooms.length;
         const share = index === selectedRooms.length - 1 ? advanceRemaining : Math.min(advanceRemaining, Math.round(proportionalShare * 100) / 100);
         advanceRemaining = Math.round((advanceRemaining - share) * 100) / 100;
-        const pays = share > 0 ? [{ a: share, m: "Aurelia UPI Advance", r: advanceReference || ("ADV-" + groupId), at: new Date().toISOString() }] : [];
+        const advanceLabel = ({ upi: "UPI Advance", cash: "Cash Advance", bank: "Bank Transfer Advance" })[advanceMethod] || "Advance";
+        const pays = share > 0 ? [{ a: share, m: advanceLabel, r: advanceReference ? advanceReference.toUpperCase() : null, at: new Date().toISOString(), source: "booking-advance" }] : [];
         const createdAt = new Date().toISOString();
         const nb = { id: ++S.nextId, groupId, groupLead: index === 0, createdAt, g: name, room: roomNum, roomRate: Math.max(0, Number(getRoom(roomNum)?.r) || 0), in: a, out: z, st: "res", checkInTime: tin, checkOutTime: tout, dc: 0, ch: [], pays, oc: occupants, veh: vehicles, extensionHistory: [] };
         S.bookings.unshift(nb);
@@ -6193,6 +6852,20 @@ module.exports = QRCode;
       openThermalModal("PRINTER TEST", "Test print", "", "TEST-" + Date.now().toString(36).toUpperCase(), [["Sample line item", 1000], ["Long description to check clipping on the roll", 250]], 1250, 1250, 0);
       return;
     }
+    if (act === "printer-configure-bt") { await openBluetoothPrinterSettingsModal(); return; }
+    if (act === "printer-open-bt-settings") {
+      try {
+        const { openBluetoothPairingSettings } = await import("./src/printing/native-printer-transport.mjs");
+        await openBluetoothPairingSettings();
+        toast("Pair the printer in Android Bluetooth settings, then return and refresh paired devices.");
+      } catch (error) { toast(describeNativeError(error, "Could not open Bluetooth settings")); }
+      return;
+    }
+    if (act === "printer-refresh-bt") { await openBluetoothPrinterSettingsModal(); return; }
+    if (act === "printer-save-bt") { await saveBluetoothPrinterSettings(); return; }
+    if (act === "bluetooth-print-thermal") { await printActiveThermalReceiptBluetooth(); return; }
+    if (act === "printer-retry-bt") { await retryBluetoothPrintJob(actEl.dataset.id); return; }
+    if (act === "printer-resume-bt") { await resumeBluetoothPrintJob(actEl.dataset.id); return; }
     if (act === "checkout-finish") { completeCheckout(actEl.dataset.id); return; }
     if (act === "upi-copy-link") { copyText(actEl.dataset.uri || "", "UPI payment link copied"); return; }
     if (act === "upi-share") { shareUpiPayment(actEl.dataset.uri || "", Number(actEl.dataset.amount) || 0); return; }
@@ -6841,7 +7514,7 @@ module.exports = QRCode;
     if (act === "upi-commit-verify") {
       if (!document.getElementById("upi-manual-confirm").checked) { toast("Confirm that bank credit was verified manually."); return; }
       const utr = document.getElementById("upi-utr-input").value.trim();
-      if (!/^[A-Z0-9]{8,30}$/i.test(utr)) { toast("Enter a valid bank UTR / RRN containing 8–30 letters or digits."); return; }
+      if (utr && !/^[A-Z0-9]{8,30}$/i.test(utr)) { toast("Enter a valid UTR / RRN (8–30 letters or digits), or leave it blank."); return; }
       commitUpiVerification(actEl.dataset.id, utr);
       return;
     }
@@ -6867,8 +7540,8 @@ module.exports = QRCode;
           <label class="fld"><span>ID Number</span><input id="gp-idn" value="${esc(g.idn)}"></label>
         </div>
         ${idx >= 0 ? `<section class="nb-repeat-section">
-          <div class="nb-repeat-section-head"><div><strong>Guest ID Photo</strong><div class="dim">${g.imgKey ? "Encrypted photo uploaded to your Drive and cached on this device. It is not yet portable to another device or reinstall." : "Optional · encrypted on this device and uploaded to your Drive folder. Recovery remains device-bound."}</div></div></div>
-          <button class="btn full ghost" type="button" data-action="guest-photo" data-idx="${idx}">Capture / Upload Photo</button>
+          <div class="nb-repeat-section-head"><div><strong>Guest ID Photo</strong><div class="dim">${g.imgKey ? "Encrypted on this device. An optional copy is synchronized to your selected cloud folder when available." : "Optional · encrypted and stored on this device. Cloud synchronization can be configured separately."}</div></div></div>
+          <button class="btn full ghost" type="button" data-action="guest-photo" data-idx="${idx}">Capture / Save Photo</button>
           <input id="gp-photo-input" data-idx="${idx}" type="file" accept="image/*" capture="environment" hidden>
         </section>` : ""}
         <button class="btn full" type="button" data-action="guest-save" data-idx="${idx}">Save Guest</button>
@@ -6878,19 +7551,15 @@ module.exports = QRCode;
 
     if (act === "guest-photo") {
       if (S.deviceBackup?.driveFull) {
-        openModal("Google Drive is Full", "Aurelia is saving PMS text records in encrypted device storage. Guest photo capture and upload are paused until Drive has free space.", '<button class="btn full" type="button" data-action="backup-retry">Retry Drive backup</button>');
-        return;
-      }
-      if (!S.deviceBackup?.folder) {
-        openModal("Connect Your Drive Folder", "Select your own Google Drive folder before capturing and uploading guest ID photos.", '<button class="btn full" type="button" data-action="choose-native-backup-folder">Select Drive Folder</button>');
-        return;
+        toast("Cloud storage is full. The photo will still be encrypted and saved on this device; cloud sync can be retried later.");
+      } else if (!S.deviceBackup?.folder) {
+        toast("No cloud folder selected. The photo will be encrypted and saved on this device.");
       }
       document.getElementById("gp-photo-input")?.click();
       return;
     }
-    if (act === "choose-native-backup-folder") { chooseNativeBackupFolder(); return; }
+    if (act === "choose-native-backup-folder") { const ok = await chooseNativeBackupFolder(); if (ok && appAccessMode === "google" && nativeActionsAvailable()) nativeAction({ type: "syncGuestPhotosToDrive", requestId: "aurelia-photo-sync-" + Date.now() }); return; }
     if (act === "cloud-backup-allow") { closeModal(); chooseNativeBackupFolder(); return; }
-    if (act === "cloud-backup-later") { dismissCloudBackupPrompt(); closeModal(); toast("Aurelia will continue using encrypted local device storage. You can configure cloud backup in Settings."); return; }
     if (act === "backup-retry") { createNativeDeviceBackup(); return; }
     if (act === "guest-whatsapp") { guestWhatsAppAction(actEl.dataset.phone, actEl.dataset.name); return; }
     if (act === "guest-save") {
@@ -7147,13 +7816,46 @@ module.exports = QRCode;
       const bookingApiUrlInput = document.getElementById("set-booking-api-url")?.value || "";
       const validatedApiUrl = validatedBookingApiBaseUrl(bookingApiUrlInput);
       if (bookingApiUrlInput.trim() && !validatedApiUrl) { toast("Booking API URL must be HTTPS and must not contain credentials, query strings or fragments."); return; }
+      const profile = {
+        propertyName: document.getElementById("set-name").value.trim(),
+        propertyType: document.getElementById("set-property-type")?.value.trim() || "",
+        ownerName: document.getElementById("set-owner")?.value.trim() || "",
+        phone: document.getElementById("set-phone").value.trim(),
+        email: document.getElementById("set-email")?.value.trim() || "",
+        address: document.getElementById("set-addr").value.trim(),
+        city: document.getElementById("set-city")?.value.trim() || "",
+        state: document.getElementById("set-state")?.value.trim() || "",
+        postalCode: document.getElementById("set-postal")?.value.trim() || "",
+        countryCode: document.getElementById("set-country")?.value || S.settings.countryCode || "IN"
+      };
+      const profileErrors = propertySetup.validatePropertyProfile(profile);
+      if (profileErrors.length) { toast("Complete the required property details. Email remains optional."); return; }
+      const selectedCountry = profile.countryCode;
+      const selectedCurrency = propertySetup.currencyForCountry(selectedCountry);
+      if (!selectedCurrency) { toast("Select a supported property country."); return; }
+      const hasPropertyHistory = (S.rooms?.length || 0) + (S.guests?.length || 0) + (S.bookings?.length || 0) + (S.cancelled?.length || 0) + (S.financialLedger?.length || 0) + (S.sales?.length || 0) + (S.expenses?.length || 0) + (S.upiSessions?.length || 0) + (S.stockLedger?.length || 0) + (S.inventory?.length || 0) + (S.tables?.length || 0) + (S.audit?.length || 0) > 0;
+      if (selectedCountry !== String(S.settings.countryCode || "IN").toUpperCase() && hasPropertyHistory) {
+        toast("Property country and currency cannot be changed after property records exist. Historical amounts must retain their original currency.");
+        return;
+      }
       const previousSettings = { ...S.settings };
       const previousAudit = S.audit.slice();
-      S.settings.name = document.getElementById("set-name").value.trim() || "Aurelia PMS";
-      S.settings.tag = document.getElementById("set-tag").value.trim();
-      S.settings.phone = document.getElementById("set-phone").value.trim();
-      S.settings.tax = document.getElementById("set-tax").value.trim();
-      S.settings.addr = document.getElementById("set-addr").value.trim();
+      S.settings.name = profile.propertyName;
+      S.settings.propertyType = profile.propertyType;
+      S.settings.ownerName = profile.ownerName;
+      S.settings.phone = profile.phone;
+      S.settings.email = profile.email;
+      S.settings.addressLine = profile.address;
+      S.settings.city = profile.city;
+      S.settings.state = profile.state;
+      S.settings.postalCode = profile.postalCode;
+      S.settings.countryCode = selectedCountry;
+      S.settings.currencyCode = selectedCurrency;
+      S.settings.currencySymbol = propertySetup.currencySymbolForCountry(selectedCountry);
+      S.settings.cur = S.settings.currencySymbol;
+      S.restaurant.cur = S.settings.cur;
+      const selectedCountryName = propertySetup.getCountryOptions().find(country => country.code === selectedCountry)?.name || selectedCountry;
+      S.settings.addr = [profile.address, profile.city, profile.state, profile.postalCode, selectedCountryName].filter(Boolean).join(", ");
       S.settings.upi = upi;
       S.settings.logoDataUrl = propertyLogoDataUrl;
       S.settings.bookingApiEnabled = document.getElementById("set-booking-api-enabled")?.value === "true";
@@ -7178,7 +7880,7 @@ module.exports = QRCode;
 
     if (act === "save-rest-settings") {
       const previousState = JSON.stringify(S);
-      S.restaurant.name = document.getElementById("rset-name").value.trim() || "The Dining Room";
+      S.restaurant.name = document.getElementById("rset-name").value.trim() || "Aurelia Dinning";
       S.restaurant.phone = document.getElementById("rset-phone").value.trim();
       S.restaurant.addr = document.getElementById("rset-addr").value.trim();
       addAudit("Settings updated", "Restaurant identity saved");
@@ -7208,8 +7910,16 @@ module.exports = QRCode;
     if (act === "room-register-export") { openRoomRegisterExportModal(); return; }
     if (act === "room-register-generate") { generateRoomRegisterExport().catch(error => toast(error?.message || "Room-wise report could not be generated.")); return; }
     if (act === "backup-device") { createNativeDeviceBackup(); return; }
-    if (act === "backup-folder") { chooseNativeBackupFolder(); return; }
+    if (act === "backup-folder") { const ok = await chooseNativeBackupFolder(); if (ok) { S.deviceBackup = { ...(S.deviceBackup || {}), destination: "google", folder: true }; await persistMutation(); if (nativeActionsAvailable()) nativeAction({ type: "syncGuestPhotosToDrive", requestId: "aurelia-photo-sync-" + Date.now() }); render(); } return; }
     if (act === "backup-recover") { recoverLatestNativeBackup(); return; }
+    if (act === "restore-local-latest") {
+      closeModal();
+      if (!pendingDeviceRecovery || !nativeAction({ type: "restoreLatestLocalBackup", requestId: pendingDeviceRecovery })) {
+        pendingDeviceRecovery = null;
+        toast("Could not start local backup restore.");
+      }
+      return;
+    }
     if (act === "confirm-selected-backup-restore") {
       closeModal();
       if (!pendingDeviceRecovery || !nativeAction({ type: "restoreSelectedBackup", requestId: pendingDeviceRecovery })) {
@@ -7231,7 +7941,7 @@ module.exports = QRCode;
         findings.unshift({ severity: "P0", code: "PERSISTENCE_NOT_READY", message: persistenceMessage || "Canonical native PMS storage is not ready." });
       }
       if (nativeStorageActive && nativeDomainSyncPending) {
-        findings.unshift({ severity: "P1", code: "DOMAIN_SYNC_PENDING", message: "The SQLCipher workspace is saved, but canonical domain/outbox synchronization is pending." });
+        findings.unshift({ severity: "P1", code: "DOMAIN_SYNC_PENDING", message: "The SQLCipher workspace is saved; secondary domain/outbox projection is pending." });
       }
       const rows = findings.map(item => '<div class="list-item"><div class="item-main"><strong>' +
         esc(item.severity + " · " + item.code) + '</strong><small>' + esc(item.message) + '</small></div></div>').join("");
@@ -7272,6 +7982,33 @@ module.exports = QRCode;
 
   /* Change Handlers (Room Link, Guest Photo Capture and JSON Restore) */
   document.addEventListener("change", async e => {
+    if (e.target.id === "ob-logo" || e.target.id === "set-logo") {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const previewData = await optimizePropertyLogo(file);
+        const preview = document.getElementById(e.target.id === "ob-logo" ? "ob-logo-preview" : "set-logo-preview");
+        if (preview) preview.innerHTML = '<img class="property-logo-preview-image" src="' + esc(previewData) + '" alt="Selected property logo preview">';
+        if (e.target.id === "ob-logo") S.onboarding.draft = { ...(S.onboarding.draft || {}), logoDataUrl: previewData };
+      } catch (error) {
+        e.target.value = "";
+        toast(error?.message || "Property logo preview could not be generated.");
+      }
+      return;
+    }
+    if (e.target.id === "ob-country") {
+      const code = e.target.value;
+      const currency = propertySetup?.currencyForCountry?.(code);
+      const symbol = propertySetup?.currencySymbolForCountry?.(code);
+      const hint = document.getElementById("ob-currency-preview");
+      if (hint) hint.textContent = currency ? "Property currency: " + symbol + " · " + currency + " (selected automatically)." : "Select a supported country.";
+      return;
+    }
+    if (e.target.id === "ob-dining-enabled") {
+      S.onboarding.draft = { ...(S.onboarding.draft || {}), diningEnabled: !!e.target.checked };
+      render();
+      return;
+    }
     if (e.target.name === "co-method") {
       const panel = e.target.closest(".co-pay");
       if (panel) {
@@ -7287,11 +8024,7 @@ module.exports = QRCode;
       const guestIndex = Number(input.dataset.idx);
       input.value = "";
       if (!file) return;
-      if (S.deviceBackup?.driveFull) {
-        openModal("Google Drive is Full", "PMS text records continue saving locally. Guest photos are paused and are not included in the local text-only fallback.");
-        return;
-      }
-      if (!S.deviceBackup?.folder) { toast("Select your Google Drive folder before uploading guest photos."); return; }
+      const cloudFolderSelected = appAccessMode === "google" && !!S.deviceBackup?.folder && !S.deviceBackup?.driveFull;
       void (async () => {
         let key = "";
         try {
@@ -7299,17 +8032,21 @@ module.exports = QRCode;
           if (!guest) throw new Error("Guest profile is no longer available. Reopen the guest record and try again.");
           const data = await compressGuestPhoto(file);
           key = "guest-" + (window.crypto?.randomUUID ? window.crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2));
-          await nativePhotoAction("photoStore", { key, data });
-          try { await nativePhotoAction("photoUploadToDrive", { key }); }
-          catch (uploadError) { await nativePhotoAction("photoDelete", { key }).catch(() => {}); throw uploadError; }
+          await nativePhotoAction("photoStore", { key, data, backupDestination: cloudFolderSelected ? "google" : "local" });
+          let cloudPhotoBackupVerified = false;
+          if (cloudFolderSelected) {
+            try { await nativePhotoAction("photoUploadToDrive", { key }); cloudPhotoBackupVerified = true; }
+            catch (uploadError) {
+              S.deviceBackup = { ...(S.deviceBackup || {}), photoSyncPending: true, photoSyncError: String(uploadError?.message || "Drive photo upload failed.").slice(0, 160) };
+            }
+          }
           guest.imgKey = key;
-          S.deviceBackup = { ...(S.deviceBackup || {}), driveFull: false, textOnlyMode: false };
-          addAudit("Guest ID photo uploaded", guest.n);
+          addAudit("Guest ID photo saved", guest.n);
           await persistMutation();
           closeModal(); render();
-          toast("Guest ID photo encrypted, uploaded and read-back verified.");
+          toast(cloudPhotoBackupVerified ? "Guest photo encrypted and synced to your selected cloud folder." : "Guest photo encrypted and saved on this device. Cloud backup is optional; sync can be configured or retried later.");
         } catch (error) {
-          const message = String(error?.message || error || "Guest photo upload failed.");
+          const message = String(error?.message || error || "Guest photo could not be saved.");
           if (message.startsWith("DRIVE_STORAGE_FULL:")) await markDriveStorageFull(message);
           else toast(message);
         }
@@ -7520,7 +8257,7 @@ module.exports = QRCode;
     S.deviceBackup = { ...(S.deviceBackup || {}), driveFull: true, textOnlyMode: true, driveErrorAt: new Date().toISOString() };
     await persistMutation();
     render();
-    openModal("Google Drive is Full", "PMS text records continue saving in encrypted device storage. Guest photo capture and upload are paused. No guest images are included in this text-only local fallback. Free Drive space or choose another folder, then retry the backup.");
+    openModal("Cloud Backup Storage Full", "PMS records and new guest photos continue saving in encrypted device storage. Cloud backup and photo synchronization are paused. Free storage or choose another supported folder, then retry the backup.");
   }
   function compressGuestPhoto(file) {
     return new Promise((resolve, reject) => {
@@ -7673,34 +8410,69 @@ module.exports = QRCode;
     if (pendingDeviceBackup) return;
     const requestId = "aurelia-backup-" + Date.now();
     pendingDeviceBackup = { requestId, name: "" };
-    if (!nativeAction({ type: "backupDeviceNow", requestId })) {
+    if (!nativeAction({ type: "backupDeviceNow", requestId, destination: appAccessMode === "google" ? "google" : "local" })) {
       pendingDeviceBackup = null;
       toast("Could not start the native encrypted backup.");
       return;
     }
-    toast("Creating a consistent SQLCipher snapshot and encrypting it for the selected backup folder…");
+    toast("Creating and verifying an encrypted backup in your selected Backups destination…");
+  }
+  function requestNativeBackupFolderStatus() {
+    if (!nativeActionsAvailable()) return Promise.resolve(false);
+    const requestId = "aurelia-backup-status-" + Date.now();
+    return new Promise(resolve => {
+      pendingBackupStatusResolver = resolve;
+      if (!nativeAction({ type: "deviceBackupStatus", requestId })) {
+        pendingBackupStatusResolver = null;
+        resolve(false);
+      }
+    });
+  }
+  function askCloudBackupConsent() {
+    return new Promise(resolve => {
+      if (backupConsentResolver) backupConsentResolver(false);
+      backupConsentResolver = resolve;
+      openModal("Optional encrypted cloud backup", "Google sign-in does not grant file access. Do you want to allow Aurelia to open Android's folder picker so you can choose a Google Drive folder for encrypted backups? You can say no and continue using local encrypted storage.", '<div class="stack"><button class="btn full" type="button" data-action="backup-consent-allow">Allow and choose folder</button><button class="btn full ghost" type="button" data-action="backup-consent-skip">Not now · Continue locally</button></div>');
+    });
   }
   function chooseNativeBackupFolder() {
-    if (!nativeActionsAvailable()) { toast("Choose a device backup folder from the installed Android app."); return; }
+    if (!nativeActionsAvailable()) { toast("Choose a backup folder from the installed Android app."); return Promise.resolve(false); }
     const requestId = "aurelia-folder-" + Date.now();
     pendingBackupFolder = requestId;
-    if (!nativeAction({ type: "chooseDeviceBackupFolder", requestId })) {
-      pendingBackupFolder = null; toast("Could not open the Android folder picker.");
-    }
+    return new Promise(resolve => {
+      pendingBackupFolderResolver = resolve;
+      if (!nativeAction({ type: "chooseDeviceBackupFolder", requestId })) {
+        pendingBackupFolder = null;
+        pendingBackupFolderResolver = null;
+        resolve(false);
+      }
+    });
   }
   function recoverLatestNativeBackup() {
     if (!nativeActionsAvailable()) { toast("Encrypted SQLCipher restore is available in the installed Android app."); return; }
     const requestId = "aurelia-select-backup-" + Date.now();
     pendingDeviceRecovery = requestId;
+    if (appAccessMode === "local") {
+      openModal("Restore Local Backup", "Aurelia will restore the newest available encrypted backup from this device. The existing database is retained for rollback. Continue only if you understand that changes made after that backup will be replaced.", '<div class="stack"><button class="btn full danger" type="button" data-action="restore-local-latest">Restore Latest Local Backup</button><button class="btn full ghost" type="button" data-action="cancel-selected-backup-restore">Cancel</button></div>');
+      return;
+    }
     if (!nativeAction({ type: "selectBackupToRestore", requestId })) {
       pendingDeviceRecovery = null; toast("Could not open the Android backup file picker.");
-    } else toast("Choose the encrypted Aurelia PMS backup file to restore.");
+    } else toast("Choose the encrypted Aurelia PMS backup file from your selected Drive Backups folder.");
   }
   window.aureliaNativeBackupFileSelected = (id, ok, fileName) => {
     if (!pendingDeviceRecovery || String(id) !== String(pendingDeviceRecovery)) return;
     if (!ok) { pendingDeviceRecovery = null; toast("Backup selection cancelled. No PMS data was changed."); return; }
     openModal("Confirm Backup Restore", "Selected file: " + String(fileName || "Aurelia backup") + ". Aurelia will validate its property identity, encryption and database integrity before replacing the current database. The existing database is retained for rollback.",
       '<div class="stack"><button class="btn full danger" type="button" data-action="confirm-selected-backup-restore">Confirm Restore</button><button class="btn full ghost" type="button" data-action="cancel-selected-backup-restore">Cancel</button></div>');
+  };
+  window.aureliaNativePhotoSyncResult = (ok, destination) => {
+    if (!ok) {
+      S.deviceBackup = { ...(S.deviceBackup || {}), photoSyncPending: true };
+      toast("Some guest photos could not be synchronized to " + (destination === "google" ? "Google Drive" : "device") + " Backups. PMS data remains available; retry after storage is available.");
+    } else {
+      S.deviceBackup = { ...(S.deviceBackup || {}), photoSyncPending: false };
+    }
   };
   window.aureliaNativeDeviceBackupResult = async (id, ok, error, fileName) => {
     if (!pendingDeviceBackup || String(id) !== String(pendingDeviceBackup.requestId)) return;
@@ -7710,23 +8482,39 @@ module.exports = QRCode;
       toast("Device backup failed: " + String(error || "unknown error")); return;
     }
     S.deviceBackup = { ...(S.deviceBackup || {}), verified: true, driveFull: false, textOnlyMode: false, last: new Date().toISOString(), file: String(fileName || "") };
-    await persistMutation();
+    automaticBackupSuppressed = true;
+    try { await persistMutation(); } finally { automaticBackupSuppressed = false; }
     toast("Encrypted SQLCipher backup saved and read-back verified.");
   };
   window.aureliaNativeBackupFolderResult = async (id, ok, label) => {
     if (!pendingBackupFolder || String(id) !== String(pendingBackupFolder)) return;
     pendingBackupFolder = null;
-    S.deviceBackup = { ...(S.deviceBackup || {}), folder: !!ok, folderLabel: String(label || "") };
-    if (ok) dismissCloudBackupPrompt();
-    await persistMutation();
+    if (ok) S.deviceBackup = { ...(S.deviceBackup || {}), folder: true, folderLabel: String(label || ""), destination: "google" };
+    const resolver = pendingBackupFolderResolver;
+    pendingBackupFolderResolver = null;
+    if (resolver) {
+      if (nativeStorageActive || persistenceDb) await persistMutation();
+      resolver(!!ok);
+      if (!ok && !accessModePending) toast(String(label || "Drive folder selection was cancelled. Local PMS data remains available."));
+      return;
+    }
+    if (nativeStorageActive || persistenceDb) await persistMutation();
     render();
-    toast(ok ? "Backup folder selected. Aurelia will write encrypted backups only to this folder." : (String(label || "Folder selection cancelled.")));
+    toast(ok ? "Cloud backup folder selected and validated." : String(label || "Cloud folder selection cancelled. Existing local data was preserved."));
   };
   window.aureliaNativeDeviceBackupStatusResult = async (id, selected, backupExists, driveFull) => {
-    if (pendingBackupFolder && String(id) !== String(pendingBackupFolder)) return;
     S.deviceBackup = { ...(S.deviceBackup || {}), folder: !!selected, backupExists: !!backupExists,
-      driveFull: !!driveFull, textOnlyMode: !!driveFull };
-    await persistMutation();
+      destination: appAccessMode === "google" && selected ? "google" : "local", driveFull: !!driveFull, textOnlyMode: !!driveFull };
+    const resolver = pendingBackupStatusResolver;
+    pendingBackupStatusResolver = null;
+    if (resolver) { resolver(!!selected); return; }
+    if (appAccessMode === "google" && !selected) {
+      appAccessMode = "local";
+      persistAccessMode("local");
+      S.deviceBackup.destination = "local";
+      toast("The selected cloud folder is unavailable. Aurelia switched to Local Mode; choose another backup folder in Settings when ready.");
+    }
+    if (nativeStorageActive || persistenceDb) await persistMutation();
     render();
   };
   window.aureliaNativeEncryptedRestoreResult = async (id, ok, message, fileName) => {
@@ -7736,9 +8524,14 @@ module.exports = QRCode;
     try {
       const status = await prepareNativeWorkspace();
       if (status !== "loaded") throw new Error("Restored SQLCipher workspace could not be loaded.");
-      nativeDomainBootstrapFailed = false;
-      nativeDomainPersistence = await bootstrapNativePmsDomains({ plugin: nativePmsPlugin, state: S });
-      window.AureliaPmsDomainPersistence = nativeDomainPersistence;
+      try {
+        nativeDomainPersistence = await bootstrapNativePmsDomains({ plugin: nativePmsPlugin, state: S });
+        nativeDomainSyncPending = false;
+      } catch (projectionError) {
+        nativeDomainPersistence = null;
+        nativeDomainSyncPending = true;
+        setPersistenceState("warning", "Restored SQLCipher workspace is active; secondary domain/outbox projection is pending. " + describeNativeError(projectionError, "Projection retry is pending"));
+      }
       S.deviceBackup = { ...(S.deviceBackup || {}), recoveredAt: new Date().toISOString(), recoveredFile: String(fileName || "") };
       await persistMutation();
       render();
@@ -7749,8 +8542,7 @@ module.exports = QRCode;
   };
 
   window.AureliaPmsContext = {
-    getSettings: () => ({ name: S.settings.name || "Aurelia PMS", upi: S.settings.upi || "" }),
-    getDomainRepositories: () => nativeDomainPersistence?.repositories || null,
+    getSettings: () => ({ name: S.settings.name || "Aurelia PMS", upi: S.settings.upi || "", currencyCode: S.settings.currencyCode || "INR", countryCode: S.settings.countryCode || "IN" }),
     getBookings: () => S.bookings.filter(booking => bookingDue(booking) > 0).map(booking => {
       const guest = getGuest(booking.g) || {};
       return {
@@ -7770,6 +8562,7 @@ module.exports = QRCode;
     go: tab => { S.tab = tab; closeModal(); render(); },
     isPaymentTab: () => S.tab === "upi",
     launchUpi: uri => {
+      if (String(S.settings?.currencyCode || "INR").toUpperCase() !== "INR") { toast("Aurelia UPI is available only for INR properties."); return false; }
       if (nativeAction({ type: "openUrl", url: String(uri) })) return true;
       try { window.location.assign(String(uri)); return true; } catch (_) { return false; }
     },
@@ -7782,6 +8575,10 @@ module.exports = QRCode;
       } catch (_) { try { window.location.assign(String(url)); return true; } catch (_) { return false; } }
     },
     applyFolioPayment: async (session, utr) => {
+      if (String(S.settings?.currencyCode || (S.settings?.countryCode && S.settings.countryCode !== "IN" ? "UNRESOLVED" : "INR")).trim().toUpperCase() !== "INR" ||
+          String(session?.currency || "INR").toUpperCase() !== "INR") {
+        throw new Error("Aurelia UPI settlement is available only for INR properties.");
+      }
       const booking = getBooking(session.bookingId);
       if (!booking) throw new Error("The linked guest folio no longer exists.");
       if (!bookingRateIsVerified(booking)) throw new Error("This legacy folio requires historical rate verification before payment posting.");
@@ -7816,6 +8613,10 @@ module.exports = QRCode;
       return true;
     },
     applyRestaurantPayment: async (session, utr) => {
+      if (String(S.settings?.currencyCode || (S.settings?.countryCode && S.settings.countryCode !== "IN" ? "UNRESOLVED" : "INR")).trim().toUpperCase() !== "INR" ||
+          String(session?.currency || "INR").toUpperCase() !== "INR") {
+        throw new Error("Aurelia UPI settlement is available only for INR properties.");
+      }
       const table = S.tables.find(row => String(row.n) === String(session.tableId));
       const amountPaise = Number(session.amountPaise);
       if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new Error("The dining payment amount is invalid.");
@@ -7909,14 +8710,14 @@ module.exports = QRCode;
   };
 
   window.AureliaPaymentPolicy = Object.freeze({
-    enabledMethods: Object.freeze(["AURELIA_UPI", "CASH", "BANK_TRANSFER"]),
+    enabledMethods: Object.freeze(String(S.settings?.currencyCode || "INR").toUpperCase() === "INR" ? ["AURELIA_UPI", "CASH", "BANK_TRANSFER"] : ["CASH", "BANK_TRANSFER"]),
     providerGatewaysEnabled: false, automaticSettlement: false,
     manualConfirmationRequired: true,
-    qrGeneration: "LOCAL", currency: "INR"
+    qrGeneration: "LOCAL", currency: String(S.settings?.currencyCode || "INR").toUpperCase()
   });
 
   /* Publish storage readiness before the UPI module is loaded. */
-  const pmsStorageReady = prepareAccessMode().then(() => loadState()).then(async loaded => {
+  const pmsStorageReady = propertySetupPromise.then(() => prepareAccessMode()).then(() => loadState()).then(async loaded => {
     if (!loaded) return loaded;
     if (nativeStorageMigrationPending) {
       try { await migrateNativeWorkspace(); }
@@ -7931,13 +8732,14 @@ module.exports = QRCode;
       try {
         const { bootstrapNativePmsDomains } = await import("./src/storage/pms-native-domain-bootstrap.mjs");
         nativeDomainPersistence = await bootstrapNativePmsDomains({ plugin: nativePmsPlugin, state: S });
+        await recoverInterruptedBluetoothPrintJobs();
         nativeDomainSyncPending = false;
-        window.AureliaPmsDomainPersistence = nativeDomainPersistence;
-      } catch (bootstrapError) {
-        persistenceLoadBlocked = true;
-        nativeDomainBootstrapFailed = true;
-        setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION BLOCKED — the workspace remains in SQLCipher, but domain/outbox verification failed. No browser fallback or domain read cutover was accepted. " + describeNativeError(bootstrapError, "Domain bootstrap failed"));
-        return false;
+      } catch (projectionError) {
+        // prepareNativeWorkspace() has already authenticated and integrity-checked
+        // the canonical SQLCipher workspace. Secondary projection failures are retryable.
+        nativeDomainPersistence = null;
+        nativeDomainSyncPending = true;
+        setPersistenceState("warning", "SQLCipher workspace is active and remains authoritative; secondary domain/outbox projection is pending. " + describeNativeError(projectionError, "Projection retry is pending"));
       }
     }
     accessModePending = false;
@@ -7952,15 +8754,32 @@ module.exports = QRCode;
     value: pmsStorageReady, writable: false, configurable: false, enumerable: false
   });
   pmsStorageReady.then(async ready => {
-    S.deviceBackup = S.deviceBackup && typeof S.deviceBackup === "object" ? S.deviceBackup : { folder: false, verified: false, last: null };
+    S.deviceBackup = S.deviceBackup && typeof S.deviceBackup === "object" ? S.deviceBackup : { folder: false, verified: false, last: null, destination: "local" };
     S.deviceBackup.driveFull = !!S.deviceBackup.driveFull;
     S.deviceBackup.textOnlyMode = !!S.deviceBackup.driveFull;
     await refreshGoogleIdentityState();
+    if (ready !== false && !persistenceLoadBlocked && appAccessMode === "google" && nativeActionsAvailable()) {
+      const folderSelected = await requestNativeBackupFolderStatus();
+      if (!folderSelected) {
+        accessModePending = true;
+        renderAccessGate("Your Google account is connected, but its selected Drive backup folder is unavailable. Select a folder again or switch to Local Mode.");
+        await new Promise(resolve => { accessGateResolver = resolve; });
+        accessModePending = false;
+      }
+      if (nativeStorageActive || persistenceDb) await persistMutation();
+    }
+    if (ready !== false && !persistenceLoadBlocked && nativeActionsAvailable()) {
+      if (appAccessMode === "google" && S.deviceBackup?.folder) {
+        nativeAction({ type: "syncGuestPhotosToDrive", requestId: "aurelia-photo-sync-" + Date.now() });
+      } else if (appAccessMode === "local") {
+        nativeAction({ type: "backupAllPhotosLocal", requestId: "aurelia-photo-local-" + Date.now() });
+      }
+    }
     if (ready === false || persistenceLoadBlocked) renderStorageBlocked();
     else {
       document.body.classList.remove("storage-locked");
       render();
-      if (nativeActionsAvailable()) nativeAction({ type: "deviceBackupStatus", requestId: "aurelia-drive-status-" + Date.now() });
+      if (S.onboarding?.completed) scheduleAutomaticBackup();
     }
     updateClock();
     setInterval(updateClock, 30000);

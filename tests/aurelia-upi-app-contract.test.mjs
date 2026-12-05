@@ -51,16 +51,21 @@ test('project PMS adapter posts verified folio and dining payments idempotently'
   assert.match(html, /The verified Aurelia UPI payment remains pending posting/);
 });
 
-test('bank statement import stores normalized UPI rows as evidence without retaining the uploaded file', async () => {
+test('payment review removes bank statement upload and makes UTR/RRN optional', async () => {
   const app = await read('src/aurelia-upi/app.mjs');
   const domain = await read('src/aurelia-upi/domain.mjs');
-  assert.match(app, /Import bank statement CSV/);
-  assert.match(app, /file\.text\(\)/);
-  assert.match(app, /new FileReader\(\)/);
-  assert.match(app, /AURELIA_UPI_BANK_STATEMENT_IMPORTED/);
-  assert.match(app, /The original file is not retained/);
-  assert.match(domain, /export function parseBankStatementCsv/);
-  assert.match(domain, /source: "BANK_STATEMENT_CSV"/);
+  const reviewStart = app.indexOf('function renderReviewCard');
+  const reviewEnd = app.indexOf('function renderRefunds()', reviewStart);
+  const review = app.slice(reviewStart, reviewEnd);
+  const confirm = app.slice(app.indexOf('async function confirmEvidence'), app.indexOf('async function retryPendingPosting'));
+  assert.doesNotMatch(app, /Import bank statement CSV|au-statement-file|importStatementFile|AURELIA_UPI_BANK_STATEMENT_IMPORTED/);
+  assert.doesNotMatch(domain, /parseBankStatementCsv|BANK_STATEMENT_CSV/);
+  assert.match(review, /never asks you to upload a bank statement/);
+  assert.match(review, /UTR \/ RRN is optional/);
+  assert.match(review, /Optional UTR \/ RRN/);
+  assert.match(confirm, /if \(utr && !\/\^\[A-Z0-9\]/);
+  assert.match(confirm, /if \(utr && state\.payments\.some/);
+  assert.match(confirm, /if \(utr && state\.evidence\.some/);
 });
 
 test('verified payment keeps its FIFO slot until PMS posting and session finalization complete', async () => {
@@ -117,15 +122,15 @@ test('WhatsApp sharing uses a universal wa.me URL and supports saved guest phone
   assert.doesNotMatch(app, /package=com\\.whatsapp(?:\\.w4b)?/);
 });
 
-test('Aurelia UPI requires a bank UTR while receiving-bank confirmation remains mandatory', async () => {
+test('Aurelia UPI makes UTR optional while receiving-bank confirmation remains mandatory', async () => {
   const app = await read('src/aurelia-upi/app.mjs');
   const reviewStart = app.indexOf('function renderReviewCard');
   const reviewEnd = app.indexOf('function renderReview()', reviewStart);
   const review = app.slice(reviewStart, reviewEnd);
   const confirm = app.slice(app.indexOf('async function confirmEvidence'), app.indexOf('async function retryPendingPosting'));
-  assert.match(review, /Enter bank UTR \/ RRN \(required\)/);
+  assert.match(review, /Optional UTR \/ RRN/);
   assert.match(confirm, /Confirm that you checked the credit in the receiving bank account/);
-  assert.match(confirm, /if \(!\/\^\[A-Z0-9\]/);
+  assert.match(confirm, /if \(utr && !\/\^\[A-Z0-9\]/);
 });
 
 test('UPI evidence cannot auto-match or post payments to guest folios', async () => {

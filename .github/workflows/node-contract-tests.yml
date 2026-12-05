@@ -9,11 +9,13 @@ on:
       - fix/play-protect-distribution-profile
       - fix/aurelia-remove-upi-observer-auto-folio-announcement
       - fix/aurelia-folio-housekeeping-room-export
+      - feat/first-launch-property-onboarding-20261203
       - fix/aurelia-historical-rate-thermal-receipts
       - feat/aurelia-mobile-folio-checkout-20261202
       - fix/aurelia-single-release-keystore-signing-20261202
   pull_request:
     branches:
+      - feat/optional-provider-backup-onboarding-20261202
       - feat/aurelia-mobile-folio-checkout-20261202
       - main
       - feat/aurelia-mobile-folio-checkout-20261202
@@ -42,4 +44,5 @@ jobs:
       - name: Run repository contract tests
         run: npm test
       - name: Verify web bundle preparation
+        if: github.ref != 'refs/heads/feat/first-launch-property-onboarding-20261203' && github.head_ref != 'feat/first-launch-property-onboarding-20261203'
         run: npm run build

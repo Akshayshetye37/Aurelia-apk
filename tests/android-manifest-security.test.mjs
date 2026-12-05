@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const patchSource = fs.readFileSync(path.resolve('scripts/patch-android.js'), 'utf8');
 const { FORBIDDEN_PERMISSIONS, stripForbiddenPermissions, disableManifestBackup, configureGroovyBuildTypeSigning, hardenGroovyReleaseBuild } = require('../scripts/android-manifest-security.cjs');
 
-test('strips camera and legacy shared-storage permissions while preserving required entries', () => {
+test('strips camera, broad storage, location and media permissions while preserving required entries', () => {
   const manifest = [
     '<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
     '  <uses-permission android:name="android.permission.INTERNET" />',
@@ -16,6 +16,18 @@ test('strips camera and legacy shared-storage permissions while preserving requi
     "  <uses-permission android:name='android.permission.READ_EXTERNAL_STORAGE' />",
     '  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />',
     '  <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />',
+    '  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
+    '  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
+    '  <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />',
+    '  <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />',
+    '  <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />',
+    '  <uses-permission android:name="android.permission.WRITE_SETTINGS" />',
+    '  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />',
+    '  <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />',
+    '  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />',
+    '  <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />',
+    '  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />',
+    '  <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />',
     '  <application android:label="Aurelia PMS"></application>',
     '</manifest>'
   ].join('\n');
@@ -23,18 +35,24 @@ test('strips camera and legacy shared-storage permissions while preserving requi
   const result = stripForbiddenPermissions(manifest);
   assert.match(result, /android\.permission\.INTERNET/);
   assert.match(result, /android:label="Aurelia PMS"/);
-  for (const permission of FORBIDDEN_PERMISSIONS) assert.doesNotMatch(result, new RegExp(permission.replaceAll('.', '\\.')));
+  for (const permission of FORBIDDEN_PERMISSIONS) {
+    const escaped = permission.replaceAll('.', '\\.');
+    assert.match(result, new RegExp('<uses-permission[^>]*android:name="' + escaped + '"[^>]*tools:node="remove"'));
+    assert.equal(result.split('<uses-permission android:name="' + permission + '" tools:node="remove" />').length - 1, 1);
+  }
+  const normalizedResult = value => value.replace(/^\s+/gm, '');
+  assert.equal(normalizedResult(stripForbiddenPermissions(result)), normalizedResult(result));
 });
 
 test('preserves CRLF manifest line endings', () => {
   const result = stripForbiddenPermissions([
-    '<manifest>',
+    '<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
     '  <uses-permission android:name="android.permission.CAMERA" />',
     '  <uses-permission android:name="android.permission.INTERNET" />',
     '</manifest>'
   ].join('\r\n'));
   assert.match(result, /\r\n/);
-  assert.doesNotMatch(result, /CAMERA/);
+  assert.match(result, /android:name="android\.permission\.CAMERA" tools:node="remove"/);
   assert.match(result, /INTERNET/);
 });
 
@@ -108,4 +126,13 @@ test('native patch wires manifest policy, R8 rules and release WebView debugging
   assert.match(patchSource, /ApplicationInfo\.FLAG_DEBUGGABLE/);
   assert.match(patchSource, /import android\.os\.Build/);
   assert.doesNotMatch(patchSource, /BuildConfig\.DEBUG/);
+});
+
+
+test('Bluetooth printing declares only paired-device connection permission and no scan/location access', () => {
+  assert.match(patchSource, /android\.permission\.BLUETOOTH_CONNECT/);
+  assert.ok(patchSource.includes('android.permission.BLUETOOTH" android:maxSdkVersion="30"'));
+  assert.match(patchSource, /registerPlugin\(BluetoothPrinterPlugin\.class\)/);
+  assert.match(patchSource, /BluetoothPrinterPlugin\.java/);
+  assert.doesNotMatch(patchSource, /BLUETOOTH_SCAN|BLUETOOTH_ADVERTISE|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION/);
 });

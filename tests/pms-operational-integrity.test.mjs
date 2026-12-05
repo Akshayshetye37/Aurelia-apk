@@ -139,10 +139,12 @@ test('room edits reject duplicate room numbers and room changes are committed be
   assert.match(remove, /persistOrRollback\(previousState/);
 });
 
-test('reservation advances require a valid unused UPI bank reference before the booking is committed', () => {
+test('reservation advances accept cash, UPI or bank transfer with optional UTR/RRN', () => {
   const reservation = actionBlock('if (act === "submit-booking")', 'if (act === "checkin")');
-  assert.match(reservation, /advance > 0 && \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(advanceReference\) \|\| paymentReferenceExists\(advanceReference\)\)/);
-  assert.match(html, /UPI Bank UTR \/ RRN \(required when advance is paid\)/);
+  assert.match(reservation, /if \(advanceReference && \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(advanceReference\) \|\| paymentReferenceExists\(advanceReference\)\)\)/);
+  assert.match(html, /<option value="cash">Cash<\/option>/);
+  assert.match(html, /<option value="bank">Bank Transfer<\/option>/);
+  assert.match(html, /UTR \/ RRN <small>\(Optional\)<\/small>/);
   assert.doesNotMatch(reservation, /POS Approval/);
 });
 
@@ -202,19 +204,19 @@ test('legacy dining ticket inventory mapping tracks only future quantity changes
   assert.match(html, /Existing ticket quantity will not change inventory/);
 });
 
-test('manual bank-transfer folio and dining payments require a valid unused UTR or RRN', () => {
+test('manual bank-transfer folio and dining payments allow optional UTR or RRN', () => {
   for (const [name, signature] of [['recordManualFolioPayment','bookingId'],['recordManualDiningPayment','tableId'],['recordCheckoutPayment','bookingId']]) {
     const source = extractFunction(name, signature);
-    assert.match(source, /method === "bank" && \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(reference\) \|\| paymentReferenceExists\(reference\)\)/);
+    assert.match(source, /if \(reference && \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(reference\) \|\| paymentReferenceExists\(reference\)\)\)/);
   }
-  assert.match(html, /Bank UTR \/ RRN <small>\(Required for bank transfer\)<\/small>/);
-  assert.doesNotMatch(html, /UTR entry is optional/);
+  assert.match(html, /UTR \/ RRN <small>\(Optional\)<\/small>/);
+  assert.match(html, /reference\.required = false/);
 });
 
-test('legacy Aurelia UPI settlement requires a unique UTR, rejects stale balances and prevents duplicate session posting', () => {
+test('legacy Aurelia UPI settlement allows optional UTR, rejects stale balances and prevents duplicate session posting', () => {
   const commit = extractFunction('commitUpiVerification', 'sessId, utr');
-  assert.match(commit, /\^\[A-Z0-9\]\{8,30\}\$/);
-  assert.match(commit, /paymentReferenceExists\(reference\)/);
+  assert.match(commit, /if \(reference && !\/\^\[A-Z0-9\]\{8,30\}\$\/\.test\(reference\)\)/);
+  assert.match(commit, /if \(reference && paymentReferenceExists\(reference\)\)/);
   assert.match(commit, /upiVerificationInFlight\.has\(sessionId\)/);
   assert.match(commit, /upiVerificationInFlight\.add\(sessionId\)/);
   assert.match(commit, /bookingDue\(b\)/);
@@ -222,13 +224,12 @@ test('legacy Aurelia UPI settlement requires a unique UTR, rejects stale balance
   assert.match(commit, /RS-UPI-/);
   assert.match(commit, /aureliaUpiSessionId: s\.id/);
   const modal = extractFunction('openUpiVerifyModal', 'sessId, prefillUtr');
-  assert.match(modal, /UPI UTR \/ Bank Reference Number <small>\(Required\)<\/small>/);
-  assert.match(modal, /A payment cannot be posted without a valid, unused reference/);
-  assert.doesNotMatch(modal, /UTR entry is optional/);
+  assert.match(modal, /UTR \/ RRN <small>\(Optional\)<\/small>/);
+  assert.match(modal, /UTR\/RRN is optional/);
+  assert.match(modal, /verify the exact credit in the receiving bank account/);
   const handler = actionBlock('if (act === "upi-commit-verify")', 'if (act === "upi-cancel-session")');
-  assert.match(handler, /if \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(utr\)\)/);
+  assert.match(handler, /if \(utr && !\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(utr\)\)/);
 });
-
 test('manual folio, dining and checkout payments serialize duplicate submissions per business record', () => {
   for (const [name, signature, key] of [
     ['recordManualFolioPayment', 'bookingId', 'folio-payment:'],
@@ -383,7 +384,9 @@ test('native PMS writes use the authenticated SQLCipher workspace and do not fal
   const start = html.indexOf('function saveState(');
   const end = html.indexOf('async function persistMutation', start);
   const save = html.slice(start, end);
-  assert.match(save, /nativePmsPlugin\.saveWorkspace\(\{ raw: serialized, expectedVersion: nativeWorkspaceVersion \}\)/);
+  assert.match(save, /nativePmsPlugin\.saveWorkspace\(\{ raw: serialized, expectedVersion \}\)/);
+  assert.match(save, /nativePmsPlugin\.getWorkspaceState\(\)/);
+  assert.match(save, /verifyNativeWorkspaceCommit\(\{ raw: serialized, result, workspace, expectedVersion \}\)/);
   assert.match(save, /Browser storage fallback is disabled to prevent split-brain PMS data/);
   assert.match(save, /nativeStorageRequired && !nativeStorageActive/);
 });

@@ -415,3 +415,28 @@ test('Google identity failures log only sanitized exception classes and diagnost
   assert.doesNotMatch(plugin, /call\.reject\([^;]+,\s*(?:failure|error)\)/);
 });
 
+
+
+test('explicit database lock wipes the in-memory DEK even when repository close fails', () => {
+  const start = plugin.indexOf('@PluginMethod public void lockDatabase(PluginCall call)');
+  const end = plugin.indexOf('@PluginMethod public void initializeStorage(PluginCall call)', start);
+  assert.ok(start >= 0 && end > start, 'lockDatabase method must exist');
+  const block = plugin.slice(start, end);
+  assert.ok(block.includes("finally {"));
+  assert.ok(block.indexOf("finally {") < block.indexOf("PmsUnlockManager.lock()"));
+  assert.ok(block.includes("repository = null"));
+});
+
+
+
+test('guest photo backups authenticate and migrate legacy plaintext before local or Drive export', () => {
+  const localStart = patch.indexOf('private void copyPhotoToLocalBackup(String key)');
+  const localEnd = patch.indexOf('private void backupAllPhotosToLocal()', localStart);
+  const local = patch.slice(localStart, localEnd);
+  assert.ok(local.indexOf('readPhoto(source, key);') < local.indexOf('byte[] sourceDigest = sha256(source);'));
+  const readerStart = patch.indexOf('private byte[] readPrivatePhotoBytes(java.io.File file, String key)');
+  const readerEnd = patch.indexOf('private void uploadPhotoToDrive(String key)', readerStart);
+  const reader = patch.slice(readerStart, readerEnd);
+  assert.ok(reader.indexOf('readPhoto(file, key);') < reader.indexOf('new java.io.FileInputStream(file)'));
+  assert.ok(patch.includes('readPrivatePhotoBytes(source, key)'));
+});

@@ -33,6 +33,18 @@ if (!manifest.includes('android.permission.INTERNET')) {
 }
 // Use Android Photo Picker and Storage Access Framework; remove broad permissions.
 manifest = stripForbiddenPermissions(manifest);
+// Direct Bluetooth printing connects to already-paired Classic SPP devices only.
+// No discovery, scan, advertising or location permission is requested.
+const bluetoothPermissions = [
+  '<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />',
+  '<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />'
+];
+for (const declaration of bluetoothPermissions) {
+  const permissionName = declaration.match(/android:name="([^"]+)"/)[1];
+  if (!manifest.includes('android:name="' + permissionName + '"')) {
+    manifest = manifest.replace(/<application\b/, declaration + '\n    <application');
+  }
+}
 manifest = disableManifestBackup(manifest);
 // PayBridge is the authenticated IPC boundary to the separate Aurelia Gateway app.
 // Discover only its exact package and require its signature-level bind permission.
@@ -285,6 +297,7 @@ const proguardRules = [
   '-keep class com.aurelia.pms.PayBridgeProtocol { *; }',
   '-keep class com.aurelia.pms.AureliaPayBridgePlugin { *; }',
   '-keep class com.aurelia.pms.AureliaGoogleIdentityPlugin { *; }',
+  '-keep class com.aurelia.pms.BluetoothPrinterPlugin { *; }',
   '-keep class net.zetetic.database.** { *; }',
   ''
 ].join('\n');
@@ -305,6 +318,7 @@ const nativeTemplates = [
   'PayBridgeProtocol.java',
   'PayBridgeClient.java',
   'AureliaPayBridgePlugin.java',
+  'BluetoothPrinterPlugin.java',
 ];
 for (const templateName of nativeTemplates) {
   const source = path.join(androidDir, 'templates', templateName);
@@ -370,6 +384,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(AureliaNativeActionsPlugin.class);
     registerPlugin(AureliaPayBridgePlugin.class);
     registerPlugin(AureliaGoogleIdentityPlugin.class);
+    registerPlugin(BluetoothPrinterPlugin.class);
     super.onCreate(savedInstanceState);
     if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) WebView.setWebContentsDebuggingEnabled(false);
     if (bridge != null && bridge.getWebView() != null) {
@@ -558,6 +573,80 @@ public class MainActivity extends BridgeActivity {
     startActivityForResult(intent, CREATE_BACKUP_FILE);
   }
 
+
+  private java.io.File localPhotoBackupDir() throws java.io.IOException {
+    return PmsBackupService.localBackupCategoryDirectory(this, "GuestPhotos");
+  }
+  private void copyPhotoToLocalBackup(String key) throws Exception {
+    java.io.File source = photoFile(key);
+    if (!source.isFile()) throw new IllegalStateException("Encrypted guest photo is unavailable for local backup.");
+    // readPhoto authenticates encrypted envelopes and migrates legacy plaintext files in place.
+    readPhoto(source, key);
+    byte[] sourceDigest = sha256(source);
+    java.io.File destination = new java.io.File(localPhotoBackupDir(), "aurelia-photo-" + key + ".bin");
+    if (destination.isFile() && java.util.Arrays.equals(sourceDigest, sha256(destination))) return;
+    java.io.File staging = new java.io.File(destination.getParentFile(), "." + destination.getName() + ".staging");
+    java.io.File previous = new java.io.File(destination.getParentFile(), "." + destination.getName() + ".previous");
+    if (previous.exists() && !destination.exists() && !previous.renameTo(destination)) {
+      throw new IllegalStateException("Could not recover the previous verified guest photo backup.");
+    }
+    if (previous.exists() && destination.exists() && !previous.delete()) {
+      throw new IllegalStateException("Could not clear an obsolete photo backup staging file.");
+    }
+    try (java.io.FileInputStream input = new java.io.FileInputStream(source);
+         java.io.FileOutputStream output = new java.io.FileOutputStream(staging)) {
+      byte[] buffer = new byte[8192];
+      int count;
+      while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+      output.flush();
+      output.getFD().sync();
+    }
+    if (!java.util.Arrays.equals(sourceDigest, sha256(staging))) {
+      staging.delete();
+      throw new SecurityException("Encrypted guest photo local backup failed SHA-256 verification.");
+    }
+    if (destination.exists() && !destination.renameTo(previous)) {
+      staging.delete();
+      throw new IllegalStateException("Could not stage the previous verified guest photo backup.");
+    }
+    if (!staging.renameTo(destination)) {
+      staging.delete();
+      if (previous.exists()) previous.renameTo(destination);
+      throw new IllegalStateException("Could not publish the verified guest photo backup; previous copy was retained.");
+    }
+    if (!java.util.Arrays.equals(sourceDigest, sha256(destination))) {
+      destination.delete();
+      if (previous.exists()) previous.renameTo(destination);
+      throw new SecurityException("Published guest photo backup failed SHA-256 verification; previous copy was restored.");
+    }
+    if (previous.exists() && !previous.delete()) android.util.Log.w("AureliaPhoto", "Verified new guest photo was published, but obsolete staging copy could not be deleted.");
+  }
+  private void backupAllPhotosToLocal() throws Exception {
+    java.io.File[] files = photoDir().listFiles((dir, name) -> name.matches("[A-Za-z0-9_-]{1,120}\\.txt"));
+    if (files == null) return;
+    for (java.io.File file : files) {
+      String key = file.getName().substring(0, file.getName().length() - 4);
+      copyPhotoToLocalBackup(key);
+    }
+  }
+  private void syncAllPhotosToDrive() throws Exception {
+    java.io.File[] files = photoDir().listFiles((dir, name) -> name.matches("[A-Za-z0-9_-]{1,120}\\.txt"));
+    if (files == null) return;
+    for (java.io.File file : files) {
+      String key = file.getName().substring(0, file.getName().length() - 4);
+      uploadPhotoToDrive(key);
+    }
+  }
+  private static byte[] sha256(java.io.File file) throws Exception {
+    java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+    try (java.io.InputStream input = new java.io.FileInputStream(file)) {
+      byte[] buffer = new byte[8192];
+      int count;
+      while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+    }
+    return digest.digest();
+  }
+
   private java.io.File photoDir() {
     java.io.File dir = new java.io.File(getFilesDir(), "aurelia_photo_archive");
     if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Could not create private photo archive");
@@ -581,7 +670,9 @@ public class MainActivity extends BridgeActivity {
     return false;
   }
 
-  private byte[] readPrivatePhotoBytes(java.io.File file) throws Exception {
+  private byte[] readPrivatePhotoBytes(java.io.File file, String key) throws Exception {
+    // Never export the legacy plaintext format; migrate/authenticate before reading bytes.
+    readPhoto(file, key);
     try (java.io.FileInputStream input = new java.io.FileInputStream(file);
          java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
       byte[] buffer = new byte[8192];
@@ -608,10 +699,10 @@ public class MainActivity extends BridgeActivity {
     if (!granted) throw new SecurityException("The selected Drive folder permission was revoked. Select it again.");
     java.io.File source = photoFile(key);
     if (!source.isFile()) throw new IllegalStateException("The encrypted guest photo is not available on this device.");
-    byte[] bytes = readPrivatePhotoBytes(source);
+    byte[] bytes = readPrivatePhotoBytes(source, key);
     Uri stage = null, published = null;
     String name = "aurelia-photo-" + key + ".bin";
-    Uri root = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+    Uri root = PmsBackupService.ensureBackupCategoryFolder(this, tree, "GuestPhotos");
     try {
       stage = DocumentsContract.createDocument(getContentResolver(), root, "application/octet-stream",
           "." + name + ".staging-" + java.util.UUID.randomUUID().toString());
@@ -864,6 +955,7 @@ public class MainActivity extends BridgeActivity {
           String data = obj.optString("data", "");
           validatePhotoData(data);
           writePhoto(photoFile(key), key, data);
+          if ("local".equalsIgnoreCase(obj.optString("backupDestination", "local"))) copyPhotoToLocalBackup(key);
           photoResult(requestId, true, "stored");
         } else if ("photoUploadToDrive".equals(type)) {
           String key = obj.optString("key", "");
@@ -949,6 +1041,16 @@ public class MainActivity extends BridgeActivity {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             startActivityForResult(intent, PICK_BACKUP_FOLDER);
           });
+        } else if ("backupAllPhotosLocal".equals(type)) {
+          backupExecutor.execute(() -> {
+            try { backupAllPhotosToLocal(); js("window.aureliaNativePhotoSyncResult && window.aureliaNativePhotoSyncResult(true,'local')"); }
+            catch (Exception photoBackupError) { android.util.Log.w("AureliaPhoto", "Existing guest photos could not all be copied to local Backups/GuestPhotos.", photoBackupError); js("window.aureliaNativePhotoSyncResult && window.aureliaNativePhotoSyncResult(false,'local')"); }
+          });
+        } else if ("syncGuestPhotosToDrive".equals(type)) {
+          backupExecutor.execute(() -> {
+            try { syncAllPhotosToDrive(); js("window.aureliaNativePhotoSyncResult && window.aureliaNativePhotoSyncResult(true,'google')"); }
+            catch (Exception photoSyncError) { android.util.Log.w("AureliaPhoto", "Existing encrypted guest photos could not all be synchronized to Drive Backups/GuestPhotos.", photoSyncError); js("window.aureliaNativePhotoSyncResult && window.aureliaNativePhotoSyncResult(false,'google')"); }
+          });
         } else if ("recognizeId".equals(type)) {
           String imageData = obj.optString("data", "");
           if (imageData.isEmpty() || imageData.length() > MAX_ID_SCAN_BASE64_CHARS) throw new IllegalArgumentException("ID scan image exceeds the encoded input limit.");
@@ -994,8 +1096,16 @@ public class MainActivity extends BridgeActivity {
               recognizer.close();
             });
         } else if ("deviceBackupStatus".equals(type)) {
-          boolean selected = !prefs.getString("backup_tree_uri", "").isEmpty();
-          boolean backupExists = false; // Never enumerate the user's folder to discover backups.
+          String savedTree = prefs.getString("backup_tree_uri", "");
+          boolean selected = false;
+          if (!savedTree.isEmpty()) {
+            Uri savedUri = Uri.parse(savedTree);
+            for (android.content.UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
+              if (savedUri.equals(permission.getUri()) && permission.isReadPermission() && permission.isWritePermission()) { selected = true; break; }
+            }
+            if (!selected) prefs.edit().remove("backup_tree_uri").apply();
+          }
+          boolean backupExists = false; // Never enumerate outside the user-selected Backups directory.
           final boolean folderSelected = selected, matchingBackupExists = backupExists;
           final boolean driveFull = prefs.getBoolean("drive_storage_full", false);
           js("window.aureliaNativeDeviceBackupStatusResult && window.aureliaNativeDeviceBackupStatusResult(" + q(requestId) + "," + folderSelected + "," + matchingBackupExists + "," + driveFull + ")");
@@ -1015,8 +1125,12 @@ public class MainActivity extends BridgeActivity {
           if (selectedBackup == null) throw new IllegalStateException("Select a backup file before confirming restore.");
           CapacitorPmsStoragePlugin.restoreNativeBackup(selectedBackup.toString(),
               (ok, fileName, error) -> recoveryResult(requestId, ok, error, fileName));
+        } else if ("restoreLatestLocalBackup".equals(type)) {
+          CapacitorPmsStoragePlugin.restoreNativeBackup("",
+              (ok, fileName, error) -> recoveryResult(requestId, ok, error, fileName));
         } else if ("backupDeviceNow".equals(type)) {
-          final String folderUri = prefs.getString("backup_tree_uri", "");
+          final String destination = obj.optString("destination", "local");
+          final String folderUri = "google".equals(destination) ? prefs.getString("backup_tree_uri", "") : "";
           CapacitorPmsStoragePlugin.createNativeBackup(folderUri,
               (ok, fileName, error) -> backupResult(requestId, ok, error, fileName));
         } else if ("openUrl".equals(type)) {
@@ -1070,12 +1184,40 @@ public class MainActivity extends BridgeActivity {
       if (resultCode == RESULT_OK && data != null && data.getData() != null) {
         Uri uri = data.getData();
         try {
-          getContentResolver().takePersistableUriPermission(uri, data.getFlags() &
-            (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
+          int grantFlags = data.getFlags() &
+            (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+          getContentResolver().takePersistableUriPermission(uri, grantFlags);
+          PmsBackupService.validateBackupFolder(MainActivity.this, uri);
+          String previousTree = prefs.getString("backup_tree_uri", "");
           prefs.edit().putString("backup_tree_uri", uri.toString()).apply();
+          if (!previousTree.isEmpty() && !previousTree.equals(uri.toString())) {
+            Uri previousUri = Uri.parse(previousTree);
+            for (android.content.UriPermission previousPermission : getContentResolver().getPersistedUriPermissions()) {
+              if (previousUri.equals(previousPermission.getUri())) {
+                int previousFlags = (previousPermission.isReadPermission() ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0)
+                    | (previousPermission.isWritePermission() ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0);
+                try { getContentResolver().releasePersistableUriPermission(previousUri, previousFlags); }
+                catch (Exception releaseError) { android.util.Log.w("AureliaBackup", "The previous backup-folder grant could not be released after switching destinations.", releaseError); }
+                break;
+              }
+            }
+          }
           String label = uri.getLastPathSegment();
+          try (Cursor cursor = getContentResolver().query(
+              DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)),
+              new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) label = cursor.getString(0);
+          }
           folderResult(folderRequestId, true, label == null ? "Selected folder" : label);
-        } catch (Exception e) { folderResult(folderRequestId, false, "Could not retain access to selected folder"); }
+        } catch (Exception e) {
+          String previousTree = prefs.getString("backup_tree_uri", "");
+          if (!uri.toString().equals(previousTree)) {
+            try { getContentResolver().releasePersistableUriPermission(uri, data.getFlags() &
+                (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION)); }
+            catch (Exception releaseError) { android.util.Log.w("AureliaBackup", "Could not release the failed new SAF folder grant.", releaseError); }
+          }
+          folderResult(folderRequestId, false, "Selected folder could not be verified for read and write access. The previous backup destination was preserved; choose another folder.");
+        }
       } else folderResult(folderRequestId, false, "No folder selected");
     } else if (requestCode == PICK_BACKUP_FILE) {
       final String selectedRequestId = restoreRequestId;

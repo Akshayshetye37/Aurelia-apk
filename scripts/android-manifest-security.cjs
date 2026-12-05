@@ -4,7 +4,26 @@ const FORBIDDEN_PERMISSIONS = Object.freeze([
   'android.permission.CAMERA',
   'android.permission.READ_EXTERNAL_STORAGE',
   'android.permission.WRITE_EXTERNAL_STORAGE',
-  'android.permission.MANAGE_EXTERNAL_STORAGE'
+  'android.permission.MANAGE_EXTERNAL_STORAGE',
+  'android.permission.ACCESS_FINE_LOCATION',
+  'android.permission.ACCESS_COARSE_LOCATION',
+  'android.permission.ACCESS_BACKGROUND_LOCATION',
+  'android.permission.ACCESS_MEDIA_LOCATION',
+  'android.permission.READ_MEDIA_IMAGES',
+  'android.permission.READ_MEDIA_VIDEO',
+  'android.permission.READ_MEDIA_AUDIO',
+  'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
+  'android.permission.READ_CONTACTS',
+  'android.permission.WRITE_CONTACTS',
+  'android.permission.RECORD_AUDIO',
+  'android.permission.SYSTEM_ALERT_WINDOW',
+  'android.permission.WRITE_SETTINGS',
+  'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+  'android.permission.PACKAGE_USAGE_STATS',
+  'android.permission.REQUEST_INSTALL_PACKAGES',
+  'android.permission.QUERY_ALL_PACKAGES',
+  'android.permission.SCHEDULE_EXACT_ALARM',
+  'android.permission.ACCESS_NOTIFICATION_POLICY'
 ]);
 
 function stripForbiddenPermissions(manifest) {
@@ -17,7 +36,19 @@ function stripForbiddenPermissions(manifest) {
       line.includes('android:name="' + permission + '"') ||
       line.includes("android:name='" + permission + "'"));
   });
-  return filtered.join(newline);
+  let output = filtered.join(newline);
+  const manifestTag = /<manifest\b[^>]*>/;
+  if (!manifestTag.test(output)) throw new Error('Android manifest root element was not found.');
+  output = output.replace(manifestTag, tag => /xmlns:tools\s*=/.test(tag)
+    ? tag
+    : tag.replace(/>$/, ' xmlns:tools="http://schemas.android.com/tools">'));
+  const removalMarkers = FORBIDDEN_PERMISSIONS.map(permission =>
+    '  <uses-permission android:name="' + permission + '" tools:node="remove" />').join(newline);
+  const applicationStart = output.search(/<application\b/);
+  const manifestEnd = output.indexOf('</manifest>');
+  const insertionPoint = applicationStart >= 0 ? applicationStart : manifestEnd;
+  if (insertionPoint < 0) throw new Error('Android manifest insertion point was not found.');
+  return output.slice(0, insertionPoint) + removalMarkers + newline + output.slice(insertionPoint);
 }
 
 function disableManifestBackup(manifest) {

@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const esbuild = require('esbuild');
+const { minifyWebAssets } = require('./minify-web-assets');
 
 const root = path.join(__dirname, '..');
 const sourceHtml = path.join(root, 'index.html');
@@ -73,6 +74,8 @@ async function main() {
   copyDirectory(path.join(root, 'src', 'bookings'), path.join(sourceModules, 'bookings'), 'PMS booking');
   copyDirectory(path.join(root, 'src', 'security'), path.join(sourceModules, 'security'), 'PMS security');
   copyDirectory(path.join(root, 'src', 'reports'), path.join(sourceModules, 'reports'), 'PMS reports');
+  copyDirectory(path.join(root, 'src', 'onboarding'), path.join(sourceModules, 'onboarding'), 'PMS onboarding');
+  copyDirectory(path.join(root, 'src', 'printing'), path.join(sourceModules, 'printing'), 'PMS printing');
 
   const paymentModules = path.join(sourceModules, 'payments');
   fs.mkdirSync(paymentModules, { recursive: true });
@@ -93,6 +96,9 @@ async function main() {
     path.join(sourceModules, 'folios', 'folio-accounting-service.mjs'),
     path.join(sourceModules, 'folios', 'folio-document-model.mjs'),
     path.join(sourceModules, 'reports', 'room-register.mjs'),
+    path.join(sourceModules, 'onboarding', 'property-setup.mjs'),
+    path.join(sourceModules, 'printing', 'print-service.mjs'),
+    path.join(sourceModules, 'printing', 'native-printer-transport.mjs'),
     path.join(paymentModules, 'repository-settlement-service.mjs')
   ]) {
     if (!fs.existsSync(required)) throw new Error('Prepared PMS module is missing: ' + path.relative(outputDir, required));
@@ -104,7 +110,10 @@ async function main() {
   fs.mkdirSync(scriptsOutput, { recursive: true });
   fs.copyFileSync(stayExtensionSource, path.join(scriptsOutput, 'stay-extension.js'));
 
-  console.log('Prepared Aurelia PMS web app, local SVG QR engine and Aurelia UPI modules.');
+  const minifyStats = await minifyWebAssets({ outputDir, esbuild });
+  console.log('Minified production WebView scripts and PMS modules (' +
+    minifyStats.inlineScriptsMinified + ' inline scripts, ' + minifyStats.modulesMinified + ' modules); no source maps emitted.');
+  console.log('Prepared Aurelia PMS web app, local SVG QR engine, Aurelia UPI and Bluetooth ESC/POS printing modules.');
 }
 
 main().catch(error => {

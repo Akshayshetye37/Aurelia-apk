@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const read = path => fs.readFileSync(path, "utf8");
+const identity = read("android/templates/AureliaGoogleIdentityPlugin.java");
+const html = read("index.html");
+const patch = read("scripts/patch-android.js");
+
+test("Google authentication returns identity without requiring Firestore owner registry", () => {
+  assert.ok(identity.includes('"google.com"'));
+  assert.ok(identity.includes("googleSubject"));
+  assert.ok(identity.includes("signInWithCredential"));
+  assert.equal(identity.includes("FirebaseFirestore"), false);
+  assert.equal(identity.includes("resolveOwnerProperty"), false);
+  assert.equal(identity.includes('put("idToken"'), false);
+  assert.equal(identity.includes('put("accessToken"'), false);
+  assert.equal(identity.includes('put("refreshToken"'), false);
+  assert.equal(patch.includes("firebase-firestore"), false);
+});
+
+test("successful Google sign-in asks before opening optional encrypted Drive folder selection", () => {
+  assert.equal(html.includes("verifyGoogleOwnerProperty"), false);
+  const signIn = html.slice(html.indexOf('if (act === "google-sign-in")'), html.indexOf('if (act === "connect-google-drive")'));
+  assert.ok(signIn.indexOf("plugin.signIn()") < signIn.indexOf("askCloudBackupConsent()"));
+  assert.ok(signIn.indexOf("askCloudBackupConsent()") < signIn.indexOf("chooseNativeBackupFolder()"));
+  assert.ok(html.includes("Google sign-in does not grant file access"));
+  assert.ok(signIn.includes('const selectedMode = useCloudBackup ? "google" : "local"'));
+  assert.ok(signIn.includes("Cloud backup was skipped; Aurelia continues with encrypted local storage"));
+  assert.ok(html.includes('data-action="backup-consent-allow"'));
+  assert.ok(html.includes('data-action="backup-consent-skip"'));
+  assert.ok(html.includes('stored === "google" && googleIdentityState.signedIn'));
+  assert.ok(!html.includes("Google owner/property verification failed"));
+});
+
+test("Drive folder cancellation or absence never blocks local PMS access", () => {
+  assert.ok(html.includes("completeAccessGate(selectedMode)"));
+  assert.ok(html.includes("wantsCloudBackup"));
+  assert.ok(html.includes("folderReady === true"));
+  assert.ok(html.includes("Local Mode works offline without an account"));
+  assert.ok(patch.includes("Intent.ACTION_OPEN_DOCUMENT_TREE"));
+  assert.ok(patch.includes("PmsBackupService.validateBackupFolder"));
+  assert.ok(patch.includes("takePersistableUriPermission"));
+});
+
+test("guest photo capture remains operational without cloud folder or when cloud storage is full", () => {
+  const photoAction = html.slice(html.indexOf('if (act === "guest-photo")'), html.indexOf('if (act === "choose-native-backup-folder")'));
+  assert.match(photoAction, /document\.getElementById\("gp-photo-input"\)\?\.click\(\)/);
+  assert.doesNotMatch(photoAction, /else if \(!S\.deviceBackup\?\.folder\) \{[^}]*return;/);
+  const photoSave = html.slice(html.indexOf('if (e.target.id === "gp-photo-input")'), html.indexOf('if (e.target.id === "dining-room-link")'));
+  assert.match(photoSave, /backupDestination: cloudFolderSelected \? "google" : "local"/);
+  assert.match(photoSave, /if \(cloudFolderSelected\)/);
+  assert.match(photoSave, /Guest photo encrypted and saved on this device/);
+});

@@ -54,7 +54,7 @@ test('PayBridge exposes connection lifecycle only; payment operations remain uni
 test('payment collection excludes external gateways and retains only approved manual/direct methods', () => {
   assert.match(html, /providerGatewaysEnabled: false/);
   assert.doesNotMatch(html, /card gateway|online card gateway|card-acquiring gateway|provider gateway/i);
-  assert.match(html, /enabledMethods: Object\.freeze\(\["AURELIA_UPI", "CASH", "BANK_TRANSFER"\]\)/);
+  assert.match(html, /enabledMethods: Object\.freeze\(String\(S\.settings\?\.currencyCode \|\| "INR"\)/);
   assert.match(html, /manualConfirmationRequired: true/);
   assert.match(upiDomain, /automaticSettlement: false/);
   assert.match(upiDomain, /enabledRails: Object\.freeze\(\["AURELIA_UPI"\]\)/);
