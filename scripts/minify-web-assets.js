@@ -8,11 +8,11 @@ async function transformJavaScript(source, esbuild, sourcefile) {
 function applyProductionScriptNonce(html, nonce) {
   if (!nonce) return html;
   if (!/^[A-Za-z0-9+/_=-]{16,128}$/.test(nonce)) throw new TypeError('A valid production script nonce is required');
-  const metaPattern = /<meta\\s+http-equiv=["']Content-Security-Policy["']\\s+content=["']([^"']+)["']\\s*\\/?\\s*>/i;
+  const metaPattern = /<meta\s+http-equiv=["']Content-Security-Policy["']\s+content=["']([^"']+)["']\s*\/?\s*>/i;
   const meta = html.match(metaPattern);
   if (!meta) throw new Error('Production HTML must declare a Content-Security-Policy meta element');
   const policy = meta[1].replace(
-    /script-src\\s+'self'\\s+'unsafe-inline'/i,
+    /script-src\s+'self'\s+'unsafe-inline'/i,
     "script-src 'self' 'nonce-" + nonce + "'; script-src-attr 'none'"
   );
   if (policy === meta[1] || /script-src[^;]*unsafe-inline/i.test(policy)) {
@@ -20,13 +20,13 @@ function applyProductionScriptNonce(html, nonce) {
   }
   html = html.replace(meta[0], meta[0].replace(meta[1], policy));
   let nonceCount = 0;
-  html = html.replace(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi, (tag, rawAttributes, source) => {
+  html = html.replace(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi, (tag, rawAttributes, source) => {
     const attributes = rawAttributes || '';
-    const typeMatch = attributes.match(/\\btype\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/i);
+    const typeMatch = attributes.match(/\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
     const type = String(typeMatch?.[1] || typeMatch?.[2] || typeMatch?.[3] || '').toLowerCase();
-    const external = /\\bsrc\\s*=/i.test(attributes);
+    const external = /\bsrc\s*=/i.test(attributes);
     const dataScript = type && !['module', 'text/javascript', 'application/javascript'].includes(type);
-    if (external || dataScript || !source.trim() || /\\bnonce\\s*=/i.test(attributes)) return tag;
+    if (external || dataScript || !source.trim() || /\bnonce\s*=/i.test(attributes)) return tag;
     nonceCount++;
     return '<script' + attributes + ' nonce="' + nonce + '">' + source + '</script>';
   });
