@@ -6421,7 +6421,8 @@ module.exports = QRCode;
     } else if (s.kind === "restaurant") {
       const t = S.tables.find(x => Number(x.n) === Number(s.tableId));
       if (!t || !Array.isArray(t.o) || !t.o.length) { toast("Linked dining table has no open order."); return; }
-      const currentAmount = t.o.reduce((sum, item) => sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
+      const totals = diningBillTotals(t);
+      const currentAmount = totals.total;
       if (Number(s.amount) <= 0 || Math.abs(currentAmount - amount) > 0.009) {
         toast("The dining bill changed. Refresh the ticket before posting this payment.");
         return;
@@ -6437,10 +6438,14 @@ module.exports = QRCode;
         guest: t.guest || s.guestName || "Walk-in",
         phone: t.phone || "",
         items: t.o.map(x => ({ ...x })),
+        subtotal: totals.subtotal, discount: totals.discount, discountPercent: totals.discountPercent,
+        serviceCharge: totals.serviceCharge, serviceChargePercent: totals.serviceChargePercent,
+        tax: totals.tax, taxPercent: totals.taxPercent, taxInclusive: totals.taxInclusive,
         a: s.amount,
         m: "Aurelia UPI",
         ref: reference || null,
         aureliaUpiSessionId: s.id,
+        restaurantIdentity: { ...S.restaurant },
         at: now,
         status: "paid",
         postedToHotel: false
