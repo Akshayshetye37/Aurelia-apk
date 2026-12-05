@@ -101,7 +101,65 @@ final class PmsBackupService {
     if (!internalDirectory.isDirectory() && !internalDirectory.mkdirs()) {
       throw new IOException("Private internal Backups category directory could not be created.");
     }
+    migrateLegacyExternalBackups(context, category, internalDirectory);
     return internalDirectory;
+  }
+
+  private static void migrateLegacyExternalBackups(Context context, String category, File internalDirectory)
+      throws IOException {
+    File externalBase = context.getExternalFilesDir(null);
+    if (externalBase == null) return;
+    File legacyDirectory = new File(new File(externalBase, "Backups"), category);
+    if (!legacyDirectory.isDirectory()) return;
+    File[] legacyFiles = legacyDirectory.listFiles();
+    if (legacyFiles == null) return;
+    for (File source : legacyFiles) {
+      String name = source.getName();
+      boolean managed = "Database".equals(category)
+          ? name.matches("^aurelia-pms-backup-[A-Za-z0-9._-]+\\.aurelia-backup$")
+          : "GuestPhotos".equals(category) && name.matches("^aurelia-photo-[A-Za-z0-9_-]{1,120}\\.bin$");
+      if (!managed || !source.isFile()) continue;
+      try {
+        String sourceParent = source.getCanonicalFile().getParent();
+        if (!legacyDirectory.getCanonicalPath().equals(sourceParent)) {
+          throw new SecurityException("Legacy backup escaped its expected directory.");
+        }
+        File destination = new File(internalDirectory, name);
+        if (destination.exists()) {
+          if (!sha256(source).equals(sha256(destination))) {
+            throw new SecurityException("A legacy backup conflicts with a different private backup; neither copy was overwritten.");
+          }
+          if (!source.delete()) android.util.Log.w("AureliaBackup", "Verified duplicate legacy backup could not be removed from external storage.");
+          continue;
+        }
+        File staging = new File(internalDirectory, "." + name + ".migration-" + UUID.randomUUID() + ".tmp");
+        try {
+          try (FileInputStream input = new FileInputStream(source);
+               FileOutputStream output = new FileOutputStream(staging)) {
+            copyBounded(input, output, MAX_ARCHIVE_BYTES);
+            output.flush();
+            output.getFD().sync();
+          }
+          if (!sha256(source).equals(sha256(staging))) {
+            throw new SecurityException("Legacy backup migration failed SHA-256 verification.");
+          }
+          if (!staging.renameTo(destination)) {
+            throw new IOException("Verified legacy backup could not be promoted into private storage.");
+          }
+          if (!source.delete()) {
+            android.util.Log.w("AureliaBackup", "Verified legacy backup remains in the previous external folder because deletion failed.");
+          }
+        } finally {
+          if (staging.exists() && !staging.delete()) {
+            android.util.Log.w("AureliaBackup", "Incomplete legacy backup migration staging file could not be removed.");
+          }
+        }
+      } catch (Exception error) {
+        if (error instanceof IOException) throw (IOException) error;
+        if (error instanceof SecurityException) throw (SecurityException) error;
+        throw new IOException("Legacy encrypted backup migration failed; the original external copy was retained.", error);
+      }
+    }
   }
 
 
