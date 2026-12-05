@@ -160,3 +160,14 @@ test('selected property logos preview in onboarding and Settings before saving',
   assert.match(html, /id="set-logo-preview"/);
   assert.match(html, /e\.target\.id === "ob-logo" \|\| e\.target\.id === "set-logo"/);
 });
+
+test('Dining renders a first-table empty state instead of retaining the previous Rooms view', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const start = html.indexOf('    dining() {');
+  const end = html.indexOf('    upi()', start);
+  const dining = html.slice(start, end);
+  assert.match(dining, /S\.tables\[0\] \|\| null/);
+  assert.match(dining, /if \(!table\) return/);
+  assert.match(dining, /Add first dining table/);
+  assert.match(dining, /data-action="dining-add-table"/);
+});
