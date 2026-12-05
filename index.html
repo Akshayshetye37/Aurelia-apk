@@ -3374,7 +3374,6 @@ module.exports = QRCode;
           nativeWorkspaceVersion = nextVersion;
           markDeviceSaved();
           lastSavedBusinessSerialized = businessSerialized;
-          if (lastQueuedBusinessSerialized === businessSerialized) lastQueuedBusinessSerialized = "";
           if (nativeDomainPersistence || nativeDomainSyncPending) {
             try {
               if (!nativeDomainPersistence) {
@@ -3394,6 +3393,7 @@ module.exports = QRCode;
               setPersistenceState("warning", "SQLCipher workspace was saved, but the secondary domain/outbox projection is pending. The SQLCipher workspace remains authoritative; retry will occur on the next save. " + String(domainError.message || "Domain projection failed").slice(0, 140));
             }
           }
+          if (lastQueuedBusinessSerialized === businessSerialized) lastQueuedBusinessSerialized = "";
           return true;
         } catch (error) {
           if (lastQueuedBusinessSerialized === businessSerialized) lastQueuedBusinessSerialized = "";
