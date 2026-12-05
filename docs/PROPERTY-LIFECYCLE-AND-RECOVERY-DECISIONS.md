@@ -82,29 +82,28 @@ Aurelia's core property identity is installation-local. Each installation owns a
 - Linking or unlinking a provider, changing a folder, or cancelling folder selection must preserve the existing Property ID and all local business records.
 - Do not claim one-active-property-per-Google-account enforcement. Cross-device property identity/merge and replacement are separate product capabilities and remain disabled until a secure, provider-independent protocol is implemented and qualified.
 
-## 6. Crash-safe property replacement
+## 6. Property replacement — not currently enabled
 
-Property replacement must be a durable, idempotent state machine, not a sequence of destructive UI actions:
+Property replacement is not part of the current operational flow. Do not expose a destructive Create New Property / replace-active-property action until a local, crash-safe archive/swap workflow is implemented and physically qualified. Cloud registry availability must not gate ordinary property creation or PMS access.
 
-1. Require explicit user intent and Android native device authentication; no cloud registry is assumed.
-2. Require Android native device authentication.
-3. Reserve a replacement operation with an idempotency ID and expected registry version.
-4. Snapshot/archive the old SQLCipher workspace and verify its identity, integrity and archive metadata.
-5. Create a new Property ID and initialize a separate staged SQLCipher database. Do not copy old business records.
-6. Verify the new database, schema, property identity and required invariants.
-7. Atomically switch the local active-database pointer using a durable journal.
-8. Commit the local transition using a durable journal. If the process dies, resume or roll back from the journal; never delete the old archive.
-9. Require a new SAF destination for the new Property ID. Inspect authenticated manifest identity and reject the old property's backup namespace.
-10. Keep archived property identity and backup generations immutable and independently discoverable.
+Any future implementation must:
+1. Require explicit user intent and Android native device authentication.
+2. Archive the existing SQLCipher workspace and verify its identity, integrity and archive metadata.
+3. Create a new immutable Property ID and a separate staged SQLCipher database without copying previous business records.
+4. Verify the new database, schema and required invariants.
+5. Atomically switch the local active-database pointer using a durable journal.
+6. Resume or roll back safely after process death; never delete the prior verified archive on failure.
+7. Require a separate optional SAF backup destination for the new property, without assuming that the provider is Google Drive.
+8. Reject backup archives whose authenticated Property ID does not match the explicitly selected property.
 
-A remote registry transaction and a local SQLCipher transaction cannot be one ACID transaction. Use a recoverable saga with idempotent operation IDs, explicit pending/committed states and reconciliation. Do not claim cross-system atomicity.
+No cross-system ACID transaction or account-wide uniqueness guarantee is claimed.
 
 ## 7. Identity and key separation
 
 - Google subject/UID authenticates the optional linked account; email is display metadata, not proof of property ownership.
 - Firebase Authentication validates the Google identity; it is not an authorization service for another installation's local database.
 - Local property access is governed by the device-bound SQLCipher key and local property identity. A Google sign-in does not authorize access to another device's database.
-- Property ID is immutable and unique; it is not a secret.
+- Property ID is immutable and unique within the installation; it is not a secret.
 - Device/installation identity, Android Keystore key, SQLCipher DEK and per-backup DEK are distinct.
 - No Google token, email, UID, device credential or SAF URI is a key-derivation input.
 - Local Mode must never depend on Firebase, network connectivity or a cloud registry.
@@ -125,6 +124,6 @@ Do not mark the following complete until verified:
 
 ## 9. Current branch status
 
-The feature branch contains native backup/key-management templates and documentation for a separate server-wrapped KMS prototype. The native template path is device-bound. Google Credential Manager/Firebase owner authorization, a trusted account-wide property registry, a portable key-transfer/recovery protocol and physical-device qualification are not complete. PR #98 must remain draft until the selected product constraints and release gates are resolved.
+The feature branch contains native backup/key-management templates. The native template path is device-bound. Google Credential Manager/Firebase Authentication are optional provider-linking components; no account-wide property registry is required or implemented. A portable key-transfer/recovery protocol and physical-device qualification are not complete. Property replacement remains disabled until the local-only archive/swap workflow is implemented and tested.
 
 The historical KMS prototype is retained only for audit context. See the BACKUP-KEY-RECOVERY-CONTRACT document; it is not approved for release.
