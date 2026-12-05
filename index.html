@@ -4298,7 +4298,10 @@ module.exports = QRCode;
       if (!table) {
         return `
           <div class="row" style="margin-bottom:14px;flex-wrap:wrap">
-            <div><div class="dim">${esc(S.restaurant.name)} · Independent Restaurant Ledger</div></div>
+            <div class="row" style="gap:10px;min-width:0">
+              ${restaurantLogoMarkup("dining-brand-logo")}
+              <div><strong>${esc(S.restaurant.name || "Aurelia Dinning")}</strong><div class="dim">Independent Restaurant Ledger · ${esc(S.restaurant.phone || "Contact not provided")}</div></div>
+            </div>
             <div class="row-wrap">
               <button class="btn sm" type="button" data-action="dining-add-table">+ Add Table</button>
               <button class="chip ${S.editMenu ? "on" : ""}" type="button" data-action="dining-toggle-edit">${S.editMenu ? "Done Editing Menu" : "Edit Menu"}</button>
@@ -4321,8 +4324,9 @@ module.exports = QRCode;
 
       return `
         <div class="row" style="margin-bottom:14px;flex-wrap:wrap">
-          <div>
-            <div class="dim">${esc(S.restaurant.name)} · Independent Restaurant Ledger</div>
+          <div class="row" style="gap:10px;min-width:0">
+            ${restaurantLogoMarkup("dining-brand-logo")}
+            <div><strong>${esc(S.restaurant.name || "Aurelia Dinning")}</strong><div class="dim">Independent Restaurant Ledger · ${esc(S.restaurant.phone || "Contact not provided")}</div></div>
           </div>
           <div class="row-wrap">
             <button class="btn sm ghost" type="button" data-action="dining-add-table">+ Table</button>
