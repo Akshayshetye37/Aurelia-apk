@@ -72,34 +72,28 @@ If the product must recover after loss of the original phone, one constraint mus
 
 If Block Store E2EE is unavailable or the recovery entry is missing, lost-device cross-device restore is unavailable for that archive. The app must say so before backup is relied upon and must fail closed. Do not derive keys from Google UID, email, ID tokens, OAuth tokens, phone numbers or device credentials.
 
-## 5. One active property per Google account
+## 5. Local property identity and optional cloud linking
 
-“One active property per Google account” is a global account invariant, not a local UI preference.
+Aurelia's core property identity is installation-local. Each installation owns an immutable Property ID and a device-bound SQLCipher workspace. Google Sign-In is optional identity linking for the user's selected backup provider; it is not a global property registry and does not authorize access to another device's local database.
 
-It requires an authoritative owner/property registry that all Google Mode devices consult. SAF folders and backup manifests are user-controlled storage; they cannot prove ownership or serialize concurrent property creation across disconnected devices.
-
-If the product approves an online metadata-only registry, it should contain only:
-- Verified immutable Google subject/UID.
-- Current active Property ID.
-- Archived Property IDs and lifecycle state.
-- Monotonic registry version and idempotent replacement operation ID/state.
-
-It must not contain guest records, bookings, folios, financial records, backup archives, SQLCipher DEKs or backup DEKs. A Firestore/Firebase-backed registry is one possible implementation, but it is still an online control-plane service and must be explicitly approved, secured with server-enforced ownership rules and transaction/CAS semantics, and independently tested.
-
-If no online registry is permitted, the product owner must explicitly revise the guarantee to **one active property per installation/device**. Do not claim that one Google account is globally restricted to one property. Until either the registry is available or that narrower product rule is approved, Google Mode property creation/replacement must fail closed. Local Mode remains usable offline.
+- Local Mode must remain fully operational without Firebase, internet access, Google or any other cloud provider.
+- Firebase Authentication may validate a Google identity when the user chooses Google sign-in. Do not require Firestore, an online owner registry or a service-account deployment for ordinary PMS access.
+- Google Drive and other installed document providers are optional backup destinations exposed through Android SAF. The app accesses only the folder selected by the user.
+- Linking or unlinking a provider, changing a folder, or cancelling folder selection must preserve the existing Property ID and all local business records.
+- Do not claim one-active-property-per-Google-account enforcement. Cross-device property identity/merge and replacement are separate product capabilities and remain disabled until a secure, provider-independent protocol is implemented and qualified.
 
 ## 6. Crash-safe property replacement
 
 Property replacement must be a durable, idempotent state machine, not a sequence of destructive UI actions:
 
-1. Authenticate the Google subject and resolve the current property from the trusted registry (if account-wide enforcement is approved).
+1. Require explicit user intent and Android native device authentication; no cloud registry is assumed.
 2. Require Android native device authentication.
 3. Reserve a replacement operation with an idempotency ID and expected registry version.
 4. Snapshot/archive the old SQLCipher workspace and verify its identity, integrity and archive metadata.
 5. Create a new Property ID and initialize a separate staged SQLCipher database. Do not copy old business records.
 6. Verify the new database, schema, property identity and required invariants.
 7. Atomically switch the local active-database pointer using a durable journal.
-8. Finalize the registry transition using compare-and-set. If the process dies or the registry is unavailable, resume or roll back from the journal; never delete the old archive.
+8. Commit the local transition using a durable journal. If the process dies, resume or roll back from the journal; never delete the old archive.
 9. Require a new SAF destination for the new Property ID. Inspect authenticated manifest identity and reject the old property's backup namespace.
 10. Keep archived property identity and backup generations immutable and independently discoverable.
 
@@ -109,7 +103,7 @@ A remote registry transaction and a local SQLCipher transaction cannot be one AC
 
 - Google subject/UID authenticates an account; email is display metadata, not proof.
 - Firebase Authentication validates the Google identity; it does not by itself authorize a particular Property ID.
-- Owner/property authorization must come from the trusted registry or an independently verifiable owner authorization protocol.
+- Local property access is governed by the device-bound SQLCipher key and local property identity. A Google sign-in does not authorize access to another device's database.
 - Property ID is immutable and unique; it is not a secret.
 - Device/installation identity, Android Keystore key, SQLCipher DEK and per-backup DEK are distinct.
 - No Google token, email, UID, device credential or SAF URI is a key-derivation input.
@@ -122,7 +116,7 @@ Do not mark the following complete until verified:
 - Native same-device backup/restore on supported physical devices, including Keystore invalidation and app reinstall behavior.
 - A reviewed and tested trusted-device transfer protocol, if selected.
 - A user-approved recovery design for lost-original-device recovery, or an explicit product limitation that lost-device restore is unavailable.
-- An authoritative owner registry for global one-active-property enforcement, or a product change to per-installation uniqueness.
+- Per-installation Property ID uniqueness is the current product rule; global Google-account uniqueness is not claimed.
 - Replacement interruption/process-death recovery at every journal phase.
 - Old/new Property ID isolation and rejection of mismatched SAF manifests.
 - Unauthorized owner, cross-property, tampered archive, replay, rollback and corrupt-ciphertext negative tests.
