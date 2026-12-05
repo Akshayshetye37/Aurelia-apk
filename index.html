@@ -4232,34 +4232,63 @@ module.exports = QRCode;
         `;
       }
 
-      const list = sortBookingsNewestFirst(S.bookings.filter(b => S.stayFilter === "all" || b.st === S.stayFilter));
+      const matching = S.bookings.filter(b => S.stayFilter === "all" || b.st === S.stayFilter);
+      const matchingKeys = new Set(matching.map(b => b.groupId ? "group:" + b.groupId : "booking:" + b.id));
+      const grouped = new Map();
+      sortBookingsNewestFirst(S.bookings.filter(b => matchingKeys.has(b.groupId ? "group:" + b.groupId : "booking:" + b.id)))
+        .forEach(booking => {
+          const key = booking.groupId ? "group:" + booking.groupId : "booking:" + booking.id;
+          if (!grouped.has(key)) grouped.set(key, []);
+          grouped.get(key).push(booking);
+        });
+      const groups = Array.from(grouped.values()).map(members => {
+        const ordered = members.slice().sort((a, b) => Number(!!b.groupLead) - Number(!!a.groupLead));
+        return ordered;
+      });
       return header + `
         <div class="grid g2">
-          ${list.map(b => {
-            const r = getRoom(b.room) || { t: "Suite" };
+          ${groups.map(members => {
+            const b = members[0];
             const g = getGuest(b.g);
             const guestPhone = g?.ph || b.ph || b.phone || "";
-            const due = bookingDue(b);
+            const groupTotal = members.reduce((sum, row) => sum + bookingTotal(row), 0);
+            const groupPaid = members.reduce((sum, row) => sum + bookingPaid(row), 0);
+            const groupDue = members.reduce((sum, row) => sum + bookingDue(row), 0);
+            const statuses = new Set(members.map(row => row.st));
+            const statusMap = { in: ["occ", "In House"], res: ["clean", "Arriving"], done: ["ready", "Departed"] };
+            const [tagCls, tagLbl] = statuses.size === 1 ? (statusMap[b.st] || ["occ", b.st]) : ["amber", "Mixed Status"];
             const occupantRecords = (b.oc && b.oc.length) ? b.oc : (g?.occ || []);
             const vehicleRecords = (b.veh && b.veh.length) ? b.veh : (g?.veh || []);
-            const statusMap = { in: ["occ", "In House"], res: ["clean", "Arriving"], done: ["ready", "Departed"] };
-            const [tagCls, tagLbl] = statusMap[b.st] || ["occ", b.st];
+            const roomRows = members.map(roomBooking => {
+              const room = getRoom(roomBooking.room) || { t: "Suite" };
+              const [roomTagClass, roomStatus] = statusMap[roomBooking.st] || ["occ", roomBooking.st];
+              return `<div class="list-item" style="flex-wrap:wrap">
+                <div class="item-main">
+                  <strong>Room ${esc(roomBooking.room)} · ${esc(room.t)} · ${nightsOf(roomBooking)} night(s)</strong>
+                  <small>${fmtDate(roomBooking.in)} → ${fmtDate(roomBooking.out)} · ${roomStatus} · Balance ${fmtMoney(bookingDue(roomBooking))}</small>
+                </div>
+                <div class="row-wrap">
+                  ${roomBooking.st === "res" ? `<button class="btn xs ghost" type="button" data-action="extend-stay" data-id="${esc(roomBooking.id)}">Dates</button><button class="btn xs danger" type="button" data-action="cancel-booking" data-id="${esc(roomBooking.id)}">Cancel</button><button class="btn xs" type="button" data-action="checkin" data-id="${esc(roomBooking.id)}">Check In</button>` : ""}
+                  ${roomBooking.st === "in" ? `<button class="btn xs ghost" type="button" data-action="extend-stay" data-id="${esc(roomBooking.id)}">Extend</button><button class="btn xs" type="button" data-action="checkout" data-id="${esc(roomBooking.id)}">Check Out</button>` : ""}
+                  <span class="tag ${roomTagClass}">${roomStatus}</span>
+                </div>
+              </div>`;
+            }).join("");
             return `
               <div class="card stack" style="gap:12px">
                 <div class="row" style="align-items:flex-start">
                   <div>
                     <h3 style="font-size:23px">${esc(b.g)}</h3>
-                    <div class="muted">Room ${esc(b.room)} · ${esc(r.t)} · ${nightsOf(b)} night${nightsOf(b) > 1 ? "s" : ""}</div>
-                    <div class="dim" style="margin-top:2px">${fmtDate(b.in)} (${esc(b.checkInTime || "14:00")}) → ${fmtDate(b.out)} (${esc(b.checkOutTime || "11:00")})</div>
+                    <div class="muted">${members.length > 1 ? "Shared reservation · " + members.length + " rooms" : "Room " + esc(b.room)} · ${fmtDate(b.in)} → ${fmtDate(b.out)}</div>
                     <div class="dim" style="margin-top:3px">${occupantRecords.length} additional occupant(s) · ${vehicleRecords.length} vehicle(s)</div>
                     ${(occupantRecords.length || vehicleRecords.length) ? `<div class="dim" style="margin-top:3px">${occupantRecords.length ? "Occupants: " + esc(occupantRecords.map(x => x.n).filter(Boolean).join(", ")) : ""}${occupantRecords.length && vehicleRecords.length ? " · " : ""}${vehicleRecords.length ? "Vehicles: " + esc(vehicleRecords.map(x => [x.ty, x.reg].filter(Boolean).join(" ")).join(", ")) : ""}</div>` : ""}
                   </div>
                   <span class="tag ${tagCls}">${tagLbl}</span>
                 </div>
                 <div class="row" style="padding:10px 12px;border-radius:10px;background:var(--bg-input)">
-                  <div><span class="dim">Total</span> <strong style="margin-left:4px">${fmtMoney(bookingTotal(b))}</strong></div>
-                  <div><span class="dim">Paid</span> <strong style="margin-left:4px;color:var(--emerald)">${fmtMoney(bookingPaid(b))}</strong></div>
-                  <div><span class="dim">Balance</span> <strong style="margin-left:4px;color:${due > 0 ? "var(--gold)" : "var(--emerald)"}">${fmtMoney(due)}</strong></div>
+                  <div><span class="dim">Group Total</span> <strong style="margin-left:4px">${fmtMoney(groupTotal)}</strong></div>
+                  <div><span class="dim">Paid</span> <strong style="margin-left:4px;color:var(--emerald)">${fmtMoney(groupPaid)}</strong></div>
+                  <div><span class="dim">Balance</span> <strong style="margin-left:4px;color:${groupDue > 0 ? "var(--gold)" : "var(--emerald)"}">${fmtMoney(groupDue)}</strong></div>
                 </div>
                 <div class="row" style="flex-wrap:wrap">
                   <span class="tag ${idComplete(g) ? "ready" : "out"}">${idComplete(g) ? "ID Complete" : "ID Incomplete"}</span>
@@ -4267,21 +4296,11 @@ module.exports = QRCode;
                   ${guestPhone ? `<div class="row-wrap"><button class="wa-link" type="button" data-action="guest-whatsapp" data-phone="${esc(guestPhone)}" data-name="${esc(b.g)}" aria-label="Open WhatsApp chat with ${esc(b.g)}">${esc(guestPhone)}</button><a class="btn xs subtle" href="tel:${esc(guestPhone.replace(/[^\d+]/g, ""))}">Call</a></div>` : ""}
                 </div>
                 <div class="row-wrap">
-                  <button class="btn xs ghost" type="button" data-action="invoice" data-id="${b.id}">Invoice</button>
-                  <button class="btn xs ghost" type="button" data-action="thermal-folio" data-id="${b.id}">Thermal receipt</button>
-                  ${(b.pays || []).some(p => !isPaymentReversed(p)) ? `<button class="btn xs ghost" type="button" data-action="payment-receipt" data-id="${b.id}" data-payment-index="${(b.pays || []).map(isPaymentReversed).lastIndexOf(false)}">${b.st === "res" ? "Advance receipt" : "Last payment receipt"}</button>` : ""}
+                  <button class="btn xs ghost" type="button" data-action="invoice" data-id="${esc(b.id)}">Group Invoice</button>
+                  <button class="btn xs ghost" type="button" data-action="folio" data-id="${esc(b.id)}">Open Folio</button>
+                  <button class="btn xs ghost" type="button" data-action="thermal-folio" data-id="${esc(b.id)}">Thermal receipt</button>
                 </div>
-                <div class="row-wrap">
-                  ${b.st === "res" ? `
-                    <button class="btn xs ghost" type="button" data-action="extend-stay" data-id="${b.id}">Dates</button>
-                    <button class="btn xs danger" type="button" data-action="cancel-booking" data-id="${b.id}">Cancel</button>
-                    <button class="btn xs" type="button" data-action="checkin" data-id="${b.id}">Check In</button>
-                  ` : b.st === "in" ? `
-                    <button class="btn xs ghost" type="button" data-action="extend-stay" data-id="${b.id}">Extend</button>
-                    <button class="btn xs ghost" type="button" data-action="folio" data-id="${b.id}">Folio</button>
-                    <button class="btn xs" type="button" data-action="checkout" data-id="${b.id}">Check Out</button>
-                  ` : ""}
-                </div>
+                <div class="list-rows">${roomRows}</div>
               </div>
             `;
           }).join("") || '<div class="card empty-state" style="grid-column:1/-1">No stays match this view.</div>'}
