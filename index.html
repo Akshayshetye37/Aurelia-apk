@@ -4450,17 +4450,21 @@ module.exports = QRCode;
             </div>
 
             <div class="card">
-              <h3 style="font-size:19px;margin-bottom:8px">Settled Dining Bills (${S.sales.length})</h3>
+              <h3 style="font-size:19px;margin-bottom:8px">Restaurant Folio &amp; Settled Bills (${S.sales.length})</h3>
+              <p class="dim" style="margin-bottom:10px">Independent restaurant sales ledger. Restaurant invoices and receipts use the restaurant's saved identity, not the property identity.</p>
               <div class="list-rows">
-                ${S.sales.slice().reverse().slice(0, 6).map(s => `
+                ${S.sales.slice().reverse().slice(0, 20).map(s => `
                   <div class="list-item">
                     <div class="item-main">
                       <strong>${esc(s.guest || "Walk-in")} · ${fmtMoney(s.a)}</strong>
-                      <small>${esc(s.id)} · T${esc(s.t)} · ${esc(s.m)}</small>
+                      <small>${esc(s.id)} · T${esc(s.t)} · ${esc(s.m)} · ${fmtDateTime(s.at)}</small>
                     </div>
-                    <button class="btn xs ghost" type="button" data-action="rest-receipt" data-sale="${esc(s.id)}">Receipt</button>
+                    <div class="row-wrap">
+                      <button class="btn xs ghost" type="button" data-action="rest-invoice" data-sale="${esc(s.id)}">A4 Invoice</button>
+                      <button class="btn xs ghost" type="button" data-action="rest-receipt" data-sale="${esc(s.id)}">Thermal Receipt</button>
+                    </div>
                   </div>
-                `).join("") || '<div class="dim">No settled bills yet.</div>'}
+                `).join("") || '<div class="dim">No restaurant bills have been settled yet.</div>'}
               </div>
             </div>
           </div>
@@ -5924,6 +5928,75 @@ module.exports = QRCode;
         <button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button>
         <button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="${b.id}">Thermal Receipt</button>
         <button class="btn sm ghost" type="button" data-action="copy-invoice" data-id="${b.id}">Copy Summary</button>
+      </div>
+    `);
+  }
+
+  function openRestaurantInvoiceModal(saleId) {
+    const sale = S.sales.find(row => String(row.id) === String(saleId));
+    if (!sale) { toast("Restaurant folio record not found. Refresh the Dining ledger and try again."); return; }
+    const identity = sale.restaurantIdentity && typeof sale.restaurantIdentity === "object"
+      ? sale.restaurantIdentity : S.restaurant;
+    const items = Array.isArray(sale.items) ? sale.items : [];
+    const itemSubtotal = items.reduce((sum, item) =>
+      sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
+    const subtotal = Number.isFinite(Number(sale.subtotal)) ? Number(sale.subtotal) : itemSubtotal;
+    const discount = Math.max(0, Number(sale.discount) || 0);
+    const serviceCharge = Math.max(0, Number(sale.serviceCharge) || 0);
+    const tax = Math.max(0, Number(sale.tax) || 0);
+    const total = Number(sale.a);
+    if (!Number.isFinite(total) || total < 0 || Math.abs(total * 100 - Math.round(total * 100)) > 1e-7) {
+      toast("Restaurant invoice is blocked because the settled amount is invalid.");
+      return;
+    }
+    const invoiceNumber = "DIN-" + String(sale.id).replace(/[^A-Za-z0-9_-]/g, "").slice(-48);
+    const logo = restaurantLogoMarkup("restaurant-invoice-logo", identity.logoDataUrl || "");
+    openModal("Restaurant Invoice", invoiceNumber, `
+      <div class="invoice-paper print-area">
+        <div class="row" style="align-items:flex-start;border-bottom:1px solid #cfe7ec;padding-bottom:14px">
+          <div>
+            ${logo}
+            <h3>${esc(identity.name || "Aurelia Dinning")}</h3>
+            <div style="font-size:12px;color:#3f7488">
+              ${identity.addr ? esc(identity.addr) + "<br>" : ""}
+              ${identity.phone ? "Phone: " + esc(identity.phone) + "<br>" : ""}
+              GSTIN: ${esc(identity.tax || "—")}
+            </div>
+          </div>
+          <div style="text-align:right">
+            <strong style="font:700 22px var(--serif);color:#0b3b52;display:block">RESTAURANT INVOICE</strong>
+            <span style="font-size:12px;color:#0a74a6;font-weight:600">${esc(invoiceNumber)}</span>
+            <div style="font-size:11.5px;color:#5b8594">${fmtDateFull(sale.at || new Date().toISOString())}</div>
+          </div>
+        </div>
+        <div style="margin:14px 0;font-size:13px">
+          <div style="font-size:11px;text-transform:uppercase;color:#5b8594">Billed To</div>
+          <strong style="font:600 20px var(--serif);color:#0b3b52">${esc(sale.guest || "Walk-in")}</strong>
+          <div style="color:#2f6074">${sale.t != null ? "Table " + esc(sale.t) : "Restaurant sale"}</div>
+          ${sale.phone ? '<div style="font-size:12px;color:#5b8594">' + esc(sale.phone) + '</div>' : ""}
+        </div>
+        <table class="invoice-table">
+          <thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
+          <tbody>
+            ${items.map(item => `<tr><td>${esc(item.name || "Menu item")}</td><td>${esc(item.qty)} ${esc(item.uom || "")}</td><td>${fmtMoney(item.unit)}</td><td>${fmtMoney((Number(item.unit) || 0) * (Number(item.qty) || 0))}</td></tr>`).join("")}
+            ${discount ? `<tr><td>Bill discount</td><td>—</td><td>—</td><td>−${fmtMoney(discount)}</td></tr>` : ""}
+            ${serviceCharge ? `<tr><td>Service charge (${Number(sale.serviceChargePercent) || 0}%)</td><td>—</td><td>—</td><td>${fmtMoney(serviceCharge)}</td></tr>` : ""}
+            ${tax ? `<tr><td>GST (${Number(sale.taxPercent) || 0}%)${sale.taxInclusive ? " · included" : ""}</td><td>—</td><td>—</td><td>${fmtMoney(tax)}</td></tr>` : ""}
+          </tbody>
+        </table>
+        <div style="margin-left:auto;max-width:280px;font-size:13px">
+          <div class="row" style="padding:4px 0;color:#3f7488"><span>Items subtotal</span><span>${fmtMoney(subtotal)}</span></div>
+          <div class="row" style="padding:6px 0;font-weight:700;border-top:1px solid #c4dfe5"><span>Grand Total</span><span>${fmtMoney(total)}</span></div>
+          <div class="row" style="padding:4px 0;color:#0e8f6b"><span>Payment received · ${esc(sale.m || "Settled")}</span><span>−${fmtMoney(total)}</span></div>
+          <div class="row" style="padding:7px 0;font:700 18px var(--serif);color:#0b3b52;border-top:1px solid #c4dfe5"><span>Balance Due</span><span>${fmtMoney(0)}</span></div>
+        </div>
+        ${sale.ref ? '<div style="margin-top:12px;font-size:11.5px;color:#5b8594">Payment reference: ' + esc(sale.ref) + '</div>' : ""}
+        <div style="margin-top:16px;padding-top:10px;border-top:1px solid #d8ecf0;font-size:11.5px;color:#5b8594">This invoice belongs to the independent restaurant ledger. It is not a property-room invoice.</div>
+        <div style="margin-top:12px;text-align:center;font-size:12px;color:#3f7488">Thank you · ${esc(identity.name || "Aurelia Dinning")}</div>
+      </div>
+      <div class="row-wrap no-print" style="margin-top:14px">
+        <button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button>
+        <button class="btn sm ghost" type="button" data-action="rest-receipt" data-sale="${esc(sale.id)}">Thermal Receipt</button>
       </div>
     `);
   }
@@ -7500,6 +7573,8 @@ module.exports = QRCode;
       return;
     }
 
+    if (act === "rest-invoice") { openRestaurantInvoiceModal(actEl.dataset.sale); return; }
+
     if (act === "rest-receipt") {
       const s = S.sales.find(x => x.id === actEl.dataset.sale);
       if (!s) return;
@@ -8865,7 +8940,8 @@ module.exports = QRCode;
         return true;
       }
       if (!table || !Array.isArray(table.o) || !table.o.length) throw new Error("The linked dining ticket is no longer open.");
-      const current = table.o.reduce((sum, item) => sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
+      const totals = diningBillTotals(table);
+      const current = totals.total;
       if (paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
       if (!(amount > 0) || Math.abs(current - amount) > 0.009) throw new Error("The dining bill changed. Refresh the ticket before posting.");
       const beforeOrders = table.o.map(item => ({ ...item })), beforeSales = S.sales.slice();
@@ -8875,8 +8951,12 @@ module.exports = QRCode;
         id: "RS-UPI-" + String(session.id).replace(/[^A-Za-z0-9_-]/g, "").slice(-48),
         t: table.n, guest: table.guest || session.guestName || "Dining guest",
         phone: table.phone || session.guestPhone || "",
-        items: beforeOrders.map(item => ({ ...item })), a: amount, m: "Aurelia UPI",
-        ref: reference,
+        items: beforeOrders.map(item => ({ ...item })),
+        subtotal: totals.subtotal, discount: totals.discount, discountPercent: totals.discountPercent,
+        serviceCharge: totals.serviceCharge, serviceChargePercent: totals.serviceChargePercent,
+        tax: totals.tax, taxPercent: totals.taxPercent, taxInclusive: totals.taxInclusive,
+        a: amount, m: "Aurelia UPI", ref: reference,
+        restaurantIdentity: { ...S.restaurant },
         aureliaUpiSessionId: session.id, at: now, status: "paid", postedToHotel: false
       };
       S.sales.push(sale); table.o = []; S.todayRevenue = beforeRevenue + amount;
