@@ -663,20 +663,26 @@ img { max-width: 100%; height: auto; }
 #toast {
   position: fixed;
   left: 50%;
-  bottom: 28px;
-  transform: translate(-50%, 90px);
-  z-index: 90;
-  padding: 11px 18px;
-  border-radius: 99px;
-  background: var(--gold);
-  color: #ffffff;
-  font-weight: 600;
-  font-size: 13.5px;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
-  transition: transform 0.28s cubic-bezier(0.2, 1.2, 0.3, 1), opacity 0.25s;
+  top: calc(72px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+  transform: translate(-50%, -14px);
+  z-index: 10050;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 11px 16px;
+  border: 1px solid rgba(126,224,232,.42);
+  border-radius: 16px;
+  background: rgba(226,248,250,.94);
+  color: #123746;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 12px 32px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.8);
+  backdrop-filter: blur(18px) saturate(1.35);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  transition: transform .22s ease, opacity .2s ease;
   opacity: 0;
   pointer-events: none;
-  max-width: calc(100vw - 32px);
   text-align: center;
 }
 #toast.show { transform: translate(-50%, 0); opacity: 1; }
@@ -2658,6 +2664,7 @@ module.exports = QRCode;
   let googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", googleSubject: "", loading: true };
   let pendingBackupFolderResolver = null;
   let pendingBackupStatusResolver = null;
+  let backupConsentResolver = null;
 
   function googleIdentityPlugin() {
     return window.Capacitor?.Plugins?.AureliaGoogleIdentity || null;
@@ -3818,7 +3825,7 @@ module.exports = QRCode;
     home: "Overview",
     rooms: "Rooms",
     stays: "Bookings",
-    dining: "Aurelia Dinning",
+    dining: "Dining",
     upi: "Folios & Payments",
     guests: "Guest Directory",
     hk: "Housekeeping",
@@ -4953,7 +4960,7 @@ module.exports = QRCode;
     } else if (step === "branding") {
       body = '<h1>Property branding and dining</h1><p class="muted">Your property logo and dining setup are optional. Without a property logo, Aurelia PMS branding appears on the dashboard and invoices.</p>' +
         '<div class="card card-tight"><label class="fld"><span>Property logo <small>(Optional · PNG, JPEG or WebP, up to 5 MB)</small></span><input id="ob-logo" type="file" accept="image/png,image/jpeg,image/webp"></label>' +
-        '<div class="property-logo-preview">' + (draft.logoDataUrl ? '<img class="property-logo-preview-image" src="' + esc(draft.logoDataUrl) + '" alt="Selected property logo">' : '<img class="property-logo-preview-image" src="./assets/aurelia-icon.svg" alt="Aurelia PMS default logo">') + '</div></div>' +
+        '<div class="property-logo-preview" id="ob-logo-preview">' + (draft.logoDataUrl ? '<img class="property-logo-preview-image" src="' + esc(draft.logoDataUrl) + '" alt="Selected property logo">' : '<img class="property-logo-preview-image" src="./assets/aurelia-icon.svg" alt="Aurelia PMS default logo">') + '</div></div>' +
         '<div class="card card-tight" style="margin-top:14px"><label class="row"><span><strong>Dining / restaurant facility</strong><small class="dim">Optional</small></span><input id="ob-dining-enabled" type="checkbox"' + (draft.diningEnabled ? " checked" : "") + '></label>' +
         (draft.diningEnabled ? '<div class="grid g2" style="margin-top:12px">' + onboardingField("ob-dining-name", "Dining name", draft.diningName || "Aurelia Dinning", "text", false) + onboardingField("ob-dining-phone", "Dining contact", draft.diningPhone, "tel", false) + onboardingField("ob-dining-address", "Dining address", draft.diningAddress, "text", false) + '</div>' : '<p class="muted">If you do not configure dining, the module name will be Aurelia Dinning.</p>') +
         '</div><div class="row-wrap onboarding-actions"><button class="btn ghost" type="button" data-action="onboarding-back-property">Back</button><button class="btn" type="button" data-action="onboarding-branding-next">Continue</button></div>';
@@ -4995,8 +5002,6 @@ module.exports = QRCode;
     renderNav();
     const main = document.getElementById("main-view");
     main.innerHTML = VIEWS.home();
-    renderUpiQrBlocks(main);
-    mountCharts();
     document.getElementById("aurelia-guided-tour")?.remove();
     document.getElementById("aurelia-guided-tour-style")?.remove();
     const style = document.createElement("style");
@@ -5004,8 +5009,8 @@ module.exports = QRCode;
     style.textContent = `
       .aurelia-tour-dim{position:fixed;inset:0;z-index:10040;background:rgba(2,13,20,.64)}
       .aurelia-tour-spotlight{position:fixed;z-index:10041;border:3px solid #28d4df;border-radius:18px;box-shadow:0 0 0 9999px rgba(2,13,20,.68),0 0 0 7px rgba(40,212,223,.22),0 0 28px rgba(40,212,223,.8);pointer-events:none}
-      .aurelia-tour-arrow{position:fixed;inset:0;z-index:10042;width:100vw;height:100dvh;overflow:visible;pointer-events:none}
-      .aurelia-tour-arrow path{fill:none;stroke:#35e0e5;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 5px rgba(0,0,0,.8))}
+      .aurelia-tour-glass-marker{position:fixed;z-index:10042;display:flex;align-items:center;gap:8px;max-width:150px;padding:8px 12px;border:1px solid rgba(125,239,245,.72);border-radius:999px;background:linear-gradient(135deg,rgba(16,112,139,.76),rgba(25,190,185,.58));color:#f2ffff;font:700 11px/1.2 var(--sans,system-ui);letter-spacing:.04em;box-shadow:0 8px 26px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.35);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);pointer-events:none}
+      .aurelia-tour-glass-marker:before{content:"";width:7px;height:7px;flex:none;border-radius:50%;background:#9afff4;box-shadow:0 0 12px #9afff4}
       .aurelia-tour-card{position:fixed;z-index:10043;top:calc(env(safe-area-inset-top,0px) + 76px);left:16px;right:16px;max-width:520px;margin:0 auto;padding:18px;border:2px solid #39d9e2;border-radius:20px;background:#f5fbff;color:#123746;box-shadow:0 18px 55px rgba(0,0,0,.38)}
       .aurelia-tour-card h2{margin:5px 0 8px;font:700 23px/1.15 var(--serif,Georgia,serif);color:#123746}
       .aurelia-tour-card p{margin:0 0 12px;font-size:15px;line-height:1.45;color:#315969}
@@ -5024,11 +5029,11 @@ module.exports = QRCode;
     const rect=target?.getBoundingClientRect()||{left:window.innerWidth/2-32,top:window.innerHeight/2-24,width:64,height:48};
     const pad=8,left=Math.max(6,rect.left-pad),top=Math.max(6,rect.top-pad);
     const width=Math.min(window.innerWidth-12,rect.width+pad*2),height=rect.height+pad*2;
-    const sx=window.innerWidth/2,sy=Math.max(280,(window.visualViewport?.offsetTop||0)+286);
-    const tx=rect.left+rect.width/2,ty=rect.top+rect.height/2,bend=(sy+ty)/2;
+    const markerLeft=Math.max(8,Math.min(window.innerWidth-142,left+width/2-67));
+    const markerTop=Math.max(8,top-42);
     const tourRoot=document.createElement("div");tourRoot.id="aurelia-guided-tour";
     tourRoot.innerHTML='<div class="aurelia-tour-dim" aria-hidden="true"></div><div class="aurelia-tour-spotlight" style="left:'+left+'px;top:'+top+'px;width:'+width+'px;height:'+height+'px" aria-hidden="true"></div>'+
-      '<svg class="aurelia-tour-arrow" viewBox="0 0 '+window.innerWidth+' '+window.innerHeight+'" preserveAspectRatio="none" aria-hidden="true"><defs><marker id="aurelia-tour-arrowhead" markerWidth="16" markerHeight="16" refX="12" refY="6" orient="auto"><path d="M1 1 L13 6 L1 11 Z" fill="#35e0e5"/></marker></defs><path d="M '+sx+' '+sy+' Q '+(sx+tx)/2+' '+bend+' '+tx+' '+ty+'" marker-end="url(#aurelia-tour-arrowhead)"/></svg>'+
+      '<div class="aurelia-tour-glass-marker" style="left:'+markerLeft+'px;top:'+markerTop+'px" aria-hidden="true">GUIDED FOCUS</div>'+
       '<section class="aurelia-tour-card" role="dialog" aria-modal="true" aria-labelledby="aurelia-tour-title"><div class="aurelia-tour-kicker">AURELIA PMS · INTERACTIVE TOUR</div><h2 id="aurelia-tour-title">'+esc(item.title)+'</h2><p>'+esc(item.body)+'</p><div class="aurelia-tour-kicker">STEP '+(index+1)+' OF '+tour.length+'</div><div class="aurelia-tour-progress"><i style="width:'+(((index+1)/tour.length)*100)+'%"></i></div><div class="aurelia-tour-actions">'+(index>0?'<button type="button" data-action="onboarding-tour-back">Previous</button>':'')+'<button type="button" class="skip" data-action="onboarding-tour-skip">Skip tour</button>'+(index<tour.length-1?'<button type="button" class="primary" data-action="onboarding-tour-next">Next</button>':'<button type="button" class="primary" data-action="onboarding-get-started">Get Started</button>')+'</div></section>';
     document.body.appendChild(tourRoot);
     if(!window.__aureliaTourResizeBound){window.__aureliaTourResizeBound=true;window.addEventListener("resize",()=>{if(S.onboarding?.step==="tour")render()},{passive:true});}
@@ -5080,6 +5085,8 @@ module.exports = QRCode;
       else renderOnboarding();
       return;
     }
+    document.getElementById("aurelia-guided-tour")?.remove();
+    document.getElementById("aurelia-guided-tour-style")?.remove();
     document.body.classList.remove("onboarding-mode");
     // Render never blocks the UI on a write; callers that commit business mutations
     // must await persistMutation() before showing a success state.
@@ -6519,8 +6526,6 @@ module.exports = QRCode;
         return;
       }
       render();
-      if (automaticBackupTimer) { clearTimeout(automaticBackupTimer); automaticBackupTimer = null; }
-      if (nativeActionsAvailable()) createNativeDeviceBackup();
       toast("Guided tour skipped. Aurelia PMS is ready.");
       return;
     }
@@ -6535,12 +6540,25 @@ module.exports = QRCode;
         return;
       }
       render();
-      if (automaticBackupTimer) { clearTimeout(automaticBackupTimer); automaticBackupTimer = null; }
-      if (nativeActionsAvailable()) createNativeDeviceBackup();
       toast("Aurelia PMS is ready. Your new property starts with an empty workspace.");
       return;
     }
-    if (act === "close-modal") { closeModal(); return; }
+    if (act === "backup-consent-allow" || act === "backup-consent-skip") {
+      const resolve = backupConsentResolver;
+      backupConsentResolver = null;
+      closeModal();
+      if (resolve) resolve(act === "backup-consent-allow");
+      return;
+    }
+    if (act === "close-modal") {
+      if (backupConsentResolver) {
+        const resolve = backupConsentResolver;
+        backupConsentResolver = null;
+        resolve(false);
+      }
+      closeModal();
+      return;
+    }
     if (act === "share-storage-diagnostic") {
       try {
         const result = await nativePmsPlugin?.getLastStorageDiagnostic?.();
@@ -6581,14 +6599,13 @@ module.exports = QRCode;
         if (!googleIdentityState.signedIn || !googleIdentityState.googleSubject) {
           throw new Error("Firebase did not confirm the Google account identity.");
         }
-        // Google identity and the optional cloud-backup destination are separate
-        // choices. Always offer SAF immediately after successful sign-in, but a
-        // cancellation must leave the local PMS fully usable.
-        toast("Choose a Google Drive or other supported cloud folder for encrypted Aurelia PMS backups. Backup is optional; your local PMS records remain on this device.");
-        const folderReady = await chooseNativeBackupFolder();
+        // Google identity is not file permission. Ask first; only an explicit
+        // Allow action may launch Android's Storage Access Framework picker.
         const existingCloudFolder = S.deviceBackup?.folder === true &&
           S.deviceBackup?.destination === "google";
-        const useCloudBackup = folderReady || existingCloudFolder;
+        const wantsCloudBackup = existingCloudFolder || await askCloudBackupConsent();
+        const folderReady = existingCloudFolder || (wantsCloudBackup && await chooseNativeBackupFolder());
+        const useCloudBackup = folderReady === true;
         const selectedMode = useCloudBackup ? "google" : "local";
         S.deviceBackup = { ...(S.deviceBackup || {}), destination: selectedMode, folder: useCloudBackup };
         if (wasAccessGate) completeAccessGate(selectedMode);
@@ -7933,6 +7950,20 @@ module.exports = QRCode;
 
   /* Change Handlers (Room Link, Guest Photo Capture and JSON Restore) */
   document.addEventListener("change", async e => {
+    if (e.target.id === "ob-logo" || e.target.id === "set-logo") {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const previewData = await optimizePropertyLogo(file);
+        const preview = document.getElementById(e.target.id === "ob-logo" ? "ob-logo-preview" : "set-logo-preview");
+        if (preview) preview.innerHTML = '<img class="property-logo-preview-image" src="' + esc(previewData) + '" alt="Selected property logo preview">';
+        if (e.target.id === "ob-logo") S.onboarding.draft = { ...(S.onboarding.draft || {}), logoDataUrl: previewData };
+      } catch (error) {
+        e.target.value = "";
+        toast(error?.message || "Property logo preview could not be generated.");
+      }
+      return;
+    }
     if (e.target.id === "ob-country") {
       const code = e.target.value;
       const currency = propertySetup?.currencyForCountry?.(code);
@@ -8363,6 +8394,13 @@ module.exports = QRCode;
         pendingBackupStatusResolver = null;
         resolve(false);
       }
+    });
+  }
+  function askCloudBackupConsent() {
+    return new Promise(resolve => {
+      if (backupConsentResolver) backupConsentResolver(false);
+      backupConsentResolver = resolve;
+      openModal("Optional encrypted cloud backup", "Google sign-in does not grant file access. Do you want to allow Aurelia to open Android's folder picker so you can choose a Google Drive folder for encrypted backups? You can say no and continue using local encrypted storage.", '<div class="stack"><button class="btn full" type="button" data-action="backup-consent-allow">Allow and choose folder</button><button class="btn full ghost" type="button" data-action="backup-consent-skip">Not now · Continue locally</button></div>');
     });
   }
   function chooseNativeBackupFolder() {
