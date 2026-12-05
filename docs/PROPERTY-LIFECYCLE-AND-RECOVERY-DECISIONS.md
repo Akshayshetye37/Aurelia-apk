@@ -101,8 +101,8 @@ A remote registry transaction and a local SQLCipher transaction cannot be one AC
 
 ## 7. Identity and key separation
 
-- Google subject/UID authenticates an account; email is display metadata, not proof.
-- Firebase Authentication validates the Google identity; it does not by itself authorize a particular Property ID.
+- Google subject/UID authenticates the optional linked account; email is display metadata, not proof of property ownership.
+- Firebase Authentication validates the Google identity; it is not an authorization service for another installation's local database.
 - Local property access is governed by the device-bound SQLCipher key and local property identity. A Google sign-in does not authorize access to another device's database.
 - Property ID is immutable and unique; it is not a secret.
 - Device/installation identity, Android Keystore key, SQLCipher DEK and per-backup DEK are distinct.
@@ -117,9 +117,9 @@ Do not mark the following complete until verified:
 - A reviewed and tested trusted-device transfer protocol, if selected.
 - A user-approved recovery design for lost-original-device recovery, or an explicit product limitation that lost-device restore is unavailable.
 - Per-installation Property ID uniqueness is the current product rule; global Google-account uniqueness is not claimed.
-- Replacement interruption/process-death recovery at every journal phase.
-- Old/new Property ID isolation and rejection of mismatched SAF manifests.
-- Unauthorized owner, cross-property, tampered archive, replay, rollback and corrupt-ciphertext negative tests.
+- Replacement interruption/process-death recovery at every journal phase, if property replacement is implemented.
+- Old/new Property ID isolation and rejection of mismatched SAF manifests, if property replacement is implemented.
+- Cross-property, tampered archive, replay, rollback and corrupt-ciphertext negative tests.
 - Restore staging, SQLCipher integrity, financial ledger reconciliation and atomic local promotion.
 - Physical Android tests; Java compilation and Node contract tests are not substitutes.
 
