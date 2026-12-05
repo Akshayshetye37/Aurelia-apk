@@ -245,9 +245,15 @@ export async function bootstrapNativePmsDomains({ plugin, state } = {}) {
       dataFor: (row, index) => ({ sourceCollection: "led", sourceIndex: index, value: clone(row) }),
       immutable: true
     });
-    summary.audit = await syncEntityRows(bridge, "audit", next.aud, {
-      idFor: (row, index) => "legacy-audit-" + index,
-      dataFor: (row, index) => ({ sourceCollection: "aud", sourceIndex: index, value: clone(row) }),
+    // Legacy rows without stable IDs were projected once from the immutable
+    // migration snapshot. Never re-key them by their mutable array position:
+    // addAudit() prepends new rows, so positional IDs would alias old records.
+    // New audit events carry stable IDs and are appended as immutable entities.
+    summary.audit = await syncEntityRows(bridge, "audit", next.aud.filter(row =>
+      row && typeof row.id === "string" && row.id.startsWith("audit-")
+    ), {
+      idFor: row => row.id,
+      dataFor: row => ({ sourceCollection: "aud", value: clone(row) }),
       immutable: true
     });
     await repositories.settings.syncSnapshot(next);
