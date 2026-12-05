@@ -83,7 +83,7 @@ test("native SQLCipher backup snapshot is checkpointed, encrypted and integrity-
   assert.match(repository, /aurelia_upi_evidence/);
 });
 
-test("Drive quota exhaustion triggers text-only local PMS mode and blocks guest photo upload", () => {
+test("Cloud quota exhaustion keeps local PMS and guest-photo capture available while pausing cloud upload", () => {
   assert.ok(backupService.includes("import java.io.IOException;"));
   assert.match(backupService, /DriveStorageFullException extends IOException/);
   assert.match(backupService, /hasProviderQuotaError\(error\)/);
