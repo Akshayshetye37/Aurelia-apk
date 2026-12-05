@@ -6401,7 +6401,15 @@ module.exports = QRCode;
 
   /* ================= DELEGATED EVENT HANDLER ================= */
   document.addEventListener("click", async e => {
-    if (e.target.id === "modal-root") { closeModal(); return; }
+    if (e.target.id === "modal-root") {
+      if (backupConsentResolver) {
+        const resolve = backupConsentResolver;
+        backupConsentResolver = null;
+        resolve(false);
+      }
+      closeModal();
+      return;
+    }
 
     const navBtn = e.target.closest("[data-nav]");
     if (navBtn) {
