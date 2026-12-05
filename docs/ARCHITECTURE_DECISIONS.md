@@ -16,10 +16,10 @@ Aurelia PMS is an offline-first application. Hotel operations must remain availa
 | Licensing and subscription entitlements | Server-issued signed entitlement | Validate cached signed token until expiry; restrict protected features after expiry |
 | Payment settlement verification | Staff-verified receiving-bank evidence in the local Aurelia UPI review flow | Queue evidence locally; never settle from a QR, intent, notification, provider callback or customer claim |
 | Backup file access | Owner-selected Android SAF document tree plus native local authorization | Same-device encrypted backup remains local; Block Store PRK is the selected cross-device recovery carrier but is not yet qualified |
-| Google owner/property registry | Trusted online metadata registry only if account-wide one-active-property enforcement is required | Google Mode creation/replacement is blocked while the registry is unavailable; Local Mode remains fully offline |
+| Cloud provider connection | Optional user-selected provider folder through Android SAF; Google sign-in is optional identity linking | PMS operation and local encrypted backup/restore never depend on a cloud registry or provider availability |
 | Application integrity | Native checks plus server verification | Do not destroy or lock locally stored operational data |
 
-Local business rules are not confidential. Licensing secrets, signing private keys, API credentials and privileged authorization decisions must never be embedded in JavaScript, HTML, APK resources or source control. Google Mode uses a metadata-only Cloud Firestore owner registry to bind a verified Firebase UID and Google provider subject to one active Property ID. The registry is not a PMS data or backup service; it must not receive guest records, bookings, folios, financial records, backup bytes, database keys or backup DEKs. Google Mode remains fail-closed until the checked-in Firestore rules are deployed.
+Local business rules are not confidential. Licensing secrets, signing private keys, API credentials and privileged authorization decisions must never be embedded in JavaScript, HTML, APK resources or source control. Google Sign-In is optional and uses Firebase Authentication only to validate the Google identity. No Firestore owner registry, cloud database or service-account deployment is required for local PMS access. The selected backup provider is independent and optional.
 
 ## 2. Canonical storage
 
@@ -39,7 +39,7 @@ The native SQLite implementation must not be promoted to canonical until all of 
 The candidate branch wires the Android UI bootstrap to the Capacitor SQLCipher storage plugin. On native startup, Aurelia authenticates the existing database, verifies SQLCipher integrity, reads the canonical workspace or performs a copy-first migration from the browser record, verifies exact read-back and promotes native authority. After promotion, saves use the native workspace with optimistic version checks and exact read-back; if the canonical workspace later disappears, automatic import from stale browser data is blocked. The versioned SQLCipher workspace row is the canonical record for all current UI reads and writes. Normalized domain/outbox rows are a secondary projection only; projection failures are retryable and do not block an already verified workspace. Direct domain-command cutover is intentionally not exposed until a complete transactional design is adopted. This is source wiring, not proof of physical-device qualification.
 
 The previous source implementation that wrapped the DEK with an Aurelia PIN, a user-held recovery key and an optional biometric envelope is **rejected by the product owner**. Do not expose or extend that design. The approved direction is:
-- Google Mode: Android Credential Manager Google Sign-In, Firebase Authentication token validation, then independent Aurelia owner/property authorization.
+- Optional Google linking: Android Credential Manager Google Sign-In and Firebase Authentication token validation; no Firestore owner/property authorization gate.
 - Local database unlock: Android's native device credential prompt (device PIN/pattern/password and supported biometrics) authorizes a hardware-backed Android Keystore key that protects the random 256-bit SQLCipher DEK.
 - No Aurelia email/password, email verification, email OTP, SMS OTP, separate Aurelia database PIN, recovery PIN, recovery passphrase or user-held recovery key.
 - The Android device credential is handled by Android and is never collected by Aurelia, derived into a database key, or persisted by the app.
@@ -111,13 +111,13 @@ This section supersedes any conflicting authentication or key-recovery wording a
 ### Google account authentication
 
 - Google Sign-In through Credential Manager is the only account-login method in Google Mode.
-- Validate the Google ID token through Firebase Authentication and independently authorize the resulting account against the Aurelia owner/property membership.
+- Validate the Google ID token through Firebase Authentication. Do not make Firestore or another online registry a prerequisite for opening the local workspace.
 - No email/password login, email verification links, email OTP, SMS OTP, verification messages, separate Aurelia password, recovery PIN, recovery passphrase or user-held recovery key.
 - Local Mode remains permanent, offline-capable and uses the same PMS engine/business rules without requiring Google.
 
 ### Local database unlock
 
-- For a Google-linked property, complete Google authentication and owner/property authorization before opening its encrypted local database.
+- Open the encrypted local database using the device's native unlock policy regardless of Google account or cloud-provider connection state.
 - Require Android's native device-credential authentication prompt for a new app process when the app's screen-lock protection is enabled. Accept the device's PIN, pattern or password and supported biometric authenticators.
 - Protect the random 256-bit SQLCipher DEK using an authentication-bound Android Keystore key. The user's device credential is an Android-managed authorization factor, not the DEK.
 - Keep the database unlocked only for the lifetime of the authenticated process/session. Do not prompt on ordinary navigation, temporary backgrounding or activity recreation while the process remains alive. Clear in-memory key material on explicit lock and process termination.
@@ -129,7 +129,7 @@ This section supersedes any conflicting authentication or key-recovery wording a
 - HTML/JavaScript are presentation only. The target canonical business store is native SQLCipher; browser storage must not remain the authority for guest, booking, folio or payment records after a verified migration/cutover.
 - Store no database keys, credentials, tokens or provider secrets in HTML, JavaScript, localStorage, crash messages or logs.
 - Keep local SQLCipher as the canonical source of truth. Google Drive is optional backup storage only, using an owner-selected SAF folder; encrypt archives before writing them.
-- Immediately after successful Google Sign-In and owner/property authorization, launch the Android SAF folder picker so the user can choose a cloud-backup destination. Cloud backup is optional: selecting and validating a writable folder enables it; cancelling or declining keeps encrypted local backups active and must never block PMS access. Google identity and backup destination are independent states. A Local Mode user who links Google later in Settings follows the same flow.
+- Immediately after successful Google Sign-In, explain that Aurelia can save encrypted backups safely in a user-selected Google Drive folder, then launch Android SAF. Cloud backup is optional: selecting and validating a writable folder enables it; cancelling keeps local encrypted backups active and never blocks PMS access. Google identity and backup destination are independent states.
 - A matching backup is shown with Skip (left) and Restore (right); never restore automatically. Verify owner/property binding, authentication/integrity, schema and financial continuity before staged restore.
 - Android Auto Backup is supplementary only. Do not rely on the 25 MB quota as the PMS backup.
 - User-facing errors must not expose stack traces, file paths, SQL, secrets, guest/payment details or raw provider responses. Logs and diagnostics must redact sensitive values.
