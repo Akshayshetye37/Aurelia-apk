@@ -4350,8 +4350,9 @@ module.exports = QRCode;
                       <div>
                         <strong>${esc(dish.name)}</strong>
                         <div class="dim">${esc(dish.desc || "")}</div>
+                        <small>${esc(dish.uom || "portion")} · ${Number(dish.qtyStep || 1)} step</small>
                       </div>
-                      <span class="price">${fmtMoney(dish.price)}</span>
+                      <span class="price">${fmtMoney(dish.price)} / ${esc(dish.uom || "portion")}</span>
                     </button>
                     ${S.editMenu ? `<button class="btn xs danger" type="button" data-action="dining-del-dish" data-cat="${esc(S.activeCat)}" data-idx="${idx}">Remove</button>` : ""}
                   </div>
@@ -4386,13 +4387,13 @@ module.exports = QRCode;
                   <div class="list-item">
                     <div class="item-main">
                       <strong>${esc(line.name)}</strong>
-                      <small>${fmtMoney(line.unit)} × ${line.qty} = ${fmtMoney(line.unit * line.qty)}</small>
+                      <small>${fmtMoney(line.unit)} / ${esc(line.uom || "portion")} × ${line.qty} = ${fmtMoney(line.unit * line.qty)}</small>
                       ${line.stockItem ? `<small>Inventory tracked: ${esc(line.stockItem)} · ${Number(line.stockTrackedQty ?? line.qty)} unit(s)</small>` : `<button class="btn xs ghost" type="button" data-action="dining-map-stock" data-table="${table.n}" data-idx="${i}">Link inventory for future changes</button>`}
                     </div>
                     <div class="row-wrap">
-                      <button class="btn xs subtle" type="button" data-action="dining-qty" data-idx="${i}" data-delta="-1">−</button>
-                      <span style="min-width:20px;text-align:center;font-weight:600">${line.qty}</span>
-                      <button class="btn xs subtle" type="button" data-action="dining-qty" data-idx="${i}" data-delta="1">+</button>
+                      <button class="btn xs subtle" type="button" data-action="dining-qty" data-idx="${i}" data-delta="${line.stockItem ? -1 : -(Number(line.qtyStep) || 1)}">−</button>
+                      <span style="min-width:20px;text-align:center;font-weight:600">${line.qty} ${esc(line.uom || "")}</span>
+                      <button class="btn xs subtle" type="button" data-action="dining-qty" data-idx="${i}" data-delta="${line.stockItem ? 1 : (Number(line.qtyStep) || 1)}">+</button>
                     </div>
                   </div>
                 `).join("") || '<div class="empty-state">Tap any dish to add it to Table ' + table.n + '.</div>'}
