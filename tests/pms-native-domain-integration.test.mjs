@@ -25,5 +25,6 @@ test("every native workspace save attempts a domain/outbox synchronization witho
 
 test("storage status no longer recommends plaintext JSON backup export", () => {
   assert.doesNotMatch(html, /export regular JSON backups|export a JSON backup/);
-  assert.match(html, /Portable encrypted backups require an authenticated Google owner session/);
+  assert.match(html, /Browser storage may be cleared by the browser or operating system/);
+  assert.doesNotMatch(html, /authenticated Google owner session|server-managed key recovery service/);
 });
