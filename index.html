@@ -3866,7 +3866,7 @@ module.exports = QRCode;
       mark.classList.toggle("has-property-logo", !!logoMarkup);
     });
     document.getElementById("mob-property-name").textContent = propertyLabel;
-    document.getElementById("topbar-title").textContent = S.tab === "home" ? "Aurelia PMS" : (TAB_TITLES[S.tab] || "Aurelia PMS");
+    document.getElementById("topbar-title").textContent = S.tab === "dining" ? (S.restaurant.name || "Aurelia Dinning") : S.tab === "home" ? "Aurelia PMS" : (TAB_TITLES[S.tab] || "Aurelia PMS");
     const dock = document.getElementById("mobile-dock");
     const settingsChildren = ["guests", "hk", "inv", "exp", "rep", "aud", "set", "more"];
     dock.innerHTML = MOBILE_TABS.map(([key, label, icon]) => {
