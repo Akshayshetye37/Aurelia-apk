@@ -93,23 +93,9 @@ final class PmsBackupService {
     if (context == null || category == null || !category.matches("[A-Za-z0-9_-]{1,64}")) {
       throw new IllegalArgumentException("Local backup category is invalid.");
     }
-    File externalBase = context.getExternalFilesDir(null);
-    if (externalBase != null) {
-      File externalRoot = new File(externalBase, "Backups");
-      try {
-        if (!externalRoot.isDirectory() && !externalRoot.mkdirs()) throw new IOException("External Backups directory could not be created.");
-        File probe = File.createTempFile(".aurelia-write-check-", ".tmp", externalRoot);
-        if (!probe.delete()) throw new IOException("External backup write check could not be removed.");
-        File directory = new File(externalRoot, category);
-        if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("External backup category directory could not be created.");
-        return directory;
-      } catch (IOException externalFailure) {
-        android.util.Log.w("AureliaBackup", "App-specific external backup storage is unavailable; using private internal Backups storage.", externalFailure);
-      }
-    }
     File internalRoot = new File(context.getFilesDir(), "Backups");
     if (!internalRoot.isDirectory() && !internalRoot.mkdirs()) {
-      throw new IOException("Neither app-specific external nor private internal Backups storage is available.");
+      throw new IOException("Private internal Backups storage is unavailable.");
     }
     File internalDirectory = new File(internalRoot, category);
     if (!internalDirectory.isDirectory() && !internalDirectory.mkdirs()) {
@@ -224,20 +210,25 @@ final class PmsBackupService {
     File directory = localBackupCategoryDirectory(context, "Database");
     File[] files = directory.listFiles((dir, name) -> name.startsWith(BACKUP_PREFIX) && name.endsWith(BACKUP_SUFFIX));
     if (files == null || files.length == 0) throw new IllegalStateException("No local encrypted Aurelia backup was found.");
-    java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-    Exception lastFailure = null;
-    for (int index = 0; index < files.length; index++) {
-      File file = files[index];
-      try (InputStream raw = new BufferedInputStream(new FileInputStream(file))) {
-        JSONObject result = restoreBackupStream(context, raw, file.getName(), databaseKey);
-        result.put("usedFallbackBackup", index > 0);
-        return result;
-      } catch (Exception invalidBackup) {
-        lastFailure = invalidBackup;
-      }
+    try {
+      java.util.Arrays.sort(files, (a, b) -> Long.compare(readLocalBackupCreatedAt(b), readLocalBackupCreatedAt(a)));
+    } catch (RuntimeException invalidHeader) {
+      throw new SecurityException("A local backup header could not be verified; select a backup explicitly instead of guessing.", invalidHeader);
     }
-    if (lastFailure != null) throw lastFailure;
-    throw new IllegalStateException("No verified local Aurelia backup could be restored.");
+    File newest = files[0];
+    try (InputStream raw = new BufferedInputStream(new FileInputStream(newest))) {
+      JSONObject result = restoreBackupStream(context, raw, newest.getName(), databaseKey);
+      result.put("usedFallbackBackup", false);
+      return result;
+    }
+  }
+
+  private static long readLocalBackupCreatedAt(File file) {
+    try (DataInputStream input = new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
+      return readHeader(input).createdAt;
+    } catch (Exception error) {
+      throw new IllegalStateException("Local backup header is invalid.", error);
+    }
   }
 
   private static JSONObject restoreBackupStream(Context context, InputStream raw, String fileName,
