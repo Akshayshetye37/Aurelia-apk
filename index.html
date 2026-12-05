@@ -3329,6 +3329,16 @@ module.exports = QRCode;
     }
   }
 
+  function persistentStateSignature(state) {
+    const snapshot = { ...state };
+    for (const key of ["tab", "stayFilter", "roomFilter", "finTab", "calOffset", "activeTable", "activeCat", "editMenu"]) {
+      delete snapshot[key];
+    }
+    return JSON.stringify(snapshot);
+  }
+  let lastSavedBusinessSerialized = "";
+  let lastQueuedBusinessSerialized = "";
+
   function saveState(forceAfterValidatedRestore = false) {
     if (accessModePending) return Promise.resolve(false);
     if (nativeStorageRequired && !nativeStorageActive) {
@@ -3345,6 +3355,10 @@ module.exports = QRCode;
       }
       return Promise.resolve(false);
     }
+    const businessSerialized = persistentStateSignature(S);
+    if (businessSerialized === lastSavedBusinessSerialized && !nativeDomainSyncPending) return Promise.resolve(true);
+    if (businessSerialized === lastQueuedBusinessSerialized) return pendingWrite;
+    lastQueuedBusinessSerialized = businessSerialized;
     const serialized = JSON.stringify(S);
     if (nativeStorageActive) {
       pendingWrite = pendingWrite.catch(() => false).then(async () => {
@@ -3359,6 +3373,8 @@ module.exports = QRCode;
           const nextVersion = Number(result && result.version);
           nativeWorkspaceVersion = nextVersion;
           markDeviceSaved();
+          lastSavedBusinessSerialized = businessSerialized;
+          if (lastQueuedBusinessSerialized === businessSerialized) lastQueuedBusinessSerialized = "";
           if (nativeDomainPersistence || nativeDomainSyncPending) {
             try {
               if (!nativeDomainPersistence) {
@@ -3380,6 +3396,7 @@ module.exports = QRCode;
           }
           return true;
         } catch (error) {
+          if (lastQueuedBusinessSerialized === businessSerialized) lastQueuedBusinessSerialized = "";
           setPersistenceState("unavailable", "NOT SAVED — SQLCipher workspace write was not independently verified. " + describeNativeError(error, "Storage verification failed") + ". Browser storage fallback is disabled to prevent split-brain PMS data.");
           return false;
         }
@@ -3398,10 +3415,14 @@ module.exports = QRCode;
           await writeDeviceRecord(persistenceDb, serialized);
           persistenceLoadBlocked = false;
           markDeviceSaved();
+          lastSavedBusinessSerialized = businessSerialized;
+          if (lastQueuedBusinessSerialized === businessSerialized) lastQueuedBusinessSerialized = "";
           return true;
         } catch (error) {
           if (!legacyMirrorError) {
             persistenceLoadBlocked = false;
+            lastSavedBusinessSerialized = businessSerialized;
+            if (lastQueuedBusinessSerialized === businessSerialized) lastQueuedBusinessSerialized = "";
             setPersistenceState("fallback", "IndexedDB write failed. Latest records are mirrored to browser storage only; plaintext backup export is disabled. Configure the encrypted backup key-recovery service before relying on off-device backups.");
             return true;
           }
@@ -3411,9 +3432,12 @@ module.exports = QRCode;
       }
       if (!legacyMirrorError) {
         persistenceLoadBlocked = false;
+        lastSavedBusinessSerialized = businessSerialized;
+        if (lastQueuedBusinessSerialized === businessSerialized) lastQueuedBusinessSerialized = "";
         setPersistenceState("fallback", "Records are saved using browser storage only; this is not guaranteed durable. Export a JSON backup.");
         return true;
       }
+      if (lastQueuedBusinessSerialized === businessSerialized) lastQueuedBusinessSerialized = "";
       setPersistenceState("unavailable", "NOT SAVED — " + (legacyMirrorError.message || "device storage write failed.") + " Changes currently exist only in memory.");
       return false;
     });
