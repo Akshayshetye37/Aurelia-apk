@@ -4398,6 +4398,15 @@ module.exports = QRCode;
                   </div>
                 `).join("") || '<div class="empty-state">Tap any dish to add it to Table ' + table.n + '.</div>'}
               </div>
+              <div class="checkout-note" style="margin-top:14px">
+                <label class="fld"><span>Bill discount (%)</span><input id="dining-discount" type="number" min="0" max="100" step="0.01" value="${Number(table.discountPercent) || 0}"></label>
+                <div class="row"><span>Items subtotal</span><strong>${fmtMoney(ticketTotals.subtotal)}</strong></div>
+                ${ticketTotals.discountPaise ? '<div class="row"><span>Discount (' + ticketTotals.discountPercent + '%)</span><strong>−' + fmtMoney(ticketTotals.discount) + '</strong></div>' : ""}
+                ${ticketTotals.serviceChargePaise ? '<div class="row"><span>Service charge (' + ticketTotals.serviceChargePercent + '%)</span><strong>' + fmtMoney(ticketTotals.serviceCharge) + '</strong></div>' : ""}
+                ${ticketTotals.taxPaise ? '<div class="row"><span>GST (' + ticketTotals.taxPercent + '%' + (ticketTotals.taxInclusive ? ', included' : '') + ')</span><strong>' + fmtMoney(ticketTotals.tax) + '</strong></div>' : ""}
+                <div class="row" style="font-weight:800"><span>Bill total</span><strong>${fmtMoney(ticketTotals.total)}</strong></div>
+                <button class="btn xs ghost" type="button" data-action="dining-save-discount">Apply discount</button>
+              </div>
               ${table.o.length ? `
                 <div class="grid g2" style="margin-top:16px">
                   <button class="btn ghost full" type="button" data-action="dining-to-room">Charge to Room</button>
