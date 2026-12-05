@@ -93,7 +93,8 @@ test('first-run UI offers SAF immediately after Google sign-in while keeping clo
   assert.match(html, /renderOnboarding/);
   assert.match(html, /onboarding\.completed/);
   assert.match(html, /await chooseNativeBackupFolder/);
-  assert.match(html, /const wantsCloudBackup = existingCloudFolder \\|\\| await askCloudBackupConsent\\(\\)/);\n  assert.match(html, /const useCloudBackup = folderReady === true/);
+  assert.match(html, /const wantsCloudBackup = existingCloudFolder \|\| await askCloudBackupConsent\(\)/);
+  assert.match(html, /const useCloudBackup = folderReady === true/);
   assert.match(html, /Cloud backup was skipped; Aurelia continues with encrypted local storage/);
   assert.match(html, /Cloud backup is optional/);
   assert.doesNotMatch(html, /Choose a folder to continue in Google Mode/);
