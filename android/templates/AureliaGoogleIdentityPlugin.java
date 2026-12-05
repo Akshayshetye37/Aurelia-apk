@@ -30,16 +30,6 @@ import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.GoogleAuthProvider;
 import com.google.firebase.auth.UserInfo;
-import com.google.firebase.firestore.DocumentReference;
-import com.google.firebase.firestore.DocumentSnapshot;
-import com.google.firebase.firestore.FieldValue;
-import com.google.firebase.firestore.FirebaseFirestore;
-import com.google.firebase.firestore.FirebaseFirestoreException;
-import com.google.firebase.firestore.Source;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.concurrent.Executor;
 
 /**
@@ -60,44 +50,6 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
       }
     }
     return "";
-  }
-
-  private static boolean isPropertyId(String value) {
-    return value != null && value.matches(
-        "property_[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
-  }
-
-  private static boolean isValidOwnerRecord(DocumentSnapshot snapshot, FirebaseUser user, String subject) {
-    if (snapshot == null || !snapshot.exists() || user == null) return false;
-    String propertyId = snapshot.getString("activePropertyId");
-    Long revision = snapshot.getLong("revision");
-    Object rawArchived = snapshot.get("archivedPropertyIds");
-    if (!user.getUid().equals(snapshot.getString("uid")) ||
-        !subject.equals(snapshot.getString("googleSubject")) ||
-        !isPropertyId(propertyId) || revision == null || revision < 1 ||
-        !(rawArchived instanceof List) || ((List<?>) rawArchived).size() > 100) return false;
-    for (Object archived : (List<?>) rawArchived) {
-      if (!(archived instanceof String) || !isPropertyId((String) archived)) return false;
-    }
-    return true;
-  }
-
-  private static final class OwnerResolution {
-    final String propertyId;
-    final long revision;
-    OwnerResolution(String propertyId, long revision) {
-      this.propertyId = propertyId;
-      this.revision = revision;
-    }
-  }
-
-  private static JSObject ownerResolutionPayload(String candidate, String registered, long revision, boolean cached) {
-    JSObject result = new JSObject();
-    result.put("authorized", candidate.equals(registered));
-    result.put("propertyId", registered);
-    result.put("revision", revision);
-    result.put("cached", cached);
-    return result;
   }
 
   private static JSObject userPayload(FirebaseUser user) {
@@ -264,87 +216,6 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
         });
   }
 
-
-  /**
-   * Resolves the one active Property ID for the authenticated Google owner.
-   * Only metadata is stored in Firestore; PMS records and encryption keys never leave the device.
-   */
-  /** Returns a bounded Firestore failure category without exposing document data or provider messages. */
-  private static String ownerRegistryFailureCode(Exception error) {
-    for (Throwable current = error; current != null; current = current.getCause()) {
-      if (current instanceof SecurityException) return "OWNER_RECORD_INVALID";
-      if (current instanceof FirebaseFirestoreException) {
-        FirebaseFirestoreException.Code code = ((FirebaseFirestoreException) current).getCode();
-        if (code == FirebaseFirestoreException.Code.PERMISSION_DENIED) return "PERMISSION_DENIED";
-        if (code == FirebaseFirestoreException.Code.UNAUTHENTICATED) return "UNAUTHENTICATED";
-        if (code == FirebaseFirestoreException.Code.UNAVAILABLE) return "UNAVAILABLE";
-        if (code == FirebaseFirestoreException.Code.FAILED_PRECONDITION) return "FAILED_PRECONDITION";
-        return "FIRESTORE_" + code.name();
-      }
-      if (current.getCause() == current) break;
-    }
-    return "OWNER_REGISTRY_FAILED";
-  }
-
-  @PluginMethod
-  public void resolveOwnerProperty(PluginCall call) {
-    final FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-    final String subject = googleSubject(user);
-    final String candidate = call.getString("candidatePropertyId");
-    if (user == null || subject.isEmpty()) {
-      call.reject("A verified Google account is required for owner authorization.", "AURELIA_OWNER_NOT_SIGNED_IN");
-      return;
-    }
-    if (!isPropertyId(candidate)) {
-      call.reject("The local Aurelia Property ID is invalid.", "AURELIA_PROPERTY_ID_INVALID");
-      return;
-    }
-
-    final DocumentReference ownerRef = FirebaseFirestore.getInstance()
-        .collection("aurelia_owner_registry").document(user.getUid());
-    FirebaseFirestore.getInstance().runTransaction(transaction -> {
-      DocumentSnapshot snapshot = transaction.get(ownerRef);
-      if (!snapshot.exists()) {
-        Map<String, Object> record = new HashMap<>();
-        record.put("uid", user.getUid());
-        record.put("googleSubject", subject);
-        record.put("activePropertyId", candidate);
-        record.put("archivedPropertyIds", Collections.emptyList());
-        record.put("revision", 1L);
-        record.put("createdAt", FieldValue.serverTimestamp());
-        record.put("updatedAt", FieldValue.serverTimestamp());
-        transaction.set(ownerRef, record);
-        return new OwnerResolution(candidate, 1L);
-      }
-      if (!isValidOwnerRecord(snapshot, user, subject)) {
-        throw new SecurityException("The Google owner registry record is invalid or belongs to a different identity.");
-      }
-      return new OwnerResolution(snapshot.getString("activePropertyId"), snapshot.getLong("revision"));
-    }).addOnSuccessListener(resolution -> {
-      call.resolve(ownerResolutionPayload(candidate, resolution.propertyId, resolution.revision, false));
-    }).addOnFailureListener(error -> {
-      if (error instanceof FirebaseFirestoreException &&
-          ((FirebaseFirestoreException) error).getCode() == FirebaseFirestoreException.Code.UNAVAILABLE) {
-        ownerRef.get(Source.CACHE).addOnSuccessListener(cached -> {
-          if (!isValidOwnerRecord(cached, user, subject)) {
-            call.reject("Google owner/property authorization is unavailable offline. Continue in Local Mode and retry when connected.",
-                "AURELIA_OWNER_REGISTRY_UNAVAILABLE");
-            return;
-          }
-          call.resolve(ownerResolutionPayload(candidate, cached.getString("activePropertyId"),
-              cached.getLong("revision"), true));
-        }).addOnFailureListener(cacheError ->
-            call.reject("Google owner/property authorization could not be verified. Continue in Local Mode.",
-                "AURELIA_OWNER_REGISTRY_UNAVAILABLE"));
-        return;
-      }
-      String failureCode = ownerRegistryFailureCode(error);
-      android.util.Log.e("AureliaGoogleIdentity", "Firestore owner registry failed: " + failureCode);
-      call.reject("Firestore owner registry failed (" + failureCode +
-          "). Check the deployed Firestore owner-registry rules and Firebase project configuration. Continue in Local Mode.",
-          "AURELIA_OWNER_REGISTRY_" + failureCode);
-    });
-  }
 
   @PluginMethod
   public void signOut(PluginCall call) {
