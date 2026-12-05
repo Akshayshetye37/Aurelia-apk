@@ -58,10 +58,10 @@ test('HTML output avoids inline event-handler attributes and javascript URLs', (
   assert.doesNotMatch(markup, /(?:href|src)\s*=\s*["']\s*javascript:/i);
 });
 test('application HTML has unique static IDs and no executable HTML injection hooks', () => {
-  const markup = html.replace(/<script\\b[\\s\\S]*?<\\/script>/gi, '').replace(/<style\\b[\\s\\S]*?<\\/style>/gi, '');
-  const ids = [...markup.matchAll(/\\bid=["']([^"']+)["']/gi)].map(match => match[1]);
+  const markup = html.replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<style\b[\s\S]*?<\/style>/gi, '');
+  const ids = [...markup.matchAll(/\bid=["']([^"']+)["']/gi)].map(match => match[1]);
   assert.equal(new Set(ids).size, ids.length, 'static HTML IDs must be unique');
-  assert.doesNotMatch(html, /\\bonclick\\s*=/i);
-  assert.doesNotMatch(html, /(?:href|src)\\s*=\\s*["']\\s*javascript:/i);
-  assert.doesNotMatch(html, /\\beval\\s*\\(|new Function\\s*\\(/);
+  assert.doesNotMatch(html, /\bonclick\s*=/i);
+  assert.doesNotMatch(html, /(?:href|src)\s*=\s*["']\s*javascript:/i);
+  assert.doesNotMatch(html, /\beval\s*\(|new Function\s*\(/);
 });
