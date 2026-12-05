@@ -3356,8 +3356,8 @@ module.exports = QRCode;
       return Promise.resolve(false);
     }
     const businessSerialized = persistentStateSignature(S);
-    if (businessSerialized === lastSavedBusinessSerialized && !nativeDomainSyncPending) return Promise.resolve(true);
-    if (businessSerialized === lastQueuedBusinessSerialized) return pendingWrite;
+    if (businessSerialized === lastQueuedBusinessSerialized && lastQueuedBusinessSerialized) return pendingWrite;
+    if (!lastQueuedBusinessSerialized && businessSerialized === lastSavedBusinessSerialized && !nativeDomainSyncPending) return Promise.resolve(true);
     lastQueuedBusinessSerialized = businessSerialized;
     const serialized = JSON.stringify(S);
     if (nativeStorageActive) {
