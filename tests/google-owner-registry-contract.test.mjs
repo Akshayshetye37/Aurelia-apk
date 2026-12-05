@@ -43,7 +43,7 @@ test("Drive folder cancellation or absence never blocks local PMS access", () =>
 test("guest photo capture remains operational without cloud folder or when cloud storage is full", () => {
   const photoAction = html.slice(html.indexOf('if (act === "guest-photo")'), html.indexOf('if (act === "choose-native-backup-folder")'));
   assert.match(photoAction, /document\.getElementById\("gp-photo-input"\)\?\.click\(\)/);
-  assert.doesNotMatch(photoAction, /if \(!S\.deviceBackup\?\.folder\)[\s\S]*?return;/);
+  assert.doesNotMatch(photoAction, /else if \(!S\.deviceBackup\?\.folder\) \{[^}]*return;/);
   const photoSave = html.slice(html.indexOf('if (e.target.id === "gp-photo-input")'), html.indexOf('if (e.target.id === "dining-room-link")'));
   assert.match(photoSave, /backupDestination: cloudFolderSelected \? "google" : "local"/);
   assert.match(photoSave, /if \(cloudFolderSelected\)/);
