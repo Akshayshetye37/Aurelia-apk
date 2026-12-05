@@ -164,7 +164,7 @@ test("local encrypted backups stay in private internal storage and latest restor
   const localDirectory = service.slice(service.indexOf("static File localBackupCategoryDirectory"), service.indexOf("static JSONObject createBackup"));
   const restore = service.slice(service.indexOf("static JSONObject restoreLatestLocalBackup"), service.indexOf("private static JSONObject restoreBackupStream"));
   assert.match(localDirectory, /context\.getFilesDir\(\)/);
-  assert.doesNotMatch(localDirectory, /getExternalFilesDir/);
+  assert.match(localDirectory, /return internalDirectory/);\n  assert.match(localDirectory, /migrateLegacyExternalBackups/);\n  assert.match(localDirectory, /sha256\(source\)\.equals\(sha256\(staging\)\)/);
   assert.match(restore, /readLocalBackupCreatedAt/);
   assert.doesNotMatch(restore, /lastModified\(\)/);
   assert.doesNotMatch(restore, /for \(int index = 0; index < files\.length/);
