@@ -34,8 +34,9 @@ test("storage status no longer recommends plaintext JSON backup export", () => {
 
 
 test("append-only audit synchronization uses stable IDs and never aliases legacy array positions", () => {
-  assert.match(html, /S\\.audit\\.unshift\\(\\{ id: "audit-"/);
-  assert.match(nativeBootstrap, /next\\.aud\\.filter\\(row =>[\\s\\S]*row\\.id\\.startsWith\\("audit-"\\)/);
-  assert.match(nativeBootstrap, /idFor: row => row\\.id/);
-  assert.doesNotMatch(nativeBootstrap, /idFor: \\(row, index\\) => "legacy-audit-" \\+ index/);
+  assert.ok(html.includes('S.audit.unshift({ id: "audit-"'));
+  assert.ok(nativeBootstrap.includes('next.aud.filter(row =>'));
+  assert.ok(nativeBootstrap.includes('row.id.startsWith("audit-")'));
+  assert.ok(nativeBootstrap.includes('idFor: row => row.id'));
+  assert.ok(!nativeBootstrap.includes('idFor: (row, index) => "legacy-audit-" + index'));
 });
