@@ -2,13 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
+const require = createRequire(import.meta.url);
+const { applyProductionScriptNonce } = require("../scripts/minify-web-assets.js");
 
-test("CSP blocks inline script execution and authorizes only the exact shipped inline scripts", () => {
+test("source CSP blocks inline script execution and authorizes only exact shipped inline scripts", () => {
   const meta = html.match(/<meta\s+http-equiv=["']Content-Security-Policy["']\s+content="([^"]*)"[^>]*>/i);
   assert.ok(meta, "index.html must declare a Content-Security-Policy");
   const directives = new Map(meta[1].split(";").map(part => {
@@ -26,4 +29,19 @@ test("CSP blocks inline script execution and authorizes only the exact shipped i
     const digest = "sha256-" + createHash("sha256").update(body, "utf8").digest("base64");
     assert.ok(scriptPolicy.includes("'" + digest + "'"), "CSP is missing the SHA-256 authorization for an inline script");
   }
+});
+
+test("production build replaces source script hashes with a fresh nonce and blocks inline handlers", () => {
+  const nonce = "aurelia-test-nonce-1234567890";
+  const output = applyProductionScriptNonce(html, nonce);
+  const meta = output.match(/<meta\s+http-equiv=["']Content-Security-Policy["']\s+content="([^"]*)"[^>]*>/i);
+  assert.ok(meta, "production HTML must retain its CSP");
+  const scriptDirective = meta[1].split(";").find(part => /^\s*script-src\s/i.test(part)) || "";
+  assert.match(scriptDirective, /'nonce-aurelia-test-nonce-1234567890'/);
+  assert.doesNotMatch(scriptDirective, /'unsafe-inline'|'unsafe-eval'|'sha256-/);
+  assert.match(meta[1], /script-src-attr\s+'none'/);
+  const inlineScripts = [...output.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+    .filter(([, attributes, body]) => !/\bsrc\s*=/.test(attributes) && body.trim());
+  assert.ok(inlineScripts.length > 0);
+  for (const [, attributes] of inlineScripts) assert.match(attributes, new RegExp('nonce="' + nonce + '"'));
 });
