@@ -54,6 +54,9 @@ test("Aurelia wraps loaded workspace state and skips full serialization on clean
 
 test("guest photo capture uses the native picker without sending image bytes over the JS bridge", () => {
   assert.match(index, /nativePhotoAction\("photoPickAndStore"/);
+  assert.match(index, /photoViewThumbnail/);
+  assert.match(index, /photoViewOriginal/);
+  assert.doesNotMatch(index, /compressGuestPhoto|gp-photo-input|nativePhotoAction\("photoStore"/);
   const start = androidPatch.indexOf('if ("photoPickAndStore".equals(type))');
   assert.notEqual(start, -1, "native photo picker action must exist");
   const end = androidPatch.indexOf('else if ("photoBackupLocal".equals(type))', start);
@@ -63,6 +66,11 @@ test("guest photo capture uses the native picker without sending image bytes ove
   assert.match(androidPatch, /MediaStore\.ACTION_PICK_IMAGES/);
   assert.match(androidPatch, /Intent\.ACTION_GET_CONTENT/);
   assert.match(androidPatch, /importGuestPhotoFromUri/);
+  assert.match(androidPatch, /showGuestPhoto/);
+  assert.match(androidPatch, /BitmapFactory\.decodeByteArray/);
+  assert.match(androidPatch, /photoViewThumbnail/);
+  assert.match(androidPatch, /photoViewOriginal/);
+  assert.doesNotMatch(androidPatch, /optString\("data"/);
 });
 
 test("guest photo thumbnails are encrypted, bounded and cache-only", () => {

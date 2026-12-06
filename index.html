@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-v2oxVgrfXVs77522sNMI5U4qdOr/TJ/PLY+jIELuxNw=' 'sha256-HuyxPSHdFcvBCwd8NBlSs4tIcjDROk4bJtcX5uQ9Uvs='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-v2oxVgrfXVs77522sNMI5U4qdOr/TJ/PLY+jIELuxNw=' 'sha256-SCSg1HAiN8b2paz1Vc0h3uWQqjbTjknSlhpYBA4Tvdo='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Aurelia PMS property operations, guest folios, dining, and verified payment collection.">
 <meta name="application-name" content="Aurelia PMS">
@@ -4603,7 +4603,9 @@ module.exports = QRCode;
               <div class="card stack" style="gap:10px">
                 <div class="row">
                   <div class="row" style="justify-content:flex-start">
-                    <div class="avatar">${esc((g.n || "?")[0])}</div>
+${g.imgKey
+                      ? '<button class="avatar" type="button" data-action="guest-photo-view" data-key="' + esc(g.imgKey) + '" aria-label="Preview ID photo for ' + esc(g.n || "guest") + '">' + esc((g.n || "?")[0]) + '</button>'
+                      : '<div class="avatar">' + esc((g.n || "?")[0]) + '</div>'}
                     <div>
                       <strong style="font-size:15px">${esc(g.n)}</strong>
                       <div class="dim">${esc(g.ph || "No phone")} · ${esc(g.em || "No email")}</div>
@@ -7993,9 +7995,9 @@ module.exports = QRCode;
           <label class="fld"><span>ID Number</span><input id="gp-idn" value="${esc(g.idn)}"></label>
         </div>
         ${idx >= 0 ? `<section class="nb-repeat-section">
-          <div class="nb-repeat-section-head"><div><strong>Guest ID Photo</strong><div class="dim">${g.imgKey ? "Encrypted on this device. An optional copy is synchronized to your selected cloud folder when available." : "Optional · encrypted and stored on this device. Cloud synchronization can be configured separately."}</div></div></div>
-          <button class="btn full ghost" type="button" data-action="guest-photo" data-idx="${idx}">Capture / Save Photo</button>
-          <input id="gp-photo-input" data-idx="${idx}" type="file" accept="image/*" capture="environment" hidden>
+          <div class="nb-repeat-section-head"><div><strong>Guest ID Photo</strong><div class="dim">${g.imgKey ? "Encrypted on this device. Preview is loaded only when requested." : "Optional · encrypted and stored on this device. Cloud synchronization can be configured separately."}</div></div></div>
+          ${g.imgKey ? '<button class="btn full ghost" type="button" data-action="guest-photo-view" data-key="' + esc(g.imgKey) + '" data-original="true">View saved original photo</button>' : ""}
+          <button class="btn full ghost" type="button" data-action="guest-photo" data-idx="${idx}">${g.imgKey ? "Replace Photo" : "Capture / Save Photo"}</button>
         </section>` : ""}
         <button class="btn full" type="button" data-action="guest-save" data-idx="${idx}">Save Guest</button>
       `);
@@ -8004,7 +8006,13 @@ module.exports = QRCode;
 
     if (act === "guest-photo") {
       if (nativeActionsAvailable()) void pickAndSaveGuestPhoto(Number(actEl.dataset.idx));
-      else document.getElementById("gp-photo-input")?.click();
+      else toast("Guest photo capture is available in the Aurelia Android app.");
+      return;
+    }
+    if (act === "guest-photo-view") {
+      if (!nativeActionsAvailable()) { toast("Guest photo preview is available in the Aurelia Android app."); return; }
+      const type = actEl.dataset.original === "true" ? "photoViewOriginal" : "photoViewThumbnail";
+      void nativePhotoAction(type, { key: actEl.dataset.key }).catch(error => toast(String(error?.message || "Guest photo preview could not be opened.")));
       return;
     }
     if (act === "choose-native-backup-folder") { const ok = await chooseNativeBackupFolder(); if (ok && appAccessMode === "google" && nativeActionsAvailable()) nativeAction({ type: "syncGuestPhotosToDrive", requestId: "aurelia-photo-sync-" + Date.now() }); return; }
@@ -8514,41 +8522,6 @@ module.exports = QRCode;
       }
       return;
     }
-    if (e.target.id === "gp-photo-input") {
-      const input = e.target;
-      const file = input.files && input.files[0];
-      const guestIndex = Number(input.dataset.idx);
-      input.value = "";
-      if (!file) return;
-      const cloudFolderSelected = appAccessMode === "google" && !!S.deviceBackup?.folder && !S.deviceBackup?.driveFull;
-      void (async () => {
-        let key = "";
-        try {
-          const guest = S.guests[guestIndex];
-          if (!guest) throw new Error("Guest profile is no longer available. Reopen the guest record and try again.");
-          const data = await compressGuestPhoto(file);
-          key = "guest-" + (window.crypto?.randomUUID ? window.crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2));
-          await nativePhotoAction("photoStore", { key, data, backupDestination: cloudFolderSelected ? "google" : "local" });
-          let cloudPhotoBackupVerified = false;
-          if (cloudFolderSelected) {
-            try { await nativePhotoAction("photoUploadToDrive", { key }); cloudPhotoBackupVerified = true; }
-            catch (uploadError) {
-              S.deviceBackup = { ...(S.deviceBackup || {}), photoSyncPending: true, photoSyncError: String(uploadError?.message || "Drive photo upload failed.").slice(0, 160) };
-            }
-          }
-          guest.imgKey = key;
-          addAudit("Guest ID photo saved", guest.n);
-          await persistMutation();
-          closeModal(); render();
-          toast(cloudPhotoBackupVerified ? "Guest photo encrypted and synced to your selected cloud folder." : "Guest photo encrypted and saved on this device. Cloud backup is optional; sync can be configured or retried later.");
-        } catch (error) {
-          const message = String(error?.message || error || "Guest photo could not be saved.");
-          if (message.startsWith("DRIVE_STORAGE_FULL:")) await markDriveStorageFull(message);
-          else toast(message);
-        }
-      })();
-      return;
-    }
     if (e.target.id === "dining-room-link") {
       const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
       if (!t) return;
@@ -8756,9 +8729,6 @@ module.exports = QRCode;
     if (!pending) return;
     pendingPhotoRequests.delete(String(id));
     if (ok) {
-      if (pending.type === "photoArchive" && typeof payload === "string") {
-        try { payload = JSON.parse(payload); } catch (error) { pending.reject(error); return; }
-      }
       pending.resolve(payload);
     } else {
       const message = payload || "Native photo archive operation failed.";
@@ -8770,36 +8740,6 @@ module.exports = QRCode;
     await persistMutation();
     render();
     openModal("Cloud Backup Storage Full", "PMS records and new guest photos continue saving in encrypted device storage. Cloud backup and photo synchronization are paused. Free storage or choose another supported folder, then retry the backup.");
-  }
-  function compressGuestPhoto(file) {
-    return new Promise((resolve, reject) => {
-      if (!file || !/^image\/(jpeg|png|webp)$/i.test(file.type || "")) { reject(new Error("Choose a JPEG, PNG or WebP image.")); return; }
-      if (file.size > 20 * 1024 * 1024) { reject(new Error("Image is too large to process safely.")); return; }
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error("Could not read the selected guest photo."));
-      reader.onload = () => {
-        const image = new Image();
-        image.onerror = () => reject(new Error("The selected guest photo could not be decoded."));
-        image.onload = () => {
-          const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.max(1, Math.round(image.width * scale));
-          canvas.height = Math.max(1, Math.round(image.height * scale));
-          const context = canvas.getContext("2d");
-          if (!context) { reject(new Error("Image processing is unavailable on this device.")); return; }
-          context.drawImage(image, 0, 0, canvas.width, canvas.height);
-          canvas.toBlob(blob => {
-            if (!blob) { reject(new Error("Could not prepare the guest photo.")); return; }
-            const output = new FileReader();
-            output.onerror = () => reject(new Error("Could not encode the guest photo."));
-            output.onload = () => resolve(String(output.result || ""));
-            output.readAsDataURL(blob);
-          }, "image/jpeg", 0.82);
-        };
-        image.src = String(reader.result || "");
-      };
-      reader.readAsDataURL(file);
-    });
   }
   function nativePhotoAction(type, extra = {}) {
     return new Promise((resolve, reject) => {
@@ -8829,11 +8769,15 @@ module.exports = QRCode;
         throw new Error("Guest profile changed while the photo picker was open. No photo was attached.");
       }
       const previousState = JSON.stringify(S);
+      const previousPhotoKey = currentGuest.imgKey || "";
       currentGuest.imgKey = key;
       addAudit("Guest ID photo saved", currentGuest.n);
       if (!(await persistOrRollback(previousState, "Guest photo reference was not saved. The previous guest record was restored."))) {
         await nativePhotoAction("photoDelete", { key }).catch(() => false);
         return;
+      }
+      if (previousPhotoKey && previousPhotoKey !== key) {
+        await nativePhotoAction("photoDelete", { key: previousPhotoKey }).catch(() => false);
       }
       closeModal();
       render();

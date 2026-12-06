@@ -331,6 +331,9 @@ const java = String.raw`
 package com.aurelia.pms;
 
 import android.content.Intent;
+import android.app.AlertDialog;
+import android.widget.ImageView;
+import android.view.ViewGroup;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.net.Uri;
@@ -382,6 +385,7 @@ public class MainActivity extends BridgeActivity {
   private boolean pendingIsBackup = false;
   private String pendingPhotoPickRequestId = "";
   private String pendingPhotoPickKey = "";
+  private boolean photoPreviewOpen = false;
   private SharedPreferences prefs;
   private final ExecutorService backupExecutor = Executors.newSingleThreadExecutor();
   private final ExecutorService photoExecutor = Executors.newSingleThreadExecutor();
@@ -814,6 +818,87 @@ public class MainActivity extends BridgeActivity {
     }
   }
 
+  private void showGuestPhoto(String key, boolean preferThumbnail, String requestId) {
+    if (key == null || !key.matches("[A-Za-z0-9_-]{1,120}")) {
+      photoResult(requestId, false, "Invalid guest photo reference.");
+      return;
+    }
+    photoExecutor.execute(() -> {
+      byte[] encoded = null;
+      Bitmap bitmap = null;
+      try {
+        boolean thumbnail = preferThumbnail;
+        java.io.File source = thumbnail ? photoThumbnailFile(key) : photoFile(key);
+        if (thumbnail && !source.isFile()) { thumbnail = false; source = photoFile(key); }
+        if (!source.isFile()) throw new IllegalStateException("Guest photo is not available on this device.");
+        String data = readPhoto(source, thumbnail ? key + ":thumbnail" : key);
+        int comma = data.indexOf(',');
+        if (comma < 0) throw new SecurityException("Guest photo envelope is invalid.");
+        encoded = Base64.decode(data.substring(comma + 1), Base64.DEFAULT);
+        if (encoded.length == 0 || encoded.length > MAX_GUEST_PHOTO_BYTES) throw new SecurityException("Guest photo exceeds the preview limit.");
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(encoded, 0, encoded.length, bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 8192 || bounds.outHeight > 8192) {
+          throw new SecurityException("Guest photo dimensions are invalid.");
+        }
+        int targetEdge = thumbnail ? 320 : 1440;
+        long targetPixels = thumbnail ? 120000L : 1800000L;
+        long pixels = (long) bounds.outWidth * (long) bounds.outHeight;
+        int sampleSize = 1;
+        while (sampleSize < 64 && (bounds.outWidth / sampleSize > targetEdge ||
+            bounds.outHeight / sampleSize > targetEdge || pixels / ((long) sampleSize * sampleSize) > targetPixels)) sampleSize *= 2;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = sampleSize;
+        options.inPreferredConfig = Bitmap.Config.RGB_565;
+        bitmap = BitmapFactory.decodeByteArray(encoded, 0, encoded.length, options);
+        if (bitmap == null) throw new IllegalArgumentException("Guest photo could not be decoded.");
+        final Bitmap displayBitmap = bitmap;
+        bitmap = null;
+        runOnUiThread(() -> {
+          if (isFinishing() || isDestroyed()) {
+            if (!displayBitmap.isRecycled()) displayBitmap.recycle();
+            photoResult(requestId, false, "Aurelia closed before the guest photo could be displayed.");
+            return;
+          }
+          if (photoPreviewOpen) {
+            if (!displayBitmap.isRecycled()) displayBitmap.recycle();
+            photoResult(requestId, false, "Close the current photo preview before opening another.");
+            return;
+          }
+          photoPreviewOpen = true;
+          ImageView image = new ImageView(this);
+          image.setAdjustViewBounds(true);
+          image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+          android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+          int width = Math.max(1, Math.round(metrics.widthPixels * 0.88f));
+          int height = Math.max(1, Math.round(metrics.heightPixels * 0.68f));
+          image.setLayoutParams(new ViewGroup.LayoutParams(width, height));
+          image.setImageBitmap(displayBitmap);
+          AlertDialog dialog = new AlertDialog.Builder(this)
+              .setTitle("Guest ID Photo")
+              .setView(image)
+              .setPositiveButton("Close", (d, which) -> d.dismiss())
+              .create();
+          dialog.setOnDismissListener(d -> {
+            photoPreviewOpen = false;
+            image.setImageDrawable(null);
+            if (!displayBitmap.isRecycled()) displayBitmap.recycle();
+          });
+          dialog.show();
+          if (dialog.getWindow() != null) dialog.getWindow().setLayout(width, height + 120);
+          photoResult(requestId, true, "opened");
+        });
+      } catch (Exception error) {
+        if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+        String message = error.getMessage() == null ? "Guest photo preview failed." : error.getMessage();
+        runOnUiThread(() -> photoResult(requestId, false, message));
+      } finally {
+        if (encoded != null) java.util.Arrays.fill(encoded, (byte) 0);
+      }
+    });
+  }
+
   private byte[] readGuestPhotoSource(Uri uri) throws Exception {
     if (uri == null || !"content".equalsIgnoreCase(uri.getScheme())) throw new SecurityException("The selected photo URI is invalid.");
     try (android.os.ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(uri, "r")) {
@@ -1098,13 +1183,9 @@ public class MainActivity extends BridgeActivity {
           String key = obj.optString("key", "");
           copyPhotoToLocalBackup(key);
           photoResult(requestId, true, "backed-up");
-        } else if ("photoStore".equals(type)) {
+        } else if ("photoViewThumbnail".equals(type) || "photoViewOriginal".equals(type)) {
           String key = obj.optString("key", "");
-          String data = obj.optString("data", "");
-          validatePhotoData(data);
-          writePhoto(photoFile(key), key, data);
-          if ("local".equalsIgnoreCase(obj.optString("backupDestination", "local"))) copyPhotoToLocalBackup(key);
-          photoResult(requestId, true, "stored");
+          showGuestPhoto(key, "photoViewThumbnail".equals(type), requestId);
         } else if ("photoUploadToDrive".equals(type)) {
           String key = obj.optString("key", "");
           if (key.isEmpty()) throw new IllegalArgumentException("Guest photo key is required.");
@@ -1119,73 +1200,6 @@ public class MainActivity extends BridgeActivity {
             if (thumbnail.exists() && !thumbnail.delete()) android.util.Log.w("AureliaPhoto", "Could not remove the disposable thumbnail cache entry.");
           } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove the disposable thumbnail cache entry.", cleanupError); }
           photoResult(requestId, true, "deleted");
-        } else if ("photoLoad".equals(type)) {
-          String key = obj.optString("key", "");
-          java.io.File file = photoFile(key);
-          if (!file.isFile()) photoResult(requestId, false, "Original photo not found on this device");
-          else photoResult(requestId, true, readPhoto(file, key));
-        } else if ("photoArchive".equals(type)) {
-          JSONObject archive = new JSONObject();
-          java.io.File[] files = photoDir().listFiles((dir, name) -> name.endsWith(".txt"));
-          if (files != null) for (java.io.File file : files) {
-            String key = file.getName().substring(0, file.getName().length() - 4);
-            archive.put(key, readPhoto(file, key));
-          }
-          photoResult(requestId, true, archive.toString());
-        } else if ("photoRestore".equals(type)) {
-          JSONObject archive = obj.optJSONObject("archive");
-          if (archive == null) throw new IllegalArgumentException("Invalid photo archive");
-          java.util.LinkedHashMap<String, String> incoming = new java.util.LinkedHashMap<>();
-          java.util.LinkedHashMap<String, String> previous = new java.util.LinkedHashMap<>();
-          java.util.LinkedHashMap<String, java.io.File> staged = new java.util.LinkedHashMap<>();
-          java.io.File archiveDir = photoDir();
-          java.io.File[] existingPhotos = archiveDir.listFiles((dir, name) -> name.endsWith(".txt"));
-          if (existingPhotos != null) for (java.io.File existing : existingPhotos) previous.put(existing.getName().substring(0, existing.getName().length() - 4), readPhoto(existing, existing.getName().substring(0, existing.getName().length() - 4)));
-          java.io.File stageDir = new java.io.File(archiveDir, ".restore-" + System.currentTimeMillis());
-          if (!stageDir.mkdirs()) throw new IllegalStateException("Could not create photo restore staging area");
-          try {
-            java.util.Iterator<String> keys = archive.keys();
-            while (keys.hasNext()) {
-              String key = keys.next(), data = archive.optString(key, "");
-              if (key == null || !key.matches("[A-Za-z0-9_-]{1,120}")) throw new IllegalArgumentException("Invalid archived photo key");
-              validatePhotoData(data);
-              incoming.put(key, data);
-              java.io.File temp = new java.io.File(stageDir, key + ".txt");
-              writePhoto(temp, key, data);
-              if (!data.equals(readPhoto(temp, key))) throw new IllegalStateException("Staged photo verification failed for " + key);
-              staged.put(key, temp);
-            }
-            for (java.util.Map.Entry<String, java.io.File> entry : staged.entrySet()) {
-              String key = entry.getKey(), data = readPhoto(entry.getValue(), key);
-              writePhoto(photoFile(key), key, data);
-              if (!data.equals(readPhoto(photoFile(key), key))) throw new IllegalStateException("Restored photo verification failed for " + entry.getKey());
-            }
-            java.io.File[] currentPhotos = archiveDir.listFiles((dir, name) -> name.endsWith(".txt"));
-            if (currentPhotos != null) for (java.io.File current : currentPhotos) {
-              String key = current.getName().substring(0, current.getName().length() - 4);
-              if (!incoming.containsKey(key) && !current.delete()) throw new IllegalStateException("Could not remove photo absent from restored archive: " + key);
-            }
-            java.io.File[] verifiedPhotos = archiveDir.listFiles((dir, name) -> name.endsWith(".txt"));
-            int verifiedCount = verifiedPhotos == null ? 0 : verifiedPhotos.length;
-            if (verifiedCount != incoming.size()) throw new IllegalStateException("Restored photo archive count does not match the backup.");
-            photoResult(requestId, true, "restored");
-          } catch (Exception restoreError) {
-            Exception rollbackError = null;
-            for (java.util.Map.Entry<String, String> entry : previous.entrySet()) {
-              try { writePhoto(photoFile(entry.getKey()), entry.getKey(), entry.getValue()); }
-              catch (Exception e) { rollbackError = e; }
-            }
-            for (String key : incoming.keySet()) if (!previous.containsKey(key)) {
-              try { java.io.File target = photoFile(key); if (target.exists() && !target.delete()) throw new IllegalStateException("Could not remove partially restored photo " + key); }
-              catch (Exception e) { rollbackError = e; }
-            }
-            if (rollbackError != null) throw new IllegalStateException("Photo restore failed and rollback was incomplete: " + rollbackError.getMessage(), restoreError);
-            throw restoreError;
-          } finally {
-            java.io.File[] stagedFiles = stageDir.listFiles();
-            if (stagedFiles != null) for (java.io.File stagedFile : stagedFiles) try { if (!stagedFile.delete() && stagedFile.exists()) android.util.Log.w("AureliaPhoto", "Could not remove staged photo restore file."); } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove staged photo restore file.", cleanupError); }
-            try { if (!stageDir.delete() && stageDir.exists()) android.util.Log.w("AureliaPhoto", "Could not remove photo restore staging directory."); } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove photo restore staging directory.", cleanupError); }
-          }
         } else if ("chooseDeviceBackupFolder".equals(type)) {
           runOnUiThread(() -> {
             folderRequestId = requestId;
@@ -1329,7 +1343,7 @@ public class MainActivity extends BridgeActivity {
           prefs.edit().putBoolean("drive_storage_full", true).apply();
           message = "DRIVE_STORAGE_FULL:Google Drive storage is full. Aurelia is continuing to save PMS text records on this device; guest photo uploads are paused.";
         }
-        if ("photoPickAndStore".equals(operationType) || "photoBackupLocal".equals(operationType) || "photoStore".equals(operationType) || "photoUploadToDrive".equals(operationType) || "photoDelete".equals(operationType) || "photoLoad".equals(operationType) || "photoArchive".equals(operationType) || "photoRestore".equals(operationType)) photoResult(operationRequestId, false, message);
+        if ("photoPickAndStore".equals(operationType) || "photoBackupLocal".equals(operationType) || "photoViewThumbnail".equals(operationType) || "photoViewOriginal".equals(operationType) || "photoUploadToDrive".equals(operationType) || "photoDelete".equals(operationType)) photoResult(operationRequestId, false, message);
         else if ("backupDeviceNow".equals(operationType)) backupResult(operationRequestId, false, message);
         else if ("selectBackupToRestore".equals(operationType)) js("window.aureliaNativeBackupFileSelected && window.aureliaNativeBackupFileSelected(" + q(operationRequestId) + ",false," + q(message) + ")");
         else if ("restoreSelectedBackup".equals(operationType)) recoveryResult(operationRequestId, false, message, "");
