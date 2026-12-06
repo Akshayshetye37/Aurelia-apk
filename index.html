@@ -4993,6 +4993,7 @@ ${g.imgKey
                 <button class="btn sm ghost" type="button" data-action="health-check">Health Check</button>
                 <button class="btn sm danger" type="button" data-action="reset-demo">Reset Sample Data</button>
               </div>
+              <div class="checkout-note" style="margin-top:12px">Retention target: up to 5 authenticated database backups and 2 GiB total; never prune below 2 verified recovery points. Cleanup is skipped when an archive or provider operation cannot be verified.</div>
               <div class="checkout-note" style="margin-top:12px">
                 Backup destination: ${appAccessMode === "google" ? "External provider · " + esc(S.deviceBackup?.folderLabel || "Selected folder") : "Device · Backups"}.
                 ${S.deviceBackup?.verified ? " Latest backup verified: " + esc(S.deviceBackup.file || "backup archive") + "." : " No verified backup has been recorded yet."}
