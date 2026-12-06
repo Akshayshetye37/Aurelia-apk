@@ -4,15 +4,21 @@ name: Build Aurelia PMS qualification APK
 # until the resulting APK is installed and exercised on a physical Android device.
 on:
   workflow_dispatch:
+    inputs:
+      authorize_release:
+        description: "Explicitly authorize a production-signed Aurelia qualification APK build from main"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   build:
-    # The explicit owner authorization is the only manual gate. Signing and Firebase
-    # configuration are verified in this job rather than self-attested by variables.
-    if: vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'
+    # Never produce a production-signed artifact from an unprotected feature branch.
+    # Require both the protected repository variable and a deliberate dispatch confirmation.
+    if: github.ref == 'refs/heads/main' && inputs.authorize_release == true && vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
