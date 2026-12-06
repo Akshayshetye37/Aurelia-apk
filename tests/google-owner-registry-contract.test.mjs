@@ -45,11 +45,11 @@ test("Drive folder cancellation or absence never blocks local PMS access", () =>
 
 test("guest photo capture uses the native picker and remains independent of cloud backup availability", () => {
   const photoAction = html.slice(html.indexOf('if (act === "guest-photo")'), html.indexOf('if (act === "choose-native-backup-folder")'));
-  assert.match(photoAction, /if \\(nativeActionsAvailable\\(\\)\\) void pickAndSaveGuestPhoto/);
-  assert.match(photoAction, /else toast\\("Guest photo capture is available in the Aurelia Android app\\."\\)/);
+  assert.ok(photoAction.includes("if (nativeActionsAvailable()) void pickAndSaveGuestPhoto"));
+  assert.ok(photoAction.includes('else toast("Guest photo capture is available in the Aurelia Android app.")'));
   const photoSave = html.slice(html.indexOf("async function pickAndSaveGuestPhoto"), html.indexOf("function photoKeysIn"));
-  assert.match(photoSave, /nativePhotoAction\\("photoPickAndStore"/);
-  assert.match(photoSave, /if \\(cloudFolderSelected\\) await nativePhotoAction\\("photoUploadToDrive"/);
-  assert.match(photoSave, /else await nativePhotoAction\\("photoBackupLocal"/);
-  assert.match(photoSave, /Guest photo encrypted and saved on this device/);
+  assert.ok(photoSave.includes('nativePhotoAction("photoPickAndStore"'));
+  assert.ok(photoSave.includes('if (cloudFolderSelected) await nativePhotoAction("photoUploadToDrive"'));
+  assert.ok(photoSave.includes('else await nativePhotoAction("photoBackupLocal"'));
+  assert.ok(photoSave.includes("Guest photo encrypted and saved on this device"));
 });
