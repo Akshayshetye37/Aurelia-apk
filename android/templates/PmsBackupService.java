@@ -165,6 +165,16 @@ final class PmsBackupService {
 
   static JSONObject createBackup(Context context, LocalPmsRepository repository, Uri tree)
       throws Exception {
+    long startedAt = android.os.SystemClock.elapsedRealtime();
+    try { return createBackupInternal(context, repository, tree); }
+    finally {
+      PmsPerformanceMonitor.record(context, "backup", android.os.SystemClock.elapsedRealtime() - startedAt);
+      PmsPerformanceMonitor.persist(context);
+    }
+  }
+
+  private static JSONObject createBackupInternal(Context context, LocalPmsRepository repository, Uri tree)
+      throws Exception {
     requireTree(context, tree);
     String propertyId = localPropertyId(context);
     String backupId = UUID.randomUUID().toString();

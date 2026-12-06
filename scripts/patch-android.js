@@ -149,6 +149,19 @@ const appGradleGroovy = path.join(appModuleDir, 'build.gradle');
 const appGradleKts = path.join(appModuleDir, 'build.gradle.kts');
 if (fs.existsSync(appGradleGroovy)) {
   let gradle = fs.readFileSync(appGradleGroovy, 'utf8');
+  const performanceDependencies = [
+    "implementation 'androidx.metrics:metrics-performance:1.0.0'",
+    "debugImplementation 'com.squareup.leakcanary:leakcanary-android:2.14'",
+  ];
+  const dependencyBlockStart = gradle.indexOf('dependencies {');
+  if (dependencyBlockStart < 0) throw new Error('Android app Gradle dependencies block is missing.');
+  let dependencyInsertAt = dependencyBlockStart + 'dependencies {'.length;
+  for (const dependency of performanceDependencies) {
+    if (!gradle.includes(dependency)) {
+      gradle = gradle.slice(0, dependencyInsertAt) + "\n    " + dependency + gradle.slice(dependencyInsertAt);
+      dependencyInsertAt += dependency.length + 6;
+    }
+  }
   const releaseSigningRequired = process.env.AURELIA_RELEASE_SIGNING_REQUIRED === 'true';
   if (releaseSigningRequired) {
     const requiredSigningEnv = ['AURELIA_RELEASE_KEYSTORE_PATH', 'AURELIA_RELEASE_KEYSTORE_PASSWORD', 'AURELIA_RELEASE_KEY_ALIAS', 'AURELIA_RELEASE_KEY_PASSWORD'];
@@ -298,6 +311,7 @@ const proguardRules = [
   '-keep class com.aurelia.pms.AureliaPayBridgePlugin { *; }',
   '-keep class com.aurelia.pms.AureliaGoogleIdentityPlugin { *; }',
   '-keep class com.aurelia.pms.BluetoothPrinterPlugin { *; }',
+  '-keep class com.aurelia.pms.PmsPerformanceMonitor { *; }',
   '-keep class net.zetetic.database.** { *; }',
   ''
 ].join('\n');
@@ -319,6 +333,7 @@ const nativeTemplates = [
   'PayBridgeClient.java',
   'AureliaPayBridgePlugin.java',
   'BluetoothPrinterPlugin.java',
+  'PmsPerformanceMonitor.java',
 ];
 for (const templateName of nativeTemplates) {
   const source = path.join(androidDir, 'templates', templateName);
@@ -349,6 +364,8 @@ import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import android.webkit.WebView;
+import android.os.StrictMode;
+import androidx.metrics.performance.JankStats;
 import org.json.JSONObject;
 import com.getcapacitor.BridgeActivity;
 import java.io.OutputStream;
@@ -389,6 +406,7 @@ public class MainActivity extends BridgeActivity {
   private SharedPreferences prefs;
   private final ExecutorService backupExecutor = Executors.newSingleThreadExecutor();
   private final ExecutorService photoExecutor = Executors.newSingleThreadExecutor();
+  private JankStats jankStats;
 
   @Override public void onCreate(Bundle savedInstanceState) {
     registerPlugin(CapacitorPmsStoragePlugin.class);
@@ -406,10 +424,39 @@ public class MainActivity extends BridgeActivity {
       if (Build.VERSION.SDK_INT >= 26) appSettings.setSafeBrowsingEnabled(true);
     }
     prefs = getSharedPreferences("aurelia_storage", MODE_PRIVATE);
+    PmsPerformanceMonitor.initialize(this);
+    if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+      StrictMode.setThreadPolicy(new StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build());
+      StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder().detectAll().penaltyLog().build());
+    }
+    try {
+      jankStats = JankStats.createAndTrack(getWindow(), frameData -> {
+        if (frameData.isJank()) PmsPerformanceMonitor.record(MainActivity.this, "ui_jank", frameData.getFrameDurationUiNanos() / 1000000L);
+      });
+    } catch (Exception monitorError) {
+      android.util.Log.w("AureliaPerformance", "JankStats could not start.", monitorError);
+    }
+  }
+
+  @Override protected void onResume() {
+    super.onResume();
+    if (jankStats != null) jankStats.setTrackingEnabled(true);
+  }
+
+  @Override protected void onPause() {
+    if (jankStats != null) jankStats.setTrackingEnabled(false);
+    PmsPerformanceMonitor.persist(this);
+    super.onPause();
+  }
+
+  @Override protected void onDestroy() {
+    if (jankStats != null) jankStats.setTrackingEnabled(false);
+    super.onDestroy();
   }
 
   @Override public void onTrimMemory(int level) {
     super.onTrimMemory(level);
+    PmsPerformanceMonitor.record(this, "memory_trim", Math.max(0, level));
     if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) clearPhotoThumbnailCache();
   }
 
@@ -747,6 +794,9 @@ public class MainActivity extends BridgeActivity {
     }
   }
 
+  private void performanceResult(String id, boolean ok, String payload) {
+    js("window.aureliaNativePerformanceResult && window.aureliaNativePerformanceResult(" + q(id) + "," + ok + "," + q(payload) + ")");
+  }
   private void photoResult(String id, boolean ok, String payload) {
     js("window.aureliaNativePhotoResult && window.aureliaNativePhotoResult(" + q(id) + "," + ok + "," + q(payload) + ")");
   }
@@ -919,6 +969,7 @@ public class MainActivity extends BridgeActivity {
   }
 
   private void importGuestPhotoFromUri(Uri uri, String key) throws Exception {
+    long photoStartedAt = android.os.SystemClock.elapsedRealtime();
     byte[] source = null, compressed = null, thumbnailBytes = null;
     Bitmap decoded = null, scaled = null, thumbnail = null;
     try {
@@ -972,6 +1023,7 @@ public class MainActivity extends BridgeActivity {
       if (thumbnail != null && thumbnail != scaled && !thumbnail.isRecycled()) thumbnail.recycle();
       if (scaled != null && scaled != decoded && !scaled.isRecycled()) scaled.recycle();
       if (decoded != null && !decoded.isRecycled()) decoded.recycle();
+      PmsPerformanceMonitor.record(this, "photo_import", android.os.SystemClock.elapsedRealtime() - photoStartedAt);
     }
   }
 
@@ -1154,7 +1206,14 @@ public class MainActivity extends BridgeActivity {
         final String type = obj.optString("type", "");
         final String requestId = obj.optString("requestId", "");
         operationType = type; operationRequestId = requestId;
-        if ("photoPickAndStore".equals(type)) {
+        if ("performanceRecord".equals(type)) {
+          PmsPerformanceMonitor.record(this, obj.optString("category", ""), obj.optLong("value", -1L));
+        } else if ("performanceSnapshot".equals(type)) {
+          performanceResult(requestId, true, PmsPerformanceMonitor.snapshot(this));
+        } else if ("performanceClear".equals(type)) {
+          PmsPerformanceMonitor.clear(this);
+          performanceResult(requestId, true, "cleared");
+        } else if ("photoPickAndStore".equals(type)) {
           String key = obj.optString("key", "");
           if (!key.matches("[A-Za-z0-9_-]{1,120}")) throw new IllegalArgumentException("Invalid guest photo key.");
           if (!pendingPhotoPickRequestId.isEmpty()) throw new IllegalStateException("Another guest photo selection is already active.");

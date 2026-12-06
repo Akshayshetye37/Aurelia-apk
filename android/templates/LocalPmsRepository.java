@@ -211,11 +211,13 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   }
 
   synchronized JSONObject getEntity(String type,String id) {
+    long queryStartedAt = android.os.SystemClock.elapsedRealtime();
     validateIdentity(type,"entity type"); validateIdentity(id,"entity ID");
     try(Cursor c=getReadableDatabase().rawQuery("SELECT version,data_json,updated_at FROM pms_entities WHERE entity_type=? AND entity_id=?",new String[]{type,id})) {
       if(!c.moveToFirst())return null;
       JSONObject out=new JSONObject(); out.put("key",type+":"+id);out.put("type",type);out.put("id",id);out.put("version",c.getLong(0));out.put("data",new JSONTokener(c.getString(1)).nextValue());out.put("updatedAt",isoTimestamp(c.getLong(2)));return out;
     } catch(Exception e){throw failure("pms_entity_read_failed",e);}
+    finally { PmsPerformanceMonitor.recordSlowQuery(appContext, android.os.SystemClock.elapsedRealtime() - queryStartedAt); }
   }
 
 
@@ -457,15 +459,18 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   }
 
   synchronized JSONArray listEntities(String type) {
+    long queryStartedAt = android.os.SystemClock.elapsedRealtime();
     validateIdentity(type,"entity type"); JSONArray rows=new JSONArray();
     try(Cursor c=getReadableDatabase().rawQuery("SELECT entity_id,version,data_json,updated_at FROM pms_entities WHERE entity_type=? ORDER BY entity_id",new String[]{type})) {
       while(c.moveToNext()) { JSONObject row=new JSONObject(); row.put("key",type+":"+c.getString(0)); row.put("type",type); row.put("id",c.getString(0)); row.put("version",c.getLong(1)); row.put("data",new JSONTokener(c.getString(2)).nextValue()); row.put("updatedAt",isoTimestamp(c.getLong(3)));rows.put(row); }
       return rows;
     } catch(Exception e){throw failure("pms_entity_list_failed",e);}
+    finally { PmsPerformanceMonitor.recordSlowQuery(appContext, android.os.SystemClock.elapsedRealtime() - queryStartedAt); }
   }
 
   /** Entity JSON and immutable outbox event are one indivisible SQLite transaction. */
   synchronized JSONObject transactBusinessChange(String type,String id,long expectedVersion,JSONObject nextData,JSONObject event) {
+    long transactionStartedAt = android.os.SystemClock.elapsedRealtime();
     validateIdentity(type,"entity type"); validateIdentity(id,"entity ID");
     if(expectedVersion<0||nextData==null||event==null)throw new IllegalArgumentException("invalid_pms_transaction");
     validateEvent(event,type,id,expectedVersion+1);
@@ -481,7 +486,10 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
       db.insertOrThrow("pms_outbox",null,out); db.setTransactionSuccessful();
       JSONObject result=new JSONObject();result.put("key",type+":"+id);result.put("type",type);result.put("id",id);result.put("version",actual+1);result.put("data",nextData);result.put("updatedAt",isoTimestamp(now));return result;
     } catch(Exception e){throw e instanceof RuntimeException?(RuntimeException)e:failure("pms_transaction_failed",e);}
-    finally{db.endTransaction();}
+    finally {
+      try { db.endTransaction(); }
+      finally { PmsPerformanceMonitor.recordSlowQuery(appContext, android.os.SystemClock.elapsedRealtime() - transactionStartedAt); }
+    }
   }
 
   /** Commits multiple entity versions and all corresponding outbox events atomically. */
