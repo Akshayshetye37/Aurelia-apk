@@ -253,6 +253,33 @@ test("cloud backup retention is provider-independent, authenticated and runs onl
 });
 
 
+
+test("backup creation checks private scratch capacity before exporting snapshots without guessing provider quotas", async () => {
+  assert.match(backupService, /private static long ensureBackupScratchCapacity\\(Context context\\)/);
+  const preflightStart = backupService.indexOf("private static long ensureBackupScratchCapacity");
+  const preflightEnd = backupService.indexOf("private static JSONObject retentionResult", preflightStart);
+  assert.ok(preflightStart >= 0 && preflightEnd > preflightStart, "backup capacity preflight must be defined before retention");
+  const preflight = backupService.slice(preflightStart, preflightEnd);
+  assert.match(preflight, /getAllocatableBytes/);
+  assert.match(preflight, /getUsableSpace/);
+  assert.match(preflight, /getDatabasePath\\("aurelia-pms\\.db"\\)/);
+  assert.match(preflight, /MAX_DATABASE_BYTES/);
+  assert.match(preflight, /Insufficient private storage for a safe backup/);
+  assert.match(preflight, /Math\\.multiplyExact/);
+
+  const cloudCreate = backupService.slice(
+    backupService.indexOf("private static JSONObject createBackupInternal"),
+    backupService.indexOf("static JSONObject restoreSelectedBackup")
+  );
+  const localCreate = backupService.slice(
+    backupService.indexOf("static JSONObject createLocalBackup"),
+    backupService.indexOf("static Uri ensureBackupCategoryFolder")
+  );
+  assert.ok(cloudCreate.indexOf("ensureBackupScratchCapacity(context)") < cloudCreate.indexOf("repository.exportEncryptedSnapshot(snapshot)"));
+  assert.ok(localCreate.indexOf("ensureBackupScratchCapacity(context)") < localCreate.indexOf("repository.exportEncryptedSnapshot(snapshot)"));
+  assert.match(backupService, /SAF providers do not expose a portable quota API/);
+});
+
 test("backup retention cleanup failures remain visible in persistent backup settings", async () => {
   assert.match(html, /retentionCleanupPending/);
   assert.match(html, /Backup retention cleanup pending/);
