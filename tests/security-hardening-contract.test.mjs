@@ -45,3 +45,18 @@ test("production build replaces source script hashes with a fresh nonce and bloc
   assert.ok(inlineScripts.length > 0);
   for (const [, attributes] of inlineScripts) assert.match(attributes, new RegExp('nonce="' + nonce + '"'));
 });
+
+test("external URL launcher only opens validated WhatsApp HTTPS links", () => {
+  assert.match(html, /parsed\.protocol\s*!==\s*"https:"/);
+  assert.match(html, /parsed\.hostname\s*!==\s*"wa\.me"/);
+  assert.match(html, /parsed\.port/);
+  assert.match(html, /parsed\.pathname/);
+  assert.match(html, /10,15/);
+});
+
+test("native openUrl bridge rejects arbitrary HTTPS destinations", async () => {
+  const patchAndroid = readFileSync(resolve(root, "scripts/patch-android.js"), "utf8");
+  assert.match(patchAndroid, /"wa\.me"\.equals\(target\.getHost\(\)\)/);
+  assert.match(patchAndroid, /Unsupported URL scheme/);
+  assert.match(patchAndroid, /Invalid Aurelia UPI payment intent/);
+});
