@@ -443,3 +443,16 @@ test('render persistence deduplicates navigation-only changes and still tracks b
   assert.match(saveState, /businessSerialized === lastQueuedBusinessSerialized/);
   assert.match(saveState, /nativeDomainSyncPending/);
 });
+
+test('record identifiers are escaped before interpolation into action attributes', () => {
+  for (const pattern of [
+    /data-id="\$\{b\.id\}"/,
+    /data-id="\$\{e\.id\}"/,
+    /data-table="\$\{table\.n\}"/,
+    /data-table="\$\{t\.n\}"/
+  ]) assert.doesNotMatch(html, pattern);
+  assert.match(html, /data-id="\$\{esc\(b\.id\)\}"/);
+  assert.match(html, /data-id="\$\{esc\(e\.id\)\}"/);
+  assert.match(html, /data-table="\$\{esc\(table\.n\)\}"/);
+  assert.match(html, /data-table="\$\{esc\(t\.n\)\}"/);
+});
