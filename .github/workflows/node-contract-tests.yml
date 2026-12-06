@@ -9,11 +9,13 @@ on:
       - fix/play-protect-distribution-profile
       - fix/aurelia-remove-upi-observer-auto-folio-announcement
       - fix/aurelia-folio-housekeeping-room-export
+      - feat/first-launch-property-onboarding-20261203
       - fix/aurelia-historical-rate-thermal-receipts
       - feat/aurelia-mobile-folio-checkout-20261202
       - fix/aurelia-single-release-keystore-signing-20261202
   pull_request:
     branches:
+      - feat/optional-provider-backup-onboarding-20261202
       - feat/aurelia-mobile-folio-checkout-20261202
       - main
       - feat/aurelia-mobile-folio-checkout-20261202
@@ -39,7 +41,9 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Audit production dependencies
+        run: npm audit
       - name: Run repository contract tests
         run: npm test
-      - name: Verify web bundle preparation
+      - name: Verify production web bundle preparation
         run: npm run build

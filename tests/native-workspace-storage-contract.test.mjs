@@ -46,6 +46,8 @@ test('native app boots from SQLCipher and saves to it after migration without br
   assert.match(html, /nativeMigrationSourceRaw/);
   assert.match(html, /sourceRaw, raw/);
   assert.match(html, /saveWorkspace/);
+  assert.match(html, /getWorkspaceState\(\)/);
+  assert.match(html, /verifyNativeWorkspaceCommit\(\{ raw: serialized, result, workspace, expectedVersion \}\)/);
   assert.match(html, /nativeStorageActive/);
   assert.match(html, /nativeWorkspaceVersion/);
   assert.match(html, /NATIVE_SQLCIPHER/);
@@ -133,7 +135,7 @@ test('native workspace boot diagnostics include stable plugin error codes withou
   assert.match(html, /function describeNativeError\(error, fallback\)/);
   assert.match(html, /error\?\.code/);
   assert.match(html, /describeNativeError\(migrationError/);
-  assert.match(html, /describeNativeError\(bootstrapError/);
+  assert.match(html, /describeNativeError\(projectionError/);
 });
 
 test('copy-first workspace migration preserves pre-existing native UPI entities instead of requiring an empty entity table', async () => {
@@ -201,3 +203,16 @@ test('Google sign-in distinguishes cancellation from developer OAuth configurati
   assert.doesNotMatch(plugin, /android\.credentials\.GetCredentialException\.TYPE_NO_CREDENTIAL/);
 });
 
+test('native workspace writes accept safe JSON numeric versions across Integer, Long and Double representations', async () => {
+  const plugin = await read('android/templates/CapacitorPmsStoragePlugin.java');
+  assert.match(plugin, /private static Long readSafeWorkspaceVersion\(PluginCall call\)/);
+  const parser = plugin.slice(plugin.indexOf('private static Long readSafeWorkspaceVersion'), plugin.indexOf('@PluginMethod public void saveWorkspace'));
+  assert.match(parser, /raw instanceof Number/);
+  assert.match(parser, /Double\.isFinite\(asDouble\)/);
+  assert.match(parser, /asDouble < 1d/);
+  assert.match(parser, /asDouble != Math\.rint\(asDouble\)/);
+  assert.match(parser, /asDouble >= 9007199254740991d/);
+  assert.ok(plugin.includes("Long expected = readSafeWorkspaceVersion(call)"));
+  assert.match(plugin, /workspace-write-validation/);
+  assert.doesNotMatch(plugin, /Long expected = call\.getLong\("expectedVersion"\)/);
+});

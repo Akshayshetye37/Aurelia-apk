@@ -27,7 +27,7 @@ This section applies only to the isolated `feature/native-device-auth-sqlcipher-
 - WebView debugging is disabled in non-debuggable builds.
 - Node contract tests cover permission filtering, backup policy, release hardening, idempotency and fail-closed behaviour.
 
-These are source-level changes only. No APK build or physical-device verification is claimed for the current commit. R8 does not minify or obfuscate index.html JavaScript.
+These are source-level changes only. No APK build or physical-device verification is claimed for the current commit. Production web-asset preparation now minifies inline index.html scripts and shipped ES modules without source maps; this raises reverse-engineering cost but does not make client logic secret. Selective obfuscation and signed offline licensing remain outstanding.
 
 ## Security audit — 24 November 2026
 
@@ -87,7 +87,7 @@ This section supersedes earlier statements in this review that describe PIN/reco
 ### Authentication
 
 - Google Sign-In through Android Credential Manager is the only account-login method in Google Mode.
-- Firebase Authentication validates the Google ID token; Aurelia separately authorizes owner/property membership.
+- Firebase Authentication validates the Google ID token for optional provider linking. No Firestore owner registry or online membership lookup is required for local PMS access.
 - No email/password, email verification link, email OTP, SMS OTP, verification email/message, separate Aurelia password, recovery PIN, recovery passphrase or user-held recovery key.
 - Local Mode remains available without Google authentication.
 
@@ -106,7 +106,7 @@ The main branch currently contains the earlier PmsUnlockManager implementation w
 ### Backup and restore
 
 - The approved zero-server backup direction is encrypted backup archives written to an owner-selected SAF folder, such as a Google Drive folder exposed by the installed DocumentsProvider. This is distinct from Drive REST API/OAuth.
-- After Google Sign-In and owner/property authorization, show one backup-discovery permission explanation. Allow launches the SAF picker; Deny is remembered and must not cause repeat automatic prompts or a persistent dashboard warning. Users can later initiate discovery in Settings → Backup & Storage.
+- Immediately after successful Google Sign-In, explain that encrypted backups can be saved safely in a user-selected Google Drive folder and launch the Android SAF picker. If cancelled, keep local PMS and encrypted local backups fully operational; users can connect a provider later in Settings → Backup & Storage.
 - Search only the folder the owner selected. If a matching backup is found, present Skip (left) and Restore (right). Never restore automatically.
 - Android Auto Backup is supplementary only, not a guaranteed PMS backup.
 - Encrypt backup archives before writing them. Never put plaintext database files or DEKs in the selected folder.
@@ -121,7 +121,7 @@ A device-bound Android Keystore key from the old phone cannot be used by the new
 - User-facing errors must be generic and must not disclose stack traces, file paths, SQL statements, tokens, cryptographic material, guest details, payment details or raw provider responses.
 - Redact secrets and personal/financial data from logs and crash diagnostics.
 - Keep credentials and privileged API secrets out of HTML, JavaScript, APK resources and source control.
-- Use R8/resource shrinking, release debuggable=false, WebView debugging disabled, restrictive WebView settings, reviewed CSP and private/restricted repository access. Treat obfuscation as deterrence, not a guarantee against reverse engineering.
+- Use R8/resource shrinking, production JavaScript minification without source maps, release debuggable=false, WebView debugging disabled, restrictive WebView settings, reviewed CSP and private/restricted repository access. Treat minification/obfuscation as deterrence, not a guarantee against reverse engineering.
 - Protect app signing credentials outside source control and use protected release signing.
 
 No production-readiness claim is permitted until Credential Manager/Firebase, native screen-lock-bound DEK access, SQLCipher live-store migration, backup encryption, replacement-device key recovery, error redaction and physical-device verification pass.

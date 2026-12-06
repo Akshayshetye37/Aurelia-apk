@@ -89,7 +89,7 @@ test('Google Mode uses native Credential Manager and Firebase Auth while Local M
 test('Android settings identify SQLCipher as canonical and browser storage only as a non-native fallback', () => {
   assert.match(html, /Android native SQLCipher is the canonical PMS database/);
   assert.doesNotMatch(html, /IndexedDB is primary storage/);
-  assert.match(html, /unique bank UTR \/ RRN is required/);
+  assert.match(html, /UTR \/ RRN <small>\(Optional\)<\/small>/);
   assert.match(html, /nativeDomainPersistence\.syncSnapshot\(JSON\.parse\(serialized\)\)/);
   assert.doesNotMatch(html, /nativeDomainPersistence\.syncSnapshot\(S\)/);
 });
@@ -139,10 +139,12 @@ test('room edits reject duplicate room numbers and room changes are committed be
   assert.match(remove, /persistOrRollback\(previousState/);
 });
 
-test('reservation advances require a valid unused UPI bank reference before the booking is committed', () => {
+test('reservation advances accept cash, UPI or bank transfer with optional UTR/RRN', () => {
   const reservation = actionBlock('if (act === "submit-booking")', 'if (act === "checkin")');
-  assert.match(reservation, /advance > 0 && \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(advanceReference\) \|\| paymentReferenceExists\(advanceReference\)\)/);
-  assert.match(html, /UPI Bank UTR \/ RRN \(required when advance is paid\)/);
+  assert.match(reservation, /if \(advanceReference && \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(advanceReference\) \|\| paymentReferenceExists\(advanceReference\)\)\)/);
+  assert.match(html, /<option value="cash">Cash<\/option>/);
+  assert.match(html, /<option value="bank">Bank Transfer<\/option>/);
+  assert.match(html, /UTR \/ RRN <small>\(Optional\)<\/small>/);
   assert.doesNotMatch(reservation, /POS Approval/);
 });
 
@@ -202,19 +204,19 @@ test('legacy dining ticket inventory mapping tracks only future quantity changes
   assert.match(html, /Existing ticket quantity will not change inventory/);
 });
 
-test('manual bank-transfer folio and dining payments require a valid unused UTR or RRN', () => {
+test('manual bank-transfer folio and dining payments allow optional UTR or RRN', () => {
   for (const [name, signature] of [['recordManualFolioPayment','bookingId'],['recordManualDiningPayment','tableId'],['recordCheckoutPayment','bookingId']]) {
     const source = extractFunction(name, signature);
-    assert.match(source, /method === "bank" && \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(reference\) \|\| paymentReferenceExists\(reference\)\)/);
+    assert.match(source, /if \(reference && \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(reference\) \|\| paymentReferenceExists\(reference\)\)\)/);
   }
-  assert.match(html, /Bank UTR \/ RRN <small>\(Required for bank transfer\)<\/small>/);
-  assert.doesNotMatch(html, /UTR entry is optional/);
+  assert.match(html, /UTR \/ RRN <small>\(Optional\)<\/small>/);
+  assert.match(html, /reference\.required = false/);
 });
 
-test('legacy Aurelia UPI settlement requires a unique UTR, rejects stale balances and prevents duplicate session posting', () => {
+test('legacy Aurelia UPI settlement allows optional UTR, rejects stale balances and prevents duplicate session posting', () => {
   const commit = extractFunction('commitUpiVerification', 'sessId, utr');
-  assert.match(commit, /\^\[A-Z0-9\]\{8,30\}\$/);
-  assert.match(commit, /paymentReferenceExists\(reference\)/);
+  assert.match(commit, /if \(reference && !\/\^\[A-Z0-9\]\{8,30\}\$\/\.test\(reference\)\)/);
+  assert.match(commit, /if \(reference && paymentReferenceExists\(reference\)\)/);
   assert.match(commit, /upiVerificationInFlight\.has\(sessionId\)/);
   assert.match(commit, /upiVerificationInFlight\.add\(sessionId\)/);
   assert.match(commit, /bookingDue\(b\)/);
@@ -222,13 +224,12 @@ test('legacy Aurelia UPI settlement requires a unique UTR, rejects stale balance
   assert.match(commit, /RS-UPI-/);
   assert.match(commit, /aureliaUpiSessionId: s\.id/);
   const modal = extractFunction('openUpiVerifyModal', 'sessId, prefillUtr');
-  assert.match(modal, /UPI UTR \/ Bank Reference Number <small>\(Required\)<\/small>/);
-  assert.match(modal, /A payment cannot be posted without a valid, unused reference/);
-  assert.doesNotMatch(modal, /UTR entry is optional/);
+  assert.match(modal, /UTR \/ RRN <small>\(Optional\)<\/small>/);
+  assert.match(modal, /UTR\/RRN is optional/);
+  assert.match(modal, /verify the exact credit in the receiving bank account/);
   const handler = actionBlock('if (act === "upi-commit-verify")', 'if (act === "upi-cancel-session")');
-  assert.match(handler, /if \(!\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(utr\)\)/);
+  assert.match(handler, /if \(utr && !\/\^\[A-Z0-9\]\{8,30\}\$\/i\.test\(utr\)\)/);
 });
-
 test('manual folio, dining and checkout payments serialize duplicate submissions per business record', () => {
   for (const [name, signature, key] of [
     ['recordManualFolioPayment', 'bookingId', 'folio-payment:'],
@@ -286,7 +287,7 @@ test('room renames preserve dining links and dining room-link changes are saved'
 test('dining sale identifiers are monotonic and stock ticket quantity arithmetic is numeric', () => {
   assert.match(html, /id: "RS-" \+ Date\.now\(\) \+ "-" \+ \(\+\+S\.nextId\)/);
   assert.match(html, /id: "RP-" \+ Date\.now\(\) \+ "-" \+ \(\+\+S\.nextId\)/);
-  assert.match(actionBlock('if (act === "dining-qty")', 'if (act === "dining-save-meta")'), /line\.qty = \(Number\(line\.qty\) \|\| 0\) \+ delta/);
+  assert.match(actionBlock('if (act === "dining-qty")', 'if (act === "dining-save-meta")'), /line\.qty = Number\(\(\(Number\(line\.qty\) \|\| 0\) \+ delta\)\.toFixed\(3\)\)/);
 });
 
 test('stock-linked dining quantity reductions restore inventory and increases consume it', () => {
@@ -383,7 +384,9 @@ test('native PMS writes use the authenticated SQLCipher workspace and do not fal
   const start = html.indexOf('function saveState(');
   const end = html.indexOf('async function persistMutation', start);
   const save = html.slice(start, end);
-  assert.match(save, /nativePmsPlugin\.saveWorkspace\(\{ raw: serialized, expectedVersion: nativeWorkspaceVersion \}\)/);
+  assert.match(save, /nativePmsPlugin\.saveWorkspace\(\{ raw: serialized, expectedVersion \}\)/);
+  assert.match(save, /nativePmsPlugin\.getWorkspaceState\(\)/);
+  assert.match(save, /verifyNativeWorkspaceCommit\(\{ raw: serialized, result, workspace, expectedVersion \}\)/);
   assert.match(save, /Browser storage fallback is disabled to prevent split-brain PMS data/);
   assert.match(save, /nativeStorageRequired && !nativeStorageActive/);
 });
@@ -392,4 +395,66 @@ test('legacy booking API bearer tokens are removed from persisted settings and n
   assert.match(html, /delete S\.settings\.bookingApiKey/);
   assert.doesNotMatch(html, /S\.settings\.bookingApiKey\s*=/);
   assert.doesNotMatch(html, /headers\.Authorization\s*=/);
+});
+
+
+test('multi-room reservations render as one guest group with combined totals and room-level actions', () => {
+  const staysStart = html.indexOf('    stays() {');
+  const staysEnd = html.indexOf('    dining() {', staysStart);
+  const stays = html.slice(staysStart, staysEnd);
+  assert.ok(stays.includes('const matchingKeys = new Set'));
+  assert.ok(stays.includes('const groups = Array.from(grouped.values())'));
+  assert.ok(stays.includes('groupTotal = members.reduce'));
+  assert.ok(stays.includes('data-action="invoice"'));
+  assert.ok(stays.includes('data-action="folio"'));
+  assert.ok(stays.includes('data-action="checkin"'));
+  const folio = extractFunction('openFolioModal', 'id');
+  assert.ok(folio.includes('linkedRooms.map(roomBooking'));
+  assert.ok(folio.includes('data-action="payment-receipt"'));
+  assert.ok(html.includes('function openGroupInvoiceModal(booking, linkedRooms)'));
+  assert.ok(html.includes('INV-GRP-'));
+});
+
+test('native UPI folio and restaurant payment posting allow a blank optional UTR/RRN', () => {
+  const folioStart = html.indexOf('applyFolioPayment: async (session, utr) =>');
+  const restaurantStart = html.indexOf('applyRestaurantPayment: async (session, utr) =>');
+  const restaurantEnd = html.indexOf('    }\n  };', restaurantStart);
+  const folio = html.slice(folioStart, restaurantStart);
+  const restaurant = html.slice(restaurantStart, restaurantEnd);
+  assert.ok(folio.includes('if (reference && !/^[A-Z0-9]{8,30}$/.test(reference))'));
+  assert.ok(folio.includes('if (reference && paymentReferenceExists(reference))'));
+  assert.ok(restaurant.includes('if (reference && !/^[A-Z0-9]{8,30}$/.test(reference))'));
+  assert.ok(restaurant.includes('if (reference && paymentReferenceExists(reference))'));
+});
+
+test('render persistence deduplicates navigation-only changes and still tracks business mutations', () => {
+  const signatureSource = extractFunction('persistentStateSignature', 'state');
+  const signature = new Function(signatureSource + String.fromCharCode(10) + 'return persistentStateSignature;')();
+  const base = {
+    tab: 'home', stayFilter: 'all', roomFilter: 'all', finTab: 'pl', calOffset: 0,
+    activeTable: 1, activeCat: 'Mains', editMenu: false,
+    bookings: [{ id: 1, room: '101' }], sales: [], settings: { name: 'Property' }
+  };
+  const navigated = { ...base, tab: 'dining', activeTable: 4, activeCat: 'Drinks', editMenu: true };
+  assert.equal(signature(base), signature(navigated), 'navigation and table selection must not trigger a database rewrite');
+  assert.notEqual(signature(base), signature({ ...navigated, sales: [{ id: 'sale-1', a: 100 }] }), 'business mutations must still be persisted');
+  const saveState = extractFunction('saveState', 'forceAfterValidatedRestore = false');
+  assert.match(saveState, /businessSerialized === lastSavedBusinessSerialized/);
+  assert.match(saveState, /businessSerialized === lastQueuedBusinessSerialized/);
+  assert.match(saveState, /nativeDomainSyncPending/);
+});
+
+test('record identifiers are escaped before interpolation into action attributes', () => {
+  for (const pattern of [
+    /data-id="\$\{b\.id\}"/,
+    /data-id="\$\{e\.id\}"/,
+    /data-table="\$\{table\.n\}"/,
+    /data-table="\$\{t\.n\}"/
+  ]) assert.doesNotMatch(html, pattern);
+  assert.match(html, /data-id="\$\{esc\(b\.id\)\}"/);
+  assert.match(html, /data-id="\$\{esc\(e\.id\)\}"/);
+  assert.match(html, /data-table="\$\{esc\(table\.n\)\}"/);
+  assert.match(html, /data-table="\$\{esc\(t\.n\)\}"/);
+  assert.match(html, /Edit Table \$\{esc\(table\.n\)\}/);
+  assert.match(html, /<strong>T\$\{esc\(t\.n\)\}<\/strong>/);
 });
