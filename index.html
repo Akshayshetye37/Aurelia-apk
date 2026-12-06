@@ -4997,6 +4997,7 @@ ${g.imgKey
                 Backup destination: ${appAccessMode === "google" ? "External provider · " + esc(S.deviceBackup?.folderLabel || "Selected folder") : "Device · Backups"}.
                 ${S.deviceBackup?.verified ? " Latest backup verified: " + esc(S.deviceBackup.file || "backup archive") + "." : " No verified backup has been recorded yet."}
               </div>
+              ${S.deviceBackup?.retentionCleanupPending ? '<div class="card card-tight" role="status" aria-live="polite" style="margin-top:10px;border-color:var(--amber)"><strong>Backup retention cleanup pending</strong><div class="dim">The new encrypted backup was verified. Older backups were preserved because the provider could not safely complete cleanup. Retry when storage access is available.</div></div>' : ""}
               </div>
             </div>
             <div class="card">
