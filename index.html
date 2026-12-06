@@ -2557,6 +2557,16 @@ module.exports = QRCode;
   let persistenceLoadBlocked = false;
   let persistentStorageGranted = null;
   let pendingWrite = Promise.resolve();
+  let nativeStorageRequired = false;
+  let nativeStorageActive = false;
+  let nativeStorageMigrationPending = false;
+  let nativeWorkspaceVersion = 0;
+  let nativeMigrationSourceRaw = null;
+  let nativeMigrationSourceKey = "";
+  let nativePmsPlugin = null;
+  let nativeDomainPersistence = null;
+  let nativeDomainSyncPending = false;
+  let nativeDomainBootstrapFailed = false;
 
   function setPersistenceState(state, message) {
     persistenceState = state;
@@ -2598,6 +2608,8 @@ module.exports = QRCode;
     const defaults = createDefaultState();
     S = Object.assign(defaults, value);
     S.settings = Object.assign(defaults.settings, value.settings || {});
+    // Legacy browser-delivered bearer tokens are not safe to retain in PMS state.
+    delete S.settings.bookingApiKey;
     S.restaurant = Object.assign(defaults.restaurant, value.restaurant || {});
     S.autopilot = Object.assign(defaults.autopilot, value.autopilot || {});
     S.menu = Object.assign(defaults.menu, value.menu || {});
@@ -2679,10 +2691,16 @@ module.exports = QRCode;
   }
 
   function markDeviceSaved() {
+    if (nativeStorageActive) {
+      setPersistenceState(nativeDomainSyncPending ? "warning" : "verified",
+        nativeDomainSyncPending
+          ? "PMS workspace is saved in SQLCipher; domain repository/outbox synchronization is pending and will be retried."
+          : "PMS workspace and domain records are saved in the authenticated SQLCipher database.");
+      return;
+    }
     if (persistentStorageGranted !== true) {
-      setPersistenceState("warning", persistentStorageGranted === false
-        ? "Saved on this device. Browser storage-persistence protection was not granted; export regular JSON backups."
-        : "Saved on this device. Browser storage-persistence protection is not confirmed; export regular JSON backups.");
+      setPersistenceState("warning",
+        "PMS records are saved in this browser's IndexedDB. Portable encrypted backups require an authenticated Google owner session and the server-managed key recovery service.");
     } else {
       setPersistenceState("verified", "PMS records are saved in IndexedDB and browser storage-persistence protection was granted.");
     }
@@ -2802,7 +2820,74 @@ module.exports = QRCode;
     };
   }
 
+
+  async function prepareNativeWorkspace() {
+    const capacitor = window.Capacitor;
+    if (!capacitor || typeof capacitor.isNativePlatform !== "function" || !capacitor.isNativePlatform()) return "browser";
+    nativeStorageRequired = true;
+    nativePmsPlugin = capacitor.Plugins && capacitor.Plugins.CapacitorPmsStorage;
+    if (!nativePmsPlugin || typeof nativePmsPlugin.ensureDatabaseUnlocked !== "function"
+        || typeof nativePmsPlugin.initializeStorage !== "function"
+        || typeof nativePmsPlugin.getWorkspaceState !== "function") {
+      throw new Error("NATIVE_SQLCIPHER — the authenticated native PMS storage bridge is unavailable.");
+    }
+    await nativePmsPlugin.ensureDatabaseUnlocked();
+    const initialized = await nativePmsPlugin.initializeStorage();
+    if (!initialized || initialized.success !== true || !initialized.integrity || initialized.integrity.ok !== true) {
+      throw new Error("NATIVE_SQLCIPHER — encrypted database integrity could not be verified.");
+    }
+    const result = await nativePmsPlugin.getWorkspaceState();
+    const workspace = result && result.workspace;
+    if (workspace && typeof workspace.raw === "string") {
+      const version = Number(workspace.version);
+      if (!Number.isSafeInteger(version) || version < 1 || !workspace.sha256) {
+        throw new Error("NATIVE_SQLCIPHER — canonical workspace metadata is invalid.");
+      }
+      normalizeLoadedState(JSON.parse(workspace.raw));
+      nativeWorkspaceVersion = version;
+      nativeStorageActive = true;
+      markDeviceSaved();
+      return "loaded";
+    }
+    if ((initialized.authority && initialized.authority.state === "canonical") || initialized.workspaceEverCanonical === true) {
+      throw new Error("NATIVE_SQLCIPHER — the canonical workspace is missing after a previous cutover; automatic re-import from stale browser data is blocked.");
+    }
+    nativeStorageMigrationPending = true;
+    return "migration";
+  }
+
+  async function migrateNativeWorkspace() {
+    if (!nativeStorageMigrationPending || !nativePmsPlugin) return true;
+    const raw = JSON.stringify(S);
+    const sourceRaw = nativeMigrationSourceRaw || raw;
+    const sourceKey = nativeMigrationSourceKey || (DB_NAME + "/" + DB_STORE + "/" + DB_KEY);
+    const migrationId = "aurelia-workspace-v1";
+    const result = await nativePmsPlugin.migrateWorkspace({
+      migrationId, sourceKey, sourceTimestamp: new Date().toISOString(), sourceRaw, raw
+    });
+    const verified = await nativePmsPlugin.getWorkspaceState();
+    const workspace = verified && verified.workspace;
+    if (!workspace || workspace.raw !== raw || workspace.sha256 !== result.sha256 || !result.sourceSha256
+        || Number(workspace.version) !== Number(result.version) || Number(result.version) !== 1) {
+      throw new Error("NATIVE_SQLCIPHER — migrated workspace failed exact read-back verification.");
+    }
+    nativeWorkspaceVersion = 1;
+    nativeStorageActive = true;
+    nativeStorageMigrationPending = false;
+    if (persistenceDb) { persistenceDb.close(); persistenceDb = null; }
+    markDeviceSaved();
+    return true;
+  }
+
   async function loadState() {
+    try {
+      const nativeStatus = await prepareNativeWorkspace();
+      if (nativeStatus === "loaded") return true;
+    } catch (nativeError) {
+      persistenceLoadBlocked = true;
+      setPersistenceState("unavailable", "NATIVE_SQLCIPHER — encrypted PMS storage could not be unlocked or verified. Existing browser records were not modified. " + String(nativeError.message || "Native storage unavailable").slice(0, 160));
+      return false;
+    }
     const legacy = readLegacyStorage();
     let projectLegacy = { raw: null, error: null };
     try { projectLegacy.raw = (window.__aureliaStorage || window.localStorage).getItem("aurelia_lodge_v2"); }
@@ -2815,6 +2900,8 @@ module.exports = QRCode;
       deviceDbReadCompleted = true;
       deviceRecordPresent = stored != null;
       if (stored != null) {
+        nativeMigrationSourceRaw = typeof stored === "string" ? stored : JSON.stringify(stored);
+        nativeMigrationSourceKey = DB_NAME + "/" + DB_STORE + "/" + DB_KEY;
         const parsed = typeof stored === "string" ? JSON.parse(stored) : stored;
         normalizeLoadedState(parsed);
         const normalized = JSON.stringify(S);
@@ -2825,6 +2912,8 @@ module.exports = QRCode;
       }
 
       if (legacy.raw) {
+        nativeMigrationSourceRaw = legacy.raw;
+        nativeMigrationSourceKey = "legacy-localstorage:" + STORAGE_KEY;
         const parsed = JSON.parse(legacy.raw);
         normalizeLoadedState(parsed);
         await writeDeviceRecord(persistenceDb, JSON.stringify(S));
@@ -2835,6 +2924,8 @@ module.exports = QRCode;
 
       if (projectLegacy.raw) {
         try {
+          nativeMigrationSourceRaw = projectLegacy.raw;
+          nativeMigrationSourceKey = "legacy-project-state:aurelia_lodge_v2";
           normalizeLoadedState(migrateLegacyProjectState(JSON.parse(projectLegacy.raw)));
           const normalized = JSON.stringify(S);
           await writeDeviceRecord(persistenceDb, normalized);
@@ -2856,15 +2947,26 @@ module.exports = QRCode;
       if (projectLegacy.error) throw new Error("Could not read the previous Aurelia PMS data key safely.");
 
       normalizeLoadedState(S);
-      await writeDeviceRecord(persistenceDb, JSON.stringify(S));
+      nativeMigrationSourceRaw = JSON.stringify(S);
+      nativeMigrationSourceKey = "new-empty-workspace";
+      await writeDeviceRecord(persistenceDb, nativeMigrationSourceRaw);
       await requestPersistentStorage();
       markDeviceSaved();
       return true;
     } catch (error) {
       const deviceDbWasOpened = !!persistenceDb;
+      if (nativeStorageRequired && (!deviceDbWasOpened || !deviceDbReadCompleted || deviceRecordPresent)) {
+        if (persistenceDb) { try { persistenceDb.close(); } catch (_) {} }
+        persistenceDb = null;
+        persistenceLoadBlocked = true;
+        setPersistenceState("unavailable", "NATIVE_SQLCIPHER — IndexedDB did not provide a complete, readable source snapshot. Browser mirrors may be stale; migration and writes are blocked to protect existing PMS records.");
+        return false;
+      }
       persistenceDb = null;
       if (legacy.raw) {
         try {
+          nativeMigrationSourceRaw = legacy.raw;
+          nativeMigrationSourceKey = "legacy-localstorage:" + STORAGE_KEY;
           normalizeLoadedState(JSON.parse(legacy.raw));
           persistenceLoadBlocked = false;
           setPersistenceState("fallback", "IndexedDB is unavailable. Records were loaded from legacy browser storage; persistence is best-effort and may be cleared by the browser. Export a JSON backup.");
@@ -2877,6 +2979,8 @@ module.exports = QRCode;
       }
       if (projectLegacy.raw) {
         try {
+          nativeMigrationSourceRaw = projectLegacy.raw;
+          nativeMigrationSourceKey = "legacy-project-state:aurelia_lodge_v2";
           normalizeLoadedState(migrateLegacyProjectState(JSON.parse(projectLegacy.raw)));
           const normalized = JSON.stringify(S);
           window.localStorage.setItem(STORAGE_KEY, normalized);
@@ -2895,9 +2999,16 @@ module.exports = QRCode;
         setPersistenceState("unavailable", "PERSISTENCE UNAVAILABLE — the previous Aurelia PMS data key could not be read. New writes are blocked to protect existing records.");
         return false;
       }
+      if (nativeStorageRequired && !deviceDbWasOpened) {
+        persistenceLoadBlocked = true;
+        setPersistenceState("unavailable", "NATIVE_SQLCIPHER — browser source storage could not be read safely; migration was not started and no empty workspace was created.");
+        return false;
+      }
       if (!legacy.error && !deviceRecordPresent && (!deviceDbWasOpened || deviceDbReadCompleted)) {
         try {
           const raw = JSON.stringify(S);
+          nativeMigrationSourceRaw = raw;
+          nativeMigrationSourceKey = "new-empty-workspace";
           window.localStorage.setItem(STORAGE_KEY, raw);
           if (window.localStorage.getItem(STORAGE_KEY) !== raw) throw new Error("Legacy storage read-back verification failed.");
           persistenceLoadBlocked = false;
@@ -2913,6 +3024,14 @@ module.exports = QRCode;
   }
 
   function saveState(forceAfterValidatedRestore = false) {
+    if (nativeStorageRequired && !nativeStorageActive) {
+      setPersistenceState("unavailable", "NATIVE_SQLCIPHER — PMS writes are blocked until the encrypted native workspace has been migrated and verified.");
+      return Promise.resolve(false);
+    }
+    if (nativeDomainBootstrapFailed) {
+      setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION — PMS writes are blocked because canonical domain records could not be verified.");
+      return Promise.resolve(false);
+    }
     if (persistenceLoadBlocked && !forceAfterValidatedRestore) {
       // Preserve the original load/migration failure so render() cannot hide the
       // actionable storage diagnostic behind a generic save-blocked message.
@@ -2922,6 +3041,34 @@ module.exports = QRCode;
       return Promise.resolve(false);
     }
     const serialized = JSON.stringify(S);
+    if (nativeStorageActive) {
+      pendingWrite = pendingWrite.catch(() => false).then(async () => {
+        try {
+          const result = await nativePmsPlugin.saveWorkspace({ raw: serialized, expectedVersion: nativeWorkspaceVersion });
+          const nextVersion = Number(result && result.version);
+          if (!Number.isSafeInteger(nextVersion) || nextVersion !== nativeWorkspaceVersion + 1 || !result.sha256) {
+            throw new Error("SQLCipher workspace write returned invalid version metadata.");
+          }
+          nativeWorkspaceVersion = nextVersion;
+          markDeviceSaved();
+          if (nativeDomainPersistence && typeof nativeDomainPersistence.syncSnapshot === "function") {
+            try {
+              await nativeDomainPersistence.syncSnapshot(S);
+              nativeDomainSyncPending = false;
+              markDeviceSaved();
+            } catch (domainError) {
+              nativeDomainSyncPending = true;
+              setPersistenceState("warning", "SQLCipher workspace was saved, but domain repository/outbox synchronization is pending. The compatibility workspace remains authoritative; retry by saving again. " + String(domainError.message || "Domain sync failed").slice(0, 140));
+            }
+          }
+          return true;
+        } catch (error) {
+          setPersistenceState("unavailable", "NOT SAVED — SQLCipher rejected the workspace write. Browser storage fallback is disabled to prevent split-brain PMS data.");
+          return false;
+        }
+      });
+      return pendingWrite;
+    }
     let legacyMirrorError = null;
     try {
       (window.__aureliaStorage || window.localStorage).setItem(STORAGE_KEY, serialized);
@@ -2938,7 +3085,7 @@ module.exports = QRCode;
         } catch (error) {
           if (!legacyMirrorError) {
             persistenceLoadBlocked = false;
-            setPersistenceState("fallback", "IndexedDB write failed. Latest records are mirrored to browser storage only; export a JSON backup and check app storage permissions.");
+            setPersistenceState("fallback", "IndexedDB write failed. Latest records are mirrored to browser storage only; plaintext backup export is disabled. Configure the encrypted backup key-recovery service before relying on off-device backups.");
             return true;
           }
           setPersistenceState("unavailable", "NOT SAVED — both IndexedDB and browser storage writes failed. Changes currently exist only in memory.");
@@ -3386,8 +3533,14 @@ module.exports = QRCode;
       const weekTotal = [...S.histRevenue, S.todayRevenue].reduce((a, b) => a + b, 0);
 
       const roomTypes = [...new Set(S.rooms.map(r => r.t))];
-      const alertsHtml = (cleanRooms.length || lowStock.length)
+      const alertsHtml = (cleanRooms.length || lowStock.length || S.deviceBackup?.driveFull)
         ? `<div class="dashboard-alerts">
+            ${S.deviceBackup?.driveFull ? `<div class="card card-tight row" role="alert" aria-live="assertive">
+              <div><span class="tag out">Google Drive Full</span> <strong style="margin-left:6px">Cloud backup and guest photo uploads are paused</strong>
+                <div class="dim" style="margin-top:3px">PMS text records continue saving in encrypted device storage. Images are not included in this local fallback. Free Drive space or select another folder to resume uploads.</div>
+              </div>
+              <button class="btn sm ghost" type="button" data-action="backup-retry">Retry</button>
+            </div>` : ""}
             ${cleanRooms.length ? `<div class="card card-tight row">
               <div><span class="tag clean">Housekeeping</span> <strong style="margin-left:6px">${cleanRooms.length} room${cleanRooms.length > 1 ? "s" : ""} awaiting release</strong><div class="dim" style="margin-top:3px">Rooms ${cleanRooms.map(r => esc(r.n)).join(", ")}</div></div>
               <button class="btn sm ghost" type="button" data-nav="hk">Manage</button>
@@ -3789,7 +3942,7 @@ module.exports = QRCode;
                 <div class="grid g2" style="margin-top:16px">
                   <button class="btn ghost full" type="button" data-action="dining-to-room">Charge to Room</button>
                   <button class="btn full" type="button" data-action="dining-upi-settle">Collect via Aurelia UPI</button>
-                  <button class="btn full" style="grid-column:1/-1" type="button" data-action="dining-manual-settle">Cash / Bank (card gateway not configured) Transfer</button>
+                  <button class="btn full" style="grid-column:1/-1" type="button" data-action="dining-manual-settle">Cash / Bank transfer Transfer</button>
                 </div>
               ` : ""}
             </div>
@@ -4135,9 +4288,9 @@ module.exports = QRCode;
                 <div class="list-item"><div class="item-main"><strong>Aurelia UPI · QR &amp; guest payment request</strong><small>Exact INR amount, folio-linked session, WhatsApp share and manual receiving-bank verification.</small></div><span class="tag ready">Available</span></div>
                 <div class="list-item"><div class="item-main"><strong>Cash</strong><small>Available for every room folio and dining ticket. Staff confirmation is required before posting.</small></div><span class="tag ready">Available</span></div>
                 <div class="list-item"><div class="item-main"><strong>Bank transfer</strong><small>Record after verifying the credit in the receiving bank account. UTR/reference is optional.</small></div><span class="tag ready">Available</span></div>
-                <div class="list-item"><div class="item-main"><strong>Debit / credit card</strong><small>No POS terminal or online card-acquiring gateway is configured. Card details are never collected by Aurelia.</small></div><span class="tag out">Unavailable</span></div>
+                <div class="list-item"><div class="item-main"><strong>Debit / credit card</strong><small>Aurelia does not support card/POS acceptance. Card details are never collected.</small></div><span class="tag out">Unavailable</span></div>
               </div>
-              <div class="checkout-note" style="margin-top:10px">Never enter or store card number, expiry date, CVV, or PIN in Aurelia. Card payments can be enabled only after a compliant online gateway is selected and integrated.</div>
+              <div class="checkout-note" style="margin-top:10px">Never enter or store card number, expiry date, CVV, or PIN in Aurelia. Card/POS acceptance is outside Aurelia's supported payment scope.</div>
             </div>
 
             <div class="card">
@@ -4145,7 +4298,7 @@ module.exports = QRCode;
               <div class="dim" style="margin-bottom:12px">Optional HTTPS-only feed for guest contact and stay details. Government ID numbers/photos, folio balances, payments and dining sales are excluded.</div>
               <label class="fld"><span>Enable Booking API</span><select id="set-booking-api-enabled"><option value="false" ${S.settings.bookingApiEnabled ? "" : "selected"}>Off</option><option value="true" ${S.settings.bookingApiEnabled ? "selected" : ""}>On</option></select></label>
               <label class="fld"><span>HTTPS API Base URL</span><input id="set-booking-api-url" type="url" value="${esc(S.settings.bookingApiUrl || "")}" placeholder="https://api.example.com/v1"></label>
-              <label class="fld"><span>Bearer Token (optional)</span><input id="set-booking-api-key" type="password" autocomplete="off" value="${esc(S.settings.bookingApiKey || "")}" placeholder="Stored only in this device's PMS settings"></label>
+              <p class="checkout-note">Privileged API authentication must be handled by a trusted HTTPS backend. Aurelia never stores reusable API bearer secrets in browser state.</p>
               <div class="row-wrap"><label class="check"><input id="set-booking-api-current" type="checkbox" ${S.settings.bookingApiIncludeCurrent !== false ? "checked" : ""}> Include current stays</label><label class="check"><input id="set-booking-api-past" type="checkbox" ${S.settings.bookingApiIncludePast !== false ? "checked" : ""}> Include past stays</label></div>
               <div class="row-wrap"><button class="btn sm ghost" type="button" data-action="booking-api-preview">Preview Safe Feed</button><button class="btn sm ghost" type="button" data-action="booking-api-push">Push to HTTPS API</button></div>
             </div>
@@ -4502,7 +4655,7 @@ module.exports = QRCode;
       </div>
 
       ${due > 0
-        ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${b.id}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${b.id}">Cash / Bank (card gateway not configured)</button></div>`
+        ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${b.id}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${b.id}">Cash / Bank transfer</button></div>`
         : `<div class="tag ready" style="margin-bottom:12px">PAID IN FULL</div>`}
 
       <div class="grid g2" style="margin-bottom:12px">
@@ -4546,7 +4699,7 @@ module.exports = QRCode;
       <label class="fld"><span>Bank reference <small>(Optional)</small></span><input id="manual-pay-reference" maxlength="80" placeholder="Enter UTR / reference if available"></label>
       <div class="checkout-note" id="manual-pay-note">Cash: confirm the amount received at the front desk.</div>
       <label class="check-row"><input id="manual-pay-confirm" type="checkbox"><span>I confirm the payment was actually received / approved outside Aurelia PMS.</span></label>
-      <div class="checkout-note"><strong>Card payment unavailable:</strong> Aurelia PMS has no POS terminal or online card gateway. Use Aurelia UPI or cash / bank transfer instead.</div>
+      <div class="checkout-note"><strong>Card payment unavailable:</strong> Card/POS payments are not supported. Use Aurelia UPI or manually record cash/bank transfer.</div>
       <button class="btn full emerald" type="button" data-action="${action}" data-id="${esc(id)}">Record Payment</button>
     `);
     const method = document.getElementById("manual-pay-method");
@@ -4633,7 +4786,7 @@ module.exports = QRCode;
           <div class="checkout-note" id="checkout-method-note">Aurelia UPI: create an exact-amount request, then verify the bank credit before posting.</div>
           <label class="check-row"><input id="checkout-payment-confirm" type="checkbox"><span>I confirm this payment was actually received / approved outside Aurelia PMS.</span></label>
           <button id="checkout-record-payment" class="btn full emerald" type="button" data-action="checkout-record-payment" data-id="${b.id}">Create Aurelia UPI Request</button>
-          <div class="checkout-note"><strong>Card payment unavailable:</strong> Aurelia PMS has no POS terminal or online card gateway. Use Aurelia UPI, cash or bank transfer.</div>
+          <div class="checkout-note"><strong>Card payment unavailable:</strong> Card/POS payments are not supported. Use Aurelia UPI or manually record cash/bank transfer.</div>
         </div>
       ` : `
         <div class="tag ready" style="display:inline-flex;margin-bottom:12px">FOLIO PAID IN FULL</div>
@@ -4840,7 +4993,7 @@ module.exports = QRCode;
         <button class="btn full ghost" type="button" data-action="upi-verify-modal" data-id="${esc(s.id)}">Verify Bank Credit</button>
       </div>
       <div class="dim" style="margin-top:6px">Recipient: ${esc(s.guestPhone || "No phone number saved in guest profile")}</div>
-      <div class="checkout-note" style="margin-top:10px"><strong>Card payment unavailable.</strong> The supplied external card option is a physical POS-counter workflow. Aurelia has no POS terminal and no online card-acquiring gateway configured, so debit/credit card payments are not offered here.</div>
+      <div class="checkout-note" style="margin-top:10px"><strong>Card payment unavailable.</strong> Card/POS payments are not supported in Aurelia. Debit/credit card details are never collected.</div>
     `);
   }
 
@@ -5308,7 +5461,7 @@ module.exports = QRCode;
         <div id="rf-completed-fields" class="stack" style="gap:8px">
           <label class="fld"><span>Completed refund transfer UTR / Reference</span><input id="rf-refund-reference" maxlength="80" autocomplete="off" value="${esc(c.refundTransferReference || "")}" placeholder="Enter UTR from your UPI/bank app"></label>
           <label class="check-row"><input id="rf-refund-verified" type="checkbox" ${c.refundTransferVerified === true ? "checked" : ""}><span>I completed this refund through Aurelia UPI / my UPI app and verified the debit in the bank account.</span></label>
-          <div class="checkout-note">Aurelia does not send the refund. Complete the transfer yourself, then record its UTR and verify the bank debit. No provider gateway is used.</div>
+          <div class="checkout-note">Aurelia does not send the refund. Complete the transfer yourself, then record its UTR and verify the bank debit.</div>
         </div>
         <button class="btn full" type="button" data-action="commit-refund" data-idx="${idx}">${existingJournal ? "Update Cancellation Journal" : "Commit Cancellation Journal"}</button>
       `, { modalClass: "cancellation-modal", focusId: "rf-amt" });
@@ -5784,11 +5937,30 @@ module.exports = QRCode;
           <label class="fld"><span>ID Type</span><select id="gp-idt">${ID_TYPES.map(t => `<option ${g.idt === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
           <label class="fld"><span>ID Number</span><input id="gp-idn" value="${esc(g.idn)}"></label>
         </div>
+        ${idx >= 0 ? `<section class="nb-repeat-section">
+          <div class="nb-repeat-section-head"><div><strong>Guest ID Photo</strong><div class="dim">${g.imgKey ? "Encrypted photo uploaded to your Drive and cached on this device. It is not yet portable to another device or reinstall." : "Optional · encrypted on this device and uploaded to your Drive folder. Recovery remains device-bound."}</div></div></div>
+          <button class="btn full ghost" type="button" data-action="guest-photo" data-idx="${idx}">Capture / Upload Photo</button>
+          <input id="gp-photo-input" data-idx="${idx}" type="file" accept="image/*" capture="environment" hidden>
+        </section>` : ""}
         <button class="btn full" type="button" data-action="guest-save" data-idx="${idx}">Save Guest</button>
       `);
       return;
     }
 
+    if (act === "guest-photo") {
+      if (S.deviceBackup?.driveFull) {
+        openModal("Google Drive is Full", "Aurelia is saving PMS text records in encrypted device storage. Guest photo capture and upload are paused until Drive has free space.", '<button class="btn full" type="button" data-action="backup-retry">Retry Drive backup</button>');
+        return;
+      }
+      if (!S.deviceBackup?.folder) {
+        openModal("Connect Your Drive Folder", "Select your own Google Drive folder before capturing and uploading guest ID photos.", '<button class="btn full" type="button" data-action="choose-native-backup-folder">Select Drive Folder</button>');
+        return;
+      }
+      document.getElementById("gp-photo-input")?.click();
+      return;
+    }
+    if (act === "choose-native-backup-folder") { chooseNativeBackupFolder(); return; }
+    if (act === "backup-retry") { createNativeDeviceBackup(); return; }
     if (act === "guest-whatsapp") { guestWhatsAppAction(actEl.dataset.phone, actEl.dataset.name); return; }
     if (act === "guest-save") {
       const idx = Number(actEl.dataset.idx);
@@ -5801,7 +5973,8 @@ module.exports = QRCode;
         idt: document.getElementById("gp-idt").value,
         idn: document.getElementById("gp-idn").value.trim(),
         occ: idx >= 0 ? (S.guests[idx].occ || []) : [],
-        veh: idx >= 0 ? (S.guests[idx].veh || []) : []
+        veh: idx >= 0 ? (S.guests[idx].veh || []) : [],
+        imgKey: idx >= 0 ? (S.guests[idx].imgKey || "") : ""
       };
       if (idx >= 0) {
         const oldName = S.guests[idx].n;
@@ -6022,7 +6195,7 @@ module.exports = QRCode;
       S.settings.logoDataUrl = propertyLogoDataUrl;
       S.settings.bookingApiEnabled = document.getElementById("set-booking-api-enabled")?.value === "true";
       S.settings.bookingApiUrl = validatedApiUrl;
-      S.settings.bookingApiKey = validatedApiUrl ? String(document.getElementById("set-booking-api-key")?.value || "").trim() : "";
+      delete S.settings.bookingApiKey;
       S.settings.bookingApiIncludeCurrent = !!document.getElementById("set-booking-api-current")?.checked;
       S.settings.bookingApiIncludePast = !!document.getElementById("set-booking-api-past")?.checked;
       S.settings.gst = Math.max(0, Number(document.getElementById("set-gst").value) || 0);
@@ -6108,8 +6281,43 @@ module.exports = QRCode;
     }
   });
 
-  /* Change Handlers (Room Link in Dining + JSON Restore) */
+  /* Change Handlers (Room Link, Guest Photo Capture and JSON Restore) */
   document.addEventListener("change", e => {
+    if (e.target.id === "gp-photo-input") {
+      const input = e.target;
+      const file = input.files && input.files[0];
+      const guestIndex = Number(input.dataset.idx);
+      input.value = "";
+      if (!file) return;
+      if (S.deviceBackup?.driveFull) {
+        openModal("Google Drive is Full", "PMS text records continue saving locally. Guest photos are paused and are not included in the local text-only fallback.");
+        return;
+      }
+      if (!S.deviceBackup?.folder) { toast("Select your Google Drive folder before uploading guest photos."); return; }
+      void (async () => {
+        let key = "";
+        try {
+          const guest = S.guests[guestIndex];
+          if (!guest) throw new Error("Guest profile is no longer available. Reopen the guest record and try again.");
+          const data = await compressGuestPhoto(file);
+          key = "guest-" + (window.crypto?.randomUUID ? window.crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2));
+          await nativePhotoAction("photoStore", { key, data });
+          try { await nativePhotoAction("photoUploadToDrive", { key }); }
+          catch (uploadError) { await nativePhotoAction("photoDelete", { key }).catch(() => {}); throw uploadError; }
+          guest.imgKey = key;
+          S.deviceBackup = { ...(S.deviceBackup || {}), driveFull: false, textOnlyMode: false };
+          addAudit("Guest ID photo uploaded", guest.n);
+          await persistMutation();
+          closeModal(); render();
+          toast("Guest ID photo encrypted, uploaded and read-back verified.");
+        } catch (error) {
+          const message = String(error?.message || error || "Guest photo upload failed.");
+          if (message.startsWith("DRIVE_STORAGE_FULL:")) await markDriveStorageFull(message);
+          else toast(message);
+        }
+      })();
+      return;
+    }
     if (e.target.id === "dining-room-link") {
       const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
       if (!t) return;
@@ -6129,44 +6337,9 @@ module.exports = QRCode;
     }
 
     if (e.target.id === "restore-json-input") {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      file.text().then(async txt => {
-        const parsed = JSON.parse(txt);
-        if (parsed && parsed.integrity) {
-          if (parsed.integrity.algorithm !== "SHA-256" ||
-              await sha256Hex(JSON.stringify(Object.fromEntries(Object.entries(parsed).filter(([key]) => key !== "integrity")))) !== parsed.integrity.digest) {
-            throw new Error("Backup checksum does not match its contents.");
-          }
-        }
-        const sourceData = parsed && parsed.data ? parsed.data : parsed;
-        const data = sourceData && Array.isArray(sourceData.bookings) ? sourceData : migrateLegacyProjectState(sourceData);
-        if (!validatePersistedState(data)) { toast("Invalid or incomplete Aurelia PMS backup file."); return; }
-        const archive = parsed && parsed.photoArchive ? parsed.photoArchive : {};
-        validatePhotoArchive(data, archive);
-        if (Object.keys(archive).length && !nativeActionsAvailable()) throw new Error("This backup contains original guest ID photos. Restore it from the installed Android app to preserve those photos.");
-        const previous = JSON.stringify(S);
-        let previousPhotos = {};
-        try {
-          if (Object.keys(archive).length) {
-            previousPhotos = await nativePhotoAction("photoArchive");
-            await nativePhotoAction("photoRestore", { archive });
-          }
-          normalizeLoadedState(data);
-          const saved = await saveState(true);
-          if (!saved) throw new Error("Device storage did not verify the restored PMS records.");
-          render();
-          toast("Backup restored and saved to device.");
-        } catch (restoreError) {
-          try {
-            normalizeLoadedState(JSON.parse(previous));
-            if (Object.keys(archive).length) await nativePhotoAction("photoRestore", { archive: previousPhotos || {} });
-            await saveState(true);
-          } catch (rollbackError) { console.error("JSON restore rollback failed", rollbackError); }
-          toast("Restore blocked; the previous workspace was retained where possible. " + String(restoreError.message || restoreError));
-        }
-      }).catch(error => toast("Could not restore JSON backup: " + String(error.message || error)));
       e.target.value = "";
+      toast("Legacy JSON restore is disabled. Use the native encrypted SQLCipher restore from your selected Android backup folder.");
+      return;
     }
   });
 
@@ -6213,7 +6386,6 @@ module.exports = QRCode;
     return {
       enabled: !!settings.bookingApiEnabled && !!baseUrl,
       baseUrl: baseUrl,
-      apiKey: baseUrl ? (settings.bookingApiKey || "") : "",
       includePast: settings.bookingApiIncludePast !== false,
       includeCurrent: settings.bookingApiIncludeCurrent !== false
     };
@@ -6286,7 +6458,6 @@ module.exports = QRCode;
     var body = { scope: feed.scope, propertyName: S.settings.name || "", generatedAt: feed.generatedAt, bookings: feed.bookings };
     try {
       var headers = { "Content-Type": "application/json", Accept: "application/json" };
-      if (cfg.apiKey) headers.Authorization = "Bearer " + cfg.apiKey;
       var response = await fetch(cfg.baseUrl + "/bookings/sync", { method: "POST", headers: headers, body: JSON.stringify(body) });
       var text = await response.text(), data = null;
       try { data = text ? JSON.parse(text) : null; } catch (e) { data = { raw: text.slice(0, 500) }; }
@@ -6341,8 +6512,47 @@ module.exports = QRCode;
         try { payload = JSON.parse(payload); } catch (error) { pending.reject(error); return; }
       }
       pending.resolve(payload);
-    } else pending.reject(new Error(payload || "Native photo archive operation failed."));
+    } else {
+      const message = payload || "Native photo archive operation failed.";
+      pending.reject(new Error(message));
+    }
   };
+  async function markDriveStorageFull(message) {
+    S.deviceBackup = { ...(S.deviceBackup || {}), driveFull: true, textOnlyMode: true, driveErrorAt: new Date().toISOString() };
+    await persistMutation();
+    render();
+    openModal("Google Drive is Full", "PMS text records continue saving in encrypted device storage. Guest photo capture and upload are paused. No guest images are included in this text-only local fallback. Free Drive space or choose another folder, then retry the backup.");
+  }
+  function compressGuestPhoto(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\/(jpeg|png|webp)$/i.test(file.type || "")) { reject(new Error("Choose a JPEG, PNG or WebP image.")); return; }
+      if (file.size > 20 * 1024 * 1024) { reject(new Error("Image is too large to process safely.")); return; }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read the selected guest photo."));
+      reader.onload = () => {
+        const image = new Image();
+        image.onerror = () => reject(new Error("The selected guest photo could not be decoded."));
+        image.onload = () => {
+          const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(image.width * scale));
+          canvas.height = Math.max(1, Math.round(image.height * scale));
+          const context = canvas.getContext("2d");
+          if (!context) { reject(new Error("Image processing is unavailable on this device.")); return; }
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(blob => {
+            if (!blob) { reject(new Error("Could not prepare the guest photo.")); return; }
+            const output = new FileReader();
+            output.onerror = () => reject(new Error("Could not encode the guest photo."));
+            output.onload = () => resolve(String(output.result || ""));
+            output.readAsDataURL(blob);
+          }, "image/jpeg", 0.82);
+        };
+        image.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+  }
   function nativePhotoAction(type, extra = {}) {
     return new Promise((resolve, reject) => {
       if (!nativeActionsAvailable()) { reject(new Error("Native photo archive is available only in the Android app.")); return; }
@@ -6376,39 +6586,20 @@ module.exports = QRCode;
     const digest = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
   }
-  async function createVerifiedBackupSnapshot() {
-    const data = JSON.parse(JSON.stringify(S));
-    const dataHash = await sha256Hex(JSON.stringify(data));
-    let photoArchive = {};
-    if (nativeActionsAvailable()) photoArchive = await nativePhotoAction("photoArchive");
-    validatePhotoArchive(data, photoArchive || {});
-    const snapshot = { v: 5, workspace: "aurelia-uploaded-pms", exportedAt: new Date().toISOString(), data, photoArchive: photoArchive || {} };
-    snapshot.integrity = { algorithm: "SHA-256", digest: await sha256Hex(JSON.stringify(snapshot)) };
-    if (dataHash !== await sha256Hex(JSON.stringify(S))) throw new Error("PMS records changed while the backup was being prepared. Try again.");
-    return { payload: JSON.stringify(snapshot, null, 2), name: "aurelia-pms-backup-" + ymd(0) + "-" + dataHash.slice(0, 12) + ".json" };
-  }
   async function downloadVerifiedBackup() {
-    try {
-      const snapshot = await createVerifiedBackupSnapshot();
-      const blob = new Blob([snapshot.payload], { type: "application/json;charset=utf-8" });
-      const url = URL.createObjectURL(blob), anchor = document.createElement("a");
-      anchor.href = url; anchor.download = snapshot.name; document.body.appendChild(anchor); anchor.click(); anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      toast("Verified JSON backup download started.");
-    } catch (error) { toast("Backup blocked: " + String(error.message || error)); }
+    toast("Portable browser backup is disabled. Use the encrypted native backup folder in the installed Android app.");
   }
   async function createNativeDeviceBackup() {
-    if (!nativeActionsAvailable()) { toast("Native device backup is available in the installed Android app. Use Download JSON Backup in this browser."); return; }
+    if (!nativeActionsAvailable()) { toast("Encrypted SQLCipher backup is available in the installed Android app."); return; }
     if (pendingDeviceBackup) return;
-    try {
-      const snapshot = await createVerifiedBackupSnapshot();
-      const requestId = "aurelia-backup-" + Date.now();
-      pendingDeviceBackup = { requestId, name: snapshot.name };
-      if (!nativeAction({ type: "backupDeviceNow", requestId, name: snapshot.name, payload: snapshot.payload })) {
-        pendingDeviceBackup = null; toast("Could not start the native backup."); return;
-      }
-      toast("Creating and verifying the device restore point…");
-    } catch (error) { pendingDeviceBackup = null; toast("Device backup blocked: " + String(error.message || error)); }
+    const requestId = "aurelia-backup-" + Date.now();
+    pendingDeviceBackup = { requestId, name: "" };
+    if (!nativeAction({ type: "backupDeviceNow", requestId })) {
+      pendingDeviceBackup = null;
+      toast("Could not start the native encrypted backup.");
+      return;
+    }
+    toast("Creating a consistent SQLCipher snapshot and encrypting it for the selected backup folder…");
   }
   function chooseNativeBackupFolder() {
     if (!nativeActionsAvailable()) { toast("Choose a device backup folder from the installed Android app."); return; }
@@ -6419,20 +6610,24 @@ module.exports = QRCode;
     }
   }
   function recoverLatestNativeBackup() {
-    if (!nativeActionsAvailable()) { toast("Automatic device recovery is available in the installed Android app. Use Restore JSON here."); return; }
+    if (!nativeActionsAvailable()) { toast("Encrypted SQLCipher restore is available in the installed Android app."); return; }
+    if (!window.confirm("Restore the latest encrypted Aurelia PMS backup? The current PMS database will be replaced only after the archive and staged SQLCipher database pass integrity checks. A rollback copy is retained until verification finishes.")) return;
     const requestId = "aurelia-recover-" + Date.now();
     pendingDeviceRecovery = requestId;
-    if (!nativeAction({ type: "recoverLatestBackup", requestId, exclude: [] })) {
-      pendingDeviceRecovery = null; toast("Could not start device recovery.");
+    if (!nativeAction({ type: "recoverLatestBackup", requestId })) {
+      pendingDeviceRecovery = null; toast("Could not start native encrypted restore.");
     }
   }
-  window.aureliaNativeDeviceBackupResult = async (id, ok, error) => {
+  window.aureliaNativeDeviceBackupResult = async (id, ok, error, fileName) => {
     if (!pendingDeviceBackup || String(id) !== String(pendingDeviceBackup.requestId)) return;
-    const completed = pendingDeviceBackup; pendingDeviceBackup = null;
-    if (!ok) { toast("Device backup failed: " + String(error || "unknown error")); return; }
-    S.deviceBackup = { ...(S.deviceBackup || {}), verified: true, last: new Date().toISOString(), file: completed.name };
+    pendingDeviceBackup = null;
+    if (!ok) {
+      if (String(error || "").startsWith("DRIVE_STORAGE_FULL:")) { await markDriveStorageFull(error); return; }
+      toast("Device backup failed: " + String(error || "unknown error")); return;
+    }
+    S.deviceBackup = { ...(S.deviceBackup || {}), verified: true, driveFull: false, textOnlyMode: false, last: new Date().toISOString(), file: String(fileName || "") };
     await persistMutation();
-    toast("Verified device restore point saved.");
+    toast("Encrypted SQLCipher backup saved and read-back verified.");
   };
   window.aureliaNativeBackupFolderResult = async (id, ok, label) => {
     if (!pendingBackupFolder || String(id) !== String(pendingBackupFolder)) return;
@@ -6441,47 +6636,35 @@ module.exports = QRCode;
     await persistMutation();
     toast(ok ? "Device backup folder selected." : (String(label || "Folder selection cancelled.")));
   };
-  window.aureliaNativeDeviceBackupStatusResult = async (id, selected, backupExists) => {
+  window.aureliaNativeDeviceBackupStatusResult = async (id, selected, backupExists, driveFull) => {
     if (pendingBackupFolder && String(id) !== String(pendingBackupFolder)) return;
-    S.deviceBackup = { ...(S.deviceBackup || {}), folder: !!selected, backupExists: !!backupExists };
+    S.deviceBackup = { ...(S.deviceBackup || {}), folder: !!selected, backupExists: !!backupExists,
+      driveFull: !!driveFull, textOnlyMode: !!driveFull };
     await persistMutation();
+    render();
   };
-  window.aureliaNativeRecoveryBackupResult = async (id, ok, payload, fileName) => {
+  window.aureliaNativeEncryptedRestoreResult = async (id, ok, message, fileName) => {
     if (!pendingDeviceRecovery || String(id) !== String(pendingDeviceRecovery)) return;
     pendingDeviceRecovery = null;
-    if (!ok) { toast("No verified device backup could be recovered. " + String(fileName || "")); return; }
-    const previousState = JSON.stringify(S);
-    let previousPhotos = {};
+    if (!ok) { toast("Encrypted restore failed: " + String(message || "The existing PMS database was retained.")); return; }
     try {
-      const snapshot = JSON.parse(String(payload || ""));
-      if (!snapshot || !snapshot.data || ![4, 5].includes(Number(snapshot.v))) throw new Error("Unsupported backup structure.");
-      if (snapshot.integrity) {
-        if (snapshot.integrity.algorithm !== "SHA-256" || await sha256Hex(JSON.stringify(Object.fromEntries(Object.entries(snapshot).filter(([key]) => key !== "integrity")))) !== snapshot.integrity.digest) {
-          throw new Error("Backup checksum does not match its contents.");
-        }
-      } else if (snapshot.v === 5) throw new Error("The uploaded-workspace backup has no integrity checksum.");
-      const restoredData = Array.isArray(snapshot.data.bookings) ? snapshot.data : migrateLegacyProjectState(snapshot.data);
-      validatePhotoArchive(restoredData, snapshot.photoArchive || {});
-      previousPhotos = await nativePhotoAction("photoArchive");
-      if (snapshot.photoArchive) await nativePhotoAction("photoRestore", { archive: snapshot.photoArchive });
-      normalizeLoadedState(restoredData);
-      const saved = await saveState(true);
-      if (!saved) throw new Error("Restored PMS records could not be durably saved.");
+      const status = await prepareNativeWorkspace();
+      if (status !== "loaded") throw new Error("Restored SQLCipher workspace could not be loaded.");
+      nativeDomainBootstrapFailed = false;
+      nativeDomainPersistence = await bootstrapNativePmsDomains({ plugin: nativePmsPlugin, state: S });
+      window.AureliaPmsDomainPersistence = nativeDomainPersistence;
       S.deviceBackup = { ...(S.deviceBackup || {}), recoveredAt: new Date().toISOString(), recoveredFile: String(fileName || "") };
       await persistMutation();
-      render(); toast("Device backup restored and verified.");
+      render();
+      toast("Encrypted PMS database restored and verified.");
     } catch (error) {
-      try {
-        normalizeLoadedState(JSON.parse(previousState));
-        if (nativeActionsAvailable()) await nativePhotoAction("photoRestore", { archive: previousPhotos || {} });
-        await saveState(true);
-      } catch (rollbackError) { console.error("Device restore rollback failed", rollbackError); }
-      toast("Restore blocked; the previous workspace was retained where possible. " + String(error.message || error));
+      toast("The native restore completed, but the PMS screen could not refresh safely. Close and reopen Aurelia PMS before making changes. " + String(error.message || error));
     }
   };
 
   window.AureliaPmsContext = {
     getSettings: () => ({ name: S.settings.name || "Aurelia PMS", upi: S.settings.upi || "" }),
+    getDomainRepositories: () => nativeDomainPersistence?.repositories || null,
     getBookings: () => S.bookings.filter(booking => bookingDue(booking) > 0).map(booking => {
       const guest = getGuest(booking.g) || {};
       return {
@@ -6631,9 +6814,37 @@ module.exports = QRCode;
   }
 
   /* Boot only after the durable store has been checked and any legacy data migrated. */
-  loadState().finally(() => {
+  loadState().then(async loaded => {
+    if (!loaded) return loaded;
+    if (nativeStorageMigrationPending) {
+      try { await migrateNativeWorkspace(); }
+      catch (migrationError) {
+        persistenceLoadBlocked = true;
+        nativeStorageActive = false;
+        setPersistenceState("unavailable", "NATIVE_SQLCIPHER MIGRATION BLOCKED — original browser records were retained and no canonical cutover was accepted. " + String(migrationError.message || "Migration verification failed").slice(0, 160));
+        return false;
+      }
+    }
+    if (nativeStorageActive) {
+      try {
+        const { bootstrapNativePmsDomains } = await import("./src/storage/pms-native-domain-bootstrap.mjs");
+        nativeDomainPersistence = await bootstrapNativePmsDomains({ plugin: nativePmsPlugin, state: S });
+        nativeDomainSyncPending = false;
+        window.AureliaPmsDomainPersistence = nativeDomainPersistence;
+      } catch (bootstrapError) {
+        persistenceLoadBlocked = true;
+        nativeDomainBootstrapFailed = true;
+        setPersistenceState("unavailable", "NATIVE_SQLCIPHER DOMAIN PROJECTION BLOCKED — the workspace remains in SQLCipher, but domain/outbox verification failed. No browser fallback or domain read cutover was accepted. " + String(bootstrapError.message || "Domain bootstrap failed").slice(0, 160));
+        return false;
+      }
+    }
+    return true;
+  }).finally(() => {
     S.deviceBackup = S.deviceBackup && typeof S.deviceBackup === "object" ? S.deviceBackup : { folder: false, verified: false, last: null };
+    S.deviceBackup.driveFull = !!S.deviceBackup.driveFull;
+    S.deviceBackup.textOnlyMode = !!S.deviceBackup.driveFull;
     render();
+    if (nativeActionsAvailable()) nativeAction({ type: "deviceBackupStatus", requestId: "aurelia-drive-status-" + Date.now() });
     updateClock();
     setInterval(updateClock, 30000);
   });

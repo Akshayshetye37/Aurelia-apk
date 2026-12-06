@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+
+const archive = await readFile(new URL("../android/templates/PmsBackupArchive.java", import.meta.url), "utf8");
+const generator = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
+const envelope = await readFile(new URL("../src/security/backup-envelope.mjs", import.meta.url), "utf8");
+const repository = await readFile(new URL("../android/templates/LocalPmsRepository.java", import.meta.url), "utf8");
+const restoreManager = await readFile(new URL("../android/templates/PmsBackupRestoreManager.java", import.meta.url), "utf8");
+const backupService = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+const keyManager = await readFile(new URL("../android/templates/PmsBackupKeyManager.java", import.meta.url), "utf8");
+const storagePlugin = await readFile(new URL("../android/templates/CapacitorPmsStoragePlugin.java", import.meta.url), "utf8");
+const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+
+test("native backup archive uses Tink Streaming AEAD and consumes decrypting stream through authenticated EOF", () => {
+  assert.match(archive, /com\.google\.crypto\.tink\.StreamingAead/);
+  assert.match(archive, /newEncryptingStream/);
+  assert.match(archive, /newDecryptingStream/);
+  assert.match(archive, /while \(\(read = decrypted\.read\(buffer\)\) != -1\)/);
+  assert.match(archive, /authenticated EOF/);
+  assert.match(archive, /maxPlaintextBytes/);
+  assert.match(archive, /MessageDigest\.getInstance\("SHA-256"\)/);
+});
+
+test("Android generation pins and installs the native Tink implementation", () => {
+  assert.match(generator, /com\.google\.crypto\.tink:tink-android:1\.24\.0/);
+  assert.match(generator, /'PmsBackupArchive\.java'/);
+});
+
+test("legacy browser envelope remains fail-closed and is not mistaken for the native implementation", () => {
+  assert.match(envelope, /validateKeyService\(keyRecovery\)/);
+  assert.match(envelope, /Server-managed backup key recovery is not configured/);
+  assert.doesNotMatch(envelope, /PmsBackupArchive/);
+});
+
+test("Tink keyset is device-bound to Android Keystore and refuses plaintext or missing-key fallback", async () => {
+  const keyManager = await readFile(new URL("../android/templates/PmsBackupKeyManager.java", import.meta.url), "utf8");
+  assert.match(keyManager, /withMasterKeyUri\(MASTER_KEY_URI\)/);
+  assert.match(keyManager, /withSharedPref\(app, KEYSET_NAME, PREFS_NAME\)/);
+  assert.match(keyManager, /manager\.isUsingKeystore\(\)/);
+  assert.match(keyManager, /plaintext keyset fallback is prohibited/);
+  assert.match(keyManager, /getExisting\(Context context\)/);
+  assert.match(keyManager, /keysetExists/);
+});
+
+test("native backup key manager imports Tink Streaming AEAD classes from the 1.24 package", () => {
+  assert.ok(keyManager.includes("import com.google.crypto.tink.streamingaead.StreamingAeadConfig;"));
+  assert.ok(keyManager.includes("import com.google.crypto.tink.streamingaead.StreamingAeadKeyTemplates;"));
+  assert.match(keyManager, /static synchronized boolean hasKeyset/);
+  assert.match(keyManager, /static synchronized boolean hasAnyKeyMaterial/);
+  assert.match(keyManager, /keysetExists != masterKeyExists/);
+});
+
+test("Android Gradle generation uses a valid dependencies-block regex", () => {
+  const slash = String.fromCharCode(92);
+  assert.ok(generator.includes("gradle.replace(/dependencies" + slash + "s*" + slash + "{/"));
+  assert.ok(!generator.includes("dependencies" + slash.repeat(2) + "s"));
+});
+
+test("restore journal uses Android AtomicFile APIs and a durable repository-validated commit marker", () => {
+  assert.ok(!restoreManager.includes("journal.exists()"));
+  assert.ok(restoreManager.includes("journal.getBaseFile().exists()"));
+  assert.ok(restoreManager.includes("if (\"VALIDATED\".equals(phase))"));
+  assert.ok(restoreManager.includes("writeJournal(journal, \"COMMITTED\""));
+  assert.ok(restoreManager.includes("if (\"COMMITTED\".equals(phase))"));
+});
+
+test("first backup identity initializes only when no prior device backup key material exists", () => {
+  assert.ok(backupService.includes("PmsBackupKeyManager.hasAnyKeyMaterial(context)"));
+  assert.ok(keyManager.includes("contains(KEYSET_NAME)"));
+});
+
+test("native SQLCipher backup snapshot is checkpointed, encrypted and integrity-verified", () => {
+  assert.match(repository, /exportEncryptedSnapshot\(File destination\)/);
+  assert.match(repository, /PRAGMA wal_checkpoint\(TRUNCATE\)/);
+  assert.match(repository, /ATTACH DATABASE \? AS aurelia_backup KEY \?/);
+  assert.match(repository, /rawExecSQL\("SELECT sqlcipher_export\('aurelia_backup'\)"\)/);
+  assert.match(repository, /verifyEncryptedSnapshot\(target, databaseKey\)/);
+  assert.match(repository, /PRAGMA integrity_check/);
+  assert.match(repository, /PRAGMA cipher_integrity_check/);
+  assert.match(repository, /pms_outbox/);
+  assert.match(repository, /aurelia_upi_evidence/);
+});
+
+test("Drive quota exhaustion triggers text-only local PMS mode and blocks guest photo upload", () => {
+  assert.ok(backupService.includes("import java.io.IOException;"));
+  assert.match(backupService, /DriveStorageFullException extends IOException/);
+  assert.match(backupService, /hasProviderQuotaError\(error\)/);
+  assert.ok(backupService.includes("createDriveDocument(context, root,"));
+  assert.match(backupService, /instanceof DriveStorageFullException/);
+  assert.match(backupService, /isDriveStorageFull/);
+  assert.match(backupService, /DRIVE_STORAGE_FULL/);
+  assert.match(storagePlugin, /DRIVE_STORAGE_FULL:/);
+  assert.match(generator, /photoUploadToDrive/);
+  assert.ok(generator.includes('"photoUploadToDrive".equals(operationType) && isDriveStorageFull(error)'));
+  assert.match(generator, /drive_storage_full/);
+  assert.match(html, /Google Drive Full/);
+  assert.match(html, /textOnlyMode/);
+  assert.match(html, /PMS text records continue saving in encrypted device storage/);
+  assert.match(html, /data-action="guest-photo"/);
+  assert.match(html, /not yet portable to another device or reinstall/);
+  assert.match(html, /data-action="backup-retry"/);
+});
+
+test("guest photo upload copies only the Android-Keystore-encrypted photo file and verifies Drive read-back", () => {
+  assert.match(generator, /uploadPhotoToDrive/);
+  assert.match(generator, /photoFile\(key\)/);
+  assert.match(generator, /sha256\(bytes\)\.equals\(sha256\(readDocument\(stage\)\)\)/);
+  assert.match(generator, /photoDelete/);
+  assert.match(html, /nativePhotoAction\("photoStore"/);
+  assert.match(html, /nativePhotoAction\("photoUploadToDrive"/);
+  assert.match(html, /nativePhotoAction\("photoDelete"/);
+});
+
+test("Aurelia inline application script parses after the Drive-full UI integration", () => {
+  const start = html.indexOf("<script>");
+  const end = html.indexOf("</script>", start + 8);
+  assert.ok(start >= 0 && end > start, "main inline application script must exist");
+  assert.doesNotThrow(() => new vm.Script(html.slice(start + 8, end), { filename: "index.html inline application script" }));
+});

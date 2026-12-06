@@ -14,28 +14,29 @@ Aurelia PMS is an offline-first application. Hotel operations must remain availa
 | Pricing, booking and folio calculations | Local domain services | Fully available |
 | Payment ledger and receipt history | Local canonical ledger | Record verified evidence; never infer settlement from a QR or intent |
 | Licensing and subscription entitlements | Server-issued signed entitlement | Validate cached signed token until expiry; restrict protected features after expiry |
-| Payment settlement verification | Trusted payment/bank evidence source and server policy | Queue verification; do not mark settled without evidence |
-| Backup authorization and cloud backup access | Server | Local export/recovery remains available subject to local authorization |
+| Payment settlement verification | Staff-verified receiving-bank evidence in the local Aurelia UPI review flow | Queue evidence locally; never settle from a QR, intent, notification, provider callback or customer claim |
+| Backup file access | Owner-selected Android SAF document tree plus native local authorization | Same-device encrypted backup remains local; Block Store PRK is the selected cross-device recovery carrier but is not yet qualified |
+| Google owner/property registry | Trusted online metadata registry only if account-wide one-active-property enforcement is required | Google Mode creation/replacement is blocked while the registry is unavailable; Local Mode remains fully offline |
 | Application integrity | Native checks plus server verification | Do not destroy or lock locally stored operational data |
 
-Local business rules are not confidential. Licensing secrets, signing private keys, API credentials and privileged authorization decisions must never be embedded in JavaScript, HTML, APK resources or source control.
+Local business rules are not confidential. Licensing secrets, signing private keys, API credentials and privileged authorization decisions must never be embedded in JavaScript, HTML, APK resources or source control. A metadata-only owner registry, if approved for Google Mode, is not a PMS data or backup service; it must not receive guest records, bookings, folios, financial records, backup bytes, database keys or backup DEKs. Without that registry, an account-wide one-active-property invariant cannot be enforced across offline or concurrent devices.
 
 ## 2. Canonical storage
 
-**Android target:** SQLCipher-encrypted native SQLite is intended to become the canonical store. The current HTML app still uses browser storage; no canonical cutover has occurred. IndexedDB and browser storage must remain compatibility/cache layers, not the authority for financial records.
+**Branch-specific state:** `main` remains on the legacy browser-storage path. On `feature/aurelia-pms-final-qualification`, SQLCipher is the canonical Android PMS store only after the verified native workspace migration succeeds and authority is promoted. Browser preview continues to use browser storage; after Android cutover, browser storage is not a fallback authority. IndexedDB remains a migration source/cache only, not the Android financial-record authority.
 
 The native SQLite implementation must not be promoted to canonical until all of the following are implemented and verified:
 
 - A reviewed SQLCipher-compatible implementation (or equivalent authenticated database encryption) is integrated and its key is protected by Android Keystore.
-- A random 256-bit database data-encryption key is generated once and wrapped by the approved unlock/recovery mechanisms; no plaintext key is persisted.
+- A random 256-bit database DEK is generated once and wrapped for same-device use by an Android Keystore key requiring native device authentication. The separate Block Store PRK wraps backup/archive keys for replacement-device recovery only; it is not an app PIN or a user-held recovery secret.
 - Schema migrations are versioned, transactional and recoverable.
 - Legacy browser data is snapshotted, imported idempotently, reconciled and independently verified before cutover.
 - Failed initialization, migration or integrity checks fail closed without silently falling back to weaker storage.
 - Backup/restore verifies authentication, integrity, record counts and financial ledger continuity.
 
-### Native foundation and approved unlock direction (not a production cutover)
+### Native SQLCipher cutover on the candidate branch (not release-qualified)
 
-The generated Android project includes SQLCipher for Android 4.20.0, AndroidX SQLite 2.7.0 and AndroidX Biometric 1.1.0. The native repository verifies SQLCipher status and database integrity and enables SQLCipher memory sanitization. This is a source foundation only: it is not yet wired to live UI/domain reads and writes, and no canonical storage cutover has occurred.
+The candidate branch wires the Android UI bootstrap to the Capacitor SQLCipher storage plugin. On native startup, Aurelia authenticates the existing database, verifies SQLCipher integrity, reads the canonical workspace or performs a copy-first migration from the browser record, verifies exact read-back and promotes native authority. After promotion, saves use the native workspace with optimistic version checks and exact read-back; if the canonical workspace later disappears, automatic import from stale browser data is blocked. The domain repositories/bootstrap are also initialized after cutover. This is candidate-branch source wiring, not proof of physical-device qualification.
 
 The previous source implementation that wrapped the DEK with an Aurelia PIN, a user-held recovery key and an optional biometric envelope is **rejected by the product owner**. Do not expose or extend that design. The approved direction is:
 - Google Mode: Android Credential Manager Google Sign-In, Firebase Authentication token validation, then independent Aurelia owner/property authorization.
@@ -45,15 +46,15 @@ The previous source implementation that wrapped the DEK with an Aurelia PIN, a u
 - Keep the DEK out of WebView memory and browser storage. Expose only narrow native repository operations through the validated Capacitor bridge.
 - If device authentication is unavailable, cancelled or the Keystore key is invalidated, fail closed and preserve the database. Never silently generate a replacement DEK for an existing database.
 
-A device-bound Keystore key cannot be used on a replacement phone. Google Sign-In and the new phone's screen lock do not recover the original device's DEK. SAF transfers encrypted backup files, not the original Keystore key. Cross-device restore is therefore a release blocker until a secure key-transfer design is approved that does not introduce a user-held recovery PIN, passphrase or key. Do not weaken encryption or store the DEK alongside the backup.
+A device-bound Keystore key cannot be used on a replacement phone. SAF transfers encrypted backup files, not the original Keystore key. Credential Manager Restore Credentials is WebAuthn sign-in restoration and does not expose an arbitrary backup DEK. The selected no-Aurelia-server recovery carrier is Google Play services Block Store: store an app-generated random 256-bit PRK only after `isEndToEndEncryptionAvailable()` returns true, set cloud backup enabled, enforce the 1,024-byte key+payload limit, and verify read-back. Wrap the SQLCipher DEK and per-backup Tink keyset with that PRK using owner/Property ID/backup ID/format-bound AAD. On restore, verify the signed-in Google owner, unwrap the DEK, rewrap it under the replacement phone's authenticated Android Keystore key, and validate a staged database before promotion. Block Store data can be unavailable or cleared and is not a continuously synchronized registry; missing data fails closed. This design is selected for implementation but is not yet implemented or device-qualified. Do not derive keys from Google tokens or silently generate replacement keys.
 
-Until SQLCipher is connected to live business reads/writes and the complete unlock, migration, rollback and device test gates pass, browser storage remains the live compatibility store. Do not claim native SQLCipher is canonical or migrate live user data.
+On Android, a successful verified migration makes SQLCipher the canonical workspace for that installation; browser storage remains the preserved migration source and is not used as a fallback after cutover. If native authentication, integrity, migration or read-back fails, fail closed and preserve the source records. The candidate branch is not release-qualified until exact-head CI, migration/rollback/process-death tests and physical-device tests pass. Browser preview and the unmodified main branch continue to use browser persistence.
 
 ## 3. Financial and booking invariants
 
 - Store INR as integer paise. Never use binary floating-point values as the authoritative monetary representation. Preserve legacy rupee fields during a separately tested migration; do not reinterpret their units.
 - Folio and payment ledger entries are append-only. Corrections are represented by linked reversal and replacement entries; historical entries are not edited or deleted.
-- Payment collection remains **Aurelia UPI only**. A generated QR, UPI intent, notification or device callback is not proof of settlement. Record settlement only after staff verifies receipt or a trusted verification source confirms it.
+- The only electronic payment-request rail currently implemented in Aurelia PMS is **direct Aurelia UPI**. Cash and bank-transfer entries, where enabled in PMS folio/dining workflows, are manual receipt records requiring explicit operator confirmation. Card/POS acquiring and gateway-provider implementations are not part of Aurelia PMS. Aurelia retains PayBridge as a separate-app IPC boundary; its current protocol supports only user-consented, signature-verified connection handshake/status, not payment execution. The future Aurelia Gateway app owns provider selection, SDKs, credentials, checkout, webhooks and provider processing. Any future payment IPC must be versioned and independently reviewed/tested in both apps. A generated QR, UPI intent, notification or device callback is not proof of settlement. Record UPI settlement only after staff verifies receipt or a trusted verification source confirms it.
 - Room availability validation and reservation insertion must execute in the same database transaction under a uniqueness/locking strategy that prevents double booking.
 - Stay dates are date-only values interpreted in the property's configured IANA timezone. Do not convert check-in/check-out dates through device-local midnight timestamps.
 - Every outbox event has a globally unique idempotency/event key, tenant/property/device scope, schema version and stable sequence. Store retry scheduling and lease deadlines as integer UTC epoch milliseconds (`retry_at_ms`, `lease_until`); convert to ISO-8601 only at the JavaScript/API boundary. Legacy ISO retry timestamps must be migrated transactionally and rejected if malformed.
