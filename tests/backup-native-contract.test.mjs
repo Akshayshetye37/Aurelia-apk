@@ -180,6 +180,7 @@ test("local encrypted backups stay in private internal storage and latest restor
   assert.doesNotMatch(restore, /lastModified\(\)/);
   assert.doesNotMatch(restore, /readLocalBackupCreatedAt/);
   assert.match(restore, /verifiedFiles\.get\(0\)/);
+  assert.match(restore, /java\.util\.Collections\.sort/);
   assert.match(restore, /skippedInvalidBackupCount/);
   assert.match(restore, /usedFallbackBackup/);
 });
