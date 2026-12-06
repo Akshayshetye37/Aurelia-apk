@@ -66,6 +66,6 @@ test("UPI intent launch validates scheme, recipient, exact INR amount and payloa
   assert.match(html, /parsed\.hostname\s*!==\s*"pay"/);
   assert.match(html, /parsed\.searchParams\.get\("pa"\)/);
   assert.match(html, /parsed\.searchParams\.get\("am"\)/);
-  assert.match(html, /parsed\.searchParams\.get\("cu"\)\s*!==\s*"INR"/);
+  assert.match(html, /currency\s*!==\s*"INR"/);
   assert.match(html, /safeUri\.length\s*>\s*2048/);
 });
