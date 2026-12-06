@@ -283,8 +283,8 @@ final class PmsBackupService {
     final long cacheRequired;
     final long filesRequired;
     try {
-      // Peak private cache use is bounded by four snapshot-sized files plus headroom.
-      cacheRequired = Math.addExact(Math.multiplyExact(estimatedSnapshotBytes, 4L), 16L * 1024L * 1024L);
+      // Local backups peak at three snapshot-sized cache files; cloud verification can peak at four.
+      cacheRequired = Math.addExact(Math.multiplyExact(estimatedSnapshotBytes, localDestination ? 3L : 4L), 16L * 1024L * 1024L);
       // Local backup publication also needs one snapshot-sized staging file in filesDir.
       filesRequired = localDestination ? Math.addExact(estimatedSnapshotBytes, 4L * 1024L * 1024L) : 0L;
     } catch (ArithmeticException overflow) {
