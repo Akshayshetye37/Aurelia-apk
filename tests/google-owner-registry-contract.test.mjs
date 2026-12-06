@@ -51,5 +51,5 @@ test("guest photo capture uses the native picker and remains independent of clou
   assert.ok(photoSave.includes('nativePhotoAction("photoPickAndStore"'));
   assert.ok(photoSave.includes('if (cloudFolderSelected) await nativePhotoAction("photoUploadToDrive"'));
   assert.ok(photoSave.includes('else await nativePhotoAction("photoBackupLocal"'));
-  assert.ok(html.includes("Guest photo encrypted and saved on this device"));
+  assert.ok(html.includes("Guest photo is encrypted and saved on this device"));
 });
