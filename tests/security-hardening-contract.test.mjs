@@ -40,6 +40,7 @@ test("production build replaces source script hashes with a fresh nonce and bloc
   assert.match(scriptDirective, /'nonce-aurelia-test-nonce-1234567890'/);
   assert.doesNotMatch(scriptDirective, /'unsafe-inline'|'unsafe-eval'|'sha256-/);
   assert.match(meta[1], /script-src-attr\s+'none'/);
+  assert.equal((meta[1].match(/script-src-attr/g) || []).length, 1, "production CSP must contain one unambiguous script-src-attr directive");
   const inlineScripts = [...output.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
     .filter(([, attributes, body]) => !/\bsrc\s*=/.test(attributes) && body.trim());
   assert.ok(inlineScripts.length > 0);
