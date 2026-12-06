@@ -222,3 +222,31 @@ test("automatic restore reports when malformed candidates were skipped", async (
   assert.match(html, /newest backup could not be authenticated/i);
   assert.match(html, /Verify recent bookings and payments before continuing/i);
 });
+
+
+test("local backup retention is bounded and preserves at least two fully authenticated recovery points", async () => {
+  const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+  assert.match(service, /MAX_LOCAL_BACKUPS\s*=\s*5/);
+  assert.match(service, /MAX_LOCAL_BACKUP_BYTES\s*=\s*2L\s*\*\s*1024L\s*\*\s*1024L\s*\*\s*1024L/);
+  assert.match(service, /MIN_LOCAL_BACKUPS_TO_RETAIN\s*=\s*2/);
+  assert.match(service, /pruneLocalBackupsAfterVerifiedPublish/);
+  assert.match(service, /verifyLegacyDatabaseBackup\(context, candidate\)/);
+  assert.match(service, /verified\.size\(\)\s*>\s*MIN_LOCAL_BACKUPS_TO_RETAIN/);
+  assert.match(service, /retainedBackupCount/);
+  assert.match(service, /retentionCleanupComplete/);
+  const create = service.slice(service.indexOf("static JSONObject createLocalBackup"), service.indexOf("static Uri ensureBackupCategoryFolder"));
+  assert.ok(create.indexOf("verifyArchive(context, published") < create.indexOf("pruneLocalBackupsAfterVerifiedPublish"));
+});
+
+test("cloud backup retention is provider-independent, authenticated and runs only after published read-back verification", async () => {
+  const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+  assert.match(service, /pruneCloudBackupsAfterVerifiedPublish/);
+  assert.match(service, /buildChildDocumentsUriUsingTree/);
+  assert.match(service, /DocumentsContract\.deleteDocument/);
+  assert.match(service, /copyDocumentToFile\(context, candidateUri, candidateFile, MAX_ARCHIVE_BYTES\)/);
+  assert.match(service, /verifyLegacyDatabaseBackup\(context, candidateFile\)/);
+  assert.match(service, /MIN_LOCAL_BACKUPS_TO_RETAIN/);
+  const create = service.slice(service.indexOf("private static JSONObject createBackupInternal"), service.indexOf("static JSONObject restoreSelectedBackup"));
+  assert.ok(create.indexOf("verifyArchive(context, publishedReadback") < create.indexOf("pruneCloudBackupsAfterVerifiedPublish"));
+  assert.match(create, /retentionCleanupComplete/);
+});
