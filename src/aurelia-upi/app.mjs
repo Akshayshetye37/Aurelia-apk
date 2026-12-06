@@ -781,20 +781,53 @@ function renderRefundsWithForm() {
 }
 
 function renderQrNodes(root = document) {
-  const QRCode = globalThis.QRCode;
-  if (!QRCode?.toDataURL) return;
-  root.querySelectorAll("[data-aurelia-upi-qr]").forEach(node => {
-    if (node.dataset.qrRendered === "1") return;
-    const payload = node.dataset.upiPayload || "";
-    if (!payload) return;
-    node.dataset.qrRendered = "1";
-    QRCode.toString(payload, {
-      type: "svg", width: 256, margin: 1, errorCorrectionLevel: "M",
-      color: { dark: "#0d2a1d", light: "#ffffff" }
-    })
-      .then(svg => { if (node.isConnected) node.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); })
-      .catch(() => { node.dataset.qrRendered = "0"; node.alt = "QR generation failed. Use the UPI app link."; });
-  });
+  const Encoder = globalThis.AureliaQRCode;
+  const level = globalThis.AureliaQRErrorCorrectLevel?.M ?? 0;
+  if (typeof Encoder !== "function") return;
+  const nodes = [];
+  if (root?.matches?.("canvas[data-aurelia-upi-qr]")) nodes.push(root);
+  root?.querySelectorAll?.("canvas[data-aurelia-upi-qr]").forEach(node => nodes.push(node));
+  for (const canvas of nodes) {
+    if (canvas.dataset.qrRendered === "1") continue;
+    const payload = canvas.dataset.upiPayload || "";
+    if (!payload) continue;
+    try {
+      const qr = new Encoder(-1, level);
+      qr.addData(payload);
+      qr.make();
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Canvas rendering is unavailable.");
+      const size = canvas.width || 256;
+      const quiet = 4;
+      const count = qr.getModuleCount();
+      const cell = Math.floor(size / (count + quiet * 2));
+      if (cell < 1) throw new Error("UPI QR payload exceeds the supported size.");
+      const drawn = cell * (count + quiet * 2);
+      const offset = Math.floor((size - drawn) / 2);
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, size, size);
+      context.fillStyle = "#071610";
+      for (let row = 0; row < count; row++) {
+        for (let col = 0; col < count; col++) {
+          if (qr.isDark(row, col)) {
+            context.fillRect(offset + (col + quiet) * cell, offset + (row + quiet) * cell, cell, cell);
+          }
+        }
+      }
+      canvas.dataset.qrRendered = "1";
+    } catch (error) {
+      canvas.dataset.qrRendered = "0";
+      canvas.setAttribute("aria-label", "UPI QR could not be generated. Use the payment link.");
+      const context = canvas.getContext("2d");
+      if (context) {
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.fillStyle = "#a00";
+        context.font = "12px sans-serif";
+        context.fillText("QR unavailable", 12, 24);
+      }
+    }
+  }
 }
 
 function renderControls() {
@@ -1078,7 +1111,7 @@ function openCollection(options = {}) {
 
 function renderSessionQr(session) {
   if (!session) return "";
-  return '<div class="au-qr-card"><img alt="Aurelia UPI amount-specific QR" data-aurelia-upi-qr="1" data-upi-payload="' + esc(session.upiUri) + '">' +
+  return '<div class="au-qr-card"><canvas width="256" height="256" role="img" aria-label="Aurelia UPI amount-specific QR" data-aurelia-upi-qr="1" data-upi-payload="' + esc(session.upiUri) + '"></canvas>' +
     '<strong>' + esc(formatPaise(session.amountPaise)) + '</strong><small>' + esc(session.vpa) + '</small>' +
     '<button class="au-secondary" type="button" data-upi-action="copy-link" data-id="' + esc(session.id) + '">Copy payment link</button></div>';
 }
