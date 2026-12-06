@@ -1139,10 +1139,17 @@ public class MainActivity extends BridgeActivity {
           String scheme = target.getScheme() == null ? "" : target.getScheme().toLowerCase(java.util.Locale.ROOT);
           if ("upi".equals(scheme)) {
             String pa = target.getQueryParameter("pa"), amount = target.getQueryParameter("am"), currency = target.getQueryParameter("cu");
-            if (!"pay".equalsIgnoreCase(target.getHost()) || pa == null || !pa.matches("[A-Za-z0-9._-]{2,64}@[A-Za-z0-9.-]{2,64}") ||
+            if (!"pay".equalsIgnoreCase(target.getHost()) || target.getUserInfo() != null || target.getPort() != -1 ||
+                target.getFragment() != null || !target.getPath().isEmpty() ||
+                pa == null || !pa.matches("[A-Za-z0-9._-]{2,64}@[A-Za-z0-9.-]{2,64}") ||
                 amount == null || !amount.matches("[0-9]{1,9}\\.[0-9]{2}") || !"INR".equals(currency) || url.length() > 2048)
               throw new SecurityException("Invalid Aurelia UPI payment intent");
-          } else if (!scheme.matches("https|tel|mailto")) throw new SecurityException("Unsupported URL scheme");
+          } else if ("https".equals(scheme)) {
+            if (!"wa.me".equals(target.getHost()) || target.getUserInfo() != null || target.getPort() != -1 ||
+                !target.getPath().matches("/[0-9]{10,15}") || target.getQueryParameter("text") == null ||
+                target.getFragment() != null || url.length() > 8192)
+              throw new SecurityException("External URL is not on the Aurelia allowlist");
+          } else throw new SecurityException("Unsupported URL scheme");
           runOnUiThread(() -> { try { Intent intent = new Intent(Intent.ACTION_VIEW, target); startActivity(intent); } catch (Exception e) { js("window.aureliaNativeActionResult && window.aureliaNativeActionResult(" + q(requestId) + ",false," + q("Could not open link") + ")"); } });
         } else if ("shareText".equals(type)) {
           String title = obj.optString("title", "Share");
