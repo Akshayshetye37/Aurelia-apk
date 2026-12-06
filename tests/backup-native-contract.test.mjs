@@ -246,6 +246,7 @@ test("cloud backup retention is provider-independent, authenticated and runs onl
   assert.match(service, /copyDocumentToFile\(context, candidateUri, candidateFile, MAX_ARCHIVE_BYTES\)/);
   assert.match(service, /verifyLegacyDatabaseBackup\(context, candidateFile\)/);
   assert.match(service, /MIN_LOCAL_BACKUPS_TO_RETAIN/);
+  assert.match(service, /publishedDocument\.equals\(candidate\.uri\)/);
   const create = service.slice(service.indexOf("private static JSONObject createBackupInternal"), service.indexOf("static JSONObject restoreSelectedBackup"));
   assert.ok(create.indexOf("verifyArchive(context, publishedReadback") < create.indexOf("pruneCloudBackupsAfterVerifiedPublish"));
   assert.match(create, /retentionCleanupComplete/);
