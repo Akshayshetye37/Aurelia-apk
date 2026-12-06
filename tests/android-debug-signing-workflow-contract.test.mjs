@@ -60,6 +60,7 @@ test('legacy APK and staging gates retain both qualification flags; qualificatio
   assert.match(qualificationApk, /authorize_release:[\s\S]*required: true[\s\S]*type: boolean[\s\S]*default: false/);
   assert.doesNotMatch(qualificationApk, /\n  push:/);
   assert.match(qualificationApk, /if: github\.ref == 'refs\/heads\/main' && inputs\.authorize_release == true && vars\.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
+  assert.match(qualificationApk, /environment:\s*\n\s+name: aurelia-production-release/);
   assert.doesNotMatch(qualificationApk, /AURELIA_GOOGLE_SIGNIN_QUALIFIED|AURELIA_RELEASE_SIGNING_QUALIFIED/);
   for (const secret of [
     'AURELIA_RELEASE_KEYSTORE_BASE64',
