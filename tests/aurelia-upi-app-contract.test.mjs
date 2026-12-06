@@ -211,3 +211,17 @@ test('restaurant invoice snapshot is derived without changing canonical sale fie
   assert.doesNotMatch(body, /sale\.invoiceSnapshot\s*=|sale\.invoiceNumber\s*=|persistOrRollback\(/);
   assert.match(html, /className === "dining-brand-logo"[\s\S]{0,180}width:64px;height:64px/);
 });
+
+
+test('folio checkout copy makes UTR optional while retaining mandatory bank-credit confirmation', async () => {
+  const html = await read('index.html');
+  const checkoutStart = html.indexOf('checkout-reference');
+  assert.ok(checkoutStart >= 0);
+  const checkout = html.slice(Math.max(0, checkoutStart - 250), checkoutStart + 300);
+  assert.match(checkout, /UTR \/ RRN <small>\(Optional\)<\/small>/);
+  assert.match(checkout, /Enter only if available/);
+  assert.doesNotMatch(checkout, /Required for bank transfer/);
+  assert.match(html, /actual bank credit is verified\. UTR \/ RRN is optional/);
+  assert.match(html, /receiving bank account before posting\. UTR \/ RRN is optional/);
+  assert.match(html, /checkout-payment-confirm/);
+});
