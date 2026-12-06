@@ -255,17 +255,17 @@ test("cloud backup retention is provider-independent, authenticated and runs onl
 
 
 test("backup creation checks private scratch capacity before exporting snapshots without guessing provider quotas", async () => {
-  assert.match(backupService, /private static long ensureBackupScratchCapacity\\(Context context\\)/);
+  assert.match(backupService, /private static long ensureBackupScratchCapacity\(Context context\)/);
   const preflightStart = backupService.indexOf("private static long ensureBackupScratchCapacity");
   const preflightEnd = backupService.indexOf("private static JSONObject retentionResult", preflightStart);
   assert.ok(preflightStart >= 0 && preflightEnd > preflightStart, "backup capacity preflight must be defined before retention");
   const preflight = backupService.slice(preflightStart, preflightEnd);
   assert.match(preflight, /getAllocatableBytes/);
   assert.match(preflight, /getUsableSpace/);
-  assert.match(preflight, /getDatabasePath\\("aurelia-pms\\.db"\\)/);
+  assert.match(preflight, /getDatabasePath\("aurelia-pms\.db"\)/);
   assert.match(preflight, /MAX_DATABASE_BYTES/);
   assert.match(preflight, /Insufficient private storage for a safe backup/);
-  assert.match(preflight, /Math\\.multiplyExact/);
+  assert.match(preflight, /Math\.multiplyExact/);
 
   const cloudCreate = backupService.slice(
     backupService.indexOf("private static JSONObject createBackupInternal"),
