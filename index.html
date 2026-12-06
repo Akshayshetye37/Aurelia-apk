@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-v2oxVgrfXVs77522sNMI5U4qdOr/TJ/PLY+jIELuxNw=' 'sha256-W1pMwnM/Q2mdHgntXqryQfOG+hUm7k6Tuqi6JePI1Jw='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-FHh6ZqXvfJMuNP7TgL0wjrPE0Ean3Jhzy/OH0G2X7WM=' 'sha256-X3wviuCOuZ2F/IHYtOTZ7/s5ZRnaRQSGxZRO64ZppO8='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Aurelia PMS property operations, guest folios, dining, and verified payment collection.">
 <meta name="application-name" content="Aurelia PMS">
@@ -2797,6 +2797,7 @@ module.exports = QRCode;
     if (resolve) resolve(mode);
   }
   async function prepareAccessMode() {
+    await dirtyStateReady;
     const capacitor = window.Capacitor;
     if (!capacitor || typeof capacitor.isNativePlatform !== "function" || !capacitor.isNativePlatform()) {
       appAccessMode = "browser"; return appAccessMode;
@@ -2895,12 +2896,6 @@ module.exports = QRCode;
   }
 
   function normalizeLoadedState(value) {
-    normalizeLoadedStateRaw(value);
-    S = trackDirtyState(S);
-    stateMutationRevision += 1;
-  }
-
-  function normalizeLoadedStateRaw(value) {
     if (!validatePersistedState(value)) throw new Error("Saved PMS data is incomplete or has an unsupported structure.");
     const defaults = createDefaultState();
     S = Object.assign(defaults, value);
@@ -2966,6 +2961,8 @@ module.exports = QRCode;
     if (S.settings.addr === "14 Lotus Courtyard Road, Nashik, Maharashtra 422005") S.settings.addr = "";
     if (S.settings.upi === "hariomretreat@icici") S.settings.upi = "";
     if (String(S.restaurant.addr || "").includes("Hari Om Retreat")) S.restaurant.addr = "";
+    S = trackDirtyState(S);
+    stateMutationRevision += 1;
   }
 
   function openDeviceDatabase() {
@@ -3383,7 +3380,7 @@ module.exports = QRCode;
         return saved;
       });
     }
-    if (!lastQueuedBusinessSerialized && businessSerialized === lastSavedBusinessSerialized && !nativeDomainSyncPending) {
+    if (!forceAfterValidatedRestore && !lastQueuedBusinessSerialized && businessSerialized === lastSavedBusinessSerialized && !nativeDomainSyncPending) {
       lastSavedStateMutationRevision = mutationRevision;
       return Promise.resolve(true);
     }
@@ -8825,7 +8822,7 @@ module.exports = QRCode;
     const key = "guest-" + (window.crypto?.randomUUID ? window.crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2));
     const cloudFolderSelected = appAccessMode === "google" && !!S.deviceBackup?.folder && !S.deviceBackup?.driveFull;
     try {
-      await nativePhotoAction("photoPickAndStore", { key, backupDestination: cloudFolderSelected ? "google" : "local" });
+      await nativePhotoAction("photoPickAndStore", { key });
       const currentGuest = S.guests[guestIndex];
       if (!currentGuest) {
         await nativePhotoAction("photoDelete", { key }).catch(() => false);
@@ -8846,8 +8843,12 @@ module.exports = QRCode;
         else await nativePhotoAction("photoBackupLocal", { key });
         backupVerified = true;
       } catch (backupError) {
-        S.deviceBackup = { ...(S.deviceBackup || {}), photoSyncPending: true, photoSyncError: String(backupError?.message || "Photo backup is pending.").slice(0, 160) };
-        await persistMutation();
+        const backupMessage = String(backupError?.message || "Photo backup is pending.");
+        if (backupMessage.startsWith("DRIVE_STORAGE_FULL:")) await markDriveStorageFull(backupMessage);
+        else {
+          S.deviceBackup = { ...(S.deviceBackup || {}), photoSyncPending: true, photoSyncError: backupMessage.slice(0, 160) };
+          await persistMutation();
+        }
       }
       toast(backupVerified
         ? (cloudFolderSelected ? "Guest photo encrypted and synchronized to your selected cloud folder." : "Guest photo encrypted and copied to device Backups.")
@@ -9300,10 +9301,7 @@ module.exports = QRCode;
   });
 
   /* Publish storage readiness before the UPI module is loaded. */
-  const pmsStorageReady = propertySetupPromise.then(async () => {
-    await dirtyStateReady;
-    return prepareAccessMode();
-  }).then(() => loadState()).then(async loaded => {
+  const pmsStorageReady = propertySetupPromise.then(() => prepareAccessMode()).then(() => loadState()).then(async loaded => {
     if (!loaded) return loaded;
     diningCalculator = await diningCalculatorPromise;
     if (nativeStorageMigrationPending) {

@@ -8,7 +8,7 @@ const [html, nativeBootstrap] = await Promise.all([
 ]);
 
 test("Android boot keeps the verified SQLCipher workspace operational when the secondary projection fails", () => {
-  assert.match(html, /bootstrapNativePmsDomains\(\{ plugin: nativePmsPlugin, state: S \}\)/);
+  assert.match(html, /bootstrapNativePmsDomains\(\{ plugin: nativePmsPlugin, state: JSON\.parse\(JSON\.stringify\(S\)\) \}\)/);
   assert.match(html, /nativeDomainSyncPending = true/);
   assert.match(html, /SQLCipher workspace is active and remains authoritative/);
   assert.doesNotMatch(html, /nativeDomainBootstrapFailed/);

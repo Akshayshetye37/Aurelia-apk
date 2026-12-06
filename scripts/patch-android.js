@@ -368,7 +368,7 @@ public class MainActivity extends BridgeActivity {
   private static final int CREATE_BACKUP_FILE = 7102;
   private static final int PICK_GUEST_PHOTO = 7104;
   private static final int MAX_GUEST_PHOTO_BYTES = 20 * 1024 * 1024;
-  private static final long MAX_GUEST_PHOTO_PIXELS = 16L * 1024L * 1024L;
+  private static final long MAX_GUEST_PHOTO_PIXELS = 8L * 1024L * 1024L;
   private static final long PHOTO_THUMBNAIL_CACHE_MAX_BYTES = 8L * 1024L * 1024L;
   private static final int MAX_ID_SCAN_BYTES = 12 * 1024 * 1024;
   private static final int MAX_ID_SCAN_BASE64_CHARS = 16 * 1024 * 1024;
@@ -833,7 +833,7 @@ public class MainActivity extends BridgeActivity {
     }
   }
 
-  private void importGuestPhotoFromUri(Uri uri, String key, String backupDestination) throws Exception {
+  private void importGuestPhotoFromUri(Uri uri, String key) throws Exception {
     byte[] source = null, compressed = null, thumbnailBytes = null;
     Bitmap decoded = null, scaled = null, thumbnail = null;
     try {
@@ -861,6 +861,7 @@ public class MainActivity extends BridgeActivity {
       compressed = originalOutput.toByteArray();
       String originalData = "data:image/jpeg;base64," + Base64.encodeToString(compressed, Base64.NO_WRAP);
       writePhoto(photoFile(key), key, originalData);
+      if (!originalData.equals(readPhoto(photoFile(key), key))) throw new SecurityException("Encrypted guest photo read-back verification failed.");
 
       float thumbScale = Math.min(1f, 160f / Math.max(scaled.getWidth(), scaled.getHeight()));
       int thumbWidth = Math.max(1, Math.round(scaled.getWidth() * thumbScale));
@@ -871,6 +872,7 @@ public class MainActivity extends BridgeActivity {
       thumbnailBytes = thumbOutput.toByteArray();
       String thumbnailData = "data:image/jpeg;base64," + Base64.encodeToString(thumbnailBytes, Base64.NO_WRAP);
       writePhoto(photoThumbnailFile(key), key + ":thumbnail", thumbnailData);
+      if (!thumbnailData.equals(readPhoto(photoThumbnailFile(key), key + ":thumbnail"))) throw new SecurityException("Encrypted guest photo thumbnail verification failed.");
       trimPhotoThumbnailCache();
     } catch (Exception error) {
       java.io.File original = photoFile(key);
@@ -1346,7 +1348,7 @@ public class MainActivity extends BridgeActivity {
         final Uri selectedPhoto = data.getData();
         photoExecutor.execute(() -> {
           try {
-            importGuestPhotoFromUri(selectedPhoto, selectedKey, "local");
+            importGuestPhotoFromUri(selectedPhoto, selectedKey);
             photoResult(selectedRequestId, true, "stored");
           } catch (Exception importError) {
             String message = importError.getMessage() == null ? "Selected guest photo could not be stored securely." : importError.getMessage();

@@ -75,6 +75,7 @@ async function main() {
   const sourceModules = path.join(outputDir, 'src');
   fs.mkdirSync(sourceModules, { recursive: true });
   copyDirectory(path.join(root, 'src', 'storage'), path.join(sourceModules, 'storage'), 'PMS storage');
+  copyDirectory(path.join(root, 'src', 'performance'), path.join(sourceModules, 'performance'), 'PMS performance');
   copyDirectory(path.join(root, 'src', 'folios'), path.join(sourceModules, 'folios'), 'PMS folio');
   copyDirectory(path.join(root, 'src', 'bookings'), path.join(sourceModules, 'bookings'), 'PMS booking');
   copyDirectory(path.join(root, 'src', 'security'), path.join(sourceModules, 'security'), 'PMS security');
@@ -97,6 +98,7 @@ async function main() {
 
   for (const required of [
     path.join(sourceModules, 'storage', 'pms-bootstrap-coordinator.mjs'),
+    path.join(sourceModules, 'performance', 'dirty-state.mjs'),
     path.join(sourceModules, 'storage', 'capacitor-pms-storage.mjs'),
     path.join(sourceModules, 'folios', 'folio-accounting-service.mjs'),
     path.join(sourceModules, 'folios', 'folio-document-model.mjs'),

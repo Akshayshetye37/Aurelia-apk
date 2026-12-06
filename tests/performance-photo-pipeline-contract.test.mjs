@@ -31,13 +31,24 @@ test("dirty state tracker ignores non-serializable runtime objects", () => {
   assert.equal(revisions, 1);
 });
 
+test("dirty state tracker ignores transient root UI state", () => {
+  let revisions = 0;
+  const state = createDirtyTrackedState({ tab: "home", settings: { name: "Property" } },
+    () => { revisions += 1; }, { ignoredRootKeys: ["tab"] });
+  state.tab = "bookings";
+  assert.equal(revisions, 0);
+  state.settings.name = "Changed";
+  assert.equal(revisions, 1);
+});
+
 test("Aurelia wraps loaded workspace state and skips full serialization on clean renders", () => {
   assert.match(index, /createDirtyTrackedState/);
   assert.match(index, /dirtyStateReady/);
   assert.match(index, /await dirtyStateReady/);
   assert.match(index, /lastSavedStateMutationRevision/);
-  assert.match(index, /stateMutationRevision === lastSavedStateMutationRevision/);
-  assert.match(index, /normalizeLoadedStateRaw/);
+  assert.match(index, /mutationRevision === lastSavedStateMutationRevision/);
+  assert.ok(index.includes("function normalizeLoadedState(value)"));
+  assert.ok(index.includes("S = trackDirtyState(S);"));
   assert.match(index, /trackDirtyState\(S/);
 });
 
@@ -45,7 +56,7 @@ test("guest photo capture uses the native picker without sending image bytes ove
   assert.match(index, /nativePhotoAction\("photoPickAndStore"/);
   const start = androidPatch.indexOf('if ("photoPickAndStore".equals(type))');
   assert.notEqual(start, -1, "native photo picker action must exist");
-  const end = androidPatch.indexOf('else if ("photoUploadToDrive".equals(type))', start);
+  const end = androidPatch.indexOf('else if ("photoBackupLocal".equals(type))', start);
   assert.notEqual(end, -1, "native photo picker action must have a bounded branch");
   const branch = androidPatch.slice(start, end);
   assert.doesNotMatch(branch, /optString\("data"/);
