@@ -110,6 +110,7 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
         } catch (Exception cleanupError) {
           android.util.Log.w("AureliaBackup", "Verified restore succeeded; rollback cleanup will be retried on next process start.");
         }
+        PmsBackupService.clearLegacyBackupMigrationWarning(context);
         String restoredBackupLabel = result.optString("fileName", "");
         if (result.optBoolean("usedFallbackBackup")) restoredBackupLabel = "Previous verified backup: " + restoredBackupLabel;
         callback.onResult(true, restoredBackupLabel, "");
