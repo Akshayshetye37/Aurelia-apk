@@ -156,8 +156,12 @@ test('native print WebView cannot execute JavaScript or load local/network resou
   assert.match(patch, /printSettings\.setBlockNetworkLoads\(true\)/);
 });
 
-test('native external URL actions reject dangerous URI schemes', () => {
-  assert.match(patch, /scheme\.matches\("https\|tel\|mailto"\)/);
+test('native external URL actions allow only UPI intents and WhatsApp HTTPS links', () => {
+  assert.match(patch, /"wa\.me"\.equals\(target\.getHost\(\)\)/);
+  assert.match(patch, /target\.getUserInfo\(\)/);
+  assert.match(patch, /target\.getPort\(\)/);
+  assert.match(patch, /Unsupported URL scheme/);
+  assert.doesNotMatch(patch, /scheme\.matches\("https\|tel\|mailto"\)/);
 });
 
 test('direct dependencies meet patched Capacitor and sharp security floors', () => {
