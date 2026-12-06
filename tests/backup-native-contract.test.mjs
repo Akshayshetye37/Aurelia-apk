@@ -288,3 +288,22 @@ test("backup retention cleanup failures remain visible in persistent backup sett
   assert.match(html, /up to 5 authenticated database backups and 2 GiB total/);
   assert.match(html, /never prune below 2 verified recovery points/);
 });
+
+
+test("guest-photo exports reject plaintext and recheck local and Drive staging envelopes", async () => {
+  const patch = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
+  const local = patch.slice(patch.indexOf("private void copyPhotoToLocalBackup"), patch.indexOf("private void backupAllPhotosToLocal"));
+  const privateRead = patch.slice(patch.indexOf("private byte[] readPrivatePhotoBytes"), patch.indexOf("private void uploadPhotoToDrive"));
+  const drive = patch.slice(patch.indexOf("private void uploadPhotoToDrive"), patch.indexOf("private void performanceResult"));
+  assert.ok(local.indexOf("readPhoto(source, key)") < local.indexOf("assertPhotoEnvelopeFile(source)"));
+  assert.match(local, /assertPhotoEnvelopeFile\(staging\)/);
+  assert.match(privateRead, /assertPhotoEnvelope\(bytes\)/);
+  assert.match(patch, /bytes\.length < 1 \+ PHOTO_IV_BYTES \+ 16/);
+  assert.match(patch, /PHOTO_ENVELOPE_VERSION/);
+  assert.match(patch, /data:image/);
+  assert.match(drive, /assertPhotoEnvelope\(stagedBytes\)/);
+  assert.match(drive, /assertPhotoEnvelope\(publishedBytes\)/);
+  assert.match(drive, /deleteDocument\(getContentResolver\(\), stage\)/);
+  assert.doesNotMatch(drive, /deleteDocument\(getContentResolver\(\), published\)/);
+  assert.match(drive, /private source photo is untouched/);
+});

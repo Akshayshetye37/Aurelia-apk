@@ -632,6 +632,7 @@ public class MainActivity extends BridgeActivity {
     if (!source.isFile()) throw new IllegalStateException("Encrypted guest photo is unavailable for local backup.");
     // readPhoto authenticates encrypted envelopes and migrates legacy plaintext files in place.
     readPhoto(source, key);
+    assertPhotoEnvelopeFile(source);
     byte[] sourceDigest = sha256(source);
     java.io.File destination = new java.io.File(localPhotoBackupDir(), "aurelia-photo-" + key + ".bin");
     if (destination.isFile() && java.util.Arrays.equals(sourceDigest, sha256(destination))) return;
@@ -655,6 +656,7 @@ public class MainActivity extends BridgeActivity {
       staging.delete();
       throw new SecurityException("Encrypted guest photo local backup failed SHA-256 verification.");
     }
+    assertPhotoEnvelopeFile(staging);
     if (destination.exists() && !destination.renameTo(previous)) {
       staging.delete();
       throw new IllegalStateException("Could not stage the previous verified guest photo backup.");
@@ -687,6 +689,28 @@ public class MainActivity extends BridgeActivity {
       uploadPhotoToDrive(key);
     }
   }
+  private static void assertPhotoEnvelope(byte[] bytes) {
+    if (bytes == null || bytes.length < 1 + PHOTO_IV_BYTES + 16
+        || (bytes[0] & 0xff) != PHOTO_ENVELOPE_VERSION
+        || (bytes.length >= 10
+            && new String(bytes, 0, 10, StandardCharsets.US_ASCII).startsWith("data:image"))) {
+      throw new SecurityException("Guest photo export rejected a non-encrypted or invalid photo envelope.");
+    }
+  }
+  private static void assertPhotoEnvelopeFile(java.io.File file) throws Exception {
+    if (file == null || !file.isFile() || file.length() < 1L + PHOTO_IV_BYTES + 16L) {
+      throw new SecurityException("Guest photo export rejected a missing or truncated encrypted envelope.");
+    }
+    try (java.io.FileInputStream input = new java.io.FileInputStream(file)) {
+      byte[] prefix = new byte[10];
+      int count = input.read(prefix);
+      if (count < 1 || (prefix[0] & 0xff) != PHOTO_ENVELOPE_VERSION
+          || new String(prefix, 0, count, StandardCharsets.US_ASCII).startsWith("data:image")) {
+        throw new SecurityException("Guest photo export rejected a non-encrypted or invalid photo envelope.");
+      }
+    }
+  }
+
   private static byte[] sha256(java.io.File file) throws Exception {
     java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
     try (java.io.InputStream input = new java.io.FileInputStream(file)) {
@@ -731,7 +755,9 @@ public class MainActivity extends BridgeActivity {
         if (output.size() + count > PHOTO_MAX_CHARS + 64) throw new SecurityException("Encrypted photo exceeds its upload size limit.");
         output.write(buffer, 0, count);
       }
-      return output.toByteArray();
+      byte[] bytes = output.toByteArray();
+      assertPhotoEnvelope(bytes);
+      return bytes;
     }
   }
 
@@ -757,22 +783,35 @@ public class MainActivity extends BridgeActivity {
       stage = DocumentsContract.createDocument(getContentResolver(), root, "application/octet-stream",
           "." + name + ".staging-" + java.util.UUID.randomUUID().toString());
       if (stage == null) throw new IllegalStateException("The Drive provider refused to create a guest photo upload.");
+      assertPhotoEnvelope(bytes);
       writeDocument(stage, bytes);
-      if (!sha256(bytes).equals(sha256(readDocument(stage)))) throw new IllegalStateException("Guest photo upload failed encrypted read-back verification.");
+      byte[] stagedBytes = readDocument(stage);
+      try {
+        assertPhotoEnvelope(stagedBytes);
+        if (!sha256(bytes).equals(sha256(stagedBytes))) throw new IllegalStateException("Guest photo upload failed encrypted read-back verification.");
+      } finally {
+        java.util.Arrays.fill(stagedBytes, (byte) 0);
+      }
       try { published = DocumentsContract.renameDocument(getContentResolver(), stage, name); }
       catch (Exception renameUnsupported) { published = null; }
       if (published == null) {
         published = DocumentsContract.createDocument(getContentResolver(), root, "application/octet-stream", name);
         if (published == null) throw new IllegalStateException("The Drive provider refused to publish the verified guest photo.");
         writeDocument(published, bytes);
-        if (!sha256(bytes).equals(sha256(readDocument(published)))) throw new IllegalStateException("Published guest photo failed encrypted read-back verification.");
+        byte[] publishedBytes = readDocument(published);
+        try {
+          assertPhotoEnvelope(publishedBytes);
+          if (!sha256(bytes).equals(sha256(publishedBytes))) throw new IllegalStateException("Published guest photo failed encrypted read-back verification.");
+        } finally {
+          java.util.Arrays.fill(publishedBytes, (byte) 0);
+        }
       }
       if (!published.equals(stage)) {
         try { DocumentsContract.deleteDocument(getContentResolver(), stage); } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove photo staging document.", cleanupError); }
       }
       prefs.edit().putBoolean("drive_storage_full", false).apply();
     } catch (Exception error) {
-      if (published != null) try { DocumentsContract.deleteDocument(getContentResolver(), published); } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove incomplete Drive photo.", cleanupError); }
+      // A failed upload removes only its staging document; the private source photo is untouched.
       if (stage != null) try { DocumentsContract.deleteDocument(getContentResolver(), stage); } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove incomplete photo staging document.", cleanupError); }
       if (isDriveStorageFull(error)) prefs.edit().putBoolean("drive_storage_full", true).apply();
       throw error;
