@@ -1240,16 +1240,26 @@ public class MainActivity extends BridgeActivity {
           });
         } else if ("photoBackupLocal".equals(type)) {
           String key = obj.optString("key", "");
-          copyPhotoToLocalBackup(key);
-          photoResult(requestId, true, "backed-up");
+          long photoBackupStartedAt = android.os.SystemClock.elapsedRealtime();
+          try {
+            copyPhotoToLocalBackup(key);
+            photoResult(requestId, true, "backed-up");
+          } finally {
+            PmsPerformanceMonitor.record(this, "photo_backup", android.os.SystemClock.elapsedRealtime() - photoBackupStartedAt);
+          }
         } else if ("photoViewThumbnail".equals(type) || "photoViewOriginal".equals(type)) {
           String key = obj.optString("key", "");
           showGuestPhoto(key, "photoViewThumbnail".equals(type), requestId);
         } else if ("photoUploadToDrive".equals(type)) {
           String key = obj.optString("key", "");
           if (key.isEmpty()) throw new IllegalArgumentException("Guest photo key is required.");
-          uploadPhotoToDrive(key);
-          photoResult(requestId, true, "uploaded");
+          long photoBackupStartedAt = android.os.SystemClock.elapsedRealtime();
+          try {
+            uploadPhotoToDrive(key);
+            photoResult(requestId, true, "uploaded");
+          } finally {
+            PmsPerformanceMonitor.record(this, "photo_backup", android.os.SystemClock.elapsedRealtime() - photoBackupStartedAt);
+          }
         } else if ("photoDelete".equals(type)) {
           String key = obj.optString("key", "");
           java.io.File file = photoFile(key);

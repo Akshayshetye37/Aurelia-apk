@@ -37,4 +37,9 @@ test("every native handler and UI request is explicitly allowlisted", () => {
   ];
   for (const action of new Set(requested)) assert.ok(allowlist.includes(action), "UI request not allowlisted: " + action);
   assert.ok(!allowlist.some(action => /[*?]|\.\*/.test(action)), "wildcards are forbidden");
+  assert.match(index, /data-action="performance-view"/);
+  assert.match(index, /data-action="performance-clear"/);
+  assert.match(index, /window\.aureliaNativePerformanceResult/);
+  assert.match(index, /recordLocalPerformance\("workspace_save"/);
+  assert.match(patch, /PmsPerformanceMonitor\.record\(this, "photo_backup"/);
 });

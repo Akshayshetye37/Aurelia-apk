@@ -3353,7 +3353,14 @@ module.exports = QRCode;
   let lastSavedBusinessSerialized = "";
   let lastQueuedBusinessSerialized = "";
 
+  function recordLocalPerformance(category, value) {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric) || numeric < 50 || !nativeActionsAvailable()) return;
+    nativeAction({ type: "performanceRecord", category, value: Math.min(600000, Math.round(numeric)) });
+  }
+
   function saveState(forceAfterValidatedRestore = false) {
+    const saveStartedAt = Date.now();
     if (accessModePending) return Promise.resolve(false);
     if (nativeStorageRequired && !nativeStorageActive) {
       if (!persistenceMessage || persistenceMessage === NATIVE_STORAGE_BLOCKED_MESSAGE) {
@@ -3376,12 +3383,16 @@ module.exports = QRCode;
     if (businessSerialized === lastQueuedBusinessSerialized && lastQueuedBusinessSerialized) {
       lastQueuedStateMutationRevision = mutationRevision;
       return pendingWrite.then(saved => {
-        if (saved) lastSavedStateMutationRevision = mutationRevision;
+        if (saved) {
+          lastSavedStateMutationRevision = mutationRevision;
+          recordLocalPerformance("workspace_save", Date.now() - saveStartedAt);
+        }
         return saved;
       });
     }
     if (!forceAfterValidatedRestore && !lastQueuedBusinessSerialized && businessSerialized === lastSavedBusinessSerialized && !nativeDomainSyncPending) {
       lastSavedStateMutationRevision = mutationRevision;
+      recordLocalPerformance("workspace_save", Date.now() - saveStartedAt);
       return Promise.resolve(true);
     }
     lastQueuedBusinessSerialized = businessSerialized;
@@ -3402,6 +3413,7 @@ module.exports = QRCode;
           markDeviceSaved();
           lastSavedBusinessSerialized = businessSerialized;
           lastSavedStateMutationRevision = mutationRevision;
+          recordLocalPerformance("workspace_save", Date.now() - saveStartedAt);
           if (lastQueuedStateMutationRevision === mutationRevision) lastQueuedStateMutationRevision = -1;
           if (nativeDomainPersistence || nativeDomainSyncPending) {
             try {
@@ -3448,6 +3460,7 @@ module.exports = QRCode;
           markDeviceSaved();
           lastSavedBusinessSerialized = businessSerialized;
           lastSavedStateMutationRevision = mutationRevision;
+          recordLocalPerformance("workspace_save", Date.now() - saveStartedAt);
           if (lastQueuedStateMutationRevision === mutationRevision) lastQueuedStateMutationRevision = -1;
           if (lastQueuedBusinessSerialized === businessSerialized) lastQueuedBusinessSerialized = "";
           if (lastQueuedStateMutationRevision === mutationRevision) lastQueuedStateMutationRevision = -1;
@@ -3457,6 +3470,7 @@ module.exports = QRCode;
             persistenceLoadBlocked = false;
             lastSavedBusinessSerialized = businessSerialized;
             lastSavedStateMutationRevision = mutationRevision;
+            recordLocalPerformance("workspace_save", Date.now() - saveStartedAt);
             if (lastQueuedStateMutationRevision === mutationRevision) lastQueuedStateMutationRevision = -1;
             if (lastQueuedBusinessSerialized === businessSerialized) lastQueuedBusinessSerialized = "";
             if (lastQueuedStateMutationRevision === mutationRevision) lastQueuedStateMutationRevision = -1;
@@ -3471,6 +3485,7 @@ module.exports = QRCode;
         persistenceLoadBlocked = false;
         lastSavedBusinessSerialized = businessSerialized;
         lastSavedStateMutationRevision = mutationRevision;
+        recordLocalPerformance("workspace_save", Date.now() - saveStartedAt);
         if (lastQueuedStateMutationRevision === mutationRevision) lastQueuedStateMutationRevision = -1;
         if (lastQueuedBusinessSerialized === businessSerialized) lastQueuedBusinessSerialized = "";
         if (lastQueuedStateMutationRevision === mutationRevision) lastQueuedStateMutationRevision = -1;
@@ -4999,6 +5014,13 @@ ${g.imgKey
               <button class="btn sm ghost" type="button" data-nav="exp">Expenses</button>
               <button class="btn sm ghost" type="button" data-nav="rep">Finance &amp; Reports</button>
               <button class="btn sm ghost" type="button" data-nav="aud">Audit Trail</button>
+            </div>
+          </div>
+          <div class="card" style="grid-column:1/-1">
+            <div class="row" style="margin-bottom:10px;flex-wrap:wrap"><div><h3 style="font-size:22px">Performance &amp; Stability</h3><div class="dim">Local-only diagnostics. No guest, payment or property data is recorded or uploaded.</div></div></div>
+            <div class="row-wrap">
+              <button class="btn sm" type="button" data-action="performance-view">View Local Performance Log</button>
+              <button class="btn sm ghost" type="button" data-action="performance-clear">Clear Local Log</button>
             </div>
           </div>
         </div>
@@ -8448,6 +8470,28 @@ ${g.imgKey
       return;
     }
 
+    if (act === "performance-view") {
+      try {
+        const events = await nativePerformanceAction("performanceSnapshot");
+        const rows = (Array.isArray(events) ? events : []).slice().reverse().map(event => {
+          const value = event.category === "memory_trim" ? "level " + event.value : event.value + " ms";
+          const time = Number.isFinite(Number(event.at)) ? new Date(Number(event.at)).toLocaleString() : "Unknown time";
+          return '<div class="list-item"><div class="item-main"><strong>' + esc(event.category || "event") + '</strong><small>' + esc(time) + '</small></div><span class="dim">' + esc(value) + '</span></div>';
+        }).join("");
+        openModal("Performance & Stability", "Local-only diagnostic ring buffer · no guest or payment data.", '<div class="list-rows" style="max-height:55vh;overflow:auto">' +
+          (rows || '<div class="empty-state">No performance events recorded yet. Use Aurelia normally; jank, slow queries, backup duration and memory trims will appear here.</div>') +
+          '</div><div class="row-wrap" style="margin-top:12px"><button class="btn sm ghost" type="button" data-action="performance-clear">Clear Log</button></div>');
+      } catch (error) { toast(error?.message || "Performance diagnostics could not be opened."); }
+      return;
+    }
+    if (act === "performance-clear") {
+      try {
+        await nativePerformanceAction("performanceClear");
+        closeModal();
+        toast("Local performance log cleared.");
+      } catch (error) { toast(error?.message || "Performance log could not be cleared."); }
+      return;
+    }
     if (act === "reset-demo") {
       openSafeConfirmation("Reset to Sample Data?", "This restores the default Aurelia PMS sample dataset. Existing backups remain untouched.", "Reset Data", "reset-demo");
       return;
@@ -8722,6 +8766,34 @@ ${g.imgKey
       return true;
     } catch (_) { return false; }
   };
+  const pendingPerformanceRequests = new Map();
+  let performanceRequestSequence = 0;
+  window.aureliaNativePerformanceResult = (id, ok, payload) => {
+    const pending = pendingPerformanceRequests.get(String(id));
+    if (!pending) return;
+    pendingPerformanceRequests.delete(String(id));
+    if (!ok) { pending.reject(new Error(payload || "Local performance diagnostics are unavailable.")); return; }
+    if (pending.type === "performanceSnapshot" && typeof payload === "string") {
+      try { payload = JSON.parse(payload); } catch (error) { pending.reject(error); return; }
+    }
+    pending.resolve(payload);
+  };
+  function nativePerformanceAction(type) {
+    return new Promise((resolve, reject) => {
+      if (!nativeActionsAvailable()) { reject(new Error("Local performance diagnostics are available only in the Android app.")); return; }
+      const requestId = "aurelia-performance-" + Date.now() + "-" + (++performanceRequestSequence);
+      pendingPerformanceRequests.set(requestId, { resolve, reject, type });
+      if (!nativeAction({ type, requestId })) {
+        pendingPerformanceRequests.delete(requestId);
+        reject(new Error("Could not contact the local performance monitor."));
+        return;
+      }
+      setTimeout(() => {
+        const pending = pendingPerformanceRequests.get(requestId);
+        if (pending) { pendingPerformanceRequests.delete(requestId); pending.reject(new Error("Local performance monitor timed out.")); }
+      }, 10000);
+    });
+  }
   let pendingDeviceBackup = null, pendingBackupFolder = null, pendingDeviceRecovery = null, photoRequestSequence = 0;
   const pendingPhotoRequests = new Map();
   window.aureliaNativePhotoResult = (id, ok, payload) => {
