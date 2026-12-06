@@ -366,6 +366,10 @@ public class MainActivity extends BridgeActivity {
   private static final int PICK_BACKUP_FOLDER = 7101;
   private static final int PICK_BACKUP_FILE = 7103;
   private static final int CREATE_BACKUP_FILE = 7102;
+  private static final int PICK_GUEST_PHOTO = 7104;
+  private static final int MAX_GUEST_PHOTO_BYTES = 20 * 1024 * 1024;
+  private static final long MAX_GUEST_PHOTO_PIXELS = 16L * 1024L * 1024L;
+  private static final long PHOTO_THUMBNAIL_CACHE_MAX_BYTES = 8L * 1024L * 1024L;
   private static final int MAX_ID_SCAN_BYTES = 12 * 1024 * 1024;
   private static final int MAX_ID_SCAN_BASE64_CHARS = 16 * 1024 * 1024;
   private static final long MAX_ID_SCAN_PIXELS = 16L * 1024L * 1024L;
@@ -376,8 +380,11 @@ public class MainActivity extends BridgeActivity {
   private String pendingFileRequestId = "";
   private byte[] pendingBytes = new byte[0];
   private boolean pendingIsBackup = false;
+  private String pendingPhotoPickRequestId = "";
+  private String pendingPhotoPickKey = "";
   private SharedPreferences prefs;
   private final ExecutorService backupExecutor = Executors.newSingleThreadExecutor();
+  private final ExecutorService photoExecutor = Executors.newSingleThreadExecutor();
 
   @Override public void onCreate(Bundle savedInstanceState) {
     registerPlugin(CapacitorPmsStoragePlugin.class);
@@ -395,6 +402,11 @@ public class MainActivity extends BridgeActivity {
       if (Build.VERSION.SDK_INT >= 26) appSettings.setSafeBrowsingEnabled(true);
     }
     prefs = getSharedPreferences("aurelia_storage", MODE_PRIVATE);
+  }
+
+  @Override public void onTrimMemory(int level) {
+    super.onTrimMemory(level);
+    if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) clearPhotoThumbnailCache();
   }
 
   private void js(String script) {
@@ -771,6 +783,111 @@ public class MainActivity extends BridgeActivity {
     return ("com.aurelia.pms|photo-archive|" + key + "|v1").getBytes(StandardCharsets.UTF_8);
   }
 
+  private java.io.File photoThumbnailCacheDir() {
+    java.io.File dir = new java.io.File(getCacheDir(), "aurelia-photo-thumbnails");
+    if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Could not create the encrypted photo thumbnail cache.");
+    return dir;
+  }
+  private java.io.File photoThumbnailFile(String key) {
+    if (key == null || !key.matches("[A-Za-z0-9_-]{1,120}")) throw new IllegalArgumentException("Invalid photo thumbnail key");
+    return new java.io.File(photoThumbnailCacheDir(), key + ".thumb");
+  }
+  private void trimPhotoThumbnailCache() {
+    java.io.File[] files = photoThumbnailCacheDir().listFiles((dir, name) -> name.endsWith(".thumb"));
+    if (files == null) return;
+    java.util.Arrays.sort(files, java.util.Comparator.comparingLong(java.io.File::lastModified));
+    long total = 0;
+    for (java.io.File file : files) total += Math.max(0L, file.length());
+    for (java.io.File file : files) {
+      if (total <= PHOTO_THUMBNAIL_CACHE_MAX_BYTES) break;
+      long length = Math.max(0L, file.length());
+      if (file.delete()) total = Math.max(0L, total - length);
+    }
+  }
+  private void clearPhotoThumbnailCache() {
+    java.io.File dir = new java.io.File(getCacheDir(), "aurelia-photo-thumbnails");
+    java.io.File[] files = dir.listFiles((parent, name) -> name.endsWith(".thumb"));
+    if (files == null) return;
+    for (java.io.File file : files) {
+      try { if (!file.delete() && file.exists()) android.util.Log.w("AureliaPhoto", "Could not evict an encrypted thumbnail cache entry."); }
+      catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not evict an encrypted thumbnail cache entry.", cleanupError); }
+    }
+  }
+
+  private byte[] readGuestPhotoSource(Uri uri) throws Exception {
+    if (uri == null || !"content".equalsIgnoreCase(uri.getScheme())) throw new SecurityException("The selected photo URI is invalid.");
+    try (android.os.ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(uri, "r")) {
+      if (descriptor == null) throw new IllegalStateException("The selected photo could not be opened.");
+      try (java.io.FileInputStream input = new java.io.FileInputStream(descriptor.getFileDescriptor());
+           java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+        byte[] buffer = new byte[8192];
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+          if (output.size() + count > MAX_GUEST_PHOTO_BYTES) throw new IllegalArgumentException("Selected photo exceeds the 20 MB processing limit.");
+          output.write(buffer, 0, count);
+        }
+        byte[] result = output.toByteArray();
+        if (result.length == 0) throw new IllegalArgumentException("Selected photo is empty.");
+        return result;
+      }
+    }
+  }
+
+  private void importGuestPhotoFromUri(Uri uri, String key, String backupDestination) throws Exception {
+    byte[] source = null, compressed = null, thumbnailBytes = null;
+    Bitmap decoded = null, scaled = null, thumbnail = null;
+    try {
+      source = readGuestPhotoSource(uri);
+      BitmapFactory.Options bounds = new BitmapFactory.Options();
+      bounds.inJustDecodeBounds = true;
+      BitmapFactory.decodeByteArray(source, 0, source.length, bounds);
+      if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 8192 || bounds.outHeight > 8192) {
+        throw new IllegalArgumentException("Selected photo dimensions are invalid or exceed 8192 pixels.");
+      }
+      long pixels = (long) bounds.outWidth * (long) bounds.outHeight;
+      int sampleSize = 1;
+      while ((pixels / ((long) sampleSize * sampleSize)) > MAX_GUEST_PHOTO_PIXELS) sampleSize *= 2;
+      BitmapFactory.Options decode = new BitmapFactory.Options();
+      decode.inSampleSize = sampleSize;
+      decode.inPreferredConfig = Bitmap.Config.ARGB_8888;
+      decoded = BitmapFactory.decodeByteArray(source, 0, source.length, decode);
+      if (decoded == null) throw new IllegalArgumentException("Selected photo could not be decoded.");
+      float scale = Math.min(1f, 1600f / Math.max(decoded.getWidth(), decoded.getHeight()));
+      int width = Math.max(1, Math.round(decoded.getWidth() * scale));
+      int height = Math.max(1, Math.round(decoded.getHeight() * scale));
+      scaled = (width == decoded.getWidth() && height == decoded.getHeight()) ? decoded : Bitmap.createScaledBitmap(decoded, width, height, true);
+      java.io.ByteArrayOutputStream originalOutput = new java.io.ByteArrayOutputStream();
+      if (!scaled.compress(Bitmap.CompressFormat.JPEG, 82, originalOutput)) throw new IllegalStateException("Could not compress the selected guest photo.");
+      compressed = originalOutput.toByteArray();
+      String originalData = "data:image/jpeg;base64," + Base64.encodeToString(compressed, Base64.NO_WRAP);
+      writePhoto(photoFile(key), key, originalData);
+
+      float thumbScale = Math.min(1f, 160f / Math.max(scaled.getWidth(), scaled.getHeight()));
+      int thumbWidth = Math.max(1, Math.round(scaled.getWidth() * thumbScale));
+      int thumbHeight = Math.max(1, Math.round(scaled.getHeight() * thumbScale));
+      thumbnail = Bitmap.createScaledBitmap(scaled, thumbWidth, thumbHeight, true);
+      java.io.ByteArrayOutputStream thumbOutput = new java.io.ByteArrayOutputStream();
+      if (!thumbnail.compress(Bitmap.CompressFormat.JPEG, 68, thumbOutput)) throw new IllegalStateException("Could not create the guest photo thumbnail.");
+      thumbnailBytes = thumbOutput.toByteArray();
+      String thumbnailData = "data:image/jpeg;base64," + Base64.encodeToString(thumbnailBytes, Base64.NO_WRAP);
+      writePhoto(photoThumbnailFile(key), key + ":thumbnail", thumbnailData);
+      trimPhotoThumbnailCache();
+    } catch (Exception error) {
+      java.io.File original = photoFile(key);
+      if (original.exists() && !original.delete()) android.util.Log.w("AureliaPhoto", "Failed photo import left an encrypted original for safe orphan cleanup.");
+      java.io.File thumb = photoThumbnailFile(key);
+      if (thumb.exists() && !thumb.delete()) android.util.Log.w("AureliaPhoto", "Failed photo import left an encrypted thumbnail cache entry.");
+      throw error;
+    } finally {
+      if (source != null) java.util.Arrays.fill(source, (byte) 0);
+      if (compressed != null) java.util.Arrays.fill(compressed, (byte) 0);
+      if (thumbnailBytes != null) java.util.Arrays.fill(thumbnailBytes, (byte) 0);
+      if (thumbnail != null && thumbnail != scaled && !thumbnail.isRecycled()) thumbnail.recycle();
+      if (scaled != null && scaled != decoded && !scaled.isRecycled()) scaled.recycle();
+      if (decoded != null && !decoded.isRecycled()) decoded.recycle();
+    }
+  }
+
   private void validatePhotoData(String value) {
     if (value == null || value.length() > PHOTO_MAX_CHARS ||
         !value.matches("(?i)^data:image/(png|jpeg|webp);base64,[a-z0-9+/]*={0,2}$")) {
@@ -950,7 +1067,36 @@ public class MainActivity extends BridgeActivity {
         final String type = obj.optString("type", "");
         final String requestId = obj.optString("requestId", "");
         operationType = type; operationRequestId = requestId;
-        if ("photoStore".equals(type)) {
+        if ("photoPickAndStore".equals(type)) {
+          String key = obj.optString("key", "");
+          if (!key.matches("[A-Za-z0-9_-]{1,120}")) throw new IllegalArgumentException("Invalid guest photo key.");
+          if (!pendingPhotoPickRequestId.isEmpty()) throw new IllegalStateException("Another guest photo selection is already active.");
+          pendingPhotoPickRequestId = requestId;
+          pendingPhotoPickKey = key;
+          runOnUiThread(() -> {
+            try {
+              Intent picker;
+              if (Build.VERSION.SDK_INT >= 33) {
+                picker = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
+                picker.setType("image/*");
+              } else {
+                picker = new Intent(Intent.ACTION_GET_CONTENT);
+                picker.setType("image/*");
+                picker.addCategory(Intent.CATEGORY_OPENABLE);
+              }
+              startActivityForResult(picker, PICK_GUEST_PHOTO);
+            } catch (Exception pickerError) {
+              String failedRequest = pendingPhotoPickRequestId;
+              pendingPhotoPickRequestId = "";
+              pendingPhotoPickKey = "";
+              photoResult(failedRequest, false, "Android photo picker could not start.");
+            }
+          });
+        } else if ("photoBackupLocal".equals(type)) {
+          String key = obj.optString("key", "");
+          copyPhotoToLocalBackup(key);
+          photoResult(requestId, true, "backed-up");
+        } else if ("photoStore".equals(type)) {
           String key = obj.optString("key", "");
           String data = obj.optString("data", "");
           validatePhotoData(data);
@@ -966,6 +1112,10 @@ public class MainActivity extends BridgeActivity {
           String key = obj.optString("key", "");
           java.io.File file = photoFile(key);
           if (file.exists() && !file.delete()) throw new IllegalStateException("Could not remove the unuploaded guest photo from device storage.");
+          try {
+            java.io.File thumbnail = photoThumbnailFile(key);
+            if (thumbnail.exists() && !thumbnail.delete()) android.util.Log.w("AureliaPhoto", "Could not remove the disposable thumbnail cache entry.");
+          } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove the disposable thumbnail cache entry.", cleanupError); }
           photoResult(requestId, true, "deleted");
         } else if ("photoLoad".equals(type)) {
           String key = obj.optString("key", "");
@@ -1177,7 +1327,7 @@ public class MainActivity extends BridgeActivity {
           prefs.edit().putBoolean("drive_storage_full", true).apply();
           message = "DRIVE_STORAGE_FULL:Google Drive storage is full. Aurelia is continuing to save PMS text records on this device; guest photo uploads are paused.";
         }
-        if ("photoStore".equals(operationType) || "photoUploadToDrive".equals(operationType) || "photoDelete".equals(operationType) || "photoLoad".equals(operationType) || "photoArchive".equals(operationType) || "photoRestore".equals(operationType)) photoResult(operationRequestId, false, message);
+        if ("photoPickAndStore".equals(operationType) || "photoBackupLocal".equals(operationType) || "photoStore".equals(operationType) || "photoUploadToDrive".equals(operationType) || "photoDelete".equals(operationType) || "photoLoad".equals(operationType) || "photoArchive".equals(operationType) || "photoRestore".equals(operationType)) photoResult(operationRequestId, false, message);
         else if ("backupDeviceNow".equals(operationType)) backupResult(operationRequestId, false, message);
         else if ("selectBackupToRestore".equals(operationType)) js("window.aureliaNativeBackupFileSelected && window.aureliaNativeBackupFileSelected(" + q(operationRequestId) + ",false," + q(message) + ")");
         else if ("restoreSelectedBackup".equals(operationType)) recoveryResult(operationRequestId, false, message, "");
@@ -1187,7 +1337,26 @@ public class MainActivity extends BridgeActivity {
 
   @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
     super.onActivityResult(requestCode, resultCode, data);
-    if (requestCode == PICK_BACKUP_FOLDER) {
+    if (requestCode == PICK_GUEST_PHOTO) {
+      final String selectedRequestId = pendingPhotoPickRequestId;
+      final String selectedKey = pendingPhotoPickKey;
+      pendingPhotoPickRequestId = "";
+      pendingPhotoPickKey = "";
+      if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+        final Uri selectedPhoto = data.getData();
+        photoExecutor.execute(() -> {
+          try {
+            importGuestPhotoFromUri(selectedPhoto, selectedKey, "local");
+            photoResult(selectedRequestId, true, "stored");
+          } catch (Exception importError) {
+            String message = importError.getMessage() == null ? "Selected guest photo could not be stored securely." : importError.getMessage();
+            photoResult(selectedRequestId, false, message);
+          }
+        });
+      } else {
+        photoResult(selectedRequestId, false, "Photo selection cancelled.");
+      }
+    } else if (requestCode == PICK_BACKUP_FOLDER) {
       if (resultCode == RESULT_OK && data != null && data.getData() != null) {
         Uri uri = data.getData();
         try {
