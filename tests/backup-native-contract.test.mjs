@@ -189,7 +189,7 @@ test("legacy external database backups are fully authenticated before private-st
   const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
   const migration = service.slice(
     service.indexOf("private static void migrateLegacyExternalBackups"),
-    service.indexOf("static JSONObject createBackup")
+    service.indexOf("private static JSONObject retentionResult")
   );
   const verifierStart = service.indexOf("private static long verifyLegacyDatabaseBackup");
   const verifierEnd = service.indexOf("private static void migrateLegacyExternalBackups");
