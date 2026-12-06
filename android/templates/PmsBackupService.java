@@ -281,8 +281,10 @@ final class PmsBackupService {
           if (!candidate.delete()) complete = false;
         }
       }
-      if (!verified.contains(newlyPublished) || verified.size() < MIN_LOCAL_BACKUPS_TO_RETAIN) {
-        return retentionResult(verified.size(), totalBytes, false);
+      if (!verified.contains(newlyPublished)) return retentionResult(verified.size(), totalBytes, false);
+      if (verified.size() < MIN_LOCAL_BACKUPS_TO_RETAIN) {
+        return retentionResult(verified.size(), totalBytes,
+            complete && verified.size() <= MAX_LOCAL_BACKUPS && totalBytes <= MAX_LOCAL_BACKUP_BYTES);
       }
       java.util.Collections.sort(verified, (left, right) -> {
         int byTime = Long.compare(createdAt.get(right), createdAt.get(left));
@@ -343,8 +345,10 @@ final class PmsBackupService {
           if (name == null || !name.matches("^aurelia-pms-backup-.*\\.aurelia-backup$")
               || DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) continue;
           Uri candidateUri = DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
-          File candidateFile = new File(context.getCacheDir(),
-              "aurelia-cloud-retention-" + UUID.randomUUID() + ".tmp");
+          File candidateDirectory = new File(context.getCacheDir(),
+              "aurelia-cloud-retention-" + UUID.randomUUID());
+          if (!candidateDirectory.mkdirs()) throw new IOException("Could not create a private cloud-retention verification directory.");
+          File candidateFile = new File(candidateDirectory, name);
           try {
             copyDocumentToFile(context, candidateUri, candidateFile, MAX_ARCHIVE_BYTES);
             long timestamp = verifyLegacyDatabaseBackup(context, candidateFile);
@@ -356,6 +360,9 @@ final class PmsBackupService {
             totalBytes += length;
           } finally {
             deletePrivate(candidateFile);
+            if (candidateDirectory.exists() && !candidateDirectory.delete()) {
+              android.util.Log.w("AureliaBackup", "Cloud-retention verification directory could not be removed.");
+            }
           }
         }
       }
@@ -363,8 +370,10 @@ final class PmsBackupService {
       for (CloudBackupCandidate candidate : verified) {
         if (publishedName.equals(candidate.name)) { containsPublished = true; break; }
       }
-      if (!containsPublished || verified.size() < MIN_LOCAL_BACKUPS_TO_RETAIN) {
-        return retentionResult(verified.size(), totalBytes, false);
+      if (!containsPublished) return retentionResult(verified.size(), totalBytes, false);
+      if (verified.size() < MIN_LOCAL_BACKUPS_TO_RETAIN) {
+        return retentionResult(verified.size(), totalBytes,
+            verified.size() <= MAX_LOCAL_BACKUPS && totalBytes <= MAX_LOCAL_BACKUP_BYTES);
       }
       java.util.Collections.sort(verified, (left, right) -> {
         int byTime = Long.compare(right.createdAt, left.createdAt);
