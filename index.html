@@ -9113,7 +9113,10 @@ ${g.imgKey
       S.deviceBackup = { ...(S.deviceBackup || {}), recoveredAt: new Date().toISOString(), recoveredFile: String(fileName || "") };
       await persistMutation();
       render();
-      toast("Encrypted PMS database restored and verified.");
+      const restoredPreviousBackup = String(fileName || "").startsWith("Previous verified backup: ");
+      toast(restoredPreviousBackup
+        ? "The newest backup could not be authenticated. A previous verified backup was restored. Verify recent bookings and payments before continuing."
+        : "Encrypted PMS database restored and verified.");
     } catch (error) {
       toast("The native restore completed, but the PMS screen could not refresh safely. Close and reopen Aurelia PMS before making changes. " + String(error.message || error));
     }
