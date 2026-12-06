@@ -9044,8 +9044,19 @@ module.exports = QRCode;
     isPaymentTab: () => S.tab === "upi",
     launchUpi: uri => {
       if (String(S.settings?.currencyCode || "INR").toUpperCase() !== "INR") { toast("Aurelia UPI is available only for INR properties."); return false; }
-      if (nativeAction({ type: "openUrl", url: String(uri) })) return true;
-      try { window.location.assign(String(uri)); return true; } catch (_) { return false; }
+      let parsed;
+      try { parsed = new URL(String(uri)); } catch (_) { return false; }
+      const recipient = parsed.searchParams.get("pa") || "";
+      const amount = parsed.searchParams.get("am") || "";
+      const currency = parsed.searchParams.get("cu") || "";
+      const safeUri = parsed.toString();
+      if (parsed.protocol !== "upi:" || parsed.hostname !== "pay" || parsed.port ||
+          parsed.username || parsed.password || parsed.hash || parsed.pathname ||
+          !/^[A-Za-z0-9._-]{2,64}@[A-Za-z0-9.-]{2,64}$/.test(recipient) ||
+          !/^[0-9]{1,9}\.[0-9]{2}$/.test(amount) || currency !== "INR" ||
+          safeUri.length > 2048) return false;
+      if (nativeAction({ type: "openUrl", url: safeUri })) return true;
+      try { window.location.assign(safeUri); return true; } catch (_) { return false; }
     },
     launchExternalUrl: url => {
       let parsed;
