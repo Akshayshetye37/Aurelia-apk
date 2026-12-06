@@ -251,3 +251,10 @@ test("cloud backup retention is provider-independent, authenticated and runs onl
   assert.ok(create.indexOf("verifyArchive(context, publishedReadback") < create.indexOf("pruneCloudBackupsAfterVerifiedPublish"));
   assert.match(create, /retentionCleanupComplete/);
 });
+
+
+test("backup retention cleanup failures remain visible in persistent backup settings", async () => {
+  assert.match(html, /retentionCleanupPending/);
+  assert.match(html, /Backup retention cleanup pending/);
+  assert.match(html, /Older backups were preserved because the provider could not safely complete cleanup/);
+});
