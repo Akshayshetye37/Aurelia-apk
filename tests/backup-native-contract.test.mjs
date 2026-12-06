@@ -257,4 +257,6 @@ test("backup retention cleanup failures remain visible in persistent backup sett
   assert.match(html, /retentionCleanupPending/);
   assert.match(html, /Backup retention cleanup pending/);
   assert.match(html, /Older backups were preserved because the provider could not safely complete cleanup/);
+  assert.match(html, /up to 5 authenticated database backups and 2 GiB total/);
+  assert.match(html, /never prune below 2 verified recovery points/);
 });
