@@ -5888,9 +5888,9 @@ ${g.imgKey
         </div>
         <label class="fld" style="margin-top:14px"><span>Amount (${esc(cur())})</span><input id="checkout-amount" type="number" inputmode="decimal" min="0.01" max="${due.toFixed(2)}" step="0.01" value="${due.toFixed(2)}"></label>
         <div class="co-quick"><button type="button" data-action="co-quick" data-pct="50">Half</button><button type="button" data-action="co-quick" data-pct="100">Full balance</button></div>
-        <label class="fld co-ref" style="margin-top:12px"><span>Bank UTR / RRN</span><input id="checkout-reference" maxlength="30" autocomplete="off" placeholder="Required for bank transfer"></label>
+        <label class="fld co-ref" style="margin-top:12px"><span>Bank UTR / RRN <small>(Optional)</small></span><input id="checkout-reference" maxlength="30" autocomplete="off" placeholder="Enter only if available"></label>
         <label class="check-row co-manual"><input id="checkout-payment-confirm" type="checkbox"><span>I confirm this payment was actually received.</span></label>
-        <div class="co-upi"><div class="checkout-note">Create a tracked Aurelia UPI request to generate the guest QR and shareable payment link. The folio is updated only after the bank credit and UTR / RRN are verified.</div></div>
+        <div class="co-upi"><div class="checkout-note">Create a tracked Aurelia UPI request to generate the guest QR and shareable payment link. The folio is updated only after the actual bank credit is verified. UTR / RRN is optional; record it only when available with supporting evidence.</div></div>
         <button id="checkout-record-payment" class="btn full" type="button" style="margin-top:14px" data-action="checkout-record-payment" data-id="${esc(b.id)}">${method === "upi" ? "Create Aurelia UPI Request" : "Take payment"}</button>
         <p class="dim" style="margin:10px 0 0">Card and POS payments are not supported. UPI payments are posted from the Aurelia UPI desk after the bank credit is verified.</p>
         ` : `<div class="tag ready">Folio paid in full</div>`}
@@ -6616,7 +6616,7 @@ ${g.imgKey
         ${upiIntentAction(uri, s.amount, S.settings.upi)}
         <div style="font-size:11.5px;color:#3f7488;margin-top:8px">${esc(s.note)}</div>
       </div>
-      <div class="checkout-note" style="margin:10px 0">Opening the UPI app or seeing a guest screenshot does not confirm payment. Verify the exact credit in the receiving bank account and enter its unique UTR / RRN before posting to the folio.</div>
+      <div class="checkout-note" style="margin:10px 0">Opening the UPI app or seeing a guest screenshot does not confirm payment. Verify the exact credit in the receiving bank account before posting. UTR / RRN is optional; record it only when available with supporting evidence.</div>
       <div class="row-wrap">
         <button class="btn full emerald" type="button" data-action="upi-whatsapp-send" data-id="${esc(s.id)}">Send Payment Link on WhatsApp</button>
         <button class="btn full ghost" type="button" data-action="upi-verify-modal" data-id="${esc(s.id)}">Verify Bank Credit</button>
