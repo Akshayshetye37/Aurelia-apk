@@ -81,6 +81,9 @@ final class PmsBackupService {
   private static final int DATABASE_SCHEMA_VERSION = 8;
   private static final long MAX_DATABASE_BYTES = 512L * 1024L * 1024L;
   private static final long MAX_ARCHIVE_BYTES = MAX_DATABASE_BYTES + 64L * 1024L * 1024L;
+  private static final int MAX_LOCAL_BACKUPS = 5;
+  private static final int MIN_LOCAL_BACKUPS_TO_RETAIN = 2;
+  private static final long MAX_LOCAL_BACKUP_BYTES = 2L * 1024L * 1024L * 1024L;
   private static final int COPY_BUFFER_BYTES = 64 * 1024;
   private static final String BACKUP_PREFIX = "aurelia-pms-backup-";
   private static final String BACKUP_SUFFIX = ".aurelia-backup";
@@ -236,6 +239,159 @@ final class PmsBackupService {
   }
 
 
+  private static JSONObject retentionResult(int count, long bytes, boolean complete) throws Exception {
+    JSONObject result = new JSONObject();
+    result.put("retainedBackupCount", count);
+    result.put("retainedBackupBytes", bytes);
+    result.put("retentionCleanupComplete", complete);
+    return result;
+  }
+
+  private static JSONObject pruneLocalBackupsAfterVerifiedPublish(Context context, File directory,
+      File newlyPublished) {
+    java.util.List<File> verified = new java.util.ArrayList<>();
+    java.util.Map<File, Long> createdAt = new java.util.HashMap<>();
+    long totalBytes = 0L;
+    boolean complete = true;
+    try {
+      File canonicalDirectory = directory.getCanonicalFile();
+      File[] files = directory.listFiles((dir, name) ->
+          name.matches("^aurelia-pms-backup-.*\\.aurelia-backup$"));
+      if (files == null) return retentionResult(0, 0L, false);
+      for (File candidate : files) {
+        File canonical = candidate.getCanonicalFile();
+        if (!canonical.isFile() || !canonical.getParentFile().equals(canonicalDirectory)) {
+          complete = false;
+          continue;
+        }
+        try {
+          long timestamp = verifyLegacyDatabaseBackup(context, candidate);
+          long length = candidate.length();
+          if (length <= 0L || totalBytes > Long.MAX_VALUE - length) throw new SecurityException("Local backup size accounting is invalid.");
+          verified.add(candidate);
+          createdAt.put(candidate, timestamp);
+          totalBytes += length;
+        } catch (Exception invalidArchive) {
+          if (candidate.equals(newlyPublished)) {
+            complete = false;
+            continue;
+          }
+          // A name-matching file in this private, app-owned directory that cannot
+          // authenticate is not a recovery point and must not defeat the quota.
+          if (!candidate.delete()) complete = false;
+        }
+      }
+      if (!verified.contains(newlyPublished) || verified.size() < MIN_LOCAL_BACKUPS_TO_RETAIN) {
+        return retentionResult(verified.size(), totalBytes, false);
+      }
+      java.util.Collections.sort(verified, (left, right) -> {
+        int byTime = Long.compare(createdAt.get(right), createdAt.get(left));
+        return byTime != 0 ? byTime : right.getName().compareTo(left.getName());
+      });
+      for (int index = verified.size() - 1;
+          index >= 0 && verified.size() > MIN_LOCAL_BACKUPS_TO_RETAIN
+              && (verified.size() > MAX_LOCAL_BACKUPS || totalBytes > MAX_LOCAL_BACKUP_BYTES);
+          index--) {
+        File candidate = verified.get(index);
+        if (candidate.equals(newlyPublished)) continue;
+        long length = candidate.length();
+        if (!candidate.delete()) {
+          complete = false;
+          continue;
+        }
+        totalBytes -= length;
+        verified.remove(index);
+      }
+      return retentionResult(verified.size(), totalBytes, complete
+          && verified.size() <= MAX_LOCAL_BACKUPS && totalBytes <= MAX_LOCAL_BACKUP_BYTES);
+    } catch (Exception error) {
+      android.util.Log.w("AureliaBackup", "Local backup retention did not complete; verified recovery files were preserved.", error);
+      try { return retentionResult(verified.size(), totalBytes, false); }
+      catch (Exception ignored) { return new JSONObject(); }
+    }
+  }
+
+  private static final class CloudBackupCandidate {
+    final Uri uri;
+    final String name;
+    final long createdAt;
+    final long bytes;
+    CloudBackupCandidate(Uri uri, String name, long createdAt, long bytes) {
+      this.uri = uri;
+      this.name = name;
+      this.createdAt = createdAt;
+      this.bytes = bytes;
+    }
+  }
+
+  private static JSONObject pruneCloudBackupsAfterVerifiedPublish(Context context, Uri tree,
+      Uri databaseFolder, String publishedName) {
+    java.util.List<CloudBackupCandidate> verified = new java.util.ArrayList<>();
+    long totalBytes = 0L;
+    boolean complete = true;
+    try {
+      Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
+          tree, DocumentsContract.getDocumentId(databaseFolder));
+      try (Cursor cursor = context.getContentResolver().query(children,
+          new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+              DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE},
+          null, null, null)) {
+        if (cursor == null) throw new IOException("Selected backup provider did not list its backup folder.");
+        while (cursor.moveToNext()) {
+          String name = cursor.getString(1);
+          String mime = cursor.getString(2);
+          if (name == null || !name.matches("^aurelia-pms-backup-.*\\.aurelia-backup$")
+              || DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) continue;
+          Uri candidateUri = DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
+          File candidateFile = new File(context.getCacheDir(),
+              "aurelia-cloud-retention-" + UUID.randomUUID() + ".tmp");
+          try {
+            copyDocumentToFile(context, candidateUri, candidateFile, MAX_ARCHIVE_BYTES);
+            long timestamp = verifyLegacyDatabaseBackup(context, candidateFile);
+            long length = candidateFile.length();
+            if (length <= 0L || totalBytes > Long.MAX_VALUE - length) {
+              throw new SecurityException("Cloud backup size accounting is invalid.");
+            }
+            verified.add(new CloudBackupCandidate(candidateUri, name, timestamp, length));
+            totalBytes += length;
+          } finally {
+            deletePrivate(candidateFile);
+          }
+        }
+      }
+      boolean containsPublished = false;
+      for (CloudBackupCandidate candidate : verified) {
+        if (publishedName.equals(candidate.name)) { containsPublished = true; break; }
+      }
+      if (!containsPublished || verified.size() < MIN_LOCAL_BACKUPS_TO_RETAIN) {
+        return retentionResult(verified.size(), totalBytes, false);
+      }
+      java.util.Collections.sort(verified, (left, right) -> {
+        int byTime = Long.compare(right.createdAt, left.createdAt);
+        return byTime != 0 ? byTime : right.name.compareTo(left.name);
+      });
+      for (int index = verified.size() - 1;
+          index >= 0 && verified.size() > MIN_LOCAL_BACKUPS_TO_RETAIN
+              && (verified.size() > MAX_LOCAL_BACKUPS || totalBytes > MAX_LOCAL_BACKUP_BYTES);
+          index--) {
+        CloudBackupCandidate candidate = verified.get(index);
+        if (publishedName.equals(candidate.name)) continue;
+        if (!DocumentsContract.deleteDocument(context.getContentResolver(), candidate.uri)) {
+          complete = false;
+          continue;
+        }
+        totalBytes -= candidate.bytes;
+        verified.remove(index);
+      }
+      return retentionResult(verified.size(), totalBytes, complete
+          && verified.size() <= MAX_LOCAL_BACKUPS && totalBytes <= MAX_LOCAL_BACKUP_BYTES);
+    } catch (Exception error) {
+      android.util.Log.w("AureliaBackup", "Cloud backup retention did not complete; provider files were preserved.", error);
+      try { return retentionResult(verified.size(), totalBytes, false); }
+      catch (Exception ignored) { return new JSONObject(); }
+    }
+  }
+
   static JSONObject createBackup(Context context, LocalPmsRepository repository, Uri tree)
       throws Exception {
     long startedAt = android.os.SystemClock.elapsedRealtime();
@@ -322,6 +478,10 @@ final class PmsBackupService {
       result.put("encrypted", true);
       result.put("verified", true);
       result.put("databaseBytes", snapshot.length());
+      JSONObject retention = pruneCloudBackupsAfterVerifiedPublish(context, tree, root, finalName);
+      result.put("retainedBackupCount", retention.optInt("retainedBackupCount", 0));
+      result.put("retainedBackupBytes", retention.optLong("retainedBackupBytes", 0L));
+      result.put("retentionCleanupComplete", retention.optBoolean("retentionCleanupComplete", false));
       return result;
     } catch (Exception error) {
       if (publishedDocument != null) deleteDocumentQuiet(context, publishedDocument);
@@ -620,6 +780,10 @@ final class PmsBackupService {
       result.put("verified", true);
       result.put("databaseBytes", snapshot.length());
       result.put("destination", "local");
+      JSONObject retention = pruneLocalBackupsAfterVerifiedPublish(context, backupDirectory, published);
+      result.put("retainedBackupCount", retention.optInt("retainedBackupCount", 0));
+      result.put("retainedBackupBytes", retention.optLong("retainedBackupBytes", 0L));
+      result.put("retentionCleanupComplete", retention.optBoolean("retentionCleanupComplete", false));
       return result;
     } catch (Exception error) {
       if (staging.exists() && !staging.delete()) android.util.Log.w("AureliaBackup", "Could not remove incomplete local backup staging file.");
