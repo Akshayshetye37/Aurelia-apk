@@ -15,7 +15,8 @@ test('document head declares Aurelia PMS identity, viewport, privacy and restric
   assert.match(html, /name="application-name" content="Aurelia PMS"/);
   assert.match(html, /name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/);
   assert.match(html, /name="referrer" content="no-referrer"/);
-  assert.match(html, /script-src 'self' 'sha256-[A-Za-z0-9+/=]+'/);\n  assert.doesNotMatch(html, /script-src[^;]*'unsafe-inline'/);
+  assert.match(html, /script-src 'self' 'sha256-[A-Za-z0-9+/=]+'/);
+  assert.doesNotMatch(html, /script-src[^;]*'unsafe-inline'/);
   assert.match(html, /frame-src 'none'/);
   assert.match(html, /child-src 'none'/);
   assert.match(html, /object-src 'none'/);
