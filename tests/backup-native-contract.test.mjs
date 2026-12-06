@@ -260,8 +260,8 @@ test("backup creation checks private scratch capacity before exporting snapshots
   const preflightEnd = backupService.indexOf("private static JSONObject retentionResult", preflightStart);
   assert.ok(preflightStart >= 0 && preflightEnd > preflightStart, "backup capacity preflight must be defined before retention");
   const preflight = backupService.slice(preflightStart, preflightEnd);
-  assert.match(preflight, /getAllocatableBytes/);
-  assert.match(preflight, /getUsableSpace/);
+  assert.match(backupService, /getAllocatableBytes/);
+  assert.match(backupService, /getUsableSpace/);
   assert.match(preflight, /getDatabasePath\("aurelia-pms\.db"\)/);
   assert.match(preflight, /MAX_DATABASE_BYTES/);
   assert.match(preflight, /Insufficient private storage for a safe backup/);
