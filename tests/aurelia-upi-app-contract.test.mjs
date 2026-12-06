@@ -199,3 +199,15 @@ test('restaurant invoice rendering never mutates an immutable settled sale', asy
   assert.match(invoice, /const invoice = sale\.invoiceSnapshot \|\|/);
   assert.doesNotMatch(invoice, /sale\.invoiceSnapshot\s*=|sale\.invoiceNumber\s*=|persistOrRollback\(/);
 });
+
+
+test('restaurant invoice snapshot is derived without changing canonical sale fields', async () => {
+  const html = await read('index.html');
+  const start = html.indexOf('async function openRestaurantInvoiceModal(saleId)');
+  const end = html.indexOf('function thermalTermsBlock()', start);
+  const body = html.slice(start, end);
+  assert.match(body, /const invoice = sale\.invoiceSnapshot \|\|/);
+  assert.match(body, /sourceItems/);
+  assert.doesNotMatch(body, /sale\.invoiceSnapshot\s*=|sale\.invoiceNumber\s*=|persistOrRollback\(/);
+  assert.match(html, /className === "dining-brand-logo"[\s\S]{0,180}width:64px;height:64px/);
+});
