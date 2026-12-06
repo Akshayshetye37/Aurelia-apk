@@ -22,6 +22,7 @@ test("native performance instrumentation uses JankStats and debug-only diagnosti
   assert.match(patch, /JankStats\.createAndTrack/);
   assert.match(patch, /StrictMode\.setThreadPolicy/);
   assert.match(patch, /ApplicationInfo\.FLAG_DEBUGGABLE/);
+  assert.doesNotMatch(patch, /@Override protected void onResume\(\)|@Override protected void onPause\(\)|@Override protected void onDestroy\(\)/);
 });
 test("SQLCipher query and backup durations feed the local ring buffer", () => {
   assert.match(repository, /PmsPerformanceMonitor\.recordSlowQuery/);

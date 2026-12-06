@@ -438,26 +438,13 @@ public class MainActivity extends BridgeActivity {
     }
   }
 
-  @Override protected void onResume() {
-    super.onResume();
-    if (jankStats != null) jankStats.setTrackingEnabled(true);
-  }
-
-  @Override protected void onPause() {
-    if (jankStats != null) jankStats.setTrackingEnabled(false);
-    PmsPerformanceMonitor.persist(this);
-    super.onPause();
-  }
-
-  @Override protected void onDestroy() {
-    if (jankStats != null) jankStats.setTrackingEnabled(false);
-    super.onDestroy();
-  }
-
   @Override public void onTrimMemory(int level) {
     super.onTrimMemory(level);
     PmsPerformanceMonitor.record(this, "memory_trim", Math.max(0, level));
-    if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) clearPhotoThumbnailCache();
+    if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+      PmsPerformanceMonitor.persist(this);
+      clearPhotoThumbnailCache();
+    }
   }
 
   private void js(String script) {
