@@ -105,6 +105,46 @@ final class PmsBackupService {
     return internalDirectory;
   }
 
+  private static void verifyLegacyDatabaseBackup(Context context, File archive) throws Exception {
+    if (context == null || archive == null || !archive.isFile()
+        || archive.length() <= MAGIC.length + 20L || archive.length() > MAX_ARCHIVE_BYTES) {
+      throw new SecurityException("Legacy database backup size is invalid.");
+    }
+    String expectedPropertyId = localPropertyId(context);
+    File decrypted = new File(context.getCacheDir(),
+        "aurelia-legacy-backup-verify-" + UUID.randomUUID() + ".db");
+    Header header = null;
+    try (DataInputStream input = new DataInputStream(
+        new BufferedInputStream(new FileInputStream(archive)))) {
+      header = readHeader(input);
+      if (!expectedPropertyId.equals(header.propertyId)) {
+        throw new SecurityException("Legacy database backup belongs to another property.");
+      }
+      if (header.schemaVersion != DATABASE_SCHEMA_VERSION) {
+        throw new SecurityException("Legacy database backup schema is unsupported.");
+      }
+      String expectedSuffix = "-" + header.backupId.substring(0, 8) + BACKUP_SUFFIX;
+      if (!archive.getName().endsWith(expectedSuffix)) {
+        throw new SecurityException("Legacy database backup filename does not match its authenticated identity.");
+      }
+      StreamingAead primitive = PmsBackupKeyManager.getExisting(context);
+      PmsBackupArchive.Verification verification;
+      try (FileOutputStream output = new FileOutputStream(decrypted)) {
+        verification = PmsBackupArchive.decryptAndVerify(input, output, primitive,
+            header.associatedData, MAX_DATABASE_BYTES);
+        output.flush();
+        output.getFD().sync();
+      }
+      if (verification.plaintextBytes < 4096L || !decrypted.isFile()
+          || decrypted.length() != verification.plaintextBytes) {
+        throw new SecurityException("Legacy database backup payload is incomplete.");
+      }
+    } finally {
+      if (header != null) java.util.Arrays.fill(header.associatedData, (byte) 0);
+      deletePrivate(decrypted);
+    }
+  }
+
   private static void migrateLegacyExternalBackups(Context context, String category, File internalDirectory)
       throws IOException {
     File externalBase = context.getExternalFilesDir(null);
@@ -124,6 +164,14 @@ final class PmsBackupService {
         if (!legacyDirectory.getCanonicalPath().equals(sourceParent)) {
           throw new SecurityException("Legacy backup escaped its expected directory.");
         }
+        if ("Database".equals(category)) {
+          try {
+            verifyLegacyDatabaseBackup(context, source);
+          } catch (Exception invalidArchive) {
+            android.util.Log.w("AureliaBackup", "Skipping an unauthenticated legacy database backup; the original file was retained.");
+            continue;
+          }
+        }
         File destination = new File(internalDirectory, name);
         if (destination.exists()) {
           if (!sha256(source).equals(sha256(destination))) {
@@ -142,6 +190,14 @@ final class PmsBackupService {
           }
           if (!sha256(source).equals(sha256(staging))) {
             throw new SecurityException("Legacy backup migration failed SHA-256 verification.");
+          }
+          if ("Database".equals(category)) {
+            try {
+              verifyLegacyDatabaseBackup(context, staging);
+            } catch (Exception invalidArchive) {
+              android.util.Log.w("AureliaBackup", "Skipping an unauthenticated legacy database backup copy; the original file was retained.");
+              continue;
+            }
           }
           if (!staging.renameTo(destination)) {
             throw new IOException("Verified legacy backup could not be promoted into private storage.");
