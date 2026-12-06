@@ -6071,35 +6071,33 @@ module.exports = QRCode;
   async function openRestaurantInvoiceModal(saleId) {
     const sale = S.sales.find(row => String(row.id) === String(saleId));
     if (!sale) { toast("Restaurant folio record not found. Refresh the Dining ledger and try again."); return; }
-    if (!sale.invoiceSnapshot) {
-      const total = Number(sale.a);
-      if (!Number.isFinite(total) || total < 0 || Math.abs(total * 100 - Math.round(total * 100)) > 1e-7) {
-        toast("Restaurant invoice is blocked because the settled amount is invalid.");
-        return;
-      }
-      const previousState = JSON.stringify(S);
-      const items = Array.isArray(sale.items) ? sale.items.map(item => ({ ...item })) : [];
-      const itemSubtotal = items.reduce((sum, item) =>
-        sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
-      const identity = sale.restaurantIdentity && typeof sale.restaurantIdentity === "object"
-        ? { ...sale.restaurantIdentity } : { ...S.restaurant };
-      const invoiceNumber = "DIN-" + String(sale.id).replace(/[^A-Za-z0-9_-]/g, "").slice(-48);
-      sale.invoiceNumber = invoiceNumber;
-      sale.invoiceIssuedAt = new Date().toISOString();
-      sale.invoiceSnapshot = {
-        invoiceNumber, issuedAt: sale.invoiceIssuedAt, restaurantIdentity: identity,
-        guest: String(sale.guest || "Walk-in"), phone: String(sale.phone || ""),
-        table: sale.t ?? null, items, subtotal: Number.isFinite(Number(sale.subtotal)) ? Number(sale.subtotal) : itemSubtotal,
-        discount: Math.max(0, Number(sale.discount) || 0),
-        serviceCharge: Math.max(0, Number(sale.serviceCharge) || 0),
-        serviceChargePercent: Number(sale.serviceChargePercent) || 0,
-        tax: Math.max(0, Number(sale.tax) || 0), taxPercent: Number(sale.taxPercent) || 0,
-        taxInclusive: sale.taxInclusive === true, total, paid: total,
-        paymentMethod: String(sale.m || "Settled"), reference: String(sale.ref || "")
-      };
-      if (!(await persistOrRollback(previousState, "Restaurant invoice was not saved. The settled sale was restored."))) return;
+    const items = Array.isArray(sale.items) ? sale.items.map(item => ({ ...item })) : [];
+    const itemSubtotal = items.reduce((sum, item) =>
+      sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
+    const identity = sale.restaurantIdentity && typeof sale.restaurantIdentity === "object"
+      ? { ...sale.restaurantIdentity } : { ...S.restaurant };
+    const total = Number(sale.a);
+    if (!Number.isFinite(total) || total < 0 || Math.abs(total * 100 - Math.round(total * 100)) > 1e-7) {
+      toast("Restaurant invoice is blocked because the settled amount is invalid.");
+      return;
     }
-    const invoice = sale.invoiceSnapshot;
+    // Invoice presentation is derived from the immutable sale. Never attach
+    // invoice metadata to the canonical sale entity or rewrite its audit record.
+    const invoiceNumber = "DIN-" + String(sale.id).replace(/[^A-Za-z0-9_-]/g, "").slice(-48);
+    const invoice = sale.invoiceSnapshot || {
+      invoiceNumber,
+      issuedAt: sale.invoiceIssuedAt || sale.at || new Date().toISOString(),
+      restaurantIdentity: identity,
+      guest: String(sale.guest || "Walk-in"), phone: String(sale.phone || ""),
+      table: sale.t ?? null, items,
+      subtotal: Number.isFinite(Number(sale.subtotal)) ? Number(sale.subtotal) : itemSubtotal,
+      discount: Math.max(0, Number(sale.discount) || 0),
+      serviceCharge: Math.max(0, Number(sale.serviceCharge) || 0),
+      serviceChargePercent: Number(sale.serviceChargePercent) || 0,
+      tax: Math.max(0, Number(sale.tax) || 0), taxPercent: Number(sale.taxPercent) || 0,
+      taxInclusive: sale.taxInclusive === true, total, paid: total,
+      paymentMethod: String(sale.m || "Settled"), reference: String(sale.ref || "")
+    };
     const identity = invoice.restaurantIdentity || sale.restaurantIdentity || S.restaurant;
     const items = Array.isArray(invoice.items) ? invoice.items : [];
     const subtotal = Number(invoice.subtotal) || 0;
