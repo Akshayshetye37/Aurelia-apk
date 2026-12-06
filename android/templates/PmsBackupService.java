@@ -170,19 +170,54 @@ final class PmsBackupService {
   }
   private static java.util.List<LocalBackupIndexEntry> loadLocalIndex(Context c) throws Exception{return parseLocalIndex(readLocalIndex(c,localIndexFile(c)));}
   private static boolean appendLocalIndex(Context c,File archive) {
-    try{synchronized(PmsBackupService.class){File f=localIndexFile(c);java.util.List<LocalBackupIndexEntry> entries=parseLocalIndex(readLocalIndex(c,f));
-      LocalBackupIndexEntry add=authenticatedIndexEntry(c,archive);for(LocalBackupIndexEntry e:entries)if(e.backupId.equals(add.backupId)||e.fileName.equals(add.fileName))throw new SecurityException("Duplicate backup identity.");
+    try{synchronized(PmsBackupService.class){
+      File f=localIndexFile(c);
+      // Read and authenticate the current index before any directory enumeration.
+      java.util.List<LocalBackupIndexEntry> entries=parseLocalIndex(readLocalIndex(c,f));
       entries.sort((a,b)->{int t=Long.compare(b.createdAt,a.createdAt);return t!=0?t:b.fileName.compareTo(a.fileName);});
+      File directory=archive.getCanonicalFile().getParentFile();
+      File expectedDirectory=new File(new File(c.getFilesDir(),"Backups"),"Database").getCanonicalFile();
+      if(directory==null||!directory.equals(expectedDirectory))
+        throw new SecurityException("New local backup is outside the private database backup directory.");
       if(!entries.isEmpty()){
-        File newestFile=new File(archive.getParentFile(),entries.get(0).fileName);
+        File newestFile=new File(directory,entries.get(0).fileName);
         if(!newestFile.isFile())throw new SecurityException("Newest indexed backup is missing; refusing to advance index.");
         if(!entries.get(0).sha256.equals(sha256(newestFile)))throw new SecurityException("Newest indexed backup hash mismatch; refusing to advance index.");
         LocalBackupIndexEntry newestVerified=authenticatedIndexEntry(c,newestFile);
         if(!entries.get(0).backupId.equals(newestVerified.backupId)||entries.get(0).createdAt!=newestVerified.createdAt)
           throw new SecurityException("Newest indexed backup authentication failed; refusing to advance index.");
       }
-      java.util.List<LocalBackupIndexEntry> clean=new java.util.ArrayList<>();for(int i=0;i<entries.size();i++){LocalBackupIndexEntry e=entries.get(i);if(i==0||new File(archive.getParentFile(),e.fileName).isFile())clean.add(e);}
-      clean.add(add);writeLocalIndex(c,f,clean);}return true;
+
+      LocalBackupIndexEntry add=authenticatedIndexEntry(c,archive);
+      java.util.List<LocalBackupIndexEntry> clean=new java.util.ArrayList<>();
+      java.util.Set<String> names=new java.util.HashSet<>(),ids=new java.util.HashSet<>();
+      for(int i=0;i<entries.size();i++){
+        LocalBackupIndexEntry e=entries.get(i);
+        if(i==0||new File(directory,e.fileName).isFile()){
+          clean.add(e);names.add(e.fileName);ids.add(e.backupId);
+        }
+      }
+      if(names.contains(add.fileName)||ids.contains(add.backupId))throw new SecurityException("Duplicate backup identity.");
+
+      // The newly published archive is mandatory; conflicting older candidates are skipped.
+      clean.add(add);names.add(add.fileName);ids.add(add.backupId);
+      // Retry prior published-but-unindexed archives only after the current newest
+      // indexed entry has passed existence, digest and authenticated-header checks.
+      File[] archives=directory.listFiles((d,n)->n.startsWith(BACKUP_PREFIX)&&n.endsWith(BACKUP_SUFFIX));
+      if(archives==null)throw new IOException("Private backup directory could not be enumerated for index retry.");
+      for(File candidate:archives){
+        try{
+          if(!candidate.isFile()||!candidate.getCanonicalFile().getParentFile().equals(directory)||names.contains(candidate.getName()))continue;
+          LocalBackupIndexEntry entry=authenticatedIndexEntry(c,candidate);
+          if(ids.contains(entry.backupId))continue;
+          clean.add(entry);names.add(entry.fileName);ids.add(entry.backupId);
+        }catch(Exception invalidCandidate){
+          android.util.Log.w("AureliaBackup","Skipping an unauthenticated private archive during index-append retry.");
+        }
+      }
+      clean.sort((a,b)->{int t=Long.compare(b.createdAt,a.createdAt);return t!=0?t:b.fileName.compareTo(a.fileName);});
+      writeLocalIndex(c,f,clean);
+    }return true;
     }catch(Exception error){android.util.Log.w("AureliaBackup","Published archive could not be indexed; it is not an automatic restore point.",error);return false;}
   }
 

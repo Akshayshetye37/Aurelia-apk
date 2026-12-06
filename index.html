@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-v2oxVgrfXVs77522sNMI5U4qdOr/TJ/PLY+jIELuxNw=' 'sha256-f8D/D7y8+IzrwraEY49f40xlQx1vpMIN/qlru7fa19I='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-v2oxVgrfXVs77522sNMI5U4qdOr/TJ/PLY+jIELuxNw=' 'sha256-+6BbUg+EkwGLeQzNuPstJRRju20wCvvakpT8GxpvM88='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Aurelia PMS property operations, guest folios, dining, and verified payment collection.">
 <meta name="application-name" content="Aurelia PMS">
@@ -8988,7 +8988,7 @@ ${g.imgKey
     if (document.visibilityState === "hidden") return;
     if (pendingDeviceBackup) return;
     const requestId = "aurelia-backup-" + Date.now();
-    pendingDeviceBackup = { requestId, name: "" };
+    pendingDeviceBackup = { requestId, name: "", destination: appAccessMode === "google" ? "google" : "local" };
     if (!nativeAction({ type: "backupDeviceNow", requestId, destination: appAccessMode === "google" ? "google" : "local" })) {
       pendingDeviceBackup = null;
       toast("Could not start the native encrypted backup.");
@@ -9055,6 +9055,7 @@ ${g.imgKey
   };
   window.aureliaNativeDeviceBackupResult = async (id, ok, error, fileName) => {
     if (!pendingDeviceBackup || String(id) !== String(pendingDeviceBackup.requestId)) return;
+    const completedBackupRequest = pendingDeviceBackup;
     pendingDeviceBackup = null;
     if (persistenceLoadBlocked || (nativeStorageRequired && !nativeStorageActive)) return;
     if (!ok) {
@@ -9062,14 +9063,24 @@ ${g.imgKey
       toast("Device backup failed: " + String(error || "unknown error")); return;
     }
     const retentionPending = String(fileName || "").startsWith("RETENTION_PENDING:");
-    const backupLabel = retentionPending ? String(fileName || "").slice("RETENTION_PENDING:".length) : String(fileName || "");
-    S.deviceBackup = { ...(S.deviceBackup || {}), verified: true, driveFull: false, textOnlyMode: false, last: new Date().toISOString(), file: backupLabel,
+    const retentionLabel = retentionPending ? String(fileName || "").slice("RETENTION_PENDING:".length) : String(fileName || "");
+    const localDestination = completedBackupRequest.destination !== "google";
+    const notIndexed = localDestination && retentionLabel.startsWith("NOT_INDEXED:");
+    const backupLabel = notIndexed ? retentionLabel.slice("NOT_INDEXED:".length) : retentionLabel;
+    S.deviceBackup = { ...(S.deviceBackup || {}), verified: true,
+      indexed: localDestination ? !notIndexed : null, automaticRestorePoint: localDestination ? !notIndexed : null,
+      driveFull: false, textOnlyMode: false, last: new Date().toISOString(), file: backupLabel,
       retentionCleanupPending: retentionPending };
     automaticBackupSuppressed = true;
     try { await persistMutation(); } finally { automaticBackupSuppressed = false; }
-    toast(retentionPending
-      ? "Encrypted SQLCipher backup saved and verified. Retention cleanup is pending; existing backups were preserved."
-      : "Encrypted SQLCipher backup saved and read-back verified.");
+    if (notIndexed) {
+      toast("A verified backup file is saved on this device, but it is not an automatic restore point. Select this file manually to restore it." +
+        (retentionPending ? " Retention cleanup was not completed." : ""));
+    } else {
+      toast(retentionPending
+        ? "Encrypted SQLCipher backup saved and read-back verified. Retention cleanup is pending; existing backups were preserved."
+        : "Encrypted SQLCipher backup saved and read-back verified.");
+    }
   };
   window.aureliaNativeBackupFolderResult = async (id, ok, label) => {
     if (!pendingBackupFolder || String(id) !== String(pendingBackupFolder)) return;

@@ -70,7 +70,9 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
             ? PmsBackupService.createLocalBackup(instance.getContext(), instance.repository())
             : PmsBackupService.createBackup(instance.getContext(), instance.repository(), Uri.parse(treeUri));
         String restoredBackupLabel = result.optString("fileName", "");
-        if (result.optBoolean("usedFallbackBackup")) restoredBackupLabel = "Previous verified backup: " + restoredBackupLabel;
+        boolean localDestination = treeUri == null || treeUri.isEmpty();
+        boolean indexed = !localDestination || result.optBoolean("indexed", false);
+        if (localDestination && !indexed) restoredBackupLabel = "NOT_INDEXED:" + restoredBackupLabel;
         if (!result.optBoolean("retentionCleanupComplete", false)) restoredBackupLabel = "RETENTION_PENDING:" + restoredBackupLabel;
         callback.onResult(true, restoredBackupLabel, "");
       } catch (Exception error) {

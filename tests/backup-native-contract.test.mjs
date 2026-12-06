@@ -352,3 +352,35 @@ test("legacy guest-photo binary archives are never promoted", async () => {
   const migration = service.slice(service.indexOf("private static void migrateLegacyExternalBackups"), service.indexOf("private static long availableBytesForBackupPath"));
   assert.doesNotMatch(migration, /GuestPhotos|aurelia-photo-|\.bin/);
 });
+
+
+test("index append retries authenticated unindexed private archives only after validating the current newest entry", async () => {
+  const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+  const append = service.slice(service.indexOf("private static boolean appendLocalIndex"), service.indexOf("private PmsBackupService()"));
+  assert.ok(append.indexOf("readLocalIndex(c,f)") < append.indexOf("newestFile.isFile()"));
+  assert.ok(append.indexOf("newestFile.isFile()") < append.indexOf("sha256(newestFile)"));
+  assert.ok(append.indexOf("sha256(newestFile)") < append.indexOf("authenticatedIndexEntry(c,newestFile)"));
+  assert.ok(append.indexOf("authenticatedIndexEntry(c,newestFile)") < append.indexOf("directory.listFiles"));
+  assert.match(append, /authenticatedIndexEntry\(c,candidate\)/);
+  assert.match(append, /Skipping an unauthenticated private archive/);
+  assert.ok(append.indexOf("clean.add(add)") < append.indexOf("directory.listFiles"));
+  assert.match(append, /archives==null/);
+  assert.match(append, /writeLocalIndex\(c,f,clean\)/);
+  assert.equal((append.match(/writeLocalIndex\(/g) || []).length, 1);
+  assert.match(append, /Newest indexed backup is missing; refusing to advance index/);
+  assert.match(append, /Newest indexed backup hash mismatch; refusing to advance index/);
+});
+
+test("verified but unindexed local archives are not reported as automatic restore points", async () => {
+  const plugin = await readFile(new URL("../android/templates/CapacitorPmsStoragePlugin.java", import.meta.url), "utf8");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(plugin, /result\.optBoolean\("indexed", false\)/);
+  assert.match(plugin, /NOT_INDEXED:/);
+  const callback = html.slice(html.indexOf("window.aureliaNativeDeviceBackupResult ="), html.indexOf("window.aureliaNativeBackupFolderResult ="));
+  assert.match(callback, /completedBackupRequest\.destination !== "google"/);
+  assert.match(callback, /indexed: localDestination \? !notIndexed : null/);
+  assert.match(callback, /automaticRestorePoint: localDestination \? !notIndexed : null/);
+  assert.match(callback, /notIndexed\) \{/);
+  assert.match(callback, /not an automatic restore point/);
+  assert.ok(callback.indexOf("if (notIndexed)") < callback.indexOf("toast(retentionPending"), "unindexed archive must take the manual-restore notice path");
+});
