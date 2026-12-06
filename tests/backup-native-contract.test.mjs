@@ -176,11 +176,12 @@ test("local encrypted backups stay in private internal storage and latest restor
   assert.match(localDirectory, /return internalDirectory/);
   assert.match(localDirectory, /migrateLegacyExternalBackups/);
   assert.match(localDirectory, /sha256\(source\)\.equals\(sha256\(staging\)\)/);
-  assert.match(restore, /readLocalBackupCreatedAt/);
+  assert.match(restore, /verifyLegacyDatabaseBackup\(context, file\)/);
   assert.doesNotMatch(restore, /lastModified\(\)/);
-  assert.doesNotMatch(restore, /for \(int index = 0; index < files\.length/);
-  assert.match(restore, /File newest = files\[0\]/);
-  assert.match(restore, /usedFallbackBackup", false/);
+  assert.doesNotMatch(restore, /readLocalBackupCreatedAt/);
+  assert.match(restore, /verifiedFiles\.get\(0\)/);
+  assert.match(restore, /skippedInvalidBackupCount/);
+  assert.match(restore, /usedFallbackBackup/);
 });
 
 test("legacy external database backups are fully authenticated before private-store promotion", async () => {
@@ -203,4 +204,20 @@ test("legacy external database backups are fully authenticated before private-st
   assert.ok(migration.indexOf("verifyLegacyDatabaseBackup(context, staging)") < migration.indexOf("staging.renameTo(destination)"));
   assert.match(migration, /Skipping an unauthenticated legacy database backup/);
   assert.match(migration, /Skipping an unauthenticated legacy database backup copy/);
+  const entryCatch = migration.slice(migration.lastIndexOf("} catch (Exception error)"));
+  assert.match(entryCatch, /markLegacyBackupMigrationSkipped\(context\)/);
+  assert.match(entryCatch, /Log\.w/);
+  assert.doesNotMatch(entryCatch, /throw new IOException|throw \(IOException\)|throw \(SecurityException\)/);
+});
+
+test("automatic restore reports when malformed candidates were skipped", async () => {
+  const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+  const native = await readFile(new URL("../android/templates/CapacitorPmsStoragePlugin.java", import.meta.url), "utf8");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(service, /usedFallbackBackup\s*=\s*true/);
+  assert.match(service, /skippedInvalidBackupCount/);
+  assert.match(native, /Previous verified backup:/);
+  assert.match(native, /clearLegacyBackupMigrationWarning\(context\)/);
+  assert.match(html, /newest backup could not be authenticated/i);
+  assert.match(html, /Verify recent bookings and payments before continuing/i);
 });
