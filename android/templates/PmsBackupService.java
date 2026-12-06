@@ -2,6 +2,7 @@ package com.aurelia.pms;
 
 import android.content.Context;
 import android.net.Uri;
+import android.os.storage.StorageManager;
 import android.provider.DocumentsContract;
 import android.database.Cursor;
 import android.util.Base64;
@@ -239,6 +240,71 @@ final class PmsBackupService {
   }
 
 
+  /**
+   * Conservative preflight for the private scratch files needed to snapshot,
+   * encrypt, stage and authenticate a backup. This is a capacity estimate,
+   * not a reservation; every write remains bounded and failures still roll back.
+   */
+  private static long availableBytesForBackupPath(Context context, File path) throws IOException {
+    if (path == null || !path.isDirectory()) {
+      throw new IOException("Private backup storage directory is unavailable.");
+    }
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+      StorageManager storage = context.getSystemService(StorageManager.class);
+      if (storage != null) {
+        try {
+          java.util.UUID volume = storage.getUuidForPath(path);
+          return storage.getAllocatableBytes(volume);
+        } catch (IOException | RuntimeException unavailable) {
+          android.util.Log.w("AureliaBackup", "Android allocatable-space query failed; using the filesystem usable-space estimate.", unavailable);
+        }
+      }
+    }
+    return path.getUsableSpace();
+  }
+
+  private static long ensureBackupScratchCapacity(Context context) throws IOException {
+    if (context == null) throw new IllegalArgumentException("Backup context is unavailable.");
+    File database = context.getDatabasePath("aurelia-pms.db");
+    File wal = new File(database.getPath() + "-wal");
+    long sourceBytes = database.isFile() ? database.length() : 0L;
+    if (wal.isFile()) {
+      try {
+        sourceBytes = Math.addExact(sourceBytes, wal.length());
+      } catch (ArithmeticException overflow) {
+        throw new IOException("PMS database size cannot be safely estimated.", overflow);
+      }
+    }
+    long estimatedSnapshotBytes = Math.max(4096L, sourceBytes);
+    if (estimatedSnapshotBytes > MAX_DATABASE_BYTES) {
+      throw new IOException("PMS database exceeds the configured 512 MiB backup limit; no backup files were changed.");
+    }
+
+    final long cacheRequired;
+    final long filesRequired;
+    try {
+      // Peak private cache use is bounded by four snapshot-sized files plus headroom.
+      cacheRequired = Math.addExact(Math.multiplyExact(estimatedSnapshotBytes, 4L), 16L * 1024L * 1024L);
+      // Local backup publication also needs one snapshot-sized staging file in filesDir.
+      filesRequired = Math.addExact(estimatedSnapshotBytes, 4L * 1024L * 1024L);
+    } catch (ArithmeticException overflow) {
+      throw new IOException("Required backup storage cannot be safely estimated.", overflow);
+    }
+
+    long cacheAvailable = availableBytesForBackupPath(context, context.getCacheDir());
+    long filesAvailable = availableBytesForBackupPath(context, context.getFilesDir());
+    if (cacheAvailable < cacheRequired || filesAvailable < filesRequired) {
+      throw new IOException("Insufficient private storage for a safe backup. Estimated requirement: "
+          + cacheRequired + " bytes in private cache and " + filesRequired
+          + " bytes in app storage; available: " + cacheAvailable + " and " + filesAvailable
+          + " bytes. Free device storage and retry. Existing verified backups were not changed.");
+    }
+
+    // SAF providers do not expose a portable quota API. Remote quota is checked
+    // by the provider during write; quota failures preserve existing backups.
+    return Math.min(cacheAvailable, filesAvailable);
+  }
+
   private static JSONObject retentionResult(int count, long bytes, boolean complete) throws Exception {
     JSONObject result = new JSONObject();
     result.put("retainedBackupCount", count);
@@ -414,6 +480,7 @@ final class PmsBackupService {
   private static JSONObject createBackupInternal(Context context, LocalPmsRepository repository, Uri tree)
       throws Exception {
     requireTree(context, tree);
+    ensureBackupScratchCapacity(context);
     String propertyId = localPropertyId(context);
     String backupId = UUID.randomUUID().toString();
     long createdAt = System.currentTimeMillis();
@@ -740,6 +807,7 @@ final class PmsBackupService {
 
   static JSONObject createLocalBackup(Context context, LocalPmsRepository repository) throws Exception {
     if (context == null || repository == null) throw new IllegalArgumentException("Local PMS storage is unavailable.");
+    ensureBackupScratchCapacity(context);
     String propertyId = localPropertyId(context);
     String backupId = UUID.randomUUID().toString();
     long createdAt = System.currentTimeMillis();
