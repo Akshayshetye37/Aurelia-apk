@@ -27,7 +27,7 @@ test("source CSP blocks inline script execution and authorizes only exact shippe
   assert.ok(inlineScripts.length > 0, "expected the application inline scripts to be covered");
   for (const [, , body] of inlineScripts) {
     const digest = "sha256-" + createHash("sha256").update(body, "utf8").digest("base64");
-    assert.ok(scriptPolicy.includes("'" + digest + "'"), "CSP is missing the SHA-256 authorization for an inline script: " + digest");
+    assert.ok(scriptPolicy.includes("'" + digest + "'"), "CSP is missing the SHA-256 authorization for an inline script: " + digest);
   }
 });
 
