@@ -81,3 +81,8 @@ test("guest photo thumbnails are encrypted, bounded and cache-only", () => {
   assert.match(androidPatch, /name\.endsWith\("\.thumb"\)/);
   assert.match(androidPatch, /photoDelete/);
 });
+
+test("encrypted thumbnail AAD accepts only the original photo key or its thumbnail suffix", () => {
+  assert.match(androidPatch, /key\\.matches\\("\\[A-Za-z0-9_\\-\\]\\{1,120\\}\\(:thumbnail\\)\\?"\\)/);
+  assert.match(androidPatch, /TRIM_MEMORY_UI_HIDDEN/);
+});

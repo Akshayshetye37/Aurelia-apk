@@ -410,7 +410,7 @@ public class MainActivity extends BridgeActivity {
 
   @Override public void onTrimMemory(int level) {
     super.onTrimMemory(level);
-    if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) clearPhotoThumbnailCache();
+    if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) clearPhotoThumbnailCache();
   }
 
   private void js(String script) {
@@ -783,7 +783,7 @@ public class MainActivity extends BridgeActivity {
   }
 
   private byte[] photoAad(String key) {
-    if (key == null || !key.matches("[A-Za-z0-9_-]{1,120}")) throw new IllegalArgumentException("Invalid photo key");
+    if (key == null || !key.matches("[A-Za-z0-9_-]{1,120}(:thumbnail)?")) throw new IllegalArgumentException("Invalid photo key");
     return ("com.aurelia.pms|photo-archive|" + key + "|v1").getBytes(StandardCharsets.UTF_8);
   }
 
