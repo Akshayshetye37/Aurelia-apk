@@ -9059,10 +9059,15 @@ ${g.imgKey
       if (String(error || "").startsWith("DRIVE_STORAGE_FULL:")) { await markDriveStorageFull(error); return; }
       toast("Device backup failed: " + String(error || "unknown error")); return;
     }
-    S.deviceBackup = { ...(S.deviceBackup || {}), verified: true, driveFull: false, textOnlyMode: false, last: new Date().toISOString(), file: String(fileName || "") };
+    const retentionPending = String(fileName || "").startsWith("RETENTION_PENDING:");
+    const backupLabel = retentionPending ? String(fileName || "").slice("RETENTION_PENDING:".length) : String(fileName || "");
+    S.deviceBackup = { ...(S.deviceBackup || {}), verified: true, driveFull: false, textOnlyMode: false, last: new Date().toISOString(), file: backupLabel,
+      retentionCleanupPending: retentionPending };
     automaticBackupSuppressed = true;
     try { await persistMutation(); } finally { automaticBackupSuppressed = false; }
-    toast("Encrypted SQLCipher backup saved and read-back verified.");
+    toast(retentionPending
+      ? "Encrypted SQLCipher backup saved and verified. Retention cleanup is pending; existing backups were preserved."
+      : "Encrypted SQLCipher backup saved and read-back verified.");
   };
   window.aureliaNativeBackupFolderResult = async (id, ok, label) => {
     if (!pendingBackupFolder || String(id) !== String(pendingBackupFolder)) return;
