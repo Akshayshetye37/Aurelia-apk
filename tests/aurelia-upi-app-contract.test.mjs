@@ -179,3 +179,23 @@ test('native UPI becomes read-only when encrypted storage is blocked or a native
   assert.match(view, /if \(repository\.isNative && \(nativeStorageBlocked \|\| state\.storageError\)\)/);
   assert.match(view, /Collection, reconciliation, refunds and payment writes are disabled/);
 });
+
+
+test('UPI QR renderer uses the locally bundled Aurelia QR encoder and a canvas target', async () => {
+  const app = await read('src/aurelia-upi/app.mjs');
+  assert.match(app, /globalThis\.AureliaQRCode/);
+  assert.match(app, /new Encoder\(-1, level\)/);
+  assert.match(app, /canvas\[data-aurelia-upi-qr\]/);
+  assert.doesNotMatch(app, /globalThis\.QRCode/);
+  assert.doesNotMatch(app, /QRCode\.toDataURL|QRCode\.toString/);
+});
+
+test('restaurant invoice rendering never mutates an immutable settled sale', async () => {
+  const html = await read('index.html');
+  const start = html.indexOf('async function openRestaurantInvoiceModal(saleId)');
+  const end = html.indexOf('function thermalTermsBlock()', start);
+  const invoice = html.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(invoice, /const invoice = sale\.invoiceSnapshot \|\|/);
+  assert.doesNotMatch(invoice, /sale\.invoiceSnapshot\s*=|sale\.invoiceNumber\s*=|persistOrRollback\(/);
+});
