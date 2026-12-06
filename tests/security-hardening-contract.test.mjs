@@ -60,3 +60,12 @@ test("native openUrl bridge rejects arbitrary HTTPS destinations", async () => {
   assert.match(patchAndroid, /Unsupported URL scheme/);
   assert.match(patchAndroid, /Invalid Aurelia UPI payment intent/);
 });
+
+test("UPI intent launch validates scheme, recipient, exact INR amount and payload length before navigation", () => {
+  assert.match(html, /parsed\.protocol\s*!==\s*"upi:"/);
+  assert.match(html, /parsed\.hostname\s*!==\s*"pay"/);
+  assert.match(html, /parsed\.searchParams\.get\("pa"\)/);
+  assert.match(html, /parsed\.searchParams\.get\("am"\)/);
+  assert.match(html, /parsed\.searchParams\.get\("cu"\)\s*!==\s*"INR"/);
+  assert.match(html, /safeUri\.length\s*>\s*2048/);
+});
