@@ -159,7 +159,7 @@ if (fs.existsSync(appGradleGroovy)) {
   for (const dependency of performanceDependencies) {
     if (!gradle.includes(dependency)) {
       gradle = gradle.slice(0, dependencyInsertAt) + "\n    " + dependency + gradle.slice(dependencyInsertAt);
-      dependencyInsertAt += dependency.length + 6;
+      dependencyInsertAt += dependency.length + 5;
     }
   }
   const releaseSigningRequired = process.env.AURELIA_RELEASE_SIGNING_REQUIRED === 'true';
