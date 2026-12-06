@@ -263,7 +263,7 @@ final class PmsBackupService {
     return path.getUsableSpace();
   }
 
-  private static long ensureBackupScratchCapacity(Context context) throws IOException {
+  private static long ensureBackupScratchCapacity(Context context, boolean localDestination) throws IOException {
     if (context == null) throw new IllegalArgumentException("Backup context is unavailable.");
     File database = context.getDatabasePath("aurelia-pms.db");
     File wal = new File(database.getPath() + "-wal");
@@ -286,14 +286,15 @@ final class PmsBackupService {
       // Peak private cache use is bounded by four snapshot-sized files plus headroom.
       cacheRequired = Math.addExact(Math.multiplyExact(estimatedSnapshotBytes, 4L), 16L * 1024L * 1024L);
       // Local backup publication also needs one snapshot-sized staging file in filesDir.
-      filesRequired = Math.addExact(estimatedSnapshotBytes, 4L * 1024L * 1024L);
+      filesRequired = localDestination ? Math.addExact(estimatedSnapshotBytes, 4L * 1024L * 1024L) : 0L;
     } catch (ArithmeticException overflow) {
       throw new IOException("Required backup storage cannot be safely estimated.", overflow);
     }
 
     long cacheAvailable = availableBytesForBackupPath(context, context.getCacheDir());
-    long filesAvailable = availableBytesForBackupPath(context, context.getFilesDir());
-    if (cacheAvailable < cacheRequired || filesAvailable < filesRequired) {
+    long filesAvailable = localDestination
+        ? availableBytesForBackupPath(context, context.getFilesDir()) : Long.MAX_VALUE;
+    if (cacheAvailable < cacheRequired || (localDestination && filesAvailable < filesRequired)) {
       throw new IOException("Insufficient private storage for a safe backup. Estimated requirement: "
           + cacheRequired + " bytes in private cache and " + filesRequired
           + " bytes in app storage; available: " + cacheAvailable + " and " + filesAvailable
@@ -302,7 +303,7 @@ final class PmsBackupService {
 
     // SAF providers do not expose a portable quota API. Remote quota is checked
     // by the provider during write; quota failures preserve existing backups.
-    return Math.min(cacheAvailable, filesAvailable);
+    return localDestination ? Math.min(cacheAvailable, filesAvailable) : cacheAvailable;
   }
 
   private static JSONObject retentionResult(int count, long bytes, boolean complete) throws Exception {
@@ -480,7 +481,7 @@ final class PmsBackupService {
   private static JSONObject createBackupInternal(Context context, LocalPmsRepository repository, Uri tree)
       throws Exception {
     requireTree(context, tree);
-    ensureBackupScratchCapacity(context);
+    ensureBackupScratchCapacity(context, false);
     String propertyId = localPropertyId(context);
     String backupId = UUID.randomUUID().toString();
     long createdAt = System.currentTimeMillis();
@@ -807,7 +808,7 @@ final class PmsBackupService {
 
   static JSONObject createLocalBackup(Context context, LocalPmsRepository repository) throws Exception {
     if (context == null || repository == null) throw new IllegalArgumentException("Local PMS storage is unavailable.");
-    ensureBackupScratchCapacity(context);
+    ensureBackupScratchCapacity(context, true);
     String propertyId = localPropertyId(context);
     String backupId = UUID.randomUUID().toString();
     long createdAt = System.currentTimeMillis();
