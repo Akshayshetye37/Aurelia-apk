@@ -182,3 +182,25 @@ test("local encrypted backups stay in private internal storage and latest restor
   assert.match(restore, /File newest = files\[0\]/);
   assert.match(restore, /usedFallbackBackup", false/);
 });
+
+test("legacy external database backups are fully authenticated before private-store promotion", async () => {
+  const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+  const migration = service.slice(
+    service.indexOf("private static void migrateLegacyExternalBackups"),
+    service.indexOf("static JSONObject createBackup")
+  );
+  const verifierStart = service.indexOf("private static void verifyLegacyDatabaseBackup");
+  const verifierEnd = service.indexOf("private static void migrateLegacyExternalBackups");
+  assert.ok(verifierStart >= 0 && verifierEnd > verifierStart, "legacy backup verifier must exist");
+  const verifier = service.slice(verifierStart, verifierEnd);
+  assert.match(verifier, /PmsBackupKeyManager\.getExisting\(context\)/);
+  assert.match(verifier, /PmsBackupArchive\.decryptAndVerify/);
+  assert.match(verifier, /expectedPropertyId\.equals\(header\.propertyId\)/);
+  assert.match(verifier, /header\.schemaVersion != DATABASE_SCHEMA_VERSION/);
+  assert.match(verifier, /header\.associatedData/);
+  assert.match(verifier, /verification\.plaintextBytes < 4096L/);
+  assert.ok(migration.indexOf("verifyLegacyDatabaseBackup(context, source)") < migration.indexOf("File destination ="));
+  assert.ok(migration.indexOf("verifyLegacyDatabaseBackup(context, staging)") < migration.indexOf("staging.renameTo(destination)"));
+  assert.match(migration, /Skipping an unauthenticated legacy database backup/);
+  assert.match(migration, /Skipping an unauthenticated legacy database backup copy/);
+});
