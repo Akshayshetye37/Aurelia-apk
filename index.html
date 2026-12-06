@@ -4381,7 +4381,7 @@ module.exports = QRCode;
           </div>
           <div class="row-wrap">
             <button class="btn sm ghost" type="button" data-action="dining-add-table">+ Table</button>
-            <button class="btn sm ghost" type="button" data-action="dining-edit-table" data-table="${esc(table.n)}">Edit Table ${table.n}</button>
+            <button class="btn sm ghost" type="button" data-action="dining-edit-table" data-table="${esc(table.n)}">Edit Table ${esc(table.n)}</button>
             <button class="chip ${S.editMenu ? "on" : ""}" type="button" data-action="dining-toggle-edit">${S.editMenu ? "Done Editing Menu" : "Edit Menu"}</button>
           </div>
         </div>
@@ -4392,7 +4392,7 @@ module.exports = QRCode;
               const sum = diningBillTotals(t).total;
               return `
                 <button class="table-tile ${t.n === table.n ? "selected" : ""} ${sum > 0 ? "has-order" : ""}" type="button" data-action="dining-select-table" data-table="${esc(t.n)}">
-                  <strong>T${t.n}</strong>
+                  <strong>T${esc(t.n)}</strong>
                   <small>${sum > 0 ? fmtMoney(sum) : t.s + " seats"}</small>
                 </button>
               `;
