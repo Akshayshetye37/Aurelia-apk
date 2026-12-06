@@ -9048,12 +9048,18 @@ module.exports = QRCode;
       try { window.location.assign(String(uri)); return true; } catch (_) { return false; }
     },
     launchExternalUrl: url => {
-      if (nativeAction({ type: "openUrl", url: String(url) })) return true;
+      let parsed;
+      try { parsed = new URL(String(url)); } catch (_) { return false; }
+      if (parsed.protocol !== "https:" || parsed.hostname !== "wa.me" || parsed.port ||
+          parsed.username || parsed.password || parsed.hash ||
+          !/^\/[0-9]{10,15}$/.test(parsed.pathname) || !parsed.searchParams.has("text")) return false;
+      const safeUrl = parsed.toString();
+      if (nativeAction({ type: "openUrl", url: safeUrl })) return true;
       try {
-        const opened = window.open(String(url), "_blank", "noopener,noreferrer");
-        if (!opened) window.location.assign(String(url));
+        const opened = window.open(safeUrl, "_blank", "noopener,noreferrer");
+        if (!opened) window.location.assign(safeUrl);
         return true;
-      } catch (_) { try { window.location.assign(String(url)); return true; } catch (_) { return false; } }
+      } catch (_) { try { window.location.assign(safeUrl); return true; } catch (_) { return false; } }
     },
     applyFolioPayment: async (session, utr) => {
       if (String(S.settings?.currencyCode || (S.settings?.countryCode && S.settings.countryCode !== "IN" ? "UNRESOLVED" : "INR")).trim().toUpperCase() !== "INR" ||
