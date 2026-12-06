@@ -4109,7 +4109,7 @@ module.exports = QRCode;
                   </div>
                   <div class="row-wrap" style="justify-content:flex-end;gap:6px">
                     ${guestPhone ? `<button class="wa-link" type="button" data-action="guest-whatsapp" data-phone="${esc(guestPhone)}" data-name="${esc(b.g)}">${esc(guestPhone)}</button>` : ""}
-                    <button class="btn sm" type="button" data-action="checkin" data-id="${b.id}">Check In</button>
+                    <button class="btn sm" type="button" data-action="checkin" data-id="${esc(b.id)}">Check In</button>
                   </div>
                 </div>
                 `;
@@ -4134,7 +4134,7 @@ module.exports = QRCode;
                   </div>
                   <div class="row-wrap" style="justify-content:flex-end;gap:6px">
                     ${guestPhone ? `<button class="wa-link" type="button" data-action="guest-whatsapp" data-phone="${esc(guestPhone)}" data-name="${esc(b.g)}">${esc(guestPhone)}</button>` : ""}
-                    <button class="btn sm ghost" type="button" data-action="folio" data-id="${b.id}">Open Folio</button>
+                    <button class="btn sm ghost" type="button" data-action="folio" data-id="${esc(b.id)}">Open Folio</button>
                   </div>
                 </div>
                 `;
@@ -4229,7 +4229,7 @@ module.exports = QRCode;
                         if (!b) return `<td class="empty-cell" data-action="new-booking" data-room="${esc(r.n)}" data-day="${d}" title="Book Room ${esc(r.n)} on ${fmtDate(d)}"></td>`;
                         const cls = b.st === "in" ? "cell-in" : "cell-res";
                         const act = b.st === "in" ? "folio" : "checkin";
-                        return `<td class="${cls}" data-action="${act}" data-id="${b.id}" title="${esc(b.g)} (${b.st === "in" ? "In House" : "Reserved"})"><span class="planner-cell-lbl">${esc(b.g.split(" ")[0])}</span></td>`;
+                        return `<td class="${cls}" data-action="${act}" data-id="${esc(b.id)}" title="${esc(b.g)} (${b.st === "in" ? "In House" : "Reserved"})"><span class="planner-cell-lbl">${esc(b.g.split(" ")[0])}</span></td>`;
                       }).join("")}
                     </tr>
                   `).join("")}
@@ -4381,7 +4381,7 @@ module.exports = QRCode;
           </div>
           <div class="row-wrap">
             <button class="btn sm ghost" type="button" data-action="dining-add-table">+ Table</button>
-            <button class="btn sm ghost" type="button" data-action="dining-edit-table" data-table="${table.n}">Edit Table ${table.n}</button>
+            <button class="btn sm ghost" type="button" data-action="dining-edit-table" data-table="${esc(table.n)}">Edit Table ${table.n}</button>
             <button class="chip ${S.editMenu ? "on" : ""}" type="button" data-action="dining-toggle-edit">${S.editMenu ? "Done Editing Menu" : "Edit Menu"}</button>
           </div>
         </div>
@@ -4391,7 +4391,7 @@ module.exports = QRCode;
             ${S.tables.map(t => {
               const sum = diningBillTotals(t).total;
               return `
-                <button class="table-tile ${t.n === table.n ? "selected" : ""} ${sum > 0 ? "has-order" : ""}" type="button" data-action="dining-select-table" data-table="${t.n}">
+                <button class="table-tile ${t.n === table.n ? "selected" : ""} ${sum > 0 ? "has-order" : ""}" type="button" data-action="dining-select-table" data-table="${esc(t.n)}">
                   <strong>T${t.n}</strong>
                   <small>${sum > 0 ? fmtMoney(sum) : t.s + " seats"}</small>
                 </button>
@@ -4455,7 +4455,7 @@ module.exports = QRCode;
                     <div class="item-main">
                       <strong>${esc(line.name)}</strong>
                       <small>${fmtMoney(line.unit)} / ${esc(line.uom || "portion")} × ${line.qty} = ${fmtMoney(line.unit * line.qty)}</small>
-                      ${line.stockItem ? `<small>Inventory tracked: ${esc(line.stockItem)} · ${Number(line.stockTrackedQty ?? line.qty)} unit(s)</small>` : `<button class="btn xs ghost" type="button" data-action="dining-map-stock" data-table="${table.n}" data-idx="${i}">Link inventory for future changes</button>`}
+                      ${line.stockItem ? `<small>Inventory tracked: ${esc(line.stockItem)} · ${Number(line.stockTrackedQty ?? line.qty)} unit(s)</small>` : `<button class="btn xs ghost" type="button" data-action="dining-map-stock" data-table="${esc(table.n)}" data-idx="${i}">Link inventory for future changes</button>`}
                     </div>
                     <div class="row-wrap">
                       <button class="btn xs subtle" type="button" data-action="dining-qty" data-idx="${i}" data-delta="${line.stockItem ? -1 : -(Number(line.qtyStep) || 1)}">−</button>
@@ -4680,7 +4680,7 @@ module.exports = QRCode;
                 </div>
                 <div class="row-wrap">
                   <strong>${fmtMoney(e.a)}</strong>
-                  ${!e.v ? `<button class="btn xs danger" type="button" data-action="exp-void" data-id="${e.id}">Void</button>` : ""}
+                  ${!e.v ? `<button class="btn xs danger" type="button" data-action="exp-void" data-id="${esc(e.id)}">Void</button>` : ""}
                 </div>
               </div>
             `).join("") || '<div class="empty-state">No expenses recorded.</div>'}
@@ -5420,7 +5420,7 @@ module.exports = QRCode;
         bHits.map(b => `
           <div class="list-item">
             <div class="item-main"><strong>${esc(b.g)} · Room ${esc(b.room)}</strong><small>${fmtDate(b.in)} – ${fmtDate(b.out)} · Balance ${fmtMoney(bookingDue(b))}</small></div>
-            <button class="btn xs ghost" type="button" data-action="folio" data-id="${b.id}">Folio</button>
+            <button class="btn xs ghost" type="button" data-action="folio" data-id="${esc(b.id)}">Folio</button>
           </div>
         `).join("") +
         gHits.map(g => {
@@ -6057,7 +6057,7 @@ module.exports = QRCode;
         ${due > 0 ? `
           <div class="checkout-note" style="margin-top:16px">
             <strong>Outstanding balance · ${fmtMoney(due)}</strong>
-            <div style="margin-top:8px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${b.id}">Create Aurelia UPI QR & Guest Payment Request</button></div>
+            <div style="margin-top:8px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${esc(b.id)}">Create Aurelia UPI QR & Guest Payment Request</button></div>
           </div>
         ` : ""}
 
@@ -6067,8 +6067,8 @@ module.exports = QRCode;
       </div>
       <div class="row-wrap no-print" style="margin-top:14px">
         <button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button>
-        <button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="${b.id}">Thermal Receipt</button>
-        <button class="btn sm ghost" type="button" data-action="copy-invoice" data-id="${b.id}">Copy Summary</button>
+        <button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="${esc(b.id)}">Thermal Receipt</button>
+        <button class="btn sm ghost" type="button" data-action="copy-invoice" data-id="${esc(b.id)}">Copy Summary</button>
       </div>
     `);
   }
@@ -6472,7 +6472,7 @@ module.exports = QRCode;
         <label class="fld"><span>Check-out Time</span><input id="res-time-out" type="time" value="${esc(b.checkOutTime || "11:00")}"></label>
       </div>
       <div id="res-date-preview" class="card card-tight" style="margin-bottom:14px"></div>
-      <button class="btn full" id="res-date-confirm" type="button" data-action="submit-reservation-dates" data-id="${b.id}">Save Reservation Dates</button>
+      <button class="btn full" id="res-date-confirm" type="button" data-action="submit-reservation-dates" data-id="${esc(b.id)}">Save Reservation Dates</button>
       <p class="dim" style="margin-top:10px">The reservation remains in Arriving status. Existing payments and the booked nightly rate are preserved.</p>
     `);
     const updatePreview = () => {
@@ -6512,7 +6512,7 @@ module.exports = QRCode;
         <label class="fld"><span>Checkout Time</span><input id="ext-time" type="time" value="${esc(b.checkOutTime || "11:00")}"></label>
       </div>
       <div id="ext-preview" class="card card-tight" style="margin-bottom:14px"></div>
-      <button class="btn full" id="ext-confirm-btn" type="button" data-action="submit-extend" data-id="${b.id}">Confirm Extension</button>
+      <button class="btn full" id="ext-confirm-btn" type="button" data-action="submit-extend" data-id="${esc(b.id)}">Confirm Extension</button>
     `);
     const updatePreview = () => {
       const val = document.getElementById("ext-date").value;
@@ -7165,7 +7165,7 @@ module.exports = QRCode;
         ${!idComplete(g) ? '<div class="card card-tight" style="border-color:var(--crimson);margin-bottom:12px;color:var(--crimson)">ID number missing on guest profile. Record it below before completing check-in.</div>' : ""}
         <label class="fld"><span>Actual Check-In Time</span><input id="ci-time" type="time" value="${esc(b.checkInTime || "14:00")}"></label>
         <label class="fld"><span>Verified Government ID Number</span><input id="ci-idn" value="${esc(g ? g.idn : "")}" placeholder="Required for check-in"></label>
-        <button class="btn full emerald" type="button" data-action="submit-checkin" data-id="${b.id}">Complete Check-In</button>
+        <button class="btn full emerald" type="button" data-action="submit-checkin" data-id="${esc(b.id)}">Complete Check-In</button>
       `);
       return;
     }
@@ -7349,8 +7349,8 @@ module.exports = QRCode;
       openModal("Cancel Reservation", `${esc(b.g)} · Room ${esc(b.room)}`, `
         <p class="muted">Paid to date: <strong>${fmtMoney(bookingPaid(b))}</strong>. Choose cancellation outcome. Refunds are tracked manually in the Cancellation Journal.</p>
         <div class="stack">
-          <button class="btn danger full" type="button" data-action="confirm-cancel" data-id="${b.id}" data-mode="no_refund">Cancel · No Refund (Full Retention)</button>
-          <button class="btn ghost full" type="button" data-action="confirm-cancel" data-id="${b.id}" data-mode="refund_pending">Cancel · Refund Pending Manual Review</button>
+          <button class="btn danger full" type="button" data-action="confirm-cancel" data-id="${esc(b.id)}" data-mode="no_refund">Cancel · No Refund (Full Retention)</button>
+          <button class="btn ghost full" type="button" data-action="confirm-cancel" data-id="${esc(b.id)}" data-mode="refund_pending">Cancel · Refund Pending Manual Review</button>
         </div>
       `);
       return;
@@ -7617,7 +7617,7 @@ module.exports = QRCode;
       openModal("Link Ticket to Inventory", `${esc(line.name)} · Table ${table.n}`, `
         <div class="checkout-note" style="margin-bottom:12px">Existing ticket quantity will not change inventory. Only future quantity increases/decreases will be tracked against the selected stock item.</div>
         <label class="fld"><span>Inventory item</span><select id="dining-stock-map">${S.inventory.slice().sort((a,b)=>String(a.n).localeCompare(String(b.n))).map(item=>`<option value="${esc(item.n)}">${esc(item.n)} · ${Number(item.q)||0} in stock</option>`).join("")}</select></label>
-        <button class="btn full emerald" type="button" data-action="dining-map-stock-save" data-table="${table.n}" data-idx="${idx}">Link for Future Stock Tracking</button>
+        <button class="btn full emerald" type="button" data-action="dining-map-stock-save" data-table="${esc(table.n)}" data-idx="${idx}">Link for Future Stock Tracking</button>
       `);
       return;
     }
@@ -7705,7 +7705,7 @@ module.exports = QRCode;
           ${inHouse.map(b => `
             <div class="list-item">
               <div class="item-main"><strong>Room ${esc(b.room)} · ${esc(b.g)}</strong><small>Current folio balance ${fmtMoney(bookingDue(b))}</small></div>
-              <button class="btn sm" type="button" data-action="dining-post-room-go" data-id="${b.id}">Post ${fmtMoney(sum)}</button>
+              <button class="btn sm" type="button" data-action="dining-post-room-go" data-id="${esc(b.id)}">Post ${fmtMoney(sum)}</button>
             </div>
           `).join("")}
         </div>
