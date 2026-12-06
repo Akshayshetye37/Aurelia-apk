@@ -19,7 +19,7 @@ jobs:
     # Never produce a production-signed artifact from an unprotected feature branch.
     # Require both the protected repository variable and a deliberate dispatch confirmation.
     if: github.ref == 'refs/heads/main' && inputs.authorize_release == true && vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'
-    # Configure this environment in GitHub Settings with required reviewers.
+    # The environment restricts deployments to main; independent reviewers are optional for single-maintainer releases.
     environment:
       name: aurelia-production-release
     runs-on: ubuntu-latest
