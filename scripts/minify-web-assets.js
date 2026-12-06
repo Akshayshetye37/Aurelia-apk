@@ -11,11 +11,18 @@ function applyProductionScriptNonce(html, nonce) {
   const metaPattern = /<meta\s+http-equiv=(["'])Content-Security-Policy\1\s+content=(["'])([\s\S]*?)\2\s*\/?\s*>/i;
   const meta = html.match(metaPattern);
   if (!meta) throw new Error('Production HTML must declare a Content-Security-Policy meta element');
-  const policy = meta[3].replace(
-    /script-src\s+'self'\s+'unsafe-inline'/i,
-    "script-src 'self' 'nonce-" + nonce + "'; script-src-attr 'none'"
+  const sourceScriptDirective = meta[3].match(/(?:^|;)\s*script-src\s+([^;]*)/i);
+  if (!sourceScriptDirective) throw new Error('Source CSP must define script-src');
+  const sourceScriptSources = sourceScriptDirective[1].trim().split(/\s+/);
+  if (!sourceScriptSources.includes("'self'") || sourceScriptSources.includes("'unsafe-eval'")) {
+    throw new Error('Source CSP script policy is not an accepted production baseline');
+  }
+  let policy = meta[3].replace(/(?:^|;)\s*script-src\s+[^;]*/i, match =>
+    (match.startsWith(';') ? ';' : '') + " script-src 'self' 'nonce-" + nonce + "'"
   );
-  if (policy === meta[3] || /script-src[^;]*unsafe-inline/i.test(policy)) {
+  policy = policy.replace(/(?:^|;)\s*script-src-attr\s+[^;]*/ig, '');
+  policy += "; script-src-attr 'none'";
+  if (policy === meta[3] || /script-src\s+[^;]*unsafe-inline/i.test(policy)) {
     throw new Error('Production script policy could not be hardened');
   }
   html = html.replace(meta[0], meta[0].replace(meta[3], policy));
