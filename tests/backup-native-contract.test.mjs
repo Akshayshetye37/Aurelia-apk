@@ -176,13 +176,12 @@ test("local encrypted backups stay in private internal storage and latest restor
   assert.match(localDirectory, /return internalDirectory/);
   assert.match(localDirectory, /migrateLegacyExternalBackups/);
   assert.match(localDirectory, /sha256\(source\)\.equals\(sha256\(staging\)\)/);
-  assert.match(restore, /verifyLegacyDatabaseBackup\(context, file\)/);
-  assert.doesNotMatch(restore, /lastModified\(\)/);
-  assert.doesNotMatch(restore, /readLocalBackupCreatedAt/);
-  assert.match(restore, /verifiedFiles\.get\(0\)/);
-  assert.match(restore, /java\.util\.Collections\.sort/);
-  assert.match(restore, /skippedInvalidBackupCount/);
-  assert.match(restore, /usedFallbackBackup/);
+  assert.match(localDirectory, /ensureLocalIndex\(context, internalDirectory\)/);
+  assert.match(restore, /loadLocalIndex\(context\)/);
+  assert.match(restore, /entries\.get\(0\)/);
+  assert.match(restore, /newest indexed local backup is missing/i);
+  assert.match(restore, /SHA-256 verification/);
+  assert.doesNotMatch(restore, /listFiles|Collections\.sort|usedFallbackBackup|verifiedFiles/);
 });
 
 test("legacy external database backups are fully authenticated before private-store promotion", async () => {
@@ -203,6 +202,9 @@ test("legacy external database backups are fully authenticated before private-st
   assert.match(verifier, /verification\.plaintextBytes < 4096L/);
   assert.ok(migration.indexOf("verifyLegacyDatabaseBackup(context, source)") < migration.indexOf("File destination ="));
   assert.ok(migration.indexOf("verifyLegacyDatabaseBackup(context, staging)") < migration.indexOf("staging.renameTo(destination)"));
+  assert.ok(migration.indexOf("staging.renameTo(destination)") < migration.indexOf("authenticatedIndexEntry(context,destination)"));
+  assert.ok(migration.indexOf("appendLocalIndex(context,destination)") < migration.indexOf("source.delete()"));
+  assert.doesNotMatch(migration, /aurelia-photo-|GuestPhotos.*\\.bin/);
   assert.match(migration, /Skipping an unauthenticated legacy database backup/);
   assert.match(migration, /Skipping an unauthenticated legacy database backup copy/);
   const entryCatch = migration.slice(migration.lastIndexOf("} catch (Exception error)"));
@@ -215,10 +217,12 @@ test("automatic restore reports when malformed candidates were skipped", async (
   const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
   const native = await readFile(new URL("../android/templates/CapacitorPmsStoragePlugin.java", import.meta.url), "utf8");
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(service, /usedFallbackBackup\s*=\s*true/);
-  assert.match(service, /skippedInvalidBackupCount/);
-  assert.match(native, /Previous verified backup:/);
-  assert.match(native, /clearLegacyBackupMigrationWarning\(context\)/);
+  const restore = service.slice(service.indexOf("static JSONObject restoreLatestLocalBackup"), service.indexOf("private static JSONObject restoreBackupStream"));
+  assert.match(restore, /Newest indexed local backup is missing/);
+  assert.match(restore, /failed SHA-256 verification/);
+  assert.doesNotMatch(restore, /usedFallbackBackup|verifiedFiles|listFiles/);
+  assert.doesNotMatch(service, /usedFallbackBackup/);
+  assert.match(native, /restoreLatestLocalBackup/);
   assert.match(html, /newest backup could not be authenticated/i);
   assert.match(html, /Verify recent bookings and payments before continuing/i);
 });
@@ -230,8 +234,10 @@ test("local backup retention is bounded and preserves at least two fully authent
   assert.match(service, /MAX_LOCAL_BACKUP_BYTES\s*=\s*2L\s*\*\s*1024L\s*\*\s*1024L\s*\*\s*1024L/);
   assert.match(service, /MIN_LOCAL_BACKUPS_TO_RETAIN\s*=\s*2/);
   assert.match(service, /pruneLocalBackupsAfterVerifiedPublish/);
-  assert.match(service, /verifyLegacyDatabaseBackup\(context, candidate\)/);
-  assert.match(service, /verified\.size\(\)\s*>\s*MIN_LOCAL_BACKUPS_TO_RETAIN/);
+  assert.match(service, /loadLocalIndex\(context\)/);
+  assert.match(service, /authenticatedIndexEntry\(context,f\)/);
+  assert.match(service, /writeLocalIndex\(context,localIndexFile\(context\),retained\)/);
+  assert.doesNotMatch(service.slice(service.indexOf("private static JSONObject pruneLocalBackupsAfterVerifiedPublish"),service.indexOf("private static final class CloudBackupCandidate")), /listFiles/);
   assert.match(service, /retainedBackupCount/);
   assert.match(service, /retentionCleanupComplete/);
   const create = service.slice(service.indexOf("static JSONObject createLocalBackup"), service.indexOf("static Uri ensureBackupCategoryFolder"));
@@ -306,4 +312,43 @@ test("guest-photo exports reject plaintext and recheck local and Drive staging e
   assert.match(drive, /deleteDocument\(getContentResolver\(\), stage\)/);
   assert.doesNotMatch(drive, /deleteDocument\(getContentResolver\(\), published\)/);
   assert.match(drive, /private source photo is untouched/);
+});
+
+
+test("local backup index is Keystore-authenticated, atomically enrolled, and fail-closed", async () => {
+  const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+  const enrollment = service.slice(service.indexOf("private static void ensureLocalIndex"), service.indexOf("private static java.util.List<LocalBackupIndexEntry> loadLocalIndex"));
+  const read = service.slice(service.indexOf("private static JSONObject readLocalIndex"), service.indexOf("private static java.util.List<LocalBackupIndexEntry> parseLocalIndex"));
+  assert.match(service, /local-backup-index\.bin/);
+  assert.match(service, /aurelia\.pms\.local\.backup-index\.v1/);
+  assert.match(service, /new AtomicFile\(f\)/);
+  assert.match(service, /atomic\.startWrite\(\)/);
+  assert.match(service, /atomic\.finishWrite\(out\)/);
+  assert.match(service, /atomic\.failWrite\(out\)/);
+  assert.match(enrollment, /dir\.listFiles/);
+  assert.match(enrollment, /authenticatedIndexEntry\(c,archive\)/);
+  assert.match(service, /verifyLegacyDatabaseBackup\(c,f\)/);
+  assert.match(service, /authenticatedIndexEntry\(c,archive\)/);
+  assert.match(read, /localIndexKey\(c,false\)/);
+  assert.match(read, /AES\/GCM\/NoPadding/);
+  assert.match(service, /Duplicate backup IDs or filenames/);
+  assert.match(service, /Local backup index Keystore key missing; refusing replacement/);
+});
+
+test("local backup creation indexes only after publish verification and pruning rewrites the same index", async () => {
+  const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+  const create = service.slice(service.indexOf("static JSONObject createLocalBackup"), service.indexOf("static Uri ensureBackupCategoryFolder"));
+  const prune = service.slice(service.indexOf("private static JSONObject pruneLocalBackupsAfterVerifiedPublish"), service.indexOf("private static final class CloudBackupCandidate"));
+  assert.ok(create.indexOf("verifyArchive(context, published") < create.indexOf("appendLocalIndex(context,published)"));
+  assert.match(create, /result\.put\("indexed", indexed\)/);
+  assert.match(prune, /!f\.delete\(\)/);
+  assert.match(prune, /writeLocalIndex\(context,localIndexFile\(context\),retained\)/);
+  assert.match(prune, /MIN_LOCAL_BACKUPS_TO_RETAIN/);
+  assert.doesNotMatch(prune, /listFiles/);
+});
+
+test("legacy guest-photo binary archives are never promoted", async () => {
+  const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+  const migration = service.slice(service.indexOf("private static void migrateLegacyExternalBackups"), service.indexOf("private static long availableBytesForBackupPath"));
+  assert.doesNotMatch(migration, /GuestPhotos|aurelia-photo-|\.bin/);
 });

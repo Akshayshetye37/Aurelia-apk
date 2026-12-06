@@ -6,6 +6,7 @@ import android.os.storage.StorageManager;
 import android.provider.DocumentsContract;
 import android.database.Cursor;
 import android.util.Base64;
+import android.util.AtomicFile;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import java.io.BufferedInputStream;
@@ -91,6 +92,102 @@ final class PmsBackupService {
   private static final String IDENTITY_PREFS = "aurelia_local_identity_v1";
   private static final String IDENTITY_ALIAS = "aurelia.pms.local.identity.v1";
 
+  private static final String LOCAL_INDEX_KEY_ALIAS="aurelia.pms.local.backup-index.v1";
+  private static final String LOCAL_INDEX_MAGIC="AURELIA-LOCAL-INDEX-1";
+  private static final String LOCAL_INDEX_AAD="com.aurelia.pms|local-backup-index|v1";
+  private static final int LOCAL_INDEX_VERSION=1;
+  private static final class LocalBackupIndexEntry {
+    final String backupId,sha256,fileName; final long createdAt;
+    LocalBackupIndexEntry(String id,long time,String hash,String name){backupId=id;createdAt=time;sha256=hash;fileName=name;}
+    JSONObject json() throws Exception {JSONObject o=new JSONObject();o.put("backupId",backupId);o.put("createdAt",createdAt);o.put("sha256",sha256);o.put("fileName",fileName);return o;}
+  }
+  private static File localIndexFile(Context c) throws IOException {
+    File d=new File(new File(c.getFilesDir(),"Backups"),"Metadata");
+    if(!d.isDirectory()&&!d.mkdirs())throw new IOException("Private backup metadata directory unavailable.");
+    return new File(d,"local-backup-index.bin");
+  }
+  private static SecretKey localIndexKey(Context c,boolean create) throws Exception {
+    KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
+    if(ks.containsAlias(LOCAL_INDEX_KEY_ALIAS)){
+      KeyStore.Entry e=ks.getEntry(LOCAL_INDEX_KEY_ALIAS,null);
+      if(!(e instanceof KeyStore.SecretKeyEntry))throw new SecurityException("Local backup index Keystore key type invalid.");
+      return ((KeyStore.SecretKeyEntry)e).getSecretKey();
+    }
+    if(!create)throw new SecurityException("Local backup index Keystore key missing; refusing replacement.");
+    KeyGenerator g=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
+    g.init(new KeyGenParameterSpec.Builder(LOCAL_INDEX_KEY_ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
+      .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+      .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build());
+    return g.generateKey();
+  }
+  private static JSONObject readLocalIndex(Context c,File f) throws Exception {
+    AtomicFile atomic=new AtomicFile(f);
+    if(!f.exists()&&!new File(f.getPath()+".bak").exists())throw new IOException("Local backup index missing.");
+    SecretKey key=localIndexKey(c,false);byte[] all;
+    try(InputStream in=atomic.openRead();ByteArrayOutputStream out=new ByteArrayOutputStream()){copyBounded(in,out,4L*1024L*1024L);all=out.toByteArray();}
+    if(all.length<LOCAL_INDEX_MAGIC.length()+28L||all.length>4L*1024L*1024L)throw new SecurityException("Local backup index size invalid.");
+    byte[] magic=LOCAL_INDEX_MAGIC.getBytes(StandardCharsets.US_ASCII);
+    if(all.length<=magic.length+28||!MessageDigest.isEqual(magic,java.util.Arrays.copyOfRange(all,0,magic.length)))throw new SecurityException("Local backup index envelope invalid.");
+    byte[] iv=java.util.Arrays.copyOfRange(all,magic.length,magic.length+12),enc=java.util.Arrays.copyOfRange(all,magic.length+12,all.length),plain=null;
+    try{Cipher ciph=Cipher.getInstance("AES/GCM/NoPadding");ciph.init(Cipher.DECRYPT_MODE,key,new GCMParameterSpec(128,iv));ciph.updateAAD(LOCAL_INDEX_AAD.getBytes(StandardCharsets.UTF_8));plain=ciph.doFinal(enc);return new JSONObject(new String(plain,StandardCharsets.UTF_8));}
+    finally{java.util.Arrays.fill(all,(byte)0);java.util.Arrays.fill(iv,(byte)0);java.util.Arrays.fill(enc,(byte)0);if(plain!=null)java.util.Arrays.fill(plain,(byte)0);}
+  }
+  private static java.util.List<LocalBackupIndexEntry> parseLocalIndex(JSONObject o) throws Exception {
+    if(o.optInt("version",-1)!=LOCAL_INDEX_VERSION)throw new SecurityException("Local backup index version unsupported.");
+    org.json.JSONArray a=o.optJSONArray("entries");if(a==null)throw new SecurityException("Local backup index entries invalid.");
+    java.util.List<LocalBackupIndexEntry> out=new java.util.ArrayList<>();java.util.Set<String> ids=new java.util.HashSet<>(),names=new java.util.HashSet<>();
+    for(int i=0;i<a.length();i++){JSONObject v=a.optJSONObject(i);if(v==null)throw new SecurityException("Invalid local backup index entry.");
+      String id=v.optString("backupId",""),hash=v.optString("sha256",""),name=v.optString("fileName","");long time=v.optLong("createdAt",-1);
+      if(!id.matches("[0-9a-fA-F-]{36}")||time<=0||!hash.matches("[0-9a-f]{64}")||!name.matches("^aurelia-pms-backup-[A-Za-z0-9._-]+\\.aurelia-backup$"))throw new SecurityException("Invalid local backup index record.");
+      if(!ids.add(id)||!names.add(name))throw new SecurityException("Duplicate backup IDs or filenames in local backup index.");
+      out.add(new LocalBackupIndexEntry(id,time,hash,name));
+    }return out;
+  }
+  private static void writeLocalIndex(Context c,File f,java.util.List<LocalBackupIndexEntry> entries) throws Exception {
+    org.json.JSONArray a=new org.json.JSONArray();java.util.Set<String> ids=new java.util.HashSet<>(),names=new java.util.HashSet<>();
+    for(LocalBackupIndexEntry e:entries){if(!ids.add(e.backupId)||!names.add(e.fileName))throw new SecurityException("Duplicate backup identity prevents index write.");a.put(e.json());}
+    JSONObject root=new JSONObject();root.put("version",LOCAL_INDEX_VERSION);root.put("entries",a);
+    byte[] plain=root.toString().getBytes(StandardCharsets.UTF_8),iv=new byte[12],enc=null;new java.security.SecureRandom().nextBytes(iv);
+    try{Cipher cp=Cipher.getInstance("AES/GCM/NoPadding");cp.init(Cipher.ENCRYPT_MODE,localIndexKey(c,false),new GCMParameterSpec(128,iv));cp.updateAAD(LOCAL_INDEX_AAD.getBytes(StandardCharsets.UTF_8));enc=cp.doFinal(plain);
+      AtomicFile atomic=new AtomicFile(f);FileOutputStream out=null;try{out=atomic.startWrite();out.write(LOCAL_INDEX_MAGIC.getBytes(StandardCharsets.US_ASCII));out.write(iv);out.write(enc);out.getFD().sync();atomic.finishWrite(out);}catch(Exception e){if(out!=null)atomic.failWrite(out);throw e;}
+    }finally{java.util.Arrays.fill(plain,(byte)0);java.util.Arrays.fill(iv,(byte)0);if(enc!=null)java.util.Arrays.fill(enc,(byte)0);}
+  }
+  private static LocalBackupIndexEntry authenticatedIndexEntry(Context c,File f) throws Exception {
+    long time=verifyLegacyDatabaseBackup(c,f);Header h;try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(f)))){h=readHeader(in);}
+    try{if(h.createdAt!=time||!f.getName().endsWith("-"+h.backupId.substring(0,8)+BACKUP_SUFFIX))throw new SecurityException("Authenticated backup identity does not match filename.");return new LocalBackupIndexEntry(h.backupId,time,sha256(f),f.getName());}
+    finally{java.util.Arrays.fill(h.associatedData,(byte)0);}
+  }
+  private static void ensureLocalIndex(Context c,File dir) throws Exception {
+    File f=localIndexFile(c);synchronized(PmsBackupService.class){
+      if(f.exists()||new File(f.getPath()+".bak").exists()){if(f.exists()&&!f.isFile())throw new SecurityException("Local backup index path is not a file.");parseLocalIndex(readLocalIndex(c,f));return;}
+      localIndexKey(c,true);java.util.List<LocalBackupIndexEntry> entries=new java.util.ArrayList<>();
+      // One-time authenticated enrollment is the only private archive directory scan.
+      File[] archives=dir.listFiles((d,n)->n.startsWith(BACKUP_PREFIX)&&n.endsWith(BACKUP_SUFFIX));
+      if(archives!=null)for(File archive:archives)try{if(archive.isFile()&&archive.getCanonicalFile().getParentFile().equals(dir.getCanonicalFile()))entries.add(authenticatedIndexEntry(c,archive));}
+        catch(Exception invalid){android.util.Log.w("AureliaBackup","Skipping unauthenticated archive during one-time index enrollment.");}
+      entries.sort((a,b)->Long.compare(a.createdAt,b.createdAt));writeLocalIndex(c,f,entries);
+    }
+  }
+  private static java.util.List<LocalBackupIndexEntry> loadLocalIndex(Context c) throws Exception{return parseLocalIndex(readLocalIndex(c,localIndexFile(c)));}
+  private static boolean appendLocalIndex(Context c,File archive) {
+    try{synchronized(PmsBackupService.class){File f=localIndexFile(c);java.util.List<LocalBackupIndexEntry> entries=parseLocalIndex(readLocalIndex(c,f));
+      LocalBackupIndexEntry add=authenticatedIndexEntry(c,archive);for(LocalBackupIndexEntry e:entries)if(e.backupId.equals(add.backupId)||e.fileName.equals(add.fileName))throw new SecurityException("Duplicate backup identity.");
+      entries.sort((a,b)->{int t=Long.compare(b.createdAt,a.createdAt);return t!=0?t:b.fileName.compareTo(a.fileName);});
+      if(!entries.isEmpty()){
+        File newestFile=new File(archive.getParentFile(),entries.get(0).fileName);
+        if(!newestFile.isFile())throw new SecurityException("Newest indexed backup is missing; refusing to advance index.");
+        if(!entries.get(0).sha256.equals(sha256(newestFile)))throw new SecurityException("Newest indexed backup hash mismatch; refusing to advance index.");
+        LocalBackupIndexEntry newestVerified=authenticatedIndexEntry(c,newestFile);
+        if(!entries.get(0).backupId.equals(newestVerified.backupId)||entries.get(0).createdAt!=newestVerified.createdAt)
+          throw new SecurityException("Newest indexed backup authentication failed; refusing to advance index.");
+      }
+      java.util.List<LocalBackupIndexEntry> clean=new java.util.ArrayList<>();for(int i=0;i<entries.size();i++){LocalBackupIndexEntry e=entries.get(i);if(i==0||new File(archive.getParentFile(),e.fileName).isFile())clean.add(e);}
+      clean.add(add);writeLocalIndex(c,f,clean);}return true;
+    }catch(Exception error){android.util.Log.w("AureliaBackup","Published archive could not be indexed; it is not an automatic restore point.",error);return false;}
+  }
+
+
+
   private PmsBackupService() {}
 
   static File localBackupCategoryDirectory(Context context, String category) throws IOException {
@@ -105,7 +202,11 @@ final class PmsBackupService {
     if (!internalDirectory.isDirectory() && !internalDirectory.mkdirs()) {
       throw new IOException("Private internal Backups category directory could not be created.");
     }
-    migrateLegacyExternalBackups(context, category, internalDirectory);
+    if ("Database".equals(category)) {
+      try { ensureLocalIndex(context, internalDirectory); }
+      catch (Exception error) { throw new IOException("Local backup index authentication or initialization failed; restore stopped.", error); }
+      migrateLegacyExternalBackups(context, category, internalDirectory);
+    }
     return internalDirectory;
   }
 
@@ -176,8 +277,7 @@ final class PmsBackupService {
     for (File source : legacyFiles) {
       String name = source.getName();
       boolean managed = "Database".equals(category)
-          ? name.matches("^aurelia-pms-backup-[A-Za-z0-9._-]+\\.aurelia-backup$")
-          : "GuestPhotos".equals(category) && name.matches("^aurelia-photo-[A-Za-z0-9_-]{1,120}\\.bin$");
+          && name.matches("^aurelia-pms-backup-[A-Za-z0-9._-]+\\.aurelia-backup$");
       if (!managed || !source.isFile()) continue;
       try {
         String sourceParent = source.getCanonicalFile().getParent();
@@ -198,6 +298,7 @@ final class PmsBackupService {
           if (!sha256(source).equals(sha256(destination))) {
             throw new SecurityException("A legacy backup conflicts with a different private backup; neither copy was overwritten.");
           }
+          if (!appendLocalIndex(context,destination)) throw new IOException("Verified private legacy backup could not be indexed; external original retained.");
           if (!source.delete()) android.util.Log.w("AureliaBackup", "Verified duplicate legacy backup could not be removed from external storage.");
           continue;
         }
@@ -221,9 +322,9 @@ final class PmsBackupService {
               continue;
             }
           }
-          if (!staging.renameTo(destination)) {
-            throw new IOException("Verified legacy backup could not be promoted into private storage.");
-          }
+          if (!staging.renameTo(destination)) throw new IOException("Verified legacy backup could not be promoted into private storage.");
+          authenticatedIndexEntry(context,destination);
+          if (!appendLocalIndex(context,destination)) throw new IOException("Verified legacy backup could not be indexed; external original retained.");
           if (!source.delete()) {
             android.util.Log.w("AureliaBackup", "Verified legacy backup remains in the previous external folder because deletion failed.");
           }
@@ -314,70 +415,36 @@ final class PmsBackupService {
     return result;
   }
 
-  private static JSONObject pruneLocalBackupsAfterVerifiedPublish(Context context, File directory,
-      File newlyPublished) {
-    java.util.List<File> verified = new java.util.ArrayList<>();
-    java.util.Map<File, Long> createdAt = new java.util.HashMap<>();
-    long totalBytes = 0L;
-    boolean complete = true;
+  private static JSONObject pruneLocalBackupsAfterVerifiedPublish(Context context,File directory,File newlyPublished) {
+    java.util.List<LocalBackupIndexEntry> entries=new java.util.ArrayList<>();long total=0L;boolean complete=true;
     try {
-      File canonicalDirectory = directory.getCanonicalFile();
-      File[] files = directory.listFiles((dir, name) ->
-          name.matches("^aurelia-pms-backup-.*\\.aurelia-backup$"));
-      if (files == null) return retentionResult(0, 0L, false);
-      for (File candidate : files) {
-        File canonical = candidate.getCanonicalFile();
-        if (!canonical.isFile() || !canonical.getParentFile().equals(canonicalDirectory)) {
-          complete = false;
-          continue;
-        }
-        try {
-          long timestamp = verifyLegacyDatabaseBackup(context, candidate);
-          long length = candidate.length();
-          if (length <= 0L || totalBytes > Long.MAX_VALUE - length) throw new SecurityException("Local backup size accounting is invalid.");
-          verified.add(candidate);
-          createdAt.put(candidate, timestamp);
-          totalBytes += length;
-        } catch (Exception invalidArchive) {
-          if (candidate.equals(newlyPublished)) {
-            complete = false;
-            continue;
-          }
-          // A name-matching file in this private, app-owned directory that cannot
-          // authenticate is not a recovery point and must not defeat the quota.
-          if (!candidate.delete()) complete = false;
-        }
+      entries=loadLocalIndex(context);entries.sort((a,b)->{int t=Long.compare(b.createdAt,a.createdAt);return t!=0?t:b.fileName.compareTo(a.fileName);});
+      if(entries.isEmpty()||!new File(directory,entries.get(0).fileName).isFile())return retentionResult(entries.size(),0L,false);
+      boolean published=false;
+      for(LocalBackupIndexEntry e:entries){File f=new File(directory,e.fileName);if(f.equals(newlyPublished))published=true;
+        if(!f.isFile()){complete=false;continue;}
+        if(!e.sha256.equals(sha256(f)))return retentionResult(entries.size(),total,false);
+        LocalBackupIndexEntry v=authenticatedIndexEntry(context,f);
+        if(!e.backupId.equals(v.backupId)||e.createdAt!=v.createdAt||!e.sha256.equals(v.sha256))return retentionResult(entries.size(),total,false);
+        total=Math.addExact(total,f.length());
       }
-      if (!verified.contains(newlyPublished)) return retentionResult(verified.size(), totalBytes, false);
-      if (verified.size() < MIN_LOCAL_BACKUPS_TO_RETAIN) {
-        return retentionResult(verified.size(), totalBytes,
-            complete && verified.size() <= MAX_LOCAL_BACKUPS && totalBytes <= MAX_LOCAL_BACKUP_BYTES);
+      if(!published)return retentionResult(entries.size(),total,false);
+      java.util.Set<String> removed=new java.util.HashSet<>();
+      for(int i=entries.size()-1;i>=0&&entries.size()-removed.size()>MIN_LOCAL_BACKUPS_TO_RETAIN
+          &&(entries.size()-removed.size()>MAX_LOCAL_BACKUPS||total>MAX_LOCAL_BACKUP_BYTES);i--){
+        LocalBackupIndexEntry v=entries.get(i);File f=new File(directory,v.fileName);
+        if(f.equals(newlyPublished)||!f.isFile())continue;
+        LocalBackupIndexEntry auth=authenticatedIndexEntry(context,f);
+        if(!v.backupId.equals(auth.backupId)||v.createdAt!=auth.createdAt||!v.sha256.equals(auth.sha256)){complete=false;continue;}
+        long n=f.length();if(!f.delete()){complete=false;continue;}total-=n;removed.add(v.fileName);
       }
-      java.util.Collections.sort(verified, (left, right) -> {
-        int byTime = Long.compare(createdAt.get(right), createdAt.get(left));
-        return byTime != 0 ? byTime : right.getName().compareTo(left.getName());
-      });
-      for (int index = verified.size() - 1;
-          index >= 0 && verified.size() > MIN_LOCAL_BACKUPS_TO_RETAIN
-              && (verified.size() > MAX_LOCAL_BACKUPS || totalBytes > MAX_LOCAL_BACKUP_BYTES);
-          index--) {
-        File candidate = verified.get(index);
-        if (candidate.equals(newlyPublished)) continue;
-        long length = candidate.length();
-        if (!candidate.delete()) {
-          complete = false;
-          continue;
-        }
-        totalBytes -= length;
-        verified.remove(index);
-      }
-      return retentionResult(verified.size(), totalBytes, complete
-          && verified.size() <= MAX_LOCAL_BACKUPS && totalBytes <= MAX_LOCAL_BACKUP_BYTES);
-    } catch (Exception error) {
-      android.util.Log.w("AureliaBackup", "Local backup retention did not complete; verified recovery files were preserved.", error);
-      try { return retentionResult(verified.size(), totalBytes, false); }
-      catch (Exception ignored) { return new JSONObject(); }
-    }
+      java.util.List<LocalBackupIndexEntry> retained=new java.util.ArrayList<>();
+      for(LocalBackupIndexEntry e:entries)if(!removed.contains(e.fileName)&&new File(directory,e.fileName).isFile())retained.add(e);
+      if(removed.size()>0||retained.size()!=entries.size())try{writeLocalIndex(context,localIndexFile(context),retained);}
+        catch(Exception error){complete=false;android.util.Log.w("AureliaBackup","Atomic index rewrite failed; previous index retained.",error);}
+      int count=retained.size();
+      return retentionResult(count,total,complete&&count<=MAX_LOCAL_BACKUPS&&total<=MAX_LOCAL_BACKUP_BYTES);
+    }catch(Exception error){android.util.Log.w("AureliaBackup","Local backup retention did not complete.",error);try{return retentionResult(entries.size(),total,false);}catch(Exception ignored){return new JSONObject();}}
   }
 
   private static final class CloudBackupCandidate {
@@ -585,37 +652,16 @@ final class PmsBackupService {
   }
 
   static JSONObject restoreLatestLocalBackup(Context context, byte[] databaseKey) throws Exception {
-    File directory = localBackupCategoryDirectory(context, "Database");
-    File[] files = directory.listFiles((dir, name) -> name.startsWith(BACKUP_PREFIX) && name.endsWith(BACKUP_SUFFIX));
-    if (files == null || files.length == 0) throw new IllegalStateException("No local encrypted Aurelia backup was found.");
-
-    java.util.List<File> verifiedFiles = new java.util.ArrayList<>();
-    java.util.Map<File, Long> createdAtByFile = new java.util.HashMap<>();
-    boolean usedFallbackBackup = context.getSharedPreferences(BACKUP_MIGRATION_PREFS, Context.MODE_PRIVATE)
-        .getBoolean(BACKUP_MIGRATION_WARNING, false);
-    int skippedInvalidBackupCount = 0;
-    for (File file : files) {
-      try {
-        long createdAt = verifyLegacyDatabaseBackup(context, file);
-        verifiedFiles.add(file);
-        createdAtByFile.put(file, createdAt);
-      } catch (Exception invalidArchive) {
-        skippedInvalidBackupCount++;
-        usedFallbackBackup = true;
-        android.util.Log.w("AureliaBackup", "Ignoring an unauthenticated local backup candidate.");
-      }
-    }
-    if (verifiedFiles.isEmpty()) {
-      throw new SecurityException("No authenticated local Aurelia backup was found; invalid backup files were ignored.");
-    }
-    java.util.Collections.sort(verifiedFiles, (a, b) -> Long.compare(createdAtByFile.get(b), createdAtByFile.get(a)));
-    File newest = verifiedFiles.get(0);
-    try (InputStream raw = new BufferedInputStream(new FileInputStream(newest))) {
-      JSONObject result = restoreBackupStream(context, raw, newest.getName(), databaseKey);
-      result.put("usedFallbackBackup", usedFallbackBackup || skippedInvalidBackupCount > 0);
-      result.put("skippedInvalidBackupCount", skippedInvalidBackupCount);
-      return result;
-    }
+    File directory=localBackupCategoryDirectory(context,"Database");
+    java.util.List<LocalBackupIndexEntry> entries=loadLocalIndex(context);
+    if(entries.isEmpty())throw new IllegalStateException("No authenticated local Aurelia backup is indexed.");
+    entries.sort((x,y)->{int t=Long.compare(y.createdAt,x.createdAt);return t!=0?t:y.fileName.compareTo(x.fileName);});
+    LocalBackupIndexEntry newest=entries.get(0);File archive=new File(directory,newest.fileName);
+    if(!archive.isFile())throw new SecurityException("Newest indexed local backup is missing: "+newest.fileName);
+    if(!newest.sha256.equals(sha256(archive)))throw new SecurityException("Newest indexed local backup failed SHA-256 verification: "+newest.fileName);
+    LocalBackupIndexEntry actual=authenticatedIndexEntry(context,archive);
+    if(!newest.backupId.equals(actual.backupId)||newest.createdAt!=actual.createdAt||!newest.sha256.equals(actual.sha256))throw new SecurityException("Newest indexed local backup authentication failed: "+newest.fileName);
+    try(InputStream raw=new BufferedInputStream(new FileInputStream(archive))){JSONObject result=restoreBackupStream(context,raw,archive.getName(),databaseKey);result.put("indexed",true);result.put("backupId",newest.backupId);return result;}
   }
 
   private static JSONObject restoreBackupStream(Context context, InputStream raw, String fileName,
@@ -849,6 +895,7 @@ final class PmsBackupService {
       if (published.exists()) throw new IllegalStateException("A backup with the same identifier already exists.");
       if (!staging.renameTo(published)) throw new IllegalStateException("Could not publish the verified local backup.");
       verifyArchive(context, published, propertyId, verifyDb, snapshot);
+      boolean indexed = appendLocalIndex(context,published);
       JSONObject result = new JSONObject();
       result.put("fileName", finalName);
       result.put("backupId", backupId);
@@ -856,6 +903,7 @@ final class PmsBackupService {
       result.put("createdAt", createdAt);
       result.put("encrypted", true);
       result.put("verified", true);
+      result.put("indexed", indexed);
       result.put("databaseBytes", snapshot.length());
       result.put("destination", "local");
       JSONObject retention = pruneLocalBackupsAfterVerifiedPublish(context, backupDirectory, published);
