@@ -255,7 +255,7 @@ test("cloud backup retention is provider-independent, authenticated and runs onl
 
 
 test("backup creation checks private scratch capacity before exporting snapshots without guessing provider quotas", async () => {
-  assert.match(backupService, /private static long ensureBackupScratchCapacity\(Context context\)/);
+  assert.match(backupService, /private static long ensureBackupScratchCapacity\(Context context, boolean localDestination\)/);
   const preflightStart = backupService.indexOf("private static long ensureBackupScratchCapacity");
   const preflightEnd = backupService.indexOf("private static JSONObject retentionResult", preflightStart);
   assert.ok(preflightStart >= 0 && preflightEnd > preflightStart, "backup capacity preflight must be defined before retention");
@@ -275,8 +275,8 @@ test("backup creation checks private scratch capacity before exporting snapshots
     backupService.indexOf("static JSONObject createLocalBackup"),
     backupService.indexOf("static Uri ensureBackupCategoryFolder")
   );
-  assert.ok(cloudCreate.indexOf("ensureBackupScratchCapacity(context)") < cloudCreate.indexOf("repository.exportEncryptedSnapshot(snapshot)"));
-  assert.ok(localCreate.indexOf("ensureBackupScratchCapacity(context)") < localCreate.indexOf("repository.exportEncryptedSnapshot(snapshot)"));
+  assert.ok(cloudCreate.indexOf("ensureBackupScratchCapacity(context, false)") < cloudCreate.indexOf("repository.exportEncryptedSnapshot(snapshot)"));
+  assert.ok(localCreate.indexOf("ensureBackupScratchCapacity(context, true)") < localCreate.indexOf("repository.exportEncryptedSnapshot(snapshot)"));
   assert.match(backupService, /SAF providers do not expose a portable quota API/);
 });
 
