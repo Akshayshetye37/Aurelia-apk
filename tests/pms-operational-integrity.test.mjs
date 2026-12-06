@@ -455,6 +455,6 @@ test('record identifiers are escaped before interpolation into action attributes
   assert.match(html, /data-id="\$\{esc\(e\.id\)\}"/);
   assert.match(html, /data-table="\$\{esc\(table\.n\)\}"/);
   assert.match(html, /data-table="\$\{esc\(t\.n\)\}"/);
-  assert.match(html, /Edit Table \\${esc\\(table\\.n\\)}/);
-  assert.match(html, /<strong>T\\${esc\\(t\\.n\\)}<\\/strong>/);
+  assert.match(html, /Edit Table \$\{esc\(table\.n\)\}/);
+  assert.match(html, /<strong>T\$\{esc\(t\.n\)\}<\/strong>/);
 });
