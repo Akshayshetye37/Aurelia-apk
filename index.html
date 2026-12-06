@@ -3614,8 +3614,13 @@ module.exports = QRCode;
   }
   function restaurantLogoMarkup(className = "", overrideValue = null) {
     const value = String(overrideValue == null ? (pendingRestaurantLogoPreview || S.restaurant?.logoDataUrl || "") : overrideValue);
-    if (value.length <= 420000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return '<img class="' + esc(className) + '" src="' + esc(value) + '" alt="Restaurant logo">';
-    return '<img class="' + esc(className) + '" src="./assets/aurelia-icon.svg" alt="Restaurant logo placeholder">';
+    const sizeStyle = className === "dining-brand-logo"
+      ? ' style="width:64px;height:64px;max-width:64px;object-fit:contain;flex:0 0 64px;border-radius:12px"'
+      : className === "thermal-logo" ? ' style="width:72px;height:72px;max-width:72px;object-fit:contain;margin:0 auto 6px"'
+      : className === "restaurant-invoice-logo" ? ' style="width:88px;height:88px;max-width:88px;object-fit:contain"'
+      : "";
+    if (value.length <= 420000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return '<img class="' + esc(className) + '"' + sizeStyle + ' src="' + esc(value) + '" alt="Restaurant logo">';
+    return '<img class="' + esc(className) + '"' + sizeStyle + ' src="./assets/aurelia-icon.svg" alt="Restaurant logo placeholder">';
   }
 
   async function optimizePropertyLogo(file) {
@@ -6071,31 +6076,31 @@ module.exports = QRCode;
   async function openRestaurantInvoiceModal(saleId) {
     const sale = S.sales.find(row => String(row.id) === String(saleId));
     if (!sale) { toast("Restaurant folio record not found. Refresh the Dining ledger and try again."); return; }
-    const items = Array.isArray(sale.items) ? sale.items.map(item => ({ ...item })) : [];
-    const itemSubtotal = items.reduce((sum, item) =>
+    const sourceItems = Array.isArray(sale.items) ? sale.items.map(item => ({ ...item })) : [];
+    const itemSubtotal = sourceItems.reduce((sum, item) =>
       sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0);
-    const identity = sale.restaurantIdentity && typeof sale.restaurantIdentity === "object"
+    const sourceIdentity = sale.restaurantIdentity && typeof sale.restaurantIdentity === "object"
       ? { ...sale.restaurantIdentity } : { ...S.restaurant };
-    const total = Number(sale.a);
-    if (!Number.isFinite(total) || total < 0 || Math.abs(total * 100 - Math.round(total * 100)) > 1e-7) {
+    const saleTotal = Number(sale.a);
+    if (!Number.isFinite(saleTotal) || saleTotal < 0 || Math.abs(saleTotal * 100 - Math.round(saleTotal * 100)) > 1e-7) {
       toast("Restaurant invoice is blocked because the settled amount is invalid.");
       return;
     }
     // Invoice presentation is derived from the immutable sale. Never attach
     // invoice metadata to the canonical sale entity or rewrite its audit record.
-    const invoiceNumber = "DIN-" + String(sale.id).replace(/[^A-Za-z0-9_-]/g, "").slice(-48);
+    const saleInvoiceNumber = "DIN-" + String(sale.id).replace(/[^A-Za-z0-9_-]/g, "").slice(-48);
     const invoice = sale.invoiceSnapshot || {
-      invoiceNumber,
+      invoiceNumber: saleInvoiceNumber,
       issuedAt: sale.invoiceIssuedAt || sale.at || new Date().toISOString(),
-      restaurantIdentity: identity,
+      restaurantIdentity: sourceIdentity,
       guest: String(sale.guest || "Walk-in"), phone: String(sale.phone || ""),
-      table: sale.t ?? null, items,
+      table: sale.t ?? null, items: sourceItems,
       subtotal: Number.isFinite(Number(sale.subtotal)) ? Number(sale.subtotal) : itemSubtotal,
       discount: Math.max(0, Number(sale.discount) || 0),
       serviceCharge: Math.max(0, Number(sale.serviceCharge) || 0),
       serviceChargePercent: Number(sale.serviceChargePercent) || 0,
       tax: Math.max(0, Number(sale.tax) || 0), taxPercent: Number(sale.taxPercent) || 0,
-      taxInclusive: sale.taxInclusive === true, total, paid: total,
+      taxInclusive: sale.taxInclusive === true, total: saleTotal, paid: saleTotal,
       paymentMethod: String(sale.m || "Settled"), reference: String(sale.ref || "")
     };
     const identity = invoice.restaurantIdentity || sale.restaurantIdentity || S.restaurant;
