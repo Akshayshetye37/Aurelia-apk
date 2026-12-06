@@ -18,10 +18,8 @@ function applyProductionScriptNonce(html, nonce) {
     throw new Error('Source CSP script policy is not an accepted production baseline');
   }
   let policy = meta[3].replace(/(?:^|;)\s*script-src\s+[^;]*/i, match =>
-    (match.startsWith(';') ? ';' : '') + " script-src 'self' 'nonce-" + nonce + "'"
+    (match.startsWith(';') ? ';' : '') + " script-src 'self' 'nonce-" + nonce + "'; script-src-attr 'none'"
   );
-  policy = policy.replace(/(?:^|;)\s*script-src-attr\s+[^;]*/ig, '');
-  policy += "; script-src-attr 'none'";
   if (policy === meta[3] || /script-src\s+[^;]*unsafe-inline/i.test(policy)) {
     throw new Error('Production script policy could not be hardened');
   }
