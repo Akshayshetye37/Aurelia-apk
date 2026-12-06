@@ -371,7 +371,7 @@ final class PmsBackupService {
     if (verifiedFiles.isEmpty()) {
       throw new SecurityException("No authenticated local Aurelia backup was found; invalid backup files were ignored.");
     }
-    verifiedFiles.sort((a, b) -> Long.compare(createdAtByFile.get(b), createdAtByFile.get(a)));
+    java.util.Collections.sort(verifiedFiles, (a, b) -> Long.compare(createdAtByFile.get(b), createdAtByFile.get(a)));
     File newest = verifiedFiles.get(0);
     try (InputStream raw = new BufferedInputStream(new FileInputStream(newest))) {
       JSONObject result = restoreBackupStream(context, raw, newest.getName(), databaseKey);
