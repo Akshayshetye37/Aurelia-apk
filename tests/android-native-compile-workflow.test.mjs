@@ -11,3 +11,10 @@ test('PR 118 receives native Java compilation without assembling an APK', () => 
   assert.match(workflow, /compileDebugJavaWithJavac/);
   assert.doesNotMatch(workflow, /assemble(?:Debug|Release)|bundle(?:Debug|Release)|package(?:Debug|Release)/i);
 });
+
+
+test("native Gradle dependency insertion preserves a newline after every injected dependency", async () => {
+  const patch = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
+  assert.match(patch, /dependencyInsertAt \+= dependency\.length \+ 5;/);
+  assert.doesNotMatch(patch, /dependencyInsertAt \+= dependency\.length \+ 6;/);
+});
