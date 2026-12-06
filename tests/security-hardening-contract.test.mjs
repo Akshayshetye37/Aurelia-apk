@@ -25,10 +25,13 @@ test("source CSP blocks inline script execution and authorizes only exact shippe
   const inlineScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
     .filter(([, attributes]) => !/\bsrc\s*=/.test(attributes));
   assert.ok(inlineScripts.length > 0, "expected the application inline scripts to be covered");
-  for (const [, , body] of inlineScripts) {
-    const digest = "sha256-" + createHash("sha256").update(body, "utf8").digest("base64");
-    assert.ok(scriptPolicy.includes("'" + digest + "'"), "CSP is missing the SHA-256 authorization for an inline script: " + digest);
-  }
+  const expectedHashes = inlineScripts.map(([, , body]) =>
+    "'sha256-" + createHash("sha256").update(body, "utf8").digest("base64") + "'");
+  assert.deepEqual(
+    scriptPolicy.filter(value => value.startsWith("'sha256-")),
+    expectedHashes,
+    "CSP must authorize exactly the shipped inline scripts and no stale script hashes"
+  );
 });
 
 test("production build replaces source script hashes with a fresh nonce and blocks inline handlers", () => {
