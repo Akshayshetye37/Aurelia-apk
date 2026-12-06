@@ -105,7 +105,7 @@ final class PmsBackupService {
     return internalDirectory;
   }
 
-  private static void verifyLegacyDatabaseBackup(Context context, File archive) throws Exception {
+  private static long verifyLegacyDatabaseBackup(Context context, File archive) throws Exception {
     if (context == null || archive == null || !archive.isFile()
         || archive.length() <= MAGIC.length + 20L || archive.length() > MAX_ARCHIVE_BYTES) {
       throw new SecurityException("Legacy database backup size is invalid.");
@@ -139,10 +139,26 @@ final class PmsBackupService {
           || decrypted.length() != verification.plaintextBytes) {
         throw new SecurityException("Legacy database backup payload is incomplete.");
       }
+      return header.createdAt;
     } finally {
       if (header != null) java.util.Arrays.fill(header.associatedData, (byte) 0);
       deletePrivate(decrypted);
     }
+  }
+
+  private static final String BACKUP_MIGRATION_PREFS = "aurelia_backup_migration_v1";
+  private static final String BACKUP_MIGRATION_WARNING = "unverified_legacy_database_backup";
+
+  private static void markLegacyBackupMigrationSkipped(Context context) {
+    if (context == null) return;
+    context.getSharedPreferences(BACKUP_MIGRATION_PREFS, Context.MODE_PRIVATE)
+        .edit().putBoolean(BACKUP_MIGRATION_WARNING, true).apply();
+  }
+
+  static void clearLegacyBackupMigrationWarning(Context context) {
+    if (context == null) return;
+    context.getSharedPreferences(BACKUP_MIGRATION_PREFS, Context.MODE_PRIVATE)
+        .edit().remove(BACKUP_MIGRATION_WARNING).apply();
   }
 
   private static void migrateLegacyExternalBackups(Context context, String category, File internalDirectory)
@@ -168,6 +184,7 @@ final class PmsBackupService {
           try {
             verifyLegacyDatabaseBackup(context, source);
           } catch (Exception invalidArchive) {
+            markLegacyBackupMigrationSkipped(context);
             android.util.Log.w("AureliaBackup", "Skipping an unauthenticated legacy database backup; the original file was retained.");
             continue;
           }
@@ -195,6 +212,7 @@ final class PmsBackupService {
             try {
               verifyLegacyDatabaseBackup(context, staging);
             } catch (Exception invalidArchive) {
+              markLegacyBackupMigrationSkipped(context);
               android.util.Log.w("AureliaBackup", "Skipping an unauthenticated legacy database backup copy; the original file was retained.");
               continue;
             }
@@ -211,9 +229,8 @@ final class PmsBackupService {
           }
         }
       } catch (Exception error) {
-        if (error instanceof IOException) throw (IOException) error;
-        if (error instanceof SecurityException) throw (SecurityException) error;
-        throw new IOException("Legacy encrypted backup migration failed; the original external copy was retained.", error);
+        if ("Database".equals(category)) markLegacyBackupMigrationSkipped(context);
+        android.util.Log.w("AureliaBackup", "A legacy backup entry could not be migrated; its original external copy was retained.");
       }
     }
   }
@@ -334,24 +351,33 @@ final class PmsBackupService {
     File directory = localBackupCategoryDirectory(context, "Database");
     File[] files = directory.listFiles((dir, name) -> name.startsWith(BACKUP_PREFIX) && name.endsWith(BACKUP_SUFFIX));
     if (files == null || files.length == 0) throw new IllegalStateException("No local encrypted Aurelia backup was found.");
-    try {
-      java.util.Arrays.sort(files, (a, b) -> Long.compare(readLocalBackupCreatedAt(b), readLocalBackupCreatedAt(a)));
-    } catch (RuntimeException invalidHeader) {
-      throw new SecurityException("A local backup header could not be verified; select a backup explicitly instead of guessing.", invalidHeader);
+
+    java.util.List<File> verifiedFiles = new java.util.ArrayList<>();
+    java.util.Map<File, Long> createdAtByFile = new java.util.HashMap<>();
+    boolean usedFallbackBackup = context.getSharedPreferences(BACKUP_MIGRATION_PREFS, Context.MODE_PRIVATE)
+        .getBoolean(BACKUP_MIGRATION_WARNING, false);
+    int skippedInvalidBackupCount = 0;
+    for (File file : files) {
+      try {
+        long createdAt = verifyLegacyDatabaseBackup(context, file);
+        verifiedFiles.add(file);
+        createdAtByFile.put(file, createdAt);
+      } catch (Exception invalidArchive) {
+        skippedInvalidBackupCount++;
+        usedFallbackBackup = true;
+        android.util.Log.w("AureliaBackup", "Ignoring an unauthenticated local backup candidate.");
+      }
     }
-    File newest = files[0];
+    if (verifiedFiles.isEmpty()) {
+      throw new SecurityException("No authenticated local Aurelia backup was found; invalid backup files were ignored.");
+    }
+    verifiedFiles.sort((a, b) -> Long.compare(createdAtByFile.get(b), createdAtByFile.get(a)));
+    File newest = verifiedFiles.get(0);
     try (InputStream raw = new BufferedInputStream(new FileInputStream(newest))) {
       JSONObject result = restoreBackupStream(context, raw, newest.getName(), databaseKey);
-      result.put("usedFallbackBackup", false);
+      result.put("usedFallbackBackup", usedFallbackBackup || skippedInvalidBackupCount > 0);
+      result.put("skippedInvalidBackupCount", skippedInvalidBackupCount);
       return result;
-    }
-  }
-
-  private static long readLocalBackupCreatedAt(File file) {
-    try (DataInputStream input = new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
-      return readHeader(input).createdAt;
-    } catch (Exception error) {
-      throw new IllegalStateException("Local backup header is invalid.", error);
     }
   }
 
