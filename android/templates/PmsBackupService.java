@@ -327,7 +327,7 @@ final class PmsBackupService {
   }
 
   private static JSONObject pruneCloudBackupsAfterVerifiedPublish(Context context, Uri tree,
-      Uri databaseFolder, String publishedName) {
+      Uri databaseFolder, Uri publishedDocument) {
     java.util.List<CloudBackupCandidate> verified = new java.util.ArrayList<>();
     long totalBytes = 0L;
     boolean complete = true;
@@ -368,7 +368,7 @@ final class PmsBackupService {
       }
       boolean containsPublished = false;
       for (CloudBackupCandidate candidate : verified) {
-        if (publishedName.equals(candidate.name)) { containsPublished = true; break; }
+        if (publishedDocument.equals(candidate.uri)) { containsPublished = true; break; }
       }
       if (!containsPublished) return retentionResult(verified.size(), totalBytes, false);
       if (verified.size() < MIN_LOCAL_BACKUPS_TO_RETAIN) {
@@ -384,7 +384,7 @@ final class PmsBackupService {
               && (verified.size() > MAX_LOCAL_BACKUPS || totalBytes > MAX_LOCAL_BACKUP_BYTES);
           index--) {
         CloudBackupCandidate candidate = verified.get(index);
-        if (publishedName.equals(candidate.name)) continue;
+        if (publishedDocument.equals(candidate.uri)) continue;
         if (!DocumentsContract.deleteDocument(context.getContentResolver(), candidate.uri)) {
           complete = false;
           continue;
@@ -487,7 +487,7 @@ final class PmsBackupService {
       result.put("encrypted", true);
       result.put("verified", true);
       result.put("databaseBytes", snapshot.length());
-      JSONObject retention = pruneCloudBackupsAfterVerifiedPublish(context, tree, root, finalName);
+      JSONObject retention = pruneCloudBackupsAfterVerifiedPublish(context, tree, root, publishedDocument);
       result.put("retainedBackupCount", retention.optInt("retainedBackupCount", 0));
       result.put("retainedBackupBytes", retention.optLong("retainedBackupBytes", 0L));
       result.put("retentionCleanupComplete", retention.optBoolean("retentionCleanupComplete", false));
