@@ -266,7 +266,7 @@ test("backup creation checks private scratch capacity before exporting snapshots
   assert.match(preflight, /MAX_DATABASE_BYTES/);
   assert.match(preflight, /Insufficient private storage for a safe backup/);
   assert.match(preflight, /Math\.multiplyExact/);
-  assert.match(preflight, /localDestination \\? 3L : 4L/);
+  assert.ok(preflight.includes("localDestination ? 3L : 4L"));
 
   const cloudCreate = backupService.slice(
     backupService.indexOf("private static JSONObject createBackupInternal"),
