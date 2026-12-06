@@ -110,9 +110,10 @@ test("guest photos remain encrypted and are routed into the active Backups desti
   assert.match(generator, /copyPhotoToLocalBackup/);
   assert.match(generator, /Backups.*GuestPhotos/);
   assert.match(generator, /PmsBackupService\.ensureBackupCategoryFolder\(this, tree, "GuestPhotos"\)/);
-  assert.match(html, /nativePhotoAction\("photoStore"/);
-  assert.match(html, /backupDestination: cloudFolderSelected \? "google" : "local"/);
-  assert.match(html, /nativePhotoAction\("photoUploadToDrive"/);
+  assert.match(html, /nativePhotoAction\("photoPickAndStore"/);
+  const photoSave = html.slice(html.indexOf("async function pickAndSaveGuestPhoto"), html.indexOf("function photoKeysIn"));
+  assert.match(photoSave, /if \(cloudFolderSelected\) await nativePhotoAction\("photoUploadToDrive"/);
+  assert.match(photoSave, /else await nativePhotoAction\("photoBackupLocal"/);
 });
 
 test("Aurelia inline application script parses after the Drive-full UI integration", () => {
