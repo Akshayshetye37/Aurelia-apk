@@ -340,6 +340,7 @@ final class PmsBackupService {
         File[] archives = directory.listFiles((d,n)->n.startsWith(BACKUP_PREFIX)&&n.endsWith(BACKUP_SUFFIX));
         if (archives == null) throw new IOException("Private backup directory could not be enumerated for reconciliation.");
         for (File archive : archives) {
+          if (!archive.exists()) continue;
           if (!archive.isFile() || !archive.getCanonicalFile().getParentFile().equals(directory.getCanonicalFile())) {
             throw new SecurityException("Private backup archive escaped its expected directory.");
           }
@@ -357,6 +358,10 @@ final class PmsBackupService {
           }
           if (!appendLocalIndex(context, archive)) {
             throw new IOException("A verified unindexed private backup could not be enrolled; legacy migration stopped.");
+          }
+          JSONObject retention = pruneLocalBackupsAfterVerifiedPublish(context, directory, archive);
+          if (!retention.optBoolean("retentionCleanupComplete", false)) {
+            throw new IOException("Private backup retention could not reconcile an unindexed archive; legacy migration stopped.");
           }
           entries = loadLocalIndex(context);
           indexedNames.clear();
