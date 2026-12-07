@@ -384,3 +384,11 @@ test("verified but unindexed local archives are not reported as automatic restor
   assert.match(callback, /not an automatic restore point/);
   assert.ok(callback.indexOf("if (notIndexed)") < callback.indexOf("toast(retentionPending"), "unindexed archive must take the manual-restore notice path");
 });
+
+
+test("legacy backup migration staging filenames retain the authenticated backup identity suffix", async () => {
+  const service = await read("android/templates/PmsBackupService.java");
+  assert.match(service, /new File\(internalDirectory, "\\.migration-" \+ UUID\.randomUUID\(\) \+ "-" \+ name\)/);
+  assert.match(service, /String expectedSuffix = "-" \+ header\.backupId\.substring\(0, 8\) \+ BACKUP_SUFFIX/);
+  assert.match(service, /verifyLegacyDatabaseBackup\(context, staging\)/);
+});
