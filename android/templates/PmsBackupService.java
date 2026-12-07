@@ -337,7 +337,7 @@ final class PmsBackupService {
           if (!source.delete()) android.util.Log.w("AureliaBackup", "Verified duplicate legacy backup could not be removed from external storage.");
           continue;
         }
-        File staging = new File(internalDirectory, "." + name + ".migration-" + UUID.randomUUID() + ".tmp");
+        File staging = new File(internalDirectory, ".migration-" + UUID.randomUUID() + "-" + name);
         try {
           try (FileInputStream input = new FileInputStream(source);
                FileOutputStream output = new FileOutputStream(staging)) {

@@ -1096,6 +1096,13 @@ public class MainActivity extends BridgeActivity {
     }
   }
 
+  private void validatePhotoData(String value) {
+    if (value == null || value.length() > PHOTO_MAX_CHARS ||
+        !value.matches("(?i)^data:image/(png|jpeg|webp);base64,[a-z0-9+/]*={0,2}$")) {
+      throw new IllegalArgumentException("Photo must be a bounded PNG, JPEG or WebP data URL.");
+    }
+  }
+
   private void writePhoto(java.io.File file, String key, String value) throws Exception {
     validatePhotoData(value);
     byte[] plain = value.getBytes(StandardCharsets.UTF_8);
