@@ -1,4 +1,4 @@
-name: Build Aurelia PMS device qualification APK
+name: Build Aurelia PMS device qualification APK and AAB
 
 # Manual, owner-authorized qualification build. Google Sign-In remains unqualified
 # until the resulting APK is installed and exercised on a physical Android device.
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       authorize_release:
-        description: "Explicitly authorize a canonical-signed Aurelia device qualification APK build"
+        description: "Explicitly authorize canonical-signed Aurelia device qualification APK and AAB artifacts"
         required: true
         type: boolean
         default: false
@@ -144,13 +144,15 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon assembleRelease bundleRelease
 
       - name: Upload unsigned qualification APK
         uses: actions/upload-artifact@v4
         with:
           name: aurelia-pms-device-qualification-unsigned
-          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          path: |
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+            android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 1
 
@@ -199,7 +201,16 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" "platform-tools" "build-tools;36.0.0"
+          "$SDKMANAGER" "platform-tools" "build-tools;36.0.0" "ndk;28.2.13676358"
+
+      - name: Download and verify pinned Google bundletool
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundletool="$RUNNER_TEMP/bundletool-all-1.18.2.jar"
+          curl -fsSL --retry 3 -o "$bundletool" https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar
+          echo "378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584  $bundletool" | sha256sum --check --status
+          test -s "$bundletool"
 
       - name: Sign and verify with the protected Aurelia identity
         shell: bash
@@ -217,9 +228,12 @@ jobs:
             fi
           done
           unsigned_apk="unsigned/app-release-unsigned.apk"
+          unsigned_aab="unsigned/app-release.aab"
           test -s "$unsigned_apk"
+          test -s "$unsigned_aab"
           keystore="$RUNNER_TEMP/aurelia-release.p12"
           signed_apk="$RUNNER_TEMP/app-release.apk"
+          signed_aab="$RUNNER_TEMP/app-release.aab"
           trap 'rm -f "$keystore"' EXIT
           printf '%s' "$AURELIA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
           chmod 600 "$keystore"
@@ -235,13 +249,27 @@ jobs:
           printf '%s\\n' "$signed_cert" | grep -Fqi "Signer #1 certificate SHA-1 digest: 8e334d04fbd77f312b742f00231f66a82324922a"
           printf '%s\\n' "$signed_cert" | grep -Fqi "Signer #1 certificate SHA-256 digest: 562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$signed_apk" | grep -F "package: name='com.aurelia.pms'"
+
+          jarsigner -keystore "$keystore" -storetype PKCS12 -storepass:env AURELIA_RELEASE_KEYSTORE_PASSWORD -keypass:env AURELIA_RELEASE_KEY_PASSWORD -signedjar "$signed_aab" "$unsigned_aab" "$AURELIA_RELEASE_KEY_ALIAS"
+          jarsigner -verify "$signed_aab"
+          aab_cert="$(keytool -printcert -jarfile "$signed_aab")"
+          aab_sha1="$(printf '%s\\n' "$aab_cert" | awk -F': ' '/SHA1:/{print $2; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          aab_sha256="$(printf '%s\\n' "$aab_cert" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          [[ "$aab_sha1" == "8e334d04fbd77f312b742f00231f66a82324922a" ]] || { echo "::error::AAB release keystore SHA-1 mismatch."; exit 1; }
+          [[ "$aab_sha256" == "562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86" ]] || { echo "::error::AAB release keystore SHA-256 mismatch."; exit 1; }
+
+          java -jar "$RUNNER_TEMP/bundletool-all-1.18.2.jar" validate --bundle="$signed_aab"
           mkdir -p signed
           cp "$signed_apk" signed/app-release.apk
+          cp "$signed_aab" signed/app-release.aab
+          bash scripts/verify-android-16kb.sh "$signed_apk" "$signed_aab" "$RUNNER_TEMP/bundletool-all-1.18.2.jar"
 
       - name: Upload verified qualification APK
         uses: actions/upload-artifact@v4
         with:
-          name: aurelia-pms-device-qualification-apk
-          path: signed/app-release.apk
+          name: aurelia-pms-device-qualification-release
+          path: |
+            signed/app-release.apk
+            signed/app-release.aab
           if-no-files-found: error
           retention-days: 14

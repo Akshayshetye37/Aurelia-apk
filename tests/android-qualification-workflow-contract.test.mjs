@@ -30,7 +30,8 @@ test("candidate build runs without signing secrets; only the isolated trusted si
   assert.ok(buildJob.includes("npm test"));
   assert.ok(buildJob.includes("npm run build"));
   assert.ok(buildJob.includes("node scripts/patch-android.js"));
-  assert.ok(buildJob.includes("assembleRelease"));
+  assert.ok(buildJob.includes("assembleRelease bundleRelease"));
+  assert.ok(buildJob.includes("app-release.aab"));
   assert.ok(buildJob.includes("reviewed_commit_sha:"));
   assert.ok(buildJob.includes("github.ref == 'refs/heads/main'"));
   assert.ok(buildJob.includes("github.ref_protected == true"));
@@ -57,6 +58,11 @@ test("candidate build runs without signing secrets; only the isolated trusted si
   assert.match(signJob, /secrets\.AURELIA_RELEASE_KEYSTORE_BASE64/);
   assert.match(signJob, /secrets\.AURELIA_RELEASE_KEY_PASSWORD/);
   assert.match(signJob, /\$APKSIGNER" verify --verbose "\$signed_apk"/);
+  assert.match(signJob, /jarsigner -verify "\$signed_aab"/);
+  assert.match(signJob, /PAGE_ALIGNMENT_16K/);
+  assert.match(signJob, /verify-android-16kb\.sh/);
+  assert.match(signJob, /ndk;28\.2\.13676358/);
+  assert.match(signJob, /bundletool-all-1\.18\.2\.jar/);
   assert.match(signJob, /562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
 });
 
@@ -72,7 +78,7 @@ test("qualification artifact is canonical-signed, verified and uploaded without 
   assert.match(workflow, /APKSIGNER.*verify --verbose/);
   assert.match(workflow, /APKSIGNER.*verify --print-certs/);
   assert.match(workflow, /aapt.*dump badging/);
-  assert.match(workflow, /aurelia-pms-device-qualification-apk/);
+  assert.match(workflow, /aurelia-pms-device-qualification-release/);
   assert.match(workflow, /app-release\.apk/);
   assert.doesNotMatch(workflow, /merge_pull_request|enable_auto_merge/);
 });

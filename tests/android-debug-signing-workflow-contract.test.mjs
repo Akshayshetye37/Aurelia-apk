@@ -95,7 +95,10 @@ test('debug APK and staging remain gated; qualification signing runs only from t
   assert.doesNotMatch(signJob, /actions\/checkout@|gradlew|npm |node scripts\//);
   assert.ok(signJob.includes('"$APKSIGNER" sign'));
   assert.ok(signJob.includes('"$APKSIGNER" verify --verbose "$signed_apk"'));
-  assert.ok(signJob.includes("aurelia-pms-device-qualification-apk"));
+  assert.ok(signJob.includes("aurelia-pms-device-qualification-release"));
+  assert.ok(signJob.includes("app-release.aab"));
+  assert.ok(signJob.includes("bundletool-all-1.18.2.jar"));
+  assert.ok(signJob.includes("verify-android-16kb.sh"));
   assert.ok(signJob.includes("8e334d04fbd77f312b742f00231f66a82324922a"));
   assert.ok(signJob.includes("562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86"));
 });
