@@ -82,7 +82,7 @@ test('debug APK and staging remain gated; qualification APK uses the protected r
   assert.ok(buildJob.includes("Apply Aurelia native Android configuration without signing credentials"));
   assert.ok(buildJob.includes("assembleRelease"));
   assert.ok(signJob.includes("actions/download-artifact@v4"));
-  assert.doesNotMatch(signJob, /actions\\/checkout@|gradlew|npm |node scripts\\//);
+  assert.doesNotMatch(signJob, /actions\/checkout@|gradlew|npm |node scripts\//);
   assert.ok(signJob.includes('"$APKSIGNER" sign'));
   assert.ok(signJob.includes('"$APKSIGNER" verify --verbose "$signed_apk"'));
   assert.ok(signJob.includes("aurelia-pms-device-qualification-apk"));
