@@ -358,10 +358,16 @@ final class PmsBackupService {
             }
           }
           if (!staging.renameTo(destination)) throw new IOException("Verified legacy backup could not be promoted into private storage.");
-          authenticatedIndexEntry(context,destination);
-          if (!appendLocalIndex(context,destination)) {
-            if (!destination.delete()) android.util.Log.w("AureliaBackup", "Unindexed migrated backup could not be removed from private storage; the external original was retained.");
-            throw new IOException("Verified legacy backup could not be indexed; external original retained.");
+          try {
+            authenticatedIndexEntry(context,destination);
+            if (!appendLocalIndex(context,destination)) {
+              throw new IOException("Verified legacy backup could not be indexed; external original retained.");
+            }
+          } catch (Exception indexError) {
+            if (!destination.delete() && !destination.renameTo(staging)) {
+              android.util.Log.e("AureliaBackup", "Unindexed migrated backup could not be rolled back; the external original was retained.", indexError);
+            }
+            throw indexError;
           }
           if (!source.delete()) {
             android.util.Log.w("AureliaBackup", "Verified legacy backup remains in the previous external folder because deletion failed.");

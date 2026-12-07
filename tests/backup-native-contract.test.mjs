@@ -394,12 +394,16 @@ test("legacy backup migration staging filenames retain the authenticated backup 
   const promotionStart = service.indexOf("if (!staging.renameTo(destination))");
   const promotionEnd = service.indexOf("if (!source.delete())", promotionStart);
   const promotion = service.slice(promotionStart, promotionEnd);
+  assert.ok(promotion.includes("authenticatedIndexEntry(context,destination)"));
   assert.ok(promotion.includes("if (!appendLocalIndex(context,destination))"));
-  assert.ok(promotion.includes("if (!destination.delete())"));
+  assert.ok(promotion.includes("catch (Exception indexError)"));
+  const authenticated = promotion.indexOf("authenticatedIndexEntry(context,destination)");
   const indexFailure = promotion.indexOf("if (!appendLocalIndex(context,destination))");
   const rollback = promotion.indexOf("destination.delete()", indexFailure);
-  const indexError = promotion.indexOf("throw new IOException", indexFailure);
-  assert.ok(indexFailure >= 0 && rollback > indexFailure && indexError > rollback);
+  const stageFallback = promotion.indexOf("destination.renameTo(staging)", indexFailure);
+  const rollbackCatch = promotion.indexOf("catch (Exception indexError)");
+  assert.ok(authenticated >= 0 && indexFailure > authenticated && rollbackCatch > indexFailure);
+  assert.ok(rollback > rollbackCatch && stageFallback > rollback);
   assert.ok(service.includes("if (staging.exists() && !staging.delete())"));
 });
 
