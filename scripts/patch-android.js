@@ -286,6 +286,15 @@ if (!/^\s*minSdkVersion\s*=\s*30\s*$/m.test(variablesSource) ||
 }
 fs.writeFileSync(variablesGradle, variablesSource);
 
+const appBuildGradlePath = path.join(androidDir, 'app', 'build.gradle');
+if (!fs.existsSync(appBuildGradlePath)) {
+  throw new Error('Generated android/app/build.gradle is missing; Android minimum SDK could not be enforced.');
+}
+const appBuildGradle = fs.readFileSync(appBuildGradlePath, 'utf8');
+if (!/minSdkVersion\s+rootProject\.ext\.minSdkVersion/.test(appBuildGradle)) {
+  throw new Error('Generated android/app/build.gradle must consume rootProject.ext.minSdkVersion so Android 11+ is enforced.');
+}
+
 const wrapperProperties = path.join(androidDir, 'gradle', 'wrapper', 'gradle-wrapper.properties');
 if (!fs.existsSync(wrapperProperties)) throw new Error('Gradle wrapper properties were not found.');
 let wrapperSource = fs.readFileSync(wrapperProperties, 'utf8');

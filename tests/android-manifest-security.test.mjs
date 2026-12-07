@@ -152,7 +152,7 @@ test('pins minimum SDK to Android 11 and compile/target SDK to API 36', () => {
   assert.match(configured, /targetSdkVersion = 36/);
   assert.equal(configureCapacitorSdkVersions(configured, 36, 36, 30), configured);
   assert.throws(() => configureCapacitorSdkVersions(source, 29, 36, 30), /minSdkVersion <= targetSdkVersion <= compileSdkVersion/);
-  assert.throws(() => configureCapacitorSdkVersions(source, 36, 36, 29), /Android 11\\+/);
+  assert.throws(() => configureCapacitorSdkVersions(source, 36, 36, 29), error => error.message.includes('Android 11+'));
 });
 
 test('fails closed when the generated Capacitor SDK variables are missing or ambiguous', () => {
@@ -165,4 +165,6 @@ test('Android project generation applies minSdk 30 and API 36 compile/target SDK
   assert.match(patchSource, /minSdkVersion = 30/);
   assert.match(patchSource, /compileSdkVersion = 36/);
   assert.match(patchSource, /targetSdkVersion = 36/);
+  assert.ok(patchSource.includes('appBuildGradlePath'));
+  assert.ok(patchSource.includes('minSdkVersion\\s+rootProject\\.ext\\.minSdkVersion'));
 });
