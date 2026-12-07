@@ -147,6 +147,7 @@ body::before {
   gap: 12px;
   padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
   border-bottom: 1px solid var(--border);
+  background: var(--bg);
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   box-shadow: 0 8px 30px rgba(0,0,0,.12);
   backdrop-filter: blur(24px) saturate(1.35);
@@ -204,6 +205,7 @@ body::before {
 .persistence-alert {
   margin: 10px 16px 0;
   padding: 11px 14px;
+  border: 1px solid var(--crimson);
   border: 1px solid color-mix(in srgb, var(--crimson) 55%, transparent);
   border-radius: 16px;
   background: var(--crimson-soft);
@@ -273,6 +275,7 @@ h1, h2, h3, h4 { color: var(--text); font-family: var(--a-font); letter-spacing:
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--a-radius-lg);
+  background: var(--bg-card);
   background:
     linear-gradient(145deg, color-mix(in srgb, var(--bg-card) 94%, white 6%), var(--bg-card));
   box-shadow: var(--a-shadow-raised);
@@ -299,6 +302,7 @@ h1, h2, h3, h4 { color: var(--text); font-family: var(--a-font); letter-spacing:
   height: 92px;
   top: -42px;
   right: -30px;
+  border: 1px solid var(--border-strong);
   border: 1px solid color-mix(in srgb, var(--a-violet) 38%, transparent);
   border-radius: 50%;
   box-shadow: 0 0 0 13px rgba(167,139,250,.045), 0 0 0 27px rgba(167,139,250,.025);
@@ -420,6 +424,7 @@ input::placeholder, textarea::placeholder { color: var(--text-dim); opacity: 1; 
   padding: 6px;
   border: 1px solid var(--border-strong);
   border-radius: 25px 25px 25px 11px;
+  background: var(--bg-elev);
   background: color-mix(in srgb, var(--bg-elev) 90%, transparent);
   box-shadow: 0 18px 48px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.08);
   backdrop-filter: blur(24px) saturate(1.35);
