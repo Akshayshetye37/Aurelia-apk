@@ -448,6 +448,8 @@ test("private backup reconciliation removes invalid and duplicate orphan archive
   assert.match(reconcile, /archive\.delete\(\)/);
   assert.match(reconcile, /MAX_LOCAL_BACKUPS/);
   assert.match(reconcile, /MAX_LOCAL_BACKUP_BYTES/);
+  assert.match(reconcile, /pruneLocalBackupsAfterVerifiedPublish\(context, directory, archive\)/);
+  assert.match(reconcile, /retentionCleanupComplete/);
   const migration = service.slice(reconcileEnd, service.indexOf("private static long availableBytesForBackupPath", reconcileEnd));
   assert.ok(migration.indexOf("reconcileUnindexedLocalArchives(context, internalDirectory)") >= 0);
   assert.ok(migration.indexOf("reconcileUnindexedLocalArchives(context, internalDirectory)") < migration.indexOf("getExternalFilesDir"));
