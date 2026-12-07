@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const workflow = await readFile(new URL("../.github/workflows/build-apk.yml", import.meta.url), "utf8");
 const androidPatch = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
+const pageSizeVerifier = await readFile(new URL("../scripts/verify-android-16kb.sh", import.meta.url), "utf8");
 
 test("device qualification APK is manual, commit-pinned and owner-authorized", () => {
   assert.match(workflow, /workflow_dispatch:/);
@@ -59,7 +60,7 @@ test("candidate build runs without signing secrets; only the isolated trusted si
   assert.match(signJob, /secrets\.AURELIA_RELEASE_KEY_PASSWORD/);
   assert.match(signJob, /\$APKSIGNER" verify --verbose "\$signed_apk"/);
   assert.match(signJob, /jarsigner -verify "\$signed_aab"/);
-  assert.match(signJob, /PAGE_ALIGNMENT_16K/);
+  assert.match(signJob, /verify-android-16kb\\.sh/);
   assert.match(signJob, /verify-android-16kb\.sh/);
   assert.match(signJob, /ndk;28\.2\.13676358/);
   assert.match(signJob, /bundletool-all-1\.18\.2\.jar/);
@@ -88,4 +89,14 @@ test("guest government-ID photo preview is protected against screenshots before 
   const flag = androidPatch.indexOf("dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)");
   const show = androidPatch.indexOf("dialog.show()", flag);
   assert.ok(flag >= 0 && show > flag);
+});
+
+ 
+test("release qualification verifies APK zip alignment, AAB alignment and every native ELF segment at 16 KB", () => {
+  assert.match(pageSizeVerifier, /zipalign.*-P 16/);
+  assert.match(pageSizeVerifier, /PAGE_ALIGNMENT_16K/);
+  assert.match(pageSizeVerifier, /PAGE_ALIGNMENT_4K/);
+  assert.match(pageSizeVerifier, /llvm-objdump/);
+  assert.match(pageSizeVerifier, /align 2/);
+  assert.match(pageSizeVerifier, /alignment >= 14/);
 });

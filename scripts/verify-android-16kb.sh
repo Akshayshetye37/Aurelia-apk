@@ -37,7 +37,7 @@ unzip -q "$AAB_PATH" -d "$tmpdir/aab"
 so_count=0
 while IFS= read -r -d '' library; do
   so_count=$((so_count + 1))
-  load_alignments="$("$LLVM_OBJDUMP" -p "$library" | sed -n 's/.*LOAD.*align 2\\*\\*\\([0-9][0-9]*\\).*/\\1/p')"
+  load_alignments="$("$LLVM_OBJDUMP" -p "$library" | sed -n 's/.*LOAD.*align 2\*\*\([0-9][0-9]*\).*/\1/p')"
   [[ -n "$load_alignments" ]] || {
     echo "::error::No ELF LOAD segment alignment could be read from $library."
     exit 1
