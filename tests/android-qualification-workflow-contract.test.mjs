@@ -25,6 +25,7 @@ test("candidate build runs without signing secrets; only the isolated trusted si
   assert.ok(buildJob.includes("npm run build"));
   assert.ok(buildJob.includes("node scripts/patch-android.js"));
   assert.ok(buildJob.includes("assembleRelease"));
+  assert.doesNotMatch(buildJob, /environment:\\s*name: aurelia-qualification/);
   assert.doesNotMatch(buildJob, /secrets\./);
   assert.doesNotMatch(buildJob, /AURELIA_RELEASE_KEYSTORE_(?:BASE64|PASSWORD)/);
   assert.match(signJob, /needs: build/);
