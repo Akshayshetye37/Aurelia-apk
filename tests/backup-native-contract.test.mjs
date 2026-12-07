@@ -207,6 +207,15 @@ test("legacy external database backups are fully authenticated before private-st
   assert.doesNotMatch(migration, /aurelia-photo-|GuestPhotos.*\\.bin/);
   assert.match(migration, /Skipping an unauthenticated legacy database backup/);
   assert.match(migration, /Skipping an unauthenticated legacy database backup copy/);
+  assert.match(migration, /sourceEntry\.backupId/);
+  assert.match(migration, /sameIdentity != null/);
+  assert.match(migration, /hasLocalBackupMigrationCapacity\(internalDirectory, source\.length\(\)\)/);
+  const migrationCapacity = service.slice(
+    service.indexOf("private static boolean hasLocalBackupMigrationCapacity"),
+    service.indexOf("private static void migrateLegacyExternalBackups")
+  );
+  assert.match(migrationCapacity, /count < MAX_LOCAL_BACKUPS/);
+  assert.match(migrationCapacity, /MAX_LOCAL_BACKUP_BYTES/);
   const entryCatch = migration.slice(migration.lastIndexOf("} catch (Exception error)"));
   assert.match(entryCatch, /markLegacyBackupMigrationSkipped\(context\)/);
   assert.match(entryCatch, /Log\.w/);
@@ -363,6 +372,8 @@ test("index append retries authenticated unindexed private archives only after v
   assert.ok(append.indexOf("authenticatedIndexEntry(c,newestFile)") < append.indexOf("directory.listFiles"));
   assert.match(append, /authenticatedIndexEntry\(c,candidate\)/);
   assert.match(append, /Skipping an unauthenticated private archive/);
+  assert.match(append, /clean\.size\(\)>=MAX_LOCAL_BACKUPS\+1/);
+  assert.match(append, /Math\.addExact\(indexedBytes,candidateBytes\)>MAX_LOCAL_BACKUP_BYTES/);
   assert.ok(append.indexOf("clean.add(add)") < append.indexOf("directory.listFiles"));
   assert.match(append, /archives==null/);
   assert.match(append, /writeLocalIndex\(c,f,clean\)/);
