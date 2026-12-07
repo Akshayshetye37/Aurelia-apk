@@ -17,7 +17,8 @@ final class PmsPerformanceMonitor {
   private static final int MAX_EVENTS = 256;
   private static final long MAX_VALUE = 600000L;
   private static final Set<String> CATEGORIES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-      "ui_jank", "slow_query", "workspace_save", "backup", "photo_import", "photo_backup", "memory_trim"
+      "ui_jank", "ui_render", "slow_query", "workspace_signature", "workspace_serialize",
+      "workspace_commit", "workspace_save", "backup", "photo_import", "photo_view", "photo_backup", "memory_trim"
   )));
   private static final ArrayDeque<JSONObject> EVENTS = new ArrayDeque<>();
   private static SharedPreferences preferences;
