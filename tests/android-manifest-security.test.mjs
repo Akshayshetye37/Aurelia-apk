@@ -6,7 +6,7 @@ import path from 'node:path';
 
 const require = createRequire(import.meta.url);
 const patchSource = fs.readFileSync(path.resolve('scripts/patch-android.js'), 'utf8');
-const { FORBIDDEN_PERMISSIONS, stripForbiddenPermissions, disableManifestBackup, configureGroovyBuildTypeSigning, hardenGroovyReleaseBuild } = require('../scripts/android-manifest-security.cjs');
+const { FORBIDDEN_PERMISSIONS, stripForbiddenPermissions, disableManifestBackup, configureGroovyBuildTypeSigning, hardenGroovyReleaseBuild, configureCapacitorSdkVersions } = require('../scripts/android-manifest-security.cjs');
 
 test('strips camera, broad storage, location and media permissions while preserving required entries', () => {
   const manifest = [
@@ -135,4 +135,30 @@ test('Bluetooth printing declares only paired-device connection permission and n
   assert.match(patchSource, /registerPlugin\(BluetoothPrinterPlugin\.class\)/);
   assert.match(patchSource, /BluetoothPrinterPlugin\.java/);
   assert.doesNotMatch(patchSource, /BLUETOOTH_SCAN|BLUETOOTH_ADVERTISE|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION/);
+});
+
+ 
+test('pins Capacitor compile and target SDK to API 36 without changing the minimum SDK', () => {
+  const source = [
+    'ext {',
+    '    minSdkVersion = 23',
+    '    compileSdkVersion = 35',
+    '    targetSdkVersion = 35',
+    '}',
+  ].join('\n');
+  const configured = configureCapacitorSdkVersions(source, 36, 36);
+  assert.match(configured, /minSdkVersion = 23/);
+  assert.match(configured, /compileSdkVersion = 36/);
+  assert.match(configured, /targetSdkVersion = 36/);
+  assert.equal(configureCapacitorSdkVersions(configured, 36, 36), configured);
+});
+
+test('fails closed when the generated Capacitor SDK variables are missing or ambiguous', () => {
+  assert.throws(() => configureCapacitorSdkVersions(['ext {', ' compileSdkVersion = 35', '}'].join('\n'), 36, 36), /targetSdkVersion/);
+  assert.throws(() => configureCapacitorSdkVersions(['ext {', ' compileSdkVersion = 35', ' compileSdkVersion = 34', ' targetSdkVersion = 35', '}'].join(String.fromCharCode(10)), 36, 36), /exactly one compileSdkVersion/);
+});
+
+test('Android project generation applies both API 36 SDK values', () => {
+  assert.match(patchSource, /configureCapacitorSdkVersions\(variablesSource, 36, 36\)/);
+  assert.match(patchSource, /targetSdkVersion = 36/);
 });

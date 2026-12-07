@@ -145,10 +145,30 @@ function hardenGroovyReleaseBuild(gradle) {
   return gradle.slice(0, release.open + 1) + body + gradle.slice(release.close);
 }
 
+function configureCapacitorSdkVersions(source, compileSdkVersion, targetSdkVersion) {
+  if (typeof source !== 'string') throw new TypeError('Capacitor variables.gradle source must be a string');
+  for (const [name, value] of [['compileSdkVersion', compileSdkVersion], ['targetSdkVersion', targetSdkVersion]]) {
+    if (!Number.isSafeInteger(value) || value < 1) throw new TypeError(name + ' must be a positive integer');
+    const matches = source.split(String.fromCharCode(10)).filter(line => line.trim().split('=')[0].trim() === name);
+    if (matches.length !== 1) throw new Error('Expected exactly one ' + name + ' assignment in generated variables.gradle.');
+    const line = matches[0];
+    const equalAt = line.indexOf('=');
+    const suffix = line.slice(equalAt + 1);
+    const trimmed = suffix.trimStart();
+    const digits = trimmed.match(/^[0-9]+/);
+    if (!digits) throw new Error(name + ' must use a numeric assignment in generated variables.gradle.');
+    const leading = suffix.slice(0, suffix.length - trimmed.length);
+    const updated = line.slice(0, equalAt + 1) + leading + value + trimmed.slice(digits[0].length);
+    source = source.replace(line, updated);
+  }
+  return source;
+}
+
 module.exports = {
   FORBIDDEN_PERMISSIONS,
   stripForbiddenPermissions,
   disableManifestBackup,
   configureGroovyBuildTypeSigning,
-  hardenGroovyReleaseBuild
+  hardenGroovyReleaseBuild,
+  configureCapacitorSdkVersions
 };

@@ -69,3 +69,15 @@ test('application HTML has unique static IDs and no executable HTML injection ho
   assert.doesNotMatch(html, /(?:href|src)\s*=\s*["']\s*javascript:/i);
   assert.doesNotMatch(html, /\beval\s*\(|new Function\s*\(/);
 });
+
+ 
+test('guest rendering indexes booking counts once instead of scanning all bookings per guest', () => {
+  const start = html.indexOf('    guests() {');
+  const end = html.indexOf('    inv() {', start);
+  assert.ok(start >= 0 && end > start, 'guest renderer must remain discoverable');
+  const renderer = html.slice(start, end);
+  assert.match(renderer, /const stayCounts = new Map\(\)/);
+  assert.match(renderer, /for \(const booking of S\.bookings\)/);
+  assert.match(renderer, /stayCounts\.get\(g\.n\)/);
+  assert.doesNotMatch(renderer, /S\.bookings\.filter\(b => b\.g === g\.n\)/);
+});

@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { stripForbiddenPermissions, disableManifestBackup, configureGroovyBuildTypeSigning, hardenGroovyReleaseBuild } = require('./android-manifest-security.cjs');
+const { stripForbiddenPermissions, disableManifestBackup, configureGroovyBuildTypeSigning, hardenGroovyReleaseBuild, configureCapacitorSdkVersions } = require('./android-manifest-security.cjs');
 
 const androidDir = path.join(__dirname, '..', 'android');
 const appDir = path.join(androidDir, 'app', 'src', 'main');
@@ -278,9 +278,10 @@ if (!agpPinned) throw new Error('Android Gradle Plugin 8.9.1 could not be pinned
 const variablesGradle = path.join(androidDir, 'variables.gradle');
 if (!fs.existsSync(variablesGradle)) throw new Error('Capacitor variables.gradle was not found.');
 let variablesSource = fs.readFileSync(variablesGradle, 'utf8');
-if (!/compileSdkVersion\s*=\s*\d+/.test(variablesSource)) throw new Error('compileSdkVersion setting was not found in variables.gradle.');
-variablesSource = variablesSource.replace(/compileSdkVersion\s*=\s*\d+/, 'compileSdkVersion = 36');
-if (!/compileSdkVersion\s*=\s*36/.test(variablesSource)) throw new Error('compileSdkVersion 36 could not be configured.');
+variablesSource = configureCapacitorSdkVersions(variablesSource, 36, 36);
+if (!variablesSource.includes('compileSdkVersion = 36') || !variablesSource.includes('targetSdkVersion = 36')) {
+  throw new Error('Android compileSdkVersion and targetSdkVersion 36 could not be configured.');
+}
 fs.writeFileSync(variablesGradle, variablesSource);
 
 const wrapperProperties = path.join(androidDir, 'gradle', 'wrapper', 'gradle-wrapper.properties');
