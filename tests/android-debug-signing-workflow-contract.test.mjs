@@ -78,7 +78,7 @@ test('debug APK and staging remain gated; qualification APK uses the protected r
     assert.ok(signJob.includes(secret), `missing protected signing secret reference: ${secret}`);
     assert.ok(!buildJob.includes(secret), `candidate build must not receive signing secret reference: ${secret}`);
   }
-  assert.doesNotMatch(buildJob, /environment:\\s*name: aurelia-qualification|secrets\\./);
+  assert.doesNotMatch(buildJob, /environment:\s*name: aurelia-qualification|secrets\./);
   assert.ok(buildJob.includes("Apply Aurelia native Android configuration without signing credentials"));
   assert.ok(buildJob.includes("assembleRelease"));
   assert.ok(signJob.includes("actions/download-artifact@v4"));
