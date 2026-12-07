@@ -171,6 +171,7 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
+      checks: read
     steps:
       # Only trusted main workflow source is checked out; candidate source is never checked out or executed.
       - name: Revalidate reviewed PR head immediately before signing
