@@ -5751,18 +5751,18 @@ ${g.imgKey
           ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${esc(b.id)}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${esc(b.id)}">Cash / Bank transfer</button></div>`
           : `<div class="tag ready" style="margin-bottom:12px">PAID IN FULL</div>`}
 
-      <div class="grid g2" style="margin-bottom:12px">
+      <div class="grid g2" style="margin-bottom:12px" data-folio-adjustment>
         <div class="card card-tight">
           <div class="dim" style="margin-bottom:6px">Add Extra Charge</div>
           <div class="stack" style="gap:8px">
-            <input id="fol-ch-lbl" placeholder="e.g. Spa, Laundry" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)">
-            <div class="row"><input id="fol-ch-amt" type="number" min="1" placeholder="Amount" style="flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)"><button class="btn sm ghost" type="button" data-action="folio-add-charge" data-id="${esc(b.id)}">Add</button></div>
+            <input data-folio-charge-label aria-label="Extra charge description" placeholder="e.g. Spa, Laundry" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)">
+            <div class="row"><input data-folio-charge-amount aria-label="Extra charge amount" type="number" min="1" placeholder="Amount" style="flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)"><button class="btn sm ghost" type="button" data-action="folio-add-charge" data-id="${esc(b.id)}">Add</button></div>
           </div>
         </div>
         <div class="card card-tight">
           <div class="dim" style="margin-bottom:6px">Apply Discount</div>
           <div class="row" style="margin-top:26px">
-            <input id="fol-dc-amt" type="number" min="0" value="${Number(b.dc) || 0}" style="flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)">
+            <input data-folio-discount-amount aria-label="Folio discount amount" type="number" min="0" value="${Number(b.dc) || 0}" style="flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)">
             <button class="btn sm ghost" type="button" data-action="folio-discount" data-id="${esc(b.id)}">Apply</button>
           </div>
         </div>
@@ -6003,10 +6003,10 @@ ${g.imgKey
       </div>`;
     const adjust = done || !verified ? "" : `
       <details class="card co-more"><summary>Post a charge or discount</summary>
-        <div class="stack" style="margin-top:12px">
-          <input id="fol-ch-lbl" class="co-input" placeholder="Charge description (e.g. Laundry)" autocomplete="off">
-          <div class="row"><input id="fol-ch-amt" class="co-input" type="number" min="1" inputmode="decimal" placeholder="Amount" style="flex:1;min-width:0"><button class="btn sm ghost" type="button" data-action="folio-add-charge" data-id="${esc(b.id)}">Post charge</button></div>
-          <div class="row"><input id="fol-dc-amt" class="co-input" type="number" min="0" inputmode="decimal" value="${Number(b.dc) || 0}" style="flex:1;min-width:0"><button class="btn sm ghost" type="button" data-action="folio-discount" data-id="${esc(b.id)}">Apply discount</button></div>
+        <div class="stack" style="margin-top:12px" data-folio-adjustment>
+          <input data-folio-charge-label class="co-input" aria-label="Extra charge description" placeholder="Charge description (e.g. Laundry)" autocomplete="off">
+          <div class="row"><input data-folio-charge-amount class="co-input" aria-label="Extra charge amount" type="number" min="1" inputmode="decimal" placeholder="Amount" style="flex:1;min-width:0"><button class="btn sm ghost" type="button" data-action="folio-add-charge" data-id="${esc(b.id)}">Post charge</button></div>
+          <div class="row"><input data-folio-discount-amount class="co-input" aria-label="Folio discount amount" type="number" min="0" inputmode="decimal" value="${Number(b.dc) || 0}" style="flex:1;min-width:0"><button class="btn sm ghost" type="button" data-action="folio-discount" data-id="${esc(b.id)}">Apply discount</button></div>
         </div>
       </details>`;
     const guestPhone = g?.ph || b.ph || b.phone || "";
@@ -7445,9 +7445,10 @@ ${g.imgKey
 
     if (act === "folio-add-charge") {
       const b = getBooking(actEl.dataset.id);
-      const l = document.getElementById("fol-ch-lbl").value.trim();
-      const a = Number(document.getElementById("fol-ch-amt").value);
-      if (!b || !l || !(a > 0)) { toast("Enter a charge description and valid amount."); return; }
+      const adjustment = actEl.closest("[data-folio-adjustment]");
+      const l = adjustment?.querySelector("[data-folio-charge-label]")?.value.trim() || "";
+      const a = Number(adjustment?.querySelector("[data-folio-charge-amount]")?.value);
+      if (!b || !adjustment || !l || !(a > 0) || !Number.isFinite(a)) { toast("Enter a charge description and valid amount."); return; }
       const previousState = JSON.stringify(S);
       b.ch = Array.isArray(b.ch) ? b.ch : [];
       b.ch.push({ l, a, c: "ext" });
@@ -7459,8 +7460,10 @@ ${g.imgKey
 
     if (act === "folio-discount") {
       const b = getBooking(actEl.dataset.id);
-      const dc = Math.max(0, Number(document.getElementById("fol-dc-amt").value) || 0);
-      if (!b || dc > bookingTotal(b) + (Number(b.dc) || 0) + 0.009) { toast("Discount cannot exceed the room and charge subtotal."); return; }
+      const adjustment = actEl.closest("[data-folio-adjustment]");
+      const rawDiscount = adjustment?.querySelector("[data-folio-discount-amount]")?.value;
+      const dc = Math.max(0, Number(rawDiscount) || 0);
+      if (!b || !adjustment || !Number.isFinite(Number(rawDiscount)) || dc > bookingTotal(b) + (Number(b.dc) || 0) + 0.009) { toast("Discount cannot exceed the room and charge subtotal."); return; }
       const previousState = JSON.stringify(S);
       b.dc = dc;
       addAudit("Folio discount", `${fmtMoney(dc)} · Room ${b.room}`);
