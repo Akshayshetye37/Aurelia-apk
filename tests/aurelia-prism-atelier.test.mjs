@@ -85,7 +85,7 @@ test('every declared data-action has a delegated click or explicit change handle
   const changeHandler = html.slice(changeStart);
   const actions = [...new Set([...html.matchAll(/data-action=["']([^"']+)["']/g)]
     .map(match => match[1])
-    .filter(action => !action.includes("\${")))];
+    .filter(action => !action.includes("$" + "{")))];
   assert.ok(actions.length >= 100, 'unexpectedly small action surface');
   const unhandled = actions.filter(action => {
     const clickHandled = clickHandler.includes('act === "' + action + '"') ||
