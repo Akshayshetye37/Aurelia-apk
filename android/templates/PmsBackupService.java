@@ -205,14 +205,24 @@ final class PmsBackupService {
       // indexed entry has passed existence, digest and authenticated-header checks.
       File[] archives=directory.listFiles((d,n)->n.startsWith(BACKUP_PREFIX)&&n.endsWith(BACKUP_SUFFIX));
       if(archives==null)throw new IOException("Private backup directory could not be enumerated for index retry.");
+      long indexedBytes=0L;
+      for(LocalBackupIndexEntry existing:clean){
+        File existingFile=new File(directory,existing.fileName);
+        if(existingFile.isFile())indexedBytes=Math.addExact(indexedBytes,existingFile.length());
+      }
       for(File candidate:archives){
         try{
           if(!candidate.isFile()||!candidate.getCanonicalFile().getParentFile().equals(directory)||names.contains(candidate.getName()))continue;
+          if(clean.size()>=MAX_LOCAL_BACKUPS+1)continue;
+          long candidateBytes=candidate.length();
+          if(candidateBytes<=0L||candidateBytes>MAX_ARCHIVE_BYTES
+              ||Math.addExact(indexedBytes,candidateBytes)>MAX_LOCAL_BACKUP_BYTES)continue;
           LocalBackupIndexEntry entry=authenticatedIndexEntry(c,candidate);
           if(ids.contains(entry.backupId))continue;
           clean.add(entry);names.add(entry.fileName);ids.add(entry.backupId);
+          indexedBytes=Math.addExact(indexedBytes,candidateBytes);
         }catch(Exception invalidCandidate){
-          android.util.Log.w("AureliaBackup","Skipping an unauthenticated private archive during index-append retry.");
+          android.util.Log.w("AureliaBackup","Skipping an unauthenticated or over-quota private archive during index-append retry.");
         }
       }
       clean.sort((a,b)->{int t=Long.compare(b.createdAt,a.createdAt);return t!=0?t:b.fileName.compareTo(a.fileName);});
@@ -301,6 +311,20 @@ final class PmsBackupService {
         .edit().remove(BACKUP_MIGRATION_WARNING).apply();
   }
 
+  private static boolean hasLocalBackupMigrationCapacity(File directory, long incomingBytes) throws IOException {
+    if (incomingBytes <= 0L || incomingBytes > MAX_ARCHIVE_BYTES) return false;
+    File[] existing = directory.listFiles((d,n)->n.startsWith(BACKUP_PREFIX)&&n.endsWith(BACKUP_SUFFIX));
+    if (existing == null) throw new IOException("Private backup directory could not be enumerated before legacy migration.");
+    int count = 0;
+    long bytes = 0L;
+    for (File archive : existing) {
+      if (!archive.isFile() || !archive.getCanonicalFile().getParentFile().equals(directory.getCanonicalFile())) continue;
+      count++;
+      bytes = Math.addExact(bytes, archive.length());
+    }
+    return count < MAX_LOCAL_BACKUPS && Math.addExact(bytes, incomingBytes) <= MAX_LOCAL_BACKUP_BYTES;
+  }
+
   private static void migrateLegacyExternalBackups(Context context, String category, File internalDirectory)
       throws IOException {
     File externalBase = context.getExternalFilesDir(null);
@@ -319,14 +343,29 @@ final class PmsBackupService {
         if (!legacyDirectory.getCanonicalPath().equals(sourceParent)) {
           throw new SecurityException("Legacy backup escaped its expected directory.");
         }
-        if ("Database".equals(category)) {
-          try {
-            verifyLegacyDatabaseBackup(context, source);
-          } catch (Exception invalidArchive) {
-            markLegacyBackupMigrationSkipped(context);
-            android.util.Log.w("AureliaBackup", "Skipping an unauthenticated legacy database backup; the original file was retained.");
-            continue;
+        LocalBackupIndexEntry sourceEntry;
+        try {
+          sourceEntry = authenticatedIndexEntry(context, source);
+        } catch (Exception invalidArchive) {
+          markLegacyBackupMigrationSkipped(context);
+          android.util.Log.w("AureliaBackup", "Skipping an unauthenticated legacy database backup; the original file was retained.");
+          continue;
+        }
+        java.util.List<LocalBackupIndexEntry> indexedEntries = loadLocalIndex(context);
+        LocalBackupIndexEntry sameIdentity = null;
+        for (LocalBackupIndexEntry entry : indexedEntries) {
+          if (entry.backupId.equals(sourceEntry.backupId)) { sameIdentity = entry; break; }
+        }
+        if (sameIdentity != null) {
+          File indexedFile = new File(internalDirectory, sameIdentity.fileName);
+          if (sameIdentity.fileName.equals(name) && indexedFile.isFile()
+              && sameIdentity.sha256.equals(sha256(indexedFile))
+              && sameIdentity.sha256.equals(sourceEntry.sha256)) {
+            if (!source.delete()) android.util.Log.w("AureliaBackup", "Already-indexed legacy backup remains in the previous external folder.");
+          } else {
+            android.util.Log.w("AureliaBackup", "Skipping a legacy archive whose authenticated backup identity is already indexed.");
           }
+          continue;
         }
         File destination = new File(internalDirectory, name);
         if (destination.exists()) {
@@ -336,6 +375,11 @@ final class PmsBackupService {
           if (!appendLocalIndex(context,destination)) throw new IOException("Verified private legacy backup could not be indexed; external original retained.");
           if (!source.delete()) android.util.Log.w("AureliaBackup", "Verified duplicate legacy backup could not be removed from external storage.");
           continue;
+        }
+        if (!hasLocalBackupMigrationCapacity(internalDirectory, source.length())) {
+          markLegacyBackupMigrationSkipped(context);
+          android.util.Log.w("AureliaBackup", "Legacy backup migration stopped at the private backup retention limit; the external original was retained.");
+          break;
         }
         File staging = new File(internalDirectory, ".migration-" + UUID.randomUUID() + "-" + name);
         try {
