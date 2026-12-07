@@ -67,3 +67,15 @@ test('UPI storage errors preserve the Capacitor error code for diagnosis without
   assert.match(app, /error\?\.code/);
   assert.match(app, /\[" \+ code \+ "\]/);
 });
+
+
+test('native UPI amount allow-list accepts decimal amounts and rejects malformed QR payload amounts', async () => {
+  const patcher = await read('scripts/patch-android.js');
+  const match = patcher.match(/amount == null \|\| !amount\.matches\("([^"]+)"\)/);
+  assert.ok(match, 'native UPI amount allow-list must exist');
+  const javaRegex = match[1].replaceAll("\\\\", "\\");
+  const allowed = new RegExp("^(?:" + javaRegex + ")$");
+  assert.match("123.45", allowed);
+  assert.doesNotMatch("123x45", allowed);
+  assert.doesNotMatch("123.456", allowed);
+});

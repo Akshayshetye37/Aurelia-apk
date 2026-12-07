@@ -395,11 +395,24 @@ test("legacy backup migration staging filenames retain the authenticated backup 
   const promotionEnd = service.indexOf("if (!source.delete())", promotionStart);
   const promotion = service.slice(promotionStart, promotionEnd);
   assert.ok(promotion.includes("if (!appendLocalIndex(context,destination))"));
-  assert.ok(promotion.includes("destination.renameTo(staging)"));
-  assert.ok(promotion.includes("!destination.delete()"));
+  assert.ok(promotion.includes("if (!destination.delete())"));
   const indexFailure = promotion.indexOf("if (!appendLocalIndex(context,destination))");
-  const rollback = promotion.indexOf("destination.renameTo(staging)", indexFailure);
+  const rollback = promotion.indexOf("destination.delete()", indexFailure);
   const indexError = promotion.indexOf("throw new IOException", indexFailure);
   assert.ok(indexFailure >= 0 && rollback > indexFailure && indexError > rollback);
   assert.ok(service.includes("if (staging.exists() && !staging.delete())"));
+});
+
+
+test("local backup preflight includes atomic index rewrite capacity before retention deletes archives", () => {
+  assert.match(backupService, /localIndexRewriteRequiredBytes/);
+  assert.match(backupService, /ensureLocalIndexWriteCapacity/);
+  const retentionStart = backupService.indexOf("private static JSONObject pruneLocalBackupsAfterVerifiedPublish");
+  const retentionEnd = backupService.indexOf("\n  private static", retentionStart + 20);
+  const retention = backupService.slice(retentionStart, retentionEnd);
+  const preflight = retention.indexOf("ensureLocalIndexWriteCapacity(context)");
+  const deletion = retention.indexOf("f.delete()");
+  assert.ok(retentionStart >= 0 && retentionEnd > retentionStart);
+  assert.ok(preflight >= 0 && deletion > preflight, "retention index capacity must be checked before deleting an archive");
+  assert.match(backupService, /filesRequired = localDestination \? Math\.addExact/);
 });
