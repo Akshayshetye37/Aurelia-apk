@@ -19,19 +19,19 @@ function contrast(foreground, background) {
 }
 
 test('application loads the new Prism Atelier stylesheet and no superseded theme', () => {
-  assert.equal((html.match(/href="\\.\\/assets\\/aurelia-prism-atelier\\.css"/g) || []).length, 1);
-  assert.doesNotMatch(html, /aurelia-ultra-theme\\.css/);
-  assert.match(html, /href="\\.\\/assets\\/aurelia-upi\\.css"[\\s\\S]*href="\\.\\/assets\\/aurelia-prism-atelier\\.css"/);
+  assert.equal((html.match(/href="\.\/assets\/aurelia-prism-atelier\.css"/g) || []).length, 1);
+  assert.doesNotMatch(html, /aurelia-ultra-theme\.css/);
+  assert.match(html, /href="\.\/assets\/aurelia-upi\.css"[\s\S]*href="\.\/assets\/aurelia-prism-atelier\.css"/);
 });
 
 test('Prism Atelier uses a distinctive jewel palette and sculpted dimensional surfaces', () => {
-  assert.match(css, /--a-canvas:\\s*#10101b/i);
-  assert.match(css, /--a-violet:\\s*#a78bfa/i);
-  assert.match(css, /--a-coral:\\s*#ff6b7d/i);
-  assert.match(css, /--a-lime:\\s*#b8f36a/i);
+  assert.match(css, /--a-canvas:\s*#10101b/i);
+  assert.match(css, /--a-violet:\s*#a78bfa/i);
+  assert.match(css, /--a-coral:\s*#ff6b7d/i);
+  assert.match(css, /--a-lime:\s*#b8f36a/i);
   assert.match(css, /radial-gradient/);
   assert.match(css, /inset 0 1px 0/);
-  assert.match(css, /border-radius:\\s*30px 30px 30px 12px/);
+  assert.match(css, /border-radius:\s*30px 30px 30px 12px/);
   assert.doesNotMatch(css, /Sculpted Coastal Luxe|#62d8cf|#e9c58c/i);
 });
 
@@ -50,28 +50,28 @@ test('primary controls keep readable text across every gradient stop', () => {
   for (const stop of ['#4d2aa8', '#7032b9', '#8c2c52']) {
     assert.ok(contrast('#f8f6ff', stop) >= 4.5, 'insufficient contrast for ' + stop);
   }
-  assert.match(css, /\\.btn\\s*\\{[\\s\\S]*?color:\\s*#171321/);
-  assert.match(css, /\\.dock-btn\\.active[\\s\\S]*?color:\\s*#171321/);
+  assert.match(css, /\.btn\s*\{[\s\S]*?color:\s*#171321/);
+  assert.match(css, /\.dock-btn\.active[\s\S]*?color:\s*#171321/);
 });
 
 test('Android layout respects safe areas, compact phones and touch targets', () => {
-  assert.match(css, /env\\(safe-area-inset-top/);
-  assert.match(css, /env\\(safe-area-inset-bottom/);
-  assert.match(css, /@media\\s*\\(max-width:\\s*420px\\)/);
-  assert.match(css, /\\.mobile-dock[\\s\\S]*?min-height:\\s*48px/);
-  assert.match(css, /\\.mobile-new-booking[\\s\\S]*?min-height:\\s*48px/);
-  assert.match(css, /\\.icon-btn[\\s\\S]*?min-height:\\s*42px/);
-  assert.match(css, /\\.btn\\s*\\{[\\s\\S]*?min-height:\\s*46px/);
+  assert.match(css, /env\(safe-area-inset-top/);
+  assert.match(css, /env\(safe-area-inset-bottom/);
+  assert.match(css, /@media\s*\(max-width:\s*420px\)/);
+  assert.match(css, /\.mobile-dock[\s\S]*?min-height:\s*48px/);
+  assert.match(css, /\.mobile-new-booking[\s\S]*?min-height:\s*48px/);
+  assert.match(css, /\.icon-btn[\s\S]*?min-height:\s*42px/);
+  assert.match(css, /\.btn\s*\{[\s\S]*?min-height:\s*46px/);
 });
 
 test('accessibility preferences and keyboard focus remain supported', () => {
   assert.match(css, /:focus-visible/);
-  assert.match(css, /prefers-reduced-motion:\\s*reduce/);
-  assert.match(css, /forced-colors:\\s*active/);
-  assert.match(css, /@media\\s+print/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce/);
+  assert.match(css, /forced-colors:\s*active/);
+  assert.match(css, /@media\s+print/);
 });
 
 test('new visual layer has no remote dependencies or imported fonts', () => {
-  assert.doesNotMatch(css, /@import\\s+url|https?:\\/\\//i);
-  assert.doesNotMatch(html, /fonts\\.googleapis\\.com|fonts\\.gstatic\\.com|cdn\\.jsdelivr\\.net/);
+  assert.doesNotMatch(css, /@import\s+url|https?:\/\//i);
+  assert.doesNotMatch(html, /fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net/);
 });
