@@ -113,5 +113,5 @@ test("release build and sign jobs require a successful Strix check on the exact 
   assert.equal((workflow.match(/app\.id == 2749804/g) || []).length, 2);
   assert.equal((workflow.match(/\.head_sha == \$sha/g) || []).length, 2);
   assert.equal((workflow.match(/\.conclusion == "success"/g) || []).length, 2);
-  assert.match(workflow, /checks: read/);
+  assert.equal((workflow.match(/checks: read/g) || []).length, 2);
 });
