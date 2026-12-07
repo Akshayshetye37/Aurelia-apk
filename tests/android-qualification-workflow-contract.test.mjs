@@ -25,6 +25,11 @@ test("candidate build runs without signing secrets; only the isolated trusted si
   assert.ok(buildJob.includes("npm run build"));
   assert.ok(buildJob.includes("node scripts/patch-android.js"));
   assert.ok(buildJob.includes("assembleRelease"));
+  assert.ok(buildJob.includes("reviewed_commit_sha:"));
+  assert.ok(buildJob.includes("github.sha == inputs.reviewed_commit_sha"));
+  assert.ok(buildJob.includes("ref: ${{ github.sha }}"));
+  assert.ok(buildJob.includes("gh api repos/Akshayshetye37/Aurelia-apk/pulls/118 --jq .head.sha"));
+  assert.ok(buildJob.includes("PR #118 head moved after review"));
   assert.doesNotMatch(buildJob, /environment:\\s*name: aurelia-qualification/);
   assert.doesNotMatch(buildJob, /secrets\./);
   assert.doesNotMatch(buildJob, /AURELIA_RELEASE_KEYSTORE_(?:BASE64|PASSWORD)/);
