@@ -2,6 +2,25 @@
 
 This document records a preliminary static review of Aurelia PMS source. It is not a substitute for an independent security audit, penetration test, or release qualification.
 
+## PR #118 candidate security status — 7 December 2026
+
+This is the current candidate-specific status for draft PR #118, branch `feat/first-launch-property-onboarding-20261203`, commit `30810ec08bcf00c8bdcf58ad9daba157ee03cd5e`. It supersedes older main-branch and PR #94 observations below where they conflict; those dated sections are historical records, not current candidate claims.
+
+- **Android storage authority:** Android startup requires the native PMS storage/SQLCipher path and fails closed if the native workspace cannot be unlocked or verified. Browser storage migration/compatibility code remains for legacy and non-native paths; it is not a fallback after a required native Android storage failure. The compatibility workspace remains authoritative; normalized domain reads are not cut over.
+- **Local backup integrity:** the private local backup index is Keystore-authenticated and atomically written. Automatic restore selects the newest authenticated indexed entry only and fails closed rather than falling back to an older archive.
+- **Backup retention:** first-time index enrollment deduplicates authenticated archive copies and enforces the five-backup/two-GiB bounds while preserving at least two verified recovery points. Migration reconciles invalid and duplicate orphan archives, verifies identities before indexing, and stops or rolls back when the index rejects an archive.
+- **Guest-photo protection:** photo archives and thumbnails use encrypted envelopes. The decrypted guest government-ID preview window sets Android `FLAG_SECURE` before display.
+- **Release signing:** candidate build steps receive no production signing secrets. A separate protected signing job performs no checkout and executes no candidate repository scripts. Dispatch requires owner authorization, the existing Google Sign-In and release-signing qualification variables, a protected ref, and an exact reviewed commit SHA. The workflow checks the PR head before build and again immediately before signing.
+- **CSP:** the source inline-script hash matches the shipped inline script; production preparation replaces source hashes with a per-build nonce and disallows inline event handlers.
+- **Performance diagnostics:** the private bounded local ring buffer records UI render, workspace signature/serialization, SQLCipher commit/read-back, photo preview, jank, slow-query and backup timings. It stores category, duration and timestamp only; no guest or payment data.
+- **CI evidence for this exact candidate:** Node contract suite **421 passed, 0 failed**; production dependency audit **0 vulnerabilities**; Android native Java compilation **passed**; explicit assertion that no APK was assembled **passed**.
+- **Not yet qualified:** no APK has been built; Google Sign-In, backup/restore, Bluetooth printing, long-session stability and photo-heavy performance still require physical-device testing. Cross-device backup-key recovery remains device-bound and is not operationally qualified.
+- **Review status:** earlier Strix findings have been triaged as fixed; a fresh independent Strix review against the final candidate head is still required. Graphify's PR review quota is exhausted for this month, so no Graphify review result is available for this PR.
+- **Repository state:** PR #118 remains open and draft. No merge, production deployment or APK build has occurred.
+
+The workflow intentionally fails closed unless GitHub reports the candidate ref as protected. The GitHub integration could not read this branch's protection configuration, so the repository owner must confirm that a branch-protection rule or ruleset covers this branch before dispatching a qualification build.
+
+
 ## Candidate implementation update — 28 November 2026
 
 This section applies only to the isolated `feature/native-device-auth-sqlcipher-cutover` branch and draft PR #94. It does not describe the unchanged `main` branch.
@@ -13,7 +32,7 @@ This section applies only to the isolated `feature/native-device-auth-sqlcipher-
 - **Still open:** selected-folder JSON backups contain plaintext PMS and photo data; portable authenticated backup encryption and cross-device key recovery are not implemented. Google Credential Manager/Firebase owner authorization, domain-repository UI cutover, legacy SQLCipher database transition and physical-device tests also remain open.
 
 
-## Current application identity and integrity
+## Source identity and integrity notes — 24 November 2026 (main-branch baseline)
 
 - The maintained application entry point is `index.html`.
 - The HTML document is complete and ends with closing `</body>` and `</html>` tags. The earlier truncation warning is obsolete.
@@ -45,7 +64,7 @@ This source-level audit was performed against `main`. Findings are ranked by imp
 8. **MEDIUM — dynamic HTML and inline event handlers remain an XSS attack surface.** Added JSON-string encoding for dynamic inline-handler arguments in guest contact, reservation, room and menu-category flows; escaped room, guest, menu, logo and booking preview values; and escaped confirmation dialog text while constraining callback names/arguments. The codebase still contains many `innerHTML` renderers and permits inline scripts in CSP; this is a partial mitigation, not a complete XSS audit. Continue migrating renderers to DOM APIs and test backup-imported strings.
 9. **NOT FOUND IN REVIEWED QUERIES — SQL injection and committed static secrets.** Reviewed SQL queries use bound parameters for dynamic values; schema `execSQL` statements are static. No common hard-coded key/token patterns were found in the inspected app and native source. This is not a complete repository-history secret scan.
 
-## Verification performed
+## Verification performed — 24 November 2026 (main-branch audit)
 
 - Executed the source contract test cases through a repository-backed JavaScript harness: **27 passed, 0 failed**.
 - Executed manifest/release-helper behavior checks: **7 passed, 0 failed**.
@@ -56,7 +75,7 @@ This source-level audit was performed against `main`. Findings are ranked by imp
 
 **Not verified:** the actual `npm test` command, lockfile-based `npm audit`, Java/Gradle compilation, merged Android manifest, APK build, physical-device biometric/Keystore behavior, backup encryption, or a full Git-history secret scan. No APK was built during this audit.
 
-## Address before production
+## Address before production — 24 November 2026 (main-branch audit)
 
 1. **UPI QR generation uses a third-party endpoint.** The QR image URL includes an encoded UPI payment URI. That URI can contain the payee, amount, guest-related text, and transaction reference. Prefer generating QR images locally or in a trusted backend, and avoid sending guest/payment details to third-party URL services.
 2. **Booking API credentials are handled in client-side settings.** A browser-delivered HTML app cannot keep a shared API secret confidential. Do not store production bearer tokens in local storage or expose privileged API credentials in frontend code. Use a backend proxy with appropriate authentication and authorization.
@@ -67,7 +86,7 @@ This source-level audit was performed against `main`. Findings are ranked by imp
 7. **Defaults and sample data need review.** Confirm property name, phone, UPI ID, currency, room rates, restaurant menu, and all sample records before operational use.
 8. **Dependency audit remains open.** The 24 November 2026 main-branch APK workflow install reported one high-severity npm advisory. Resolve it with a reviewed dependency update and a fresh audit; do not use an unreviewed forced upgrade.
 
-## Validation status
+## Validation status — 24 November 2026 (main-branch audit)
 
 - The source HTML structure is complete.
 - HTML and inline JavaScript syntax checks do not establish browser runtime behavior, Android WebView integration, payment correctness, authorization, or backend connectivity.
@@ -75,7 +94,7 @@ This source-level audit was performed against `main`. Findings are ranked by imp
 - Six direct checks of the manifest/release helper behaviour passed: forbidden-permission filtering, preservation of INTERNET, backup disabling, R8/resource-shrink configuration, release debuggability and idempotent/fail-closed behaviour. The complete `npm test` suite and SQLCipher source-contract tests were not run in a Node checkout. None of these checks validates Java compilation, Gradle dependency resolution, R8 output, native runtime behaviour or storage security.
 - CI evidence applies only to the exact SHA tested. Failed or in-progress runs must not be represented as passing evidence.
 
-## Release gate
+## Release gate — 24 November 2026 (main-branch audit)
 
 Do not process real guest data or payments until client-side secrets have been removed, third-party data flows have been reviewed, dependency advisories have been resolved, Android permission and native bridge boundaries have been verified, and browser plus Android end-to-end tests have passed.
 
@@ -99,7 +118,7 @@ This section supersedes earlier statements in this review that describe PIN/reco
 - A missing/invalidated Keystore key or failed/cancelled device authentication must fail closed without deleting the encrypted database or generating a replacement key.
 - Google Sign-In alone does not unlock the local database or prove device ownership.
 
-### Current source status
+### Current source status — 28 November 2026 (main / PR #94 scope)
 
 The main branch currently contains the earlier PmsUnlockManager implementation with an Aurelia PIN and a generated recovery key, and the native SQLCipher repository is not wired into live business reads/writes. The frontend still uses browser-side persistence as the active store. These are known mismatches against the final product decision and remain implementation blockers. Do not claim the final screen-lock flow or encrypted canonical storage is implemented until the legacy unlock design is replaced safely, existing data is preserved, and the new flow is compiled and device-tested.
 
