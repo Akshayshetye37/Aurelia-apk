@@ -895,6 +895,7 @@ public class MainActivity extends BridgeActivity {
   }
 
   private void showGuestPhoto(String key, boolean preferThumbnail, String requestId) {
+    final long photoViewStartedAt = android.os.SystemClock.elapsedRealtime();
     if (key == null || !key.matches("[A-Za-z0-9_-]{1,120}")) {
       photoResult(requestId, false, "Invalid guest photo reference.");
       return;
@@ -974,6 +975,8 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> photoResult(requestId, false, message));
       } finally {
         if (encoded != null) java.util.Arrays.fill(encoded, (byte) 0);
+        PmsPerformanceMonitor.record(MainActivity.this, "photo_view",
+            android.os.SystemClock.elapsedRealtime() - photoViewStartedAt);
       }
     });
   }
