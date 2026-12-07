@@ -43,7 +43,7 @@
   --gold-soft: var(--a-violet-soft);
   --acc1: var(--a-violet-deep);
   --acc2: var(--a-coral);
-  --grad: linear-gradient(128deg, #8055f4 0%, #a76df7 48%, #ff7189 100%);
+  --grad: linear-gradient(128deg, #bca5ff 0%, #d5a0ff 48%, #ff9eae 100%);
   --emerald: var(--a-lime);
   --emerald-soft: var(--a-lime-soft);
   --amber: var(--a-amber);
@@ -97,7 +97,7 @@ body[data-theme="light"] {
   --gold-soft: var(--a-violet-soft);
   --acc1: var(--a-violet-deep);
   --acc2: var(--a-coral);
-  --grad: linear-gradient(128deg, #7046d9 0%, #9b5ce8 48%, #df5575 100%);
+  --grad: linear-gradient(128deg, #bca5ff 0%, #d5a0ff 48%, #ff9eae 100%);
   --emerald: var(--a-lime);
   --emerald-soft: var(--a-lime-soft);
   --amber: var(--a-amber);
@@ -229,7 +229,7 @@ h1, h2, h3, h4 { color: var(--text); font-family: var(--a-font); letter-spacing:
   background:
     radial-gradient(circle at 88% 16%, rgba(255,255,255,.25), transparent 23%),
     radial-gradient(circle at 100% 100%, rgba(100,229,228,.23), transparent 42%),
-    linear-gradient(132deg, #7146df 0%, #9a59ec 48%, #f26b89 100%);
+    linear-gradient(132deg, #4d2aa8 0%, #7032b9 52%, #8c2c52 100%);
   box-shadow: 0 22px 44px rgba(100,65,205,.28), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(45,18,92,.24);
 }
 .hero::before, .hero::after {
@@ -317,8 +317,8 @@ h1, h2, h3, h4 { color: var(--text); font-family: var(--a-font); letter-spacing:
   padding: 12px 17px;
   border: 1px solid rgba(255,255,255,.25);
   border-radius: 15px 15px 15px 7px;
-  color: #fff;
-  background: linear-gradient(135deg, #8055f4 0%, #a36bf4 52%, #e9698b 100%);
+  color: #171321;
+  background: linear-gradient(135deg, #bca5ff 0%, #d5a0ff 48%, #ff9eae 100%);
   box-shadow: 0 9px 22px rgba(112,70,217,.25), inset 0 1px 0 rgba(255,255,255,.34), inset 0 -2px 0 rgba(50,22,103,.16);
   font-size: 14px;
   font-weight: 850;
@@ -340,7 +340,7 @@ h1, h2, h3, h4 { color: var(--text); font-family: var(--a-font); letter-spacing:
   box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 5px 13px rgba(0,0,0,.1);
 }
 .btn.ghost:hover, .btn.subtle:hover { border-color: var(--a-violet); background: var(--a-violet-soft); }
-.btn.danger { color: #fff; border-color: rgba(255,107,125,.5); background: linear-gradient(135deg, #d94367, #ff7189); box-shadow: 0 8px 20px rgba(255,107,125,.18); }
+.btn.danger { color: #fff; border-color: rgba(255,107,125,.5); background: linear-gradient(135deg, #9e2342, #c52d54); box-shadow: 0 8px 20px rgba(255,107,125,.18); }
 .btn.emerald { color: #17240d; border-color: rgba(184,243,106,.55); background: linear-gradient(135deg, #9bdc50, #c5f77b); box-shadow: 0 8px 20px rgba(184,243,106,.13); }
 .btn:disabled, button:disabled { opacity: .48; cursor: not-allowed; transform: none; box-shadow: none; }
 .chip {
@@ -352,7 +352,7 @@ h1, h2, h3, h4 { color: var(--text); font-family: var(--a-font); letter-spacing:
   background: var(--bg-card);
   font-weight: 750;
 }
-.chip.on { color: #fff; border-color: transparent; background: var(--grad); box-shadow: 0 7px 16px rgba(112,70,217,.2); }
+.chip.on { color: #171321; border-color: transparent; background: var(--grad); box-shadow: 0 7px 16px rgba(112,70,217,.2); }
 .tag { border-radius: 9px 9px 9px 4px; padding: 4px 9px; font-size: 11px; font-weight: 850; }
 .tag.ready { color: var(--a-lime); background: var(--a-lime-soft); }
 .tag.occ { color: var(--a-violet); background: var(--a-violet-soft); }
@@ -436,8 +436,8 @@ input::placeholder, textarea::placeholder { color: var(--text-dim); opacity: 1; 
 }
 .dock-btn svg { width: 20px; height: 20px; }
 .dock-btn.active, .dock-btn[aria-current="page"] {
-  color: #fff;
-  background: linear-gradient(135deg, #8055f4, #a36bf4 58%, #ed6d8c);
+  color: #171321;
+  background: linear-gradient(135deg, #bca5ff, #d5a0ff 58%, #ff9eae);
   box-shadow: 0 6px 16px rgba(112,70,217,.28), inset 0 1px 0 rgba(255,255,255,.24);
 }
 .mobile-new-booking {
@@ -452,8 +452,8 @@ input::placeholder, textarea::placeholder { color: var(--text-dim); opacity: 1; 
   padding: 11px 17px;
   border: 1px solid rgba(255,255,255,.28);
   border-radius: 16px 16px 16px 7px;
-  color: #fff;
-  background: linear-gradient(135deg, #8055f4, #a36bf4 55%, #ed6d8c);
+  color: #171321;
+  background: linear-gradient(135deg, #bca5ff, #d5a0ff 55%, #ff9eae);
   box-shadow: 0 12px 28px rgba(112,70,217,.32), inset 0 1px 0 rgba(255,255,255,.3);
   font-weight: 900;
 }
@@ -494,9 +494,10 @@ input::placeholder, textarea::placeholder { color: var(--text-dim); opacity: 1; 
 .dashboard-alerts .card .dim { font-size: 11px; }
 .co-steps { border-color: var(--border); background: var(--bg-card); }
 .co-steps span { border-radius: 12px; }
-.co-steps .on { background: var(--grad); color: #fff; }
+.co-steps .on { background: var(--grad); color: #171321; }
 .co-tile { border-color: var(--border); border-radius: 17px; background: var(--bg-card-2); }
-.co-tile.hot { background: var(--grad); }
+.co-tile.hot { color: #171321; background: var(--grad); }
+.co-tile.hot small { color: rgba(23,19,33,.82); }
 .onboarding-shell {
   margin: 12px auto 34px;
   border: 1px solid var(--border);
@@ -550,3 +551,4 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .
   .topbar, .mobile-dock, .mobile-new-booking, #toast { display: none !important; }
   .card { box-shadow: none !important; backdrop-filter: none !important; }
 }
+.co-seg input:checked+span { background: var(--grad); color: #171321; }
