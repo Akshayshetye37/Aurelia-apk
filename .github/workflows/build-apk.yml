@@ -163,8 +163,20 @@ jobs:
     permissions:
       actions: read
       contents: read
+      pull-requests: read
     steps:
       # No checkout or execution of candidate-controlled code occurs in this job.
+      - name: Revalidate reviewed PR head immediately before signing
+        shell: bash
+        env:
+          REVIEWED_COMMIT_SHA: ${{ inputs.reviewed_commit_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" == "$REVIEWED_COMMIT_SHA" ]] || { echo "::error::Signing run no longer matches the reviewed commit."; exit 1; }
+          current_pr_head="$(gh api repos/Akshayshetye37/Aurelia-apk/pulls/118 --jq .head.sha)"
+          [[ "$current_pr_head" == "$REVIEWED_COMMIT_SHA" ]] || { echo "::error::PR #118 changed after build approval; refusing to sign."; exit 1; }
+
       - name: Download unsigned qualification APK
         uses: actions/download-artifact@v4
         with:
