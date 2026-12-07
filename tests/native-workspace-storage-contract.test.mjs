@@ -224,7 +224,7 @@ test('hot-path SQLCipher workspace writes avoid redundant full-database integrit
   assert.ok(saveStart >= 0 && saveEnd > saveStart, 'workspace save method must be present');
   const save = repository.slice(saveStart, saveEnd);
   assert.match(save, /workspace_write_readback_mismatch/);
-  assert.match(save, /sha256Hex\\(check.getString\\(1\\)\\)/);
+  assert.ok(save.includes('sha256Hex(check.getString(1))'), 'workspace row read-back must verify the exact digest');
   assert.doesNotMatch(save, /verifyIntegrityInsideTransaction|PRAGMA integrity_check|PRAGMA cipher_integrity_check/);
 
   const integrityStart = repository.indexOf('synchronized JSONObject storageIntegrityCheck()');
