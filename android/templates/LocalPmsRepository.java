@@ -429,7 +429,10 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
       workspaceIntegrity.put("value_json", new JSONObject().put("sha256", digest).put("version", next).toString());
       workspaceIntegrity.put("updated_at", now);
       db.insertWithOnConflict("pms_meta", null, workspaceIntegrity, SQLiteDatabase.CONFLICT_REPLACE);
-      verifyIntegrityInsideTransaction(db);
+      // Full database integrity scans run during authenticated startup and restore.
+      // This hot path already verifies the exact workspace row and SHA-256 digest;
+      // rescanning every database page on each business write makes saves scale with
+      // total database size instead of the changed workspace record.
       db.setTransactionSuccessful();
       String committedMigrationId = authority.isNull("migrationId") ? "" : authority.optString("migrationId", "");
       return workspaceMigrationResult(false, committedMigrationId, digest, "", next);

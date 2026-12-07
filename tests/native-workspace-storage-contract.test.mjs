@@ -216,3 +216,22 @@ test('native workspace writes accept safe JSON numeric versions across Integer, 
   assert.match(plugin, /workspace-write-validation/);
   assert.doesNotMatch(plugin, /Long expected = call\.getLong\("expectedVersion"\)/);
 });
+
+test('hot-path SQLCipher workspace writes avoid redundant full-database integrity scans', async () => {
+  const repository = await read('android/templates/LocalPmsRepository.java');
+  const saveStart = repository.indexOf('synchronized JSONObject saveWorkspace(');
+  const saveEnd = repository.indexOf('private static JSONObject workspaceMigrationResult', saveStart);
+  assert.ok(saveStart >= 0 && saveEnd > saveStart, 'workspace save method must be present');
+  const save = repository.slice(saveStart, saveEnd);
+  assert.match(save, /workspace_write_readback_mismatch/);
+  assert.match(save, /sha256Hex\\(check.getString\\(1\\)\\)/);
+  assert.doesNotMatch(save, /verifyIntegrityInsideTransaction|PRAGMA integrity_check|PRAGMA cipher_integrity_check/);
+
+  const integrityStart = repository.indexOf('synchronized JSONObject storageIntegrityCheck()');
+  assert.ok(integrityStart >= 0, 'full integrity verification must remain available');
+  const integrityEnd = repository.indexOf('\\n  synchronized ', integrityStart + 20);
+  const integrity = repository.slice(integrityStart, integrityEnd < 0 ? repository.length : integrityEnd);
+  assert.match(integrity, /PRAGMA integrity_check/);
+  assert.match(integrity, /PRAGMA cipher_integrity_check/);
+});
+
