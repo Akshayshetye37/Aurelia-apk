@@ -434,3 +434,21 @@ test("local backup preflight includes atomic index rewrite capacity before reten
   assert.ok(backupService.includes("filesRequired = localDestination"));
   assert.ok(backupService.includes("indexRewriteRequired"));
 });
+
+
+test("private backup reconciliation removes invalid and duplicate orphan archives and enforces authenticated retention bounds", () => {
+  const service = backupService;
+  const reconcileStart = service.indexOf("private static void reconcileUnindexedLocalArchives");
+  const reconcileEnd = service.indexOf("private static void migrateLegacyExternalBackups", reconcileStart);
+  assert.ok(reconcileStart >= 0 && reconcileEnd > reconcileStart);
+  const reconcile = service.slice(reconcileStart, reconcileEnd);
+  assert.match(reconcile, /loadLocalIndex\(context\)/);
+  assert.match(reconcile, /authenticatedIndexEntry\(context, archive\)/);
+  assert.match(reconcile, /indexedIds\.contains\(candidate\.backupId\)/);
+  assert.match(reconcile, /archive\.delete\(\)/);
+  assert.match(reconcile, /MAX_LOCAL_BACKUPS/);
+  assert.match(reconcile, /MAX_LOCAL_BACKUP_BYTES/);
+  const migration = service.slice(reconcileEnd, service.indexOf("private static long availableBytesForBackupPath", reconcileEnd));
+  assert.ok(migration.indexOf("reconcileUnindexedLocalArchives(context, internalDirectory)") >= 0);
+  assert.ok(migration.indexOf("reconcileUnindexedLocalArchives(context, internalDirectory)") < migration.indexOf("getExternalFilesDir"));
+});
