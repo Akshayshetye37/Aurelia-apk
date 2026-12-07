@@ -1,4 +1,4 @@
-name: Build Aurelia PMS qualification APK
+name: Build Aurelia PMS device qualification APK
 
 # Manual, owner-authorized qualification build. Google Sign-In remains unqualified
 # until the resulting APK is installed and exercised on a physical Android device.
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       authorize_release:
-        description: "Explicitly authorize a production-signed Aurelia qualification APK build from main"
+        description: "Explicitly authorize a canonical-signed Aurelia device qualification APK build from the reviewed feature branch"
         required: true
         type: boolean
         default: false
@@ -16,12 +16,12 @@ permissions:
 
 jobs:
   build:
-    # Never produce a production-signed artifact from an unprotected feature branch.
+    # Only the reviewed candidate branch can build here; the environment also requires owner approval.
     # Require both the protected repository variable and a deliberate dispatch confirmation.
-    if: github.ref == 'refs/heads/main' && inputs.authorize_release == true && vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'
-    # The environment restricts deployments to main; independent reviewers are optional for single-maintainer releases.
+    if: github.ref == 'refs/heads/feat/first-launch-property-onboarding-20261203' && inputs.authorize_release == true && vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'
+    # The dedicated environment restricts this workflow to the reviewed candidate branch and requires owner approval.
     environment:
-      name: aurelia-production-release
+      name: aurelia-qualification
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
@@ -49,31 +49,6 @@ jobs:
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-
-      - name: Verify protected Aurelia signing key
-        shell: bash
-        env:
-          AURELIA_RELEASE_KEYSTORE_BASE64: ${{ secrets.AURELIA_RELEASE_KEYSTORE_BASE64 }}
-          AURELIA_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEYSTORE_PASSWORD }}
-          AURELIA_RELEASE_KEY_ALIAS: ${{ secrets.AURELIA_RELEASE_KEY_ALIAS }}
-          AURELIA_RELEASE_KEY_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          for name in AURELIA_RELEASE_KEYSTORE_BASE64 AURELIA_RELEASE_KEYSTORE_PASSWORD AURELIA_RELEASE_KEY_ALIAS AURELIA_RELEASE_KEY_PASSWORD; do
-            if [[ -z "${!name:-}" ]]; then
-              echo "::error::Required signing secret $name is missing."
-              exit 1
-            fi
-          done
-          keystore="$RUNNER_TEMP/aurelia-release.p12"
-          printf '%s' "$AURELIA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
-          chmod 600 "$keystore"
-          cert="$(keytool -list -v -keystore "$keystore" -storetype PKCS12 -storepass "$AURELIA_RELEASE_KEYSTORE_PASSWORD" -alias "$AURELIA_RELEASE_KEY_ALIAS")"
-          sha1="$(printf '%s\n' "$cert" | awk -F': ' '/SHA1:/{print $2; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-          sha256="$(printf '%s\n' "$cert" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-          [[ "$sha1" == "8e334d04fbd77f312b742f00231f66a82324922a" ]] || { echo "::error::Release keystore SHA-1 does not match the Firebase OAuth certificate."; exit 1; }
-          [[ "$sha256" == "562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86" ]] || { echo "::error::Release keystore SHA-256 does not match the approved Aurelia signing identity."; exit 1; }
-          echo "Aurelia signing certificate fingerprints verified."
 
       - name: Verify Firebase OAuth configuration
         shell: bash
@@ -103,7 +78,7 @@ jobs:
           NODE
 
       - name: Install Node dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Run full Node contract suite
         run: npm test
@@ -129,6 +104,31 @@ jobs:
           fi
           test -f android/gradlew
           test -f android/app/build.gradle
+
+      - name: Verify canonical signing key after untrusted build steps
+        shell: bash
+        env:
+          AURELIA_RELEASE_KEYSTORE_BASE64: ${{ secrets.AURELIA_RELEASE_KEYSTORE_BASE64 }}
+          AURELIA_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEYSTORE_PASSWORD }}
+          AURELIA_RELEASE_KEY_ALIAS: ${{ secrets.AURELIA_RELEASE_KEY_ALIAS }}
+          AURELIA_RELEASE_KEY_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in AURELIA_RELEASE_KEYSTORE_BASE64 AURELIA_RELEASE_KEYSTORE_PASSWORD AURELIA_RELEASE_KEY_ALIAS AURELIA_RELEASE_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required signing secret $name is missing."
+              exit 1
+            fi
+          done
+          keystore="$RUNNER_TEMP/aurelia-release.p12"
+          printf '%s' "$AURELIA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          chmod 600 "$keystore"
+          cert="$(keytool -list -v -keystore "$keystore" -storetype PKCS12 -storepass "$AURELIA_RELEASE_KEYSTORE_PASSWORD" -alias "$AURELIA_RELEASE_KEY_ALIAS")"
+          sha1="$(printf '%s\n' "$cert" | awk -F': ' '/SHA1:/{print $2; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          sha256="$(printf '%s\n' "$cert" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          [[ "$sha1" == "8e334d04fbd77f312b742f00231f66a82324922a" ]] || { echo "::error::Release keystore SHA-1 does not match the Firebase OAuth certificate."; exit 1; }
+          [[ "$sha256" == "562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86" ]] || { echo "::error::Release keystore SHA-256 does not match the approved Aurelia signing identity."; exit 1; }
+          echo "Aurelia signing certificate fingerprints verified."
 
       - name: Apply Aurelia native Android configuration with canonical signer
         env:
@@ -182,7 +182,7 @@ jobs:
       - name: Upload qualification APK
         uses: actions/upload-artifact@v4
         with:
-          name: aurelia-pms-qualification-apk
+          name: aurelia-pms-device-qualification-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14

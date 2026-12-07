@@ -2,12 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const workflow = await readFile(new URL("../.github/workflows/android-apk.yml", import.meta.url), "utf8");
+const workflow = await readFile(new URL("../.github/workflows/build-apk.yml", import.meta.url), "utf8");
 
 test("device qualification APK is manual, branch-scoped and owner-authorized", () => {
   assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /authorize_qualification:/);
-  assert.match(workflow, /inputs\.authorize_qualification == true/);
+  assert.match(workflow, /authorize_release:/);
+  assert.match(workflow, /inputs\.authorize_release == true/);
   assert.match(workflow, /vars\.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/feat\/first-launch-property-onboarding-20261203'/);
   assert.match(workflow, /name: aurelia-qualification/);
