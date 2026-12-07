@@ -160,12 +160,41 @@ final class PmsBackupService {
   private static void ensureLocalIndex(Context c,File dir) throws Exception {
     File f=localIndexFile(c);synchronized(PmsBackupService.class){
       if(f.exists()||new File(f.getPath()+".bak").exists()){if(f.exists()&&!f.isFile())throw new SecurityException("Local backup index path is not a file.");parseLocalIndex(readLocalIndex(c,f));return;}
-      localIndexKey(c,true);java.util.List<LocalBackupIndexEntry> entries=new java.util.ArrayList<>();
+      localIndexKey(c,true);
+      java.util.List<LocalBackupIndexEntry> entries=new java.util.ArrayList<>();
+      java.util.Map<String,LocalBackupIndexEntry> identities=new java.util.HashMap<>();
       // One-time authenticated enrollment is the only private archive directory scan.
       File[] archives=dir.listFiles((d,n)->n.startsWith(BACKUP_PREFIX)&&n.endsWith(BACKUP_SUFFIX));
-      if(archives!=null)for(File archive:archives)try{if(archive.isFile()&&archive.getCanonicalFile().getParentFile().equals(dir.getCanonicalFile()))entries.add(authenticatedIndexEntry(c,archive));}
-        catch(Exception invalid){android.util.Log.w("AureliaBackup","Skipping unauthenticated archive during one-time index enrollment.");}
-      entries.sort((a,b)->Long.compare(a.createdAt,b.createdAt));writeLocalIndex(c,f,entries);
+      if(archives==null)throw new IOException("Private backup directory could not be enumerated during index enrollment.");
+      for(File archive:archives){
+        if(!archive.isFile()||!archive.getCanonicalFile().getParentFile().equals(dir.getCanonicalFile()))continue;
+        LocalBackupIndexEntry candidate;
+        try{candidate=authenticatedIndexEntry(c,archive);}
+        catch(Exception invalid){android.util.Log.w("AureliaBackup","Skipping unauthenticated archive during one-time index enrollment.");continue;}
+        LocalBackupIndexEntry previous=identities.get(candidate.backupId);
+        if(previous!=null){
+          if(!previous.sha256.equals(candidate.sha256)||previous.createdAt!=candidate.createdAt)
+            throw new SecurityException("Conflicting authenticated archives share one backup identity; index enrollment stopped.");
+          if(!archive.delete())throw new IOException("Duplicate authenticated private backup could not be removed during index enrollment.");
+          continue;
+        }
+        identities.put(candidate.backupId,candidate);
+        entries.add(candidate);
+      }
+      entries.sort((a,b)->{int t=Long.compare(b.createdAt,a.createdAt);return t!=0?t:b.fileName.compareTo(a.fileName);});
+      long totalBytes=0L;
+      for(LocalBackupIndexEntry entry:entries)totalBytes=Math.addExact(totalBytes,new File(dir,entry.fileName).length());
+      while(entries.size()>MIN_LOCAL_BACKUPS_TO_RETAIN
+          &&(entries.size()>MAX_LOCAL_BACKUPS||totalBytes>MAX_LOCAL_BACKUP_BYTES)){
+        LocalBackupIndexEntry oldest=entries.remove(entries.size()-1);
+        File obsolete=new File(dir,oldest.fileName);
+        long obsoleteBytes=obsolete.length();
+        if(!obsolete.delete())throw new IOException("Oldest authenticated private backup could not be pruned during index enrollment.");
+        totalBytes-=obsoleteBytes;
+      }
+      if(entries.size()>MAX_LOCAL_BACKUPS||totalBytes>MAX_LOCAL_BACKUP_BYTES)
+        throw new IOException("Authenticated private backups exceed the configured retention limits; index enrollment stopped.");
+      writeLocalIndex(c,f,entries);
     }
   }
   private static java.util.List<LocalBackupIndexEntry> loadLocalIndex(Context c) throws Exception{return parseLocalIndex(readLocalIndex(c,localIndexFile(c)));}
