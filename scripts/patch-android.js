@@ -961,6 +961,9 @@ public class MainActivity extends BridgeActivity {
             image.setImageDrawable(null);
             if (!displayBitmap.isRecycled()) displayBitmap.recycle();
           });
+          if (dialog.getWindow() != null) {
+            dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+          }
           dialog.show();
           if (dialog.getWindow() != null) dialog.getWindow().setLayout(width, height + 120);
           photoResult(requestId, true, "opened");
