@@ -76,7 +76,9 @@ test('startup failures are not mislabeled as SQLCipher failures before SQLCipher
   assert.match(html, /let startupFailureStage = "property setup module loading"/);
   assert.match(html, /startupFailureStage = "dirty-state module loading"/);
   assert.match(html, /startupFailureStage = "workspace storage initialization"/);
-  assert.match(html, /AURELIA PMS STARTUP FAILED — initialization stopped at /);
+  assert.match(html, /failureTitle \+ " — initialization stopped at "/);
+  assert.match(html, /AURELIA PMS MODULE LOAD FAILED/);
+  assert.match(html, /AURELIA PMS STARTUP FAILED/);
   assert.doesNotMatch(html, /NATIVE_SQLCIPHER BOOT FAILED — existing records were not modified/);
 });
 
