@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build:
-    # Only the reviewed candidate branch can build here; the environment also requires owner approval.
+    # Only the reviewed candidate branch can build here; signing is separately gated by owner approval in the protected environment.
     # Require both the protected repository variable and a deliberate dispatch confirmation.
     if: github.ref == 'refs/heads/feat/first-launch-property-onboarding-20261203' && inputs.authorize_release == true && vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'
     runs-on: ubuntu-latest
