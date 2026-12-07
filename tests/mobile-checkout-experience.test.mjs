@@ -93,3 +93,25 @@ test('printer setup wires paired Bluetooth ESC/POS printing and retains Android 
   assert.match(html, /BLUETOOTH_CONNECT/);
   assert.match(html, /data-action="printer-test"/);
 });
+
+test('folio charge and discount actions read inputs from their own adjustment editor', async () => {
+  const html = await read('../index.html');
+  const checkout = html.slice(html.indexOf('function renderCheckoutView()'), html.indexOf('async function recordCheckoutPayment'));
+  const folioModal = html.slice(html.indexOf('async function openFolioModal'), html.indexOf('function openExtendStayModal'));
+  assert.match(folioModal, /data-folio-adjustment/);
+  assert.match(checkout, /data-folio-adjustment/);
+  for (const selector of ['data-folio-charge-label', 'data-folio-charge-amount', 'data-folio-discount-amount']) {
+    assert.ok(folioModal.includes(selector), 'folio modal must render ' + selector);
+    assert.ok(checkout.includes(selector), 'checkout must render ' + selector);
+  }
+  assert.doesNotMatch(html, /id="fol-ch-lbl"|id="fol-ch-amt"|id="fol-dc-amt"/);
+  const chargeHandler = html.slice(html.indexOf('if (act === "folio-add-charge")'), html.indexOf('if (act === "folio-discount")'));
+  const discountHandler = html.slice(html.indexOf('if (act === "folio-discount")'), html.indexOf('if (act === "extend-stay")'));
+  for (const handler of [chargeHandler, discountHandler]) {
+    assert.match(handler, /actEl\.closest\("\[data-folio-adjustment\]"\)/);
+    assert.doesNotMatch(handler, /document\.getElementById\(/);
+  }
+  assert.match(chargeHandler, /adjustment\?\.querySelector\("\[data-folio-charge-label\]"\)/);
+  assert.match(chargeHandler, /adjustment\?\.querySelector\("\[data-folio-charge-amount\]"\)/);
+  assert.match(discountHandler, /adjustment\?\.querySelector\("\[data-folio-discount-amount\]"\)/);
+});
