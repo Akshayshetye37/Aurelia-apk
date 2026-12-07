@@ -82,6 +82,6 @@ test('startup failures are not mislabeled as SQLCipher failures before SQLCipher
 
 test('eager dynamic-import promises are observed immediately while remaining rejectable to startup consumers', () => {
   for (const name of ['folioDocumentModelPromise', 'propertySetupPromise', 'dirtyStateReady', 'diningCalculatorPromise']) {
-    assert.match(html, new RegExp('void ' + name + '\\\\.catch\\\\(\\\\(\\\\) => \\\\{\\\\}\\\\)'));
+    assert.ok(html.includes('void ' + name + '.catch(() => {})'), name + ' must have an immediate rejection observer');
   }
 });
