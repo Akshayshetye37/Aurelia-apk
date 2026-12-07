@@ -1146,11 +1146,23 @@ body.access-gate .topbar,body.access-gate .mobile-dock,body.access-gate #mobile-
 (function () {
   "use strict";
 
-  const folioDocumentModelPromise = import("./src/folios/folio-document-model.mjs");
+  function withModuleLoadContext(specifier, modulePromise) {
+    return modulePromise.catch(error => {
+      const detail = error && error.message ? error.message : String(error);
+      const wrapped = new Error(
+        `Required Aurelia module "${specifier}" could not be loaded. Serve the complete prepared web build, including ./src/ and ./assets/; a single-file HTML preview cannot load project modules. ${detail}`
+      );
+      wrapped.code = "AURELIA_MODULE_LOAD_FAILED";
+      wrapped.cause = error;
+      throw wrapped;
+    });
+  }
+
+  const folioDocumentModelPromise = withModuleLoadContext("./src/folios/folio-document-model.mjs", import("./src/folios/folio-document-model.mjs"));
   // A later consumer still receives the rejection, but the early import cannot become an unhandled rejection.
   void folioDocumentModelPromise.catch(() => {});
   let propertySetup = null;
-  const propertySetupPromise = import("./src/onboarding/property-setup.mjs").then(module => { propertySetup = module; return module; });
+  const propertySetupPromise = withModuleLoadContext("./src/onboarding/property-setup.mjs", import("./src/onboarding/property-setup.mjs")).then(module => { propertySetup = module; return module; });
   void propertySetupPromise.catch(() => {});
 
 /* Offline QR encoder: QRCode for JavaScript, Copyright (c) 2009 Kazuhiko Arase; MIT License. */
@@ -2679,7 +2691,7 @@ module.exports = QRCode;
   }
   let trackDirtyState = value => value;
   let S = createDefaultState();
-  const dirtyStateReady = import("./src/performance/dirty-state.mjs").then(({ createDirtyTrackedState }) => {
+  const dirtyStateReady = withModuleLoadContext("./src/performance/dirty-state.mjs", import("./src/performance/dirty-state.mjs")).then(({ createDirtyTrackedState }) => {
     trackDirtyState = value => createDirtyTrackedState(value, recordStateMutation, {
       ignoredRootKeys: ["tab", "stayFilter", "roomFilter", "finTab", "calOffset", "activeTable", "activeCat", "editMenu"]
     });
@@ -2689,7 +2701,7 @@ module.exports = QRCode;
   // Keep the original promise rejectable for startup, while observing it immediately.
   void dirtyStateReady.catch(() => {});
   let diningCalculator = null;
-  const diningCalculatorPromise = import("./src/dining/calculations.mjs");
+  const diningCalculatorPromise = withModuleLoadContext("./src/dining/calculations.mjs", import("./src/dining/calculations.mjs"));
   void diningCalculatorPromise.catch(() => {});
   let onboardingBusy = false;
   let automaticBackupTimer = null;
@@ -2778,7 +2790,7 @@ module.exports = QRCode;
       if (nativeStorageMigrationPending) await migrateNativeWorkspace();
       if (nativeStorageActive) {
         startupFailureStage = "native SQLCipher domain projection";
-        const { bootstrapNativePmsDomains } = await import("./src/storage/pms-native-domain-bootstrap.mjs");
+        const { bootstrapNativePmsDomains } = await withModuleLoadContext("./src/storage/pms-native-domain-bootstrap.mjs", import("./src/storage/pms-native-domain-bootstrap.mjs"));
         nativeDomainPersistence = await bootstrapNativePmsDomains({ plugin: nativePmsPlugin, state: JSON.parse(JSON.stringify(S)) });
         await recoverInterruptedBluetoothPrintJobs();
         nativeDomainSyncPending = false;
@@ -2790,7 +2802,8 @@ module.exports = QRCode;
     } catch (error) {
       persistenceLoadBlocked = true;
       nativeStorageActive = false;
-      setPersistenceState("unavailable", "NATIVE_SQLCIPHER RETRY FAILED — existing records were not modified. " + describeNativeError(error, "Secure storage remains locked"));
+      const failureTitle = error && error.code === "AURELIA_MODULE_LOAD_FAILED" ? "AURELIA PMS MODULE LOAD FAILED" : "NATIVE_SQLCIPHER RETRY FAILED";
+      setPersistenceState("unavailable", failureTitle + " — existing records were not modified. " + describeNativeError(error, "Secure storage remains locked"));
       renderStorageBlocked();
       toast("Secure startup could not be verified. Existing records remain protected.");
     } finally {
@@ -3211,7 +3224,7 @@ module.exports = QRCode;
     await nativePmsPlugin.ensureDatabaseUnlocked();
     const initialized = await nativePmsPlugin.initializeStorage();
     const { assertNativeSqlCipherContract, verifyNativeWorkspaceSnapshot } =
-      await import("./src/storage/native-workspace-attestation.mjs");
+      await withModuleLoadContext("./src/storage/native-workspace-attestation.mjs", import("./src/storage/native-workspace-attestation.mjs"));
     assertNativeSqlCipherContract(initialized);
     const result = await nativePmsPlugin.getWorkspaceState();
     const workspace = result && result.workspace;
@@ -3246,7 +3259,7 @@ module.exports = QRCode;
     const verified = await nativePmsPlugin.getWorkspaceState();
     const workspace = verified && verified.workspace;
     const { verifyNativeWorkspaceMigration } =
-      await import("./src/storage/native-workspace-attestation.mjs");
+      await withModuleLoadContext("./src/storage/native-workspace-attestation.mjs", import("./src/storage/native-workspace-attestation.mjs"));
     await verifyNativeWorkspaceMigration({ workspace, result, raw, sourceRaw });
     nativeWorkspaceVersion = 1;
     nativeStorageActive = true;
@@ -3263,7 +3276,11 @@ module.exports = QRCode;
       if (nativeStatus === "loaded") return true;
     } catch (nativeError) {
       persistenceLoadBlocked = true;
-      setPersistenceState("unavailable", "NATIVE_SQLCIPHER — encrypted PMS storage could not be unlocked or verified. Existing browser records were not modified. " + describeNativeError(nativeError, "Native storage unavailable"));
+      const moduleLoadFailure = nativeError && nativeError.code === "AURELIA_MODULE_LOAD_FAILED";
+      const failureMessage = moduleLoadFailure
+        ? "AURELIA PMS MODULE LOAD FAILED — required project files are missing; existing records were not modified. "
+        : "NATIVE_SQLCIPHER — encrypted PMS storage could not be unlocked or verified. Existing browser records were not modified. ";
+      setPersistenceState("unavailable", failureMessage + describeNativeError(nativeError, "Native storage unavailable"));
       return false;
     }
     const legacy = readLegacyStorage();
@@ -3475,7 +3492,7 @@ module.exports = QRCode;
           const readback = await nativePmsPlugin.getWorkspaceState();
           const workspace = readback && readback.workspace;
           const { verifyNativeWorkspaceCommit } =
-            await import("./src/storage/native-workspace-attestation.mjs");
+            await withModuleLoadContext("./src/storage/native-workspace-attestation.mjs", import("./src/storage/native-workspace-attestation.mjs"));
           await verifyNativeWorkspaceCommit({ raw: serialized, result, workspace, expectedVersion });
           recordLocalPerformance("workspace_commit", Date.now() - nativeCommitStartedAt);
           const nextVersion = Number(result && result.version);
@@ -3489,7 +3506,7 @@ module.exports = QRCode;
             try {
               const fullDomainSync = !nativeDomainPersistence || nativeDomainSyncPending;
               if (!nativeDomainPersistence) {
-                const { bootstrapNativePmsDomains } = await import("./src/storage/pms-native-domain-bootstrap.mjs");
+                const { bootstrapNativePmsDomains } = await withModuleLoadContext("./src/storage/pms-native-domain-bootstrap.mjs", import("./src/storage/pms-native-domain-bootstrap.mjs"));
                 nativeDomainPersistence = await bootstrapNativePmsDomains({
                   plugin: nativePmsPlugin,
                   state: JSON.parse(serialized)
@@ -9442,7 +9459,7 @@ ${g.imgKey
     }
     if (nativeStorageActive) {
       try {
-        const { bootstrapNativePmsDomains } = await import("./src/storage/pms-native-domain-bootstrap.mjs");
+        const { bootstrapNativePmsDomains } = await withModuleLoadContext("./src/storage/pms-native-domain-bootstrap.mjs", import("./src/storage/pms-native-domain-bootstrap.mjs"));
         nativeDomainPersistence = await bootstrapNativePmsDomains({ plugin: nativePmsPlugin, state: JSON.parse(JSON.stringify(S)) });
         await recoverInterruptedBluetoothPrintJobs();
         nativeDomainSyncPending = false;
@@ -9459,7 +9476,8 @@ ${g.imgKey
   }).catch(bootError => {
     persistenceLoadBlocked = true;
     const reason = describeNativeError(bootError, "Initialization failed");
-    setPersistenceState("unavailable", "AURELIA PMS STARTUP FAILED — initialization stopped at " + startupFailureStage + ". " + reason);
+    const failureTitle = bootError && bootError.code === "AURELIA_MODULE_LOAD_FAILED" ? "AURELIA PMS MODULE LOAD FAILED" : "AURELIA PMS STARTUP FAILED";
+    setPersistenceState("unavailable", failureTitle + " — initialization stopped at " + startupFailureStage + ". " + reason);
     return false;
   });
   Object.defineProperty(window, "AureliaPmsStorageReady", {

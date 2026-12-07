@@ -85,3 +85,12 @@ test('eager dynamic-import promises are observed immediately while remaining rej
     assert.ok(html.includes('void ' + name + '.catch(() => {})'), name + ' must have an immediate rejection observer');
   }
 });
+
+test('missing project modules are diagnosed separately from SQLCipher authentication failures', () => {
+  assert.match(html, /function withModuleLoadContext/);
+  assert.match(html, /AURELIA_MODULE_LOAD_FAILED/);
+  assert.match(html, /single-file HTML preview cannot load project modules/);
+  assert.match(html, /AURELIA PMS MODULE LOAD FAILED/);
+  assert.match(html, /const moduleLoadFailure = nativeError && nativeError.code === "AURELIA_MODULE_LOAD_FAILED"/);
+});
+
