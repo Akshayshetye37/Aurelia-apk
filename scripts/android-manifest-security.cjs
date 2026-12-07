@@ -147,10 +147,10 @@ function hardenGroovyReleaseBuild(gradle) {
 
 function configureCapacitorSdkVersions(source, compileSdkVersion, targetSdkVersion, minSdkVersion = 30) {
   if (typeof source !== 'string') throw new TypeError('Capacitor variables.gradle source must be a string');
-  if (!Number.isSafeInteger(minSdkVersion) || minSdkVersion < 1 ||
+  if (!Number.isSafeInteger(minSdkVersion) || minSdkVersion < 30 ||
       !Number.isSafeInteger(targetSdkVersion) || targetSdkVersion < minSdkVersion ||
       !Number.isSafeInteger(compileSdkVersion) || compileSdkVersion < targetSdkVersion) {
-    throw new TypeError('Capacitor SDK versions must satisfy minSdkVersion <= targetSdkVersion <= compileSdkVersion.');
+    throw new TypeError('Android 11+ is required: SDK versions must satisfy minSdkVersion >= 30 and minSdkVersion <= targetSdkVersion <= compileSdkVersion.');
   }
   for (const [name, value] of [['minSdkVersion', minSdkVersion], ['compileSdkVersion', compileSdkVersion], ['targetSdkVersion', targetSdkVersion]]) {
     if (!Number.isSafeInteger(value) || value < 1) throw new TypeError(name + ' must be a positive integer');
