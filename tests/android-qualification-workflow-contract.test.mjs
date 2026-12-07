@@ -93,7 +93,7 @@ test("guest government-ID photo preview is protected against screenshots before 
 
  
 test("release qualification verifies APK zip alignment, AAB alignment and every native ELF segment at 16 KB", () => {
-  assert.match(pageSizeVerifier, /zipalign.*-P 16/);
+  assert.match(pageSizeVerifier, /ZIPALIGN.*-P 16/);
   assert.match(pageSizeVerifier, /PAGE_ALIGNMENT_16K/);
   assert.match(pageSizeVerifier, /PAGE_ALIGNMENT_4K/);
   assert.match(pageSizeVerifier, /llvm-objdump/);
