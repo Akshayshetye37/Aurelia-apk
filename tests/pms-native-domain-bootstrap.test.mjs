@@ -7,7 +7,7 @@ import {
 
 const clone = value => structuredClone(value);
 function fakeSqlCipherPlugin() {
-  const rows = new Map(), outbox = [];
+  const rows = new Map(), outbox = [], listCalls = [];
   const key = (type, id) => type + ":" + id;
   const commit = change => {
     const old = rows.get(key(change.entityType, change.entityId));
@@ -28,7 +28,7 @@ function fakeSqlCipherPlugin() {
     return clone(row);
   };
   return {
-    rows, outbox,
+    rows, outbox, listCalls,
     async initializeStorage() {
       return { success: true, engine: "android-sqlcipher", contractVersion: 2,
         keyProtection: "android-keystore-auth-per-use-device-credential", integrity: { ok: true } };
@@ -41,6 +41,7 @@ function fakeSqlCipherPlugin() {
       return { entity: entity ? clone(entity) : null };
     },
     async listEntities({ entityType }) {
+      listCalls.push(entityType);
       return { entities: [...rows.values()].filter(row => row.type === entityType).map(clone) };
     },
     async transactBusinessChange(change) {
@@ -136,3 +137,21 @@ test("native domain synchronization never rewrites immutable financial ledger ro
   const stored = [...plugin.rows.values()].find(row => row.type === "ledger");
   assert.equal(stored.data.value.value.amountPaise, 500);
 });
+
+test("incremental native domain sync queries only the entity collections touched by the mutation", async () => {
+  const plugin = fakeSqlCipherPlugin();
+  const first = await bootstrapNativePmsDomains({ plugin, state: workspace() });
+  plugin.listCalls.length = 0;
+
+  const changed = workspace();
+  changed.bookings.push({ id: 8, room: "101", g: "New guest", p: 0, pays: [], st: "res" });
+  await first.syncSnapshot(changed, ["bookings"]);
+  assert.deepEqual(plugin.listCalls.sort(), ["booking", "folio"]);
+
+  const outboxCount = plugin.outbox.length;
+  plugin.listCalls.length = 0;
+  await first.syncSnapshot(changed, []);
+  assert.deepEqual(plugin.listCalls, []);
+  assert.equal(plugin.outbox.length, outboxCount, "an empty dirty-root set must not replay projection writes");
+});
+

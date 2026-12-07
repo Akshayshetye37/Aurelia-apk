@@ -235,3 +235,14 @@ test('hot-path SQLCipher workspace writes avoid redundant full-database integrit
   assert.match(integrity, /PRAGMA cipher_integrity_check/);
 });
 
+test('native domain projection is limited to dirty workspace roots and retries with a full reconciliation', async () => {
+  const html = await read('index.html');
+  assert.match(html, /DOMAIN_PROJECTION_ROOT_KEYS/);
+  assert.match(html, /dirtyRootRevisions/);
+  assert.match(html, /function recordStateMutation\(path, key\)/);
+  assert.match(html, /projectionRootsAtSave/);
+  assert.match(html, /syncSnapshot\(JSON\.parse\(serialized\), \[\.\.\.projectionRootsAtSave\]\)/);
+  assert.match(html, /else if \(nativeDomainSyncPending\)/);
+  assert.match(html, /markAllDomainProjectionRootsDirty\(\)/);
+});
+

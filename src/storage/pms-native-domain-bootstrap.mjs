@@ -57,6 +57,19 @@ function stable(value) {
       : value;
 }
 const same = (left, right) => JSON.stringify(stable(left)) === JSON.stringify(stable(right));
+const SNAPSHOT_ROOTS = Object.freeze({
+  rooms: ["rooms"],
+  g: ["guests"],
+  b: ["bookings"],
+  t: ["tables"],
+  sales: ["sales"],
+  inv: ["inventory"],
+  exp: ["expenses"],
+  led: ["financialLedger", "legacyInventoryLedger"],
+  aud: ["audit"],
+  set: ["settings"],
+  menu: ["menu"]
+});
 
 async function syncEntityRows(bridge, entityType, rows, { idFor, dataFor, immutable = false } = {}) {
   if (!Array.isArray(rows)) throw new TypeError("PMS " + entityType + " rows must be an array.");
@@ -216,50 +229,70 @@ export async function bootstrapNativePmsDomains({ plugin, state } = {}) {
     restaurantSales: new PmsRestaurantSaleRepository({ bridge })
   });
 
-  async function syncSnapshot(nextState) {
+  async function syncSnapshot(nextState, changedRootKeys = null) {
     const next = toLegacyDomainSnapshot(nextState);
+    const changedRoots = changedRootKeys == null ? null : new Set(Array.from(changedRootKeys, value => String(value)));
+    const changed = key => changedRoots === null || SNAPSHOT_ROOTS[key].some(root => changedRoots.has(root));
+    const projectionChanged = Object.keys(SNAPSHOT_ROOTS).some(changed);
+    if (!projectionChanged) return Object.freeze({ unchanged: true, changed: 0 });
+
     const currency = String(next.set.cur ?? "₹");
     const summary = {};
-    summary.rooms = await syncEntityRows(bridge, "room", next.rooms, {
-      idFor: row => row.id ?? row.n,
-      dataFor: (row, index, id) => ({ ...clone(row), id })
-    });
-    summary.guests = await syncEntityRows(bridge, "guest", next.g, {
-      idFor: (row, index) => row.id ?? "legacy-guest-" + index,
-      dataFor: (row, index, id) => ({ ...clone(row), id })
-    });
-    summary.bookings = await syncEntityRows(bridge, "booking", next.b, {
-      idFor: row => row.id,
-      dataFor: (row, index, id) => ({ ...clone(row), id })
-    });
-    summary.folios = await syncEntityRows(bridge, "folio", next.b, {
-      idFor: row => row.folioId ?? "booking-" + row.id,
-      dataFor: (row, index) => folioSource(row, index, currency)
-    });
-    summary.expenses = await syncEntityRows(bridge, "expense", next.exp, {
-      idFor: (row, index) => row.id ?? "legacy-expense-" + index,
-      dataFor: (row, index, id) => ({ ...clone(row), id })
-    });
-    summary.ledger = await syncEntityRows(bridge, "ledger", next.led, {
-      idFor: (row, index) => "legacy-ledger-" + index,
-      dataFor: (row, index) => ({ sourceCollection: "led", sourceIndex: index, value: clone(row) }),
-      immutable: true
-    });
+    if (changed("rooms")) {
+      summary.rooms = await syncEntityRows(bridge, "room", next.rooms, {
+        idFor: row => row.id ?? row.n,
+        dataFor: (row, index, id) => ({ ...clone(row), id })
+      });
+    }
+    if (changed("g")) {
+      summary.guests = await syncEntityRows(bridge, "guest", next.g, {
+        idFor: (row, index) => row.id ?? "legacy-guest-" + index,
+        dataFor: (row, index, id) => ({ ...clone(row), id })
+      });
+    }
+    if (changed("b")) {
+      summary.bookings = await syncEntityRows(bridge, "booking", next.b, {
+        idFor: row => row.id,
+        dataFor: (row, index, id) => ({ ...clone(row), id })
+      });
+      summary.folios = await syncEntityRows(bridge, "folio", next.b, {
+        idFor: row => row.folioId ?? "booking-" + row.id,
+        dataFor: (row, index) => folioSource(row, index, currency)
+      });
+    }
+    if (changed("exp")) {
+      summary.expenses = await syncEntityRows(bridge, "expense", next.exp, {
+        idFor: (row, index) => row.id ?? "legacy-expense-" + index,
+        dataFor: (row, index, id) => ({ ...clone(row), id })
+      });
+    }
+    if (changed("led")) {
+      summary.ledger = await syncEntityRows(bridge, "ledger", next.led, {
+        idFor: (row, index) => "legacy-ledger-" + index,
+        dataFor: (row, index) => ({ sourceCollection: "led", sourceIndex: index, value: clone(row) }),
+        immutable: true
+      });
+    }
     // Legacy rows without stable IDs were projected once from the immutable
     // migration snapshot. Never re-key them by their mutable array position:
     // addAudit() prepends new rows, so positional IDs would alias old records.
     // New audit events carry stable IDs and are appended as immutable entities.
-    summary.audit = await syncEntityRows(bridge, "audit", next.aud.filter(row =>
-      row && typeof row.id === "string" && row.id.startsWith("audit-")
-    ), {
-      idFor: row => row.id,
-      dataFor: row => ({ sourceCollection: "aud", value: clone(row) }),
-      immutable: true
-    });
-    await repositories.settings.syncSnapshot(next);
-    await repositories.inventory.syncSnapshot(next);
-    await repositories.restaurantTables.syncSnapshot(next);
-    await repositories.restaurantSales.syncSnapshot(next);
+    if (changed("aud")) {
+      summary.audit = await syncEntityRows(bridge, "audit", next.aud.filter(row =>
+        row && typeof row.id === "string" && row.id.startsWith("audit-")
+      ), {
+        idFor: row => row.id,
+        dataFor: row => ({ sourceCollection: "aud", value: clone(row) }),
+        immutable: true
+      });
+    }
+    if (changed("set") || changed("menu")) await repositories.settings.syncSnapshot(next);
+    if (changed("inv") || changed("t") || changed("led") || changed("aud")) {
+      await repositories.inventory.syncSnapshot(next);
+    }
+    if (changed("t")) await repositories.restaurantTables.syncSnapshot(next);
+    if (changed("sales")) await repositories.restaurantSales.syncSnapshot(next);
+
     const currentSnapshot = await bridge.fetchEntity("audit", recoverySnapshotId);
     if (!currentSnapshot) throw new Error("Canonical PMS recovery snapshot disappeared during domain synchronization.");
     if (!same(currentSnapshot.data.snapshot, next)) {

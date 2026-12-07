@@ -2658,10 +2658,29 @@ module.exports = QRCode;
   let stateMutationRevision = 0;
   let lastSavedStateMutationRevision = -1;
   let lastQueuedStateMutationRevision = -1;
+  const DOMAIN_PROJECTION_ROOT_KEYS = new Set([
+    "rooms", "guests", "bookings", "tables", "sales", "inventory",
+    "expenses", "financialLedger", "legacyInventoryLedger", "audit", "settings", "menu"
+  ]);
+  const dirtyRootRevisions = new Map();
+  function recordStateMutation(path, key) {
+    stateMutationRevision += 1;
+    const rootKey = path.length ? String(path[0]) : String(key);
+    dirtyRootRevisions.set(rootKey, stateMutationRevision);
+  }
+  function markAllDomainProjectionRootsDirty() {
+    for (const key of DOMAIN_PROJECTION_ROOT_KEYS) dirtyRootRevisions.set(key, stateMutationRevision);
+  }
+  function clearDomainProjectionDirtyRoots(throughRevision, roots = null) {
+    for (const [key, revision] of dirtyRootRevisions) {
+      if (DOMAIN_PROJECTION_ROOT_KEYS.has(key) && revision <= throughRevision &&
+          (roots === null || roots.has(key))) dirtyRootRevisions.delete(key);
+    }
+  }
   let trackDirtyState = value => value;
   let S = createDefaultState();
   const dirtyStateReady = import("./src/performance/dirty-state.mjs").then(({ createDirtyTrackedState }) => {
-    trackDirtyState = value => createDirtyTrackedState(value, () => { stateMutationRevision += 1; }, {
+    trackDirtyState = value => createDirtyTrackedState(value, recordStateMutation, {
       ignoredRootKeys: ["tab", "stayFilter", "roomFilter", "finTab", "calOffset", "activeTable", "activeCat", "editMenu"]
     });
     S = trackDirtyState(S);
@@ -3421,6 +3440,9 @@ module.exports = QRCode;
     const mutationRevision = stateMutationRevision;
     if (!forceAfterValidatedRestore && mutationRevision === lastSavedStateMutationRevision && !nativeDomainSyncPending) return pendingWrite;
     if (mutationRevision === lastQueuedStateMutationRevision) return pendingWrite;
+    const projectionRootsAtSave = new Set([...dirtyRootRevisions.entries()]
+      .filter(([key, revision]) => DOMAIN_PROJECTION_ROOT_KEYS.has(key) && revision <= mutationRevision)
+      .map(([key]) => key));
     const signatureStartedAt = Date.now();
     const businessSerialized = persistentStateSignature(S);
     recordLocalPerformance("workspace_signature", Date.now() - signatureStartedAt);
@@ -3465,6 +3487,7 @@ module.exports = QRCode;
           if (lastQueuedStateMutationRevision === mutationRevision) lastQueuedStateMutationRevision = -1;
           if (nativeDomainPersistence || nativeDomainSyncPending) {
             try {
+              const fullDomainSync = !nativeDomainPersistence || nativeDomainSyncPending;
               if (!nativeDomainPersistence) {
                 const { bootstrapNativePmsDomains } = await import("./src/storage/pms-native-domain-bootstrap.mjs");
                 nativeDomainPersistence = await bootstrapNativePmsDomains({
@@ -3472,10 +3495,16 @@ module.exports = QRCode;
                   state: JSON.parse(serialized)
                 });
                 await recoverInterruptedBluetoothPrintJobs();
-              } else {
+              } else if (nativeDomainSyncPending) {
                 await nativeDomainPersistence.syncSnapshot(JSON.parse(serialized));
+              } else if (projectionRootsAtSave.size) {
+                await nativeDomainPersistence.syncSnapshot(JSON.parse(serialized), [...projectionRootsAtSave]);
               }
               nativeDomainSyncPending = false;
+              clearDomainProjectionDirtyRoots(
+                mutationRevision,
+                fullDomainSync ? null : projectionRootsAtSave
+              );
               markDeviceSaved();
             } catch (domainError) {
               nativeDomainSyncPending = true;
@@ -3704,7 +3733,7 @@ module.exports = QRCode;
   }
 
   const CONFIRM_ACTIONS = Object.freeze({
-    "reset-demo": () => { S = trackDirtyState(createDefaultState()); stateMutationRevision += 1; closeModal(); render(); toast("Workspace restored to sample data."); }
+    "reset-demo": () => { S = trackDirtyState(createDefaultState()); stateMutationRevision += 1; markAllDomainProjectionRootsDirty(); closeModal(); render(); toast("Workspace restored to sample data."); }
   });
   function openSafeConfirmation(t, m, l, actionKey) {
     if (!Object.prototype.hasOwnProperty.call(CONFIRM_ACTIONS, actionKey)) { toast("Confirmation action is invalid"); return; }
