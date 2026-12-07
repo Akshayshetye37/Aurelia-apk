@@ -345,7 +345,6 @@ final class PmsBackupService {
         }
         LocalBackupIndexEntry sourceEntry;
         try {
-          verifyLegacyDatabaseBackup(context, source);
           sourceEntry = authenticatedIndexEntry(context, source);
         } catch (Exception invalidArchive) {
           markLegacyBackupMigrationSkipped(context);
@@ -362,7 +361,7 @@ final class PmsBackupService {
           if (sameIdentity.fileName.equals(name) && indexedFile.isFile()
               && sameIdentity.sha256.equals(sha256(indexedFile))
               && sameIdentity.sha256.equals(sourceEntry.sha256)) {
-            // Keep the external copy; indexed identity makes this migration idempotent without mutating its source.
+            if (!source.delete()) android.util.Log.w("AureliaBackup", "Already-indexed legacy backup remains in the previous external folder.");
           } else {
             android.util.Log.w("AureliaBackup", "Skipping a legacy archive whose authenticated backup identity is already indexed.");
           }
@@ -401,6 +400,10 @@ final class PmsBackupService {
               android.util.Log.w("AureliaBackup", "Skipping an unauthenticated legacy database backup copy; the original file was retained.");
               continue;
             }
+          }
+          if (!hasLocalBackupMigrationCapacity(internalDirectory, staging.length())) {
+            markLegacyBackupMigrationSkipped(context);
+            throw new IOException("Staged legacy backup exceeds the private backup retention limit; external original retained.");
           }
           if (!staging.renameTo(destination)) throw new IOException("Verified legacy backup could not be promoted into private storage.");
           try {
