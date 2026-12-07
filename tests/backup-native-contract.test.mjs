@@ -470,5 +470,5 @@ test("first-time private backup index enrollment deduplicates authenticated copi
   assert.match(enrollment, /entries\.size\(\)>MAX_LOCAL_BACKUPS/);
   assert.match(enrollment, /totalBytes>MAX_LOCAL_BACKUP_BYTES/);
   assert.match(enrollment, /entries\.size\(\)>MIN_LOCAL_BACKUPS_TO_RETAIN/);
-  assert.match(enrollment, /oldest\.delete\(\)/);
+  assert.match(enrollment, /obsolete\.delete\(\)/);
 });
