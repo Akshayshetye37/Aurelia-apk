@@ -79,3 +79,9 @@ test('startup failures are not mislabeled as SQLCipher failures before SQLCipher
   assert.match(html, /AURELIA PMS STARTUP FAILED — initialization stopped at /);
   assert.doesNotMatch(html, /NATIVE_SQLCIPHER BOOT FAILED — existing records were not modified/);
 });
+
+test('eager dynamic-import promises are observed immediately while remaining rejectable to startup consumers', () => {
+  for (const name of ['folioDocumentModelPromise', 'propertySetupPromise', 'dirtyStateReady', 'diningCalculatorPromise']) {
+    assert.match(html, new RegExp('void ' + name + '\\\\.catch\\\\(\\\\(\\\\) => \\\\{\\\\}\\\\)'));
+  }
+});
