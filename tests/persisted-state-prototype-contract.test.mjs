@@ -10,7 +10,8 @@ test("persisted state sanitization removes literal prototype-control keys withou
   const end = html.indexOf("\n  function validatePersistedState", start);
   assert.ok(start >= 0 && end > start, "persisted state sanitizer must be defined before validation");
   const source = html.slice(start, end).trim();
-  const sanitize = vm.runInNewContext("(" + source + ")");
+  const helpers = vm.runInNewContext(source + "\n({ sanitizePersistedRecord, safeAssign })");
+  const sanitize = helpers.sanitizePersistedRecord;
   const parsed = JSON.parse('{"__proto__":{"polluted":true},"rooms":[{"name":"Room 1","__proto__":{"polluted":true}}],"settings":{"currencyCode":"INR","__proto__":{"polluted":true}}}');
   const safe = sanitize(parsed);
   assert.equal(Object.getPrototypeOf(safe), Object.prototype);

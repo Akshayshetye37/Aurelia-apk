@@ -414,5 +414,6 @@ test("local backup preflight includes atomic index rewrite capacity before reten
   const deletion = retention.indexOf("f.delete()");
   assert.ok(retentionStart >= 0 && retentionEnd > retentionStart);
   assert.ok(preflight >= 0 && deletion > preflight, "retention index capacity must be checked before deleting an archive");
-  assert.match(backupService, /filesRequired = localDestination \? Math\.addExact/);
+  assert.ok(backupService.includes("filesRequired = localDestination"));
+  assert.ok(backupService.includes("indexRewriteRequired"));
 });

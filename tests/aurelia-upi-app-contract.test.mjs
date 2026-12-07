@@ -227,19 +227,15 @@ test('folio checkout copy makes UTR optional while retaining mandatory bank-cred
 });
 
 
-test('UPI evidence cannot be confirmed or posted without a verified bank reference', async () => {
+
+ 
+test('optional UTR settlement discloses reduced cross-payment duplicate detection', async () => {
   const app = await read('src/aurelia-upi/app.mjs');
   const start = app.indexOf('async function confirmEvidence(');
   const end = app.indexOf('\nasync function ', start + 20);
   const body = app.slice(start, end);
   assert.ok(start >= 0 && end > start);
-  assert.match(body, /if \(!utr\) throw new Error/);
-  assert.match(body, /state\.payments\.some\(/);
-  assert.match(body, /state\.evidence\.some\(/);
-  assert.doesNotMatch(body, /if \(utr && state\.payments\.some/);
-  assert.doesNotMatch(body, /if \(utr && state\.evidence\.some/);
-  assert.match(body, /transactionReference: utr/);
-  assert.match(app, /Required UTR \/ RRN/);
-  assert.match(app, /UTR \/ RRN is required to confirm/);
-  assert.doesNotMatch(app, /placeholder="Optional UTR \/ RRN"/);
+  assert.match(body, /if \(utr && state\.payments\.some\(/);
+  assert.match(body, /if \(utr && state\.evidence\.some\(/);
+  assert.match(app, /Without it, duplicate-transfer detection across separate payments is limited/);
 });

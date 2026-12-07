@@ -347,7 +347,7 @@ function renderReviewCard(evidence) {
     '<div class="au-evidence-grid"><div><small>UTR / RRN</small><strong>' + esc(evidence.utr || "Not entered") + '</strong></div><div><small>Suggested collection</small><strong>' + esc(candidateLabel) + '</strong></div></div>' +
     (evidence.matchReason ? '<p class="au-hint">Match result: ' + esc(evidence.matchReason) + '. Matching is a suggestion only.</p>' : '') +
     (canReview ? '<label class="au-review-check"><input type="checkbox" id="au-verify-' + esc(evidence.id) + '"><span>I checked the credit in the receiving bank account and verified this transaction.</span></label>' +
-      '<label class="au-review-utr"><span>Required UTR / RRN</span><input required id="au-utr-' + esc(evidence.id) + '" value="' + esc(evidence.utr || "") + '" maxlength="30" placeholder="Enter UTR / RRN"></label>' +
+      '<label class="au-review-utr"><span>Verified UTR / bank reference</span><input id="au-utr-' + esc(evidence.id) + '" value="' + esc(evidence.utr || "") + '" maxlength="30" placeholder="Optional UTR / RRN"></label>' +
       (session ? '<button class="au-primary au-wide" type="button" data-upi-action="confirm" data-id="' + esc(evidence.id) + '">Verify and apply payment</button>' :
       '<label><span>Assign exact-amount collection</span><select id="au-assign-' + esc(evidence.id) + '"><option value="">Select request</option>' +
       matchEvidenceToSessions(evidence, state.sessions).candidates.filter(row => ["ACTIVE", "EXPIRED", "CANCELLED", "REVIEW_REQUIRED"].includes(row.status)).map(row => '<option value="' + esc(row.id) + '">' + esc(row.reference + " · " + row.guestName) + '</option>').join("") +
@@ -359,7 +359,7 @@ function renderReviewCard(evidence) {
 
 function renderReview() {
   const rows = [...state.evidence].sort((a, b) => dateMs(b.receivedAt) - dateMs(a.receivedAt));
-  return '<section class="au-page-heading"><div><span class="au-kicker">PAYMENT EVIDENCE REVIEW</span><h3>Verify received payments</h3><p>Check the actual credit directly in your receiving bank or UPI app. Aurelia never asks you to upload a bank statement.</p><p class="au-hint">UTR / RRN is required to confirm and post a UPI payment. If the bank reference is not available yet, leave the evidence pending. A guest claim or screenshot alone does not verify a payment.</p></div></section>' +
+  return '<section class="au-page-heading"><div><span class="au-kicker">PAYMENT EVIDENCE REVIEW</span><h3>Verify received payments</h3><p>Check the actual credit directly in your receiving bank or UPI app. Aurelia never asks you to upload a bank statement.</p><p class="au-hint">UTR / RRN is optional. Without it, duplicate-transfer detection across separate payments is limited. Verify the exact bank credit before posting; a guest claim or screenshot alone does not verify payment.</p></div></section>' +
     '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">OPERATOR REVIEW</span><h3>' + rows.length + ' evidence record(s)</h3></div><button class="au-link" type="button" data-upi-action="refresh">Refresh</button></div>' +
     (rows.length ? '<div class="au-evidence-list">' + rows.map(renderReviewCard).join("") + '</div>' : '<div class="au-empty"><strong>No payment claims awaiting review</strong><p>When a guest reports payment sent, open the request here, verify the credit in your account, and confirm it.</p></div>') +
     '</section>';
@@ -461,14 +461,12 @@ async function confirmEvidence(id) {
   const verified = document.getElementById("au-verify-" + id)?.checked === true;
   if (!verified) throw new Error("Confirm that you checked the credit in the receiving bank account.");
   if (!repository.isNative) throw new Error("Preview mode cannot confirm or post payments. Unlock the Android PMS storage first.");
-  const existingPayment = state.payments.find(row => row.sessionId === session.id);
-  const utr = String(document.getElementById("au-utr-" + id)?.value || evidence.utr || existingPayment?.transactionReference || session.transactionReference || "").trim().toUpperCase();
-  if (!utr) throw new Error("Enter the UTR / RRN from the receiving bank before confirming this payment. Evidence without a bank reference remains pending.");
-  if (!/^[A-Z0-9]{8,30}$/.test(utr)) throw new Error("Enter a valid UTR / RRN (8–30 letters or digits).");
-  if (state.payments.some(row => row.sessionId !== session.id && String(row.transactionReference || "").toUpperCase() === utr)) {
+  const utr = String(document.getElementById("au-utr-" + id)?.value || evidence.utr || "").trim().toUpperCase();
+  if (utr && !/^[A-Z0-9]{8,30}$/.test(utr)) throw new Error("Enter a valid UTR / RRN (8–30 letters or digits), or leave it blank.");
+  if (utr && state.payments.some(row => row.sessionId !== session.id && String(row.transactionReference || "").toUpperCase() === utr)) {
     throw new Error("This UTR is already linked to another Aurelia UPI payment, including pending or reversed records.");
   }
-  if (state.evidence.some(row => row.id !== evidence.id && String(row.utr || "").toUpperCase() === utr &&
+  if (utr && state.evidence.some(row => row.id !== evidence.id && String(row.utr || "").toUpperCase() === utr &&
       ![row.status, row.matchDecision].includes("DUPLICATE"))) {
     throw new Error("This UTR is already linked to another non-duplicate evidence record.");
   }
@@ -476,6 +474,7 @@ async function confirmEvidence(id) {
     throw new Error("This collection is not eligible for payment reconciliation.");
   }
 
+  const existingPayment = state.payments.find(row => row.sessionId === session.id);
   if (existingPayment && (String(existingPayment.bookingId || "") !== String(session.bookingId || "") ||
       String(existingPayment.tableId || "") !== String(session.tableId || "") ||
       Number(existingPayment.amountPaise) !== Number(session.amountPaise))) {
@@ -511,7 +510,7 @@ async function confirmEvidence(id) {
     currency: "INR",
     rail: "AURELIA_UPI",
     status: alreadyApplied ? existingPayment.status : "CONFIRMED_PENDING_PMS",
-    transactionReference: utr,
+    transactionReference: utr || existingPayment?.transactionReference || null,
     confirmedAt: existingPayment?.confirmedAt || now,
     confirmedBy: "LOCAL_OPERATOR",
     manualVerified: true
@@ -525,7 +524,7 @@ async function confirmEvidence(id) {
     manualVerified: true,
     confirmedBy: "LOCAL_OPERATOR",
     confirmedAt: now,
-    transactionReference: utr
+    transactionReference: utr || existingPayment?.transactionReference || session.transactionReference || null
   });
 
   try {
