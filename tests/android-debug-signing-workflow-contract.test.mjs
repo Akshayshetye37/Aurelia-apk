@@ -94,8 +94,8 @@ test('debug APK and staging remain gated; qualification signing runs only from t
   assert.ok(signJob.includes("PR #118 changed after build approval"));
   assert.match(signJob, /Checkout trusted main workflow source, not candidate code/);
   assert.match(signJob, /actions\/checkout@v4/);
-  assert.match(signJob, /ref: \\$\{\{ github\.sha \}\}/);
-  assert.doesNotMatch(signJob, /ref: \\$\{\{ inputs\.reviewed_commit_sha \}\}/);
+  assert.ok(signJob.includes("ref: ${{ github.sha }}"));
+  assert.ok(!signJob.includes("ref: ${{ inputs.reviewed_commit_sha }}"));
   assert.doesNotMatch(signJob, /gradlew|npm |node scripts\//);
   assert.ok(signJob.includes('"$APKSIGNER" sign'));
   assert.ok(signJob.includes('"$APKSIGNER" verify --verbose "$signed_apk"'));
