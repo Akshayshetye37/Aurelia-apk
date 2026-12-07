@@ -44,3 +44,18 @@ test("every native handler and UI request is explicitly allowlisted", () => {
   assert.match(index, /recordLocalPerformance\("workspace_save"/);
   assert.match(patch, /PmsPerformanceMonitor\.record\(this, "photo_backup"/);
 });
+
+
+test("device profiling separates UI render, workspace signature, serialization, SQLCipher commit and photo-view latency", () => {
+  for (const category of ["ui_render", "workspace_signature", "workspace_serialize", "workspace_commit", "photo_view"]) {
+    assert.ok(monitor.includes('"'+category+'"'), "missing bounded local performance category: " + category);
+  }
+  assert.match(index, /recordLocalPerformance\("ui_render", Date\.now\(\) - renderStartedAt\)/);
+  assert.match(index, /recordLocalPerformance\("workspace_signature", Date\.now\(\) - signatureStartedAt\)/);
+  assert.match(index, /recordLocalPerformance\("workspace_serialize", Date\.now\(\) - serializationStartedAt\)/);
+  assert.match(index, /recordLocalPerformance\("workspace_commit", Date\.now\(\) - nativeCommitStartedAt\)/);
+  assert.match(patch, /PmsPerformanceMonitor\.record\(MainActivity\.this, "photo_view"/);
+  assert.match(monitor, /MAX_EVENTS = 256/);
+  assert.match(monitor, /MAX_VALUE = 600000L/);
+  assert.doesNotMatch(monitor, /guestName|phoneNumber|paymentReference|photoPath|bookingId/);
+});
