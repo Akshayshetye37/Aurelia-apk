@@ -54,14 +54,13 @@ test("candidate build runs without signing secrets; only the isolated trusted si
   assert.match(signJob, /current_pr_branch=.*head\.ref/);
   assert.doesNotMatch(signJob, /GITHUB_SHA.*REVIEWED_COMMIT_SHA/);
   assert.match(signJob, /actions\/download-artifact@v4/);
+  assert.ok(signJob.includes("verify-android-16kb.sh"));
   assert.doesNotMatch(signJob, /actions\/checkout@|gradlew|npm |node scripts\//);
   assert.match(signJob, /\$APKSIGNER" sign/);
   assert.match(signJob, /secrets\.AURELIA_RELEASE_KEYSTORE_BASE64/);
   assert.match(signJob, /secrets\.AURELIA_RELEASE_KEY_PASSWORD/);
   assert.match(signJob, /\$APKSIGNER" verify --verbose "\$signed_apk"/);
   assert.match(signJob, /jarsigner -verify "\$signed_aab"/);
-  assert.match(signJob, /verify-android-16kb\\.sh/);
-  assert.match(signJob, /verify-android-16kb\.sh/);
   assert.match(signJob, /ndk;28\.2\.13676358/);
   assert.match(signJob, /bundletool-all-1\.18\.2\.jar/);
   assert.match(signJob, /562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
