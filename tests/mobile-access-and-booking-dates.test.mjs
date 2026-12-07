@@ -75,9 +75,10 @@ test('Android OAuth workflow validates public configuration without exposing rel
   assert.match(workflow, /Validate Firebase project and canonical Android OAuth identity/);
   assert.match(workflow, /Exactly one valid Web OAuth client/);
   assert.match(workflow, /aurelia-production-763b7/);
-  assert.match(workflow, /com\\.aurelia\\.pms/);
+  assert.ok(workflow.includes("com.aurelia.pms"));
   assert.match(workflow, /8e334d04fbd77f312b742f00231f66a82324922a/);
-  assert.doesNotMatch(workflow, /secrets\\.|AURELIA_RELEASE_KEYSTORE|assembleDebug|assembleRelease|upload-artifact|npx cap add android/);
+  assert.ok(!workflow.includes("secrets."));
+  assert.doesNotMatch(workflow, /AURELIA_RELEASE_KEYSTORE|assembleDebug|assembleRelease|upload-artifact|npx cap add android/);
 });
 test('native storage failure hides demo/default bookings and exposes only a secure retry screen', async () => {
   const html = await read('../index.html');

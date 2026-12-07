@@ -376,11 +376,12 @@ test('Android OAuth metadata workflow validates public release identity without 
   assert.match(workflow, /Validate Aurelia Android OAuth metadata/);
   assert.match(workflow, /Validate Firebase project and canonical Android OAuth identity/);
   assert.match(workflow, /aurelia-production-763b7/);
-  assert.match(workflow, /com\\.aurelia\\.pms/);
+  assert.ok(workflow.includes("com.aurelia.pms"));
   assert.match(workflow, /8e334d04fbd77f312b742f00231f66a82324922a/);
   assert.match(workflow, /client_type === 3/);
   assert.match(workflow, /client_type === 1/);
-  assert.doesNotMatch(workflow, /secrets\\.|AURELIA_RELEASE_KEYSTORE|assembleDebug|assembleRelease|upload-artifact/);
+  assert.ok(!workflow.includes("secrets."));
+  assert.doesNotMatch(workflow, /AURELIA_RELEASE_KEYSTORE|assembleDebug|assembleRelease|upload-artifact/);
 });
 
 test('Google Credential Manager cancellation, missing credentials and developer errors are distinct', () => {
