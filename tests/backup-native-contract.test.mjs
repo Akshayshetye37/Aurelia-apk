@@ -200,16 +200,18 @@ test("legacy external database backups are fully authenticated before private-st
   assert.match(verifier, /header\.schemaVersion != DATABASE_SCHEMA_VERSION/);
   assert.match(verifier, /header\.associatedData/);
   assert.match(verifier, /verification\.plaintextBytes < 4096L/);
-  assert.ok(migration.indexOf("verifyLegacyDatabaseBackup(context, source)") < migration.indexOf("File destination ="));
+  assert.ok(migration.indexOf("authenticatedIndexEntry(context, source)") < migration.indexOf("File destination ="));
   assert.ok(migration.indexOf("verifyLegacyDatabaseBackup(context, staging)") < migration.indexOf("staging.renameTo(destination)"));
   assert.ok(migration.indexOf("staging.renameTo(destination)") < migration.indexOf("authenticatedIndexEntry(context,destination)"));
-  assert.ok(migration.indexOf("appendLocalIndex(context,destination)") < migration.indexOf("source.delete()"));
+  assert.ok(migration.indexOf("sameIdentity != null") < migration.indexOf("sameIdentity.sha256.equals(sourceEntry.sha256)"));
+  assert.ok(migration.indexOf("sameIdentity.sha256.equals(sourceEntry.sha256)") < migration.indexOf("source.delete()"));
   assert.doesNotMatch(migration, /aurelia-photo-|GuestPhotos.*\\.bin/);
   assert.match(migration, /Skipping an unauthenticated legacy database backup/);
   assert.match(migration, /Skipping an unauthenticated legacy database backup copy/);
   assert.match(migration, /sourceEntry\.backupId/);
   assert.match(migration, /sameIdentity != null/);
   assert.match(migration, /hasLocalBackupMigrationCapacity\(internalDirectory, source\.length\(\)\)/);
+  assert.match(migration, /hasLocalBackupMigrationCapacity\(internalDirectory, staging\.length\(\)\)/);
   const migrationCapacity = service.slice(
     service.indexOf("private static boolean hasLocalBackupMigrationCapacity"),
     service.indexOf("private static void migrateLegacyExternalBackups")
