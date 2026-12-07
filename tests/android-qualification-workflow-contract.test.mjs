@@ -105,3 +105,13 @@ test("release qualification verifies APK zip alignment, AAB alignment and every 
   assert.match(pageSizeVerifier, /align 2/);
   assert.match(pageSizeVerifier, /alignment >= 14/);
 });
+
+
+test("release build and sign jobs require a successful Strix check on the exact candidate SHA", () => {
+  assert.equal((workflow.match(/No successful Strix Security Review check exists/g) || []).length, 2);
+  assert.equal((workflow.match(/name == "Strix Security Review"/g) || []).length, 2);
+  assert.equal((workflow.match(/app\.id == 2749804/g) || []).length, 2);
+  assert.equal((workflow.match(/\.head_sha == \$sha/g) || []).length, 2);
+  assert.equal((workflow.match(/\.conclusion == "success"/g) || []).length, 2);
+  assert.match(workflow, /checks: read/);
+});
