@@ -163,8 +163,8 @@ test('fails closed when the generated Capacitor SDK variables are missing or amb
 test('Android project generation applies minSdk 30 and API 36 compile/target SDK values', () => {
   assert.match(patchSource, /configureCapacitorSdkVersions\(variablesSource, 36, 36, 30\)/);
   assert.ok(patchSource.includes('minSdkVersion\\s*=\\s*30'));
-  assert.match(patchSource, /compileSdkVersion = 36/);
-  assert.match(patchSource, /targetSdkVersion = 36/);
+  assert.ok(patchSource.includes('compileSdkVersion\\s*=\\s*36'));
+  assert.ok(patchSource.includes('targetSdkVersion\\s*=\\s*36'));
   assert.ok(patchSource.includes('appBuildGradlePath'));
   assert.ok(patchSource.includes('minSdkVersion\\s+rootProject\\.ext\\.minSdkVersion'));
 });
