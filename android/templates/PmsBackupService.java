@@ -226,6 +226,8 @@ final class PmsBackupService {
         }
       }
       clean.sort((a,b)->{int t=Long.compare(b.createdAt,a.createdAt);return t!=0?t:b.fileName.compareTo(a.fileName);});
+      if(clean.size()>MAX_LOCAL_BACKUPS+1||indexedBytes>MAX_LOCAL_BACKUP_BYTES)
+        throw new IOException("Local backup index update would exceed authenticated retention limits.");
       writeLocalIndex(c,f,clean);
     }return true;
     }catch(Exception error){android.util.Log.w("AureliaBackup","Published archive could not be indexed; it is not an automatic restore point.",error);return false;}
@@ -325,8 +327,71 @@ final class PmsBackupService {
     return count < MAX_LOCAL_BACKUPS && Math.addExact(bytes, incomingBytes) <= MAX_LOCAL_BACKUP_BYTES;
   }
 
+  private static void reconcileUnindexedLocalArchives(Context context, File directory) throws IOException {
+    synchronized (PmsBackupService.class) {
+      try {
+        java.util.List<LocalBackupIndexEntry> entries = loadLocalIndex(context);
+        java.util.Set<String> indexedNames = new java.util.HashSet<>();
+        java.util.Set<String> indexedIds = new java.util.HashSet<>();
+        for (LocalBackupIndexEntry entry : entries) {
+          indexedNames.add(entry.fileName);
+          indexedIds.add(entry.backupId);
+        }
+        File[] archives = directory.listFiles((d,n)->n.startsWith(BACKUP_PREFIX)&&n.endsWith(BACKUP_SUFFIX));
+        if (archives == null) throw new IOException("Private backup directory could not be enumerated for reconciliation.");
+        for (File archive : archives) {
+          if (!archive.isFile() || !archive.getCanonicalFile().getParentFile().equals(directory.getCanonicalFile())) {
+            throw new SecurityException("Private backup archive escaped its expected directory.");
+          }
+          if (indexedNames.contains(archive.getName())) continue;
+          LocalBackupIndexEntry candidate;
+          try {
+            candidate = authenticatedIndexEntry(context, archive);
+          } catch (Exception invalid) {
+            if (!archive.delete()) throw new IOException("Unauthenticated unindexed private backup could not be removed.", invalid);
+            continue;
+          }
+          if (indexedIds.contains(candidate.backupId)) {
+            if (!archive.delete()) throw new IOException("Duplicate unindexed private backup could not be removed.");
+            continue;
+          }
+          if (!appendLocalIndex(context, archive)) {
+            throw new IOException("A verified unindexed private backup could not be enrolled; legacy migration stopped.");
+          }
+          entries = loadLocalIndex(context);
+          indexedNames.clear();
+          indexedIds.clear();
+          for (LocalBackupIndexEntry entry : entries) {
+            indexedNames.add(entry.fileName);
+            indexedIds.add(entry.backupId);
+          }
+        }
+        File[] remaining = directory.listFiles((d,n)->n.startsWith(BACKUP_PREFIX)&&n.endsWith(BACKUP_SUFFIX));
+        if (remaining == null) throw new IOException("Private backup directory could not be enumerated after reconciliation.");
+        int count = 0;
+        long bytes = 0L;
+        for (File archive : remaining) {
+          if (!archive.isFile() || !archive.getCanonicalFile().getParentFile().equals(directory.getCanonicalFile())
+              || !indexedNames.contains(archive.getName())) {
+            throw new SecurityException("Unindexed private backup remains after reconciliation.");
+          }
+          count++;
+          bytes = Math.addExact(bytes, archive.length());
+        }
+        if (count > MAX_LOCAL_BACKUPS || bytes > MAX_LOCAL_BACKUP_BYTES) {
+          throw new IOException("Private backup storage exceeds its authenticated retention limits; migration stopped.");
+        }
+      } catch (IOException error) {
+        throw error;
+      } catch (Exception error) {
+        throw new IOException("Private backup reconciliation failed closed; legacy migration stopped.", error);
+      }
+    }
+  }
+
   private static void migrateLegacyExternalBackups(Context context, String category, File internalDirectory)
       throws IOException {
+    reconcileUnindexedLocalArchives(context, internalDirectory);
     File externalBase = context.getExternalFilesDir(null);
     if (externalBase == null) return;
     File legacyDirectory = new File(new File(externalBase, "Backups"), category);
