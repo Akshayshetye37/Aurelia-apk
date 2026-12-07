@@ -56,14 +56,17 @@ test('debug APK and staging remain gated; qualification APK uses the protected r
     assert.match(workflow, /AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
   }
 
-  assert.match(qualificationApk, /workflow_dispatch/);
-  assert.match(qualificationApk, /authorize_release:[\\s\\S]*required: true[\\s\\S]*type: boolean[\\s\\S]*default: false/);
+  assert.ok(qualificationApk.includes("workflow_dispatch:"));
+  assert.ok(qualificationApk.includes("authorize_release:"));
+  assert.ok(qualificationApk.includes("required: true"));
+  assert.ok(qualificationApk.includes("type: boolean"));
+  assert.ok(qualificationApk.includes("default: false"));
   assert.ok(qualificationApk.includes("github.ref == 'refs/heads/feat/first-launch-property-onboarding-20261203'"));
   assert.ok(qualificationApk.includes("inputs.authorize_release == true"));
   assert.ok(qualificationApk.includes("vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'"));
   assert.ok(qualificationApk.includes("name: aurelia-qualification"));
   assert.doesNotMatch(qualificationApk, /AURELIA_GOOGLE_SIGNIN_QUALIFIED|AURELIA_RELEASE_SIGNING_QUALIFIED/);
-  assert.doesNotMatch(qualificationApk, /\\n  push:/);
+  assert.ok(!qualificationApk.includes("\n  push:"));
   for (const secret of [
     'AURELIA_RELEASE_KEYSTORE_BASE64',
     'AURELIA_RELEASE_KEYSTORE_PASSWORD',
@@ -71,11 +74,17 @@ test('debug APK and staging remain gated; qualification APK uses the protected r
     'AURELIA_RELEASE_KEY_PASSWORD'
   ]) assert.ok(qualificationApk.includes(secret), `missing required signing secret reference: ${secret}`);
 
-  assert.match(qualificationApk, /AURELIA_RELEASE_SIGNING_REQUIRED: 'true'/);
-  assert.match(qualificationApk, /assembleRelease/);
-  assert.match(qualificationApk, /- name: Build canonical-signed qualification APK[\\s\\S]*?AURELIA_RELEASE_KEYSTORE_PATH: \\$\\{\\{ runner\\.temp \\}\\}\\/aurelia-release\\.p12[\\s\\S]*?assembleRelease/);
-  assert.match(qualificationApk, /APKSIGNER=.*\\/apksigner[\\s\\S]*APKSIGNER" verify --verbose/);
-  assert.match(qualificationApk, /aurelia-pms-device-qualification-apk/);
-  assert.match(qualificationApk, /8e334d04fbd77f312b742f00231f66a82324922a/);
-  assert.match(qualificationApk, /562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
+  assert.ok(qualificationApk.includes("AURELIA_RELEASE_SIGNING_REQUIRED: 'true'"));
+  assert.ok(qualificationApk.includes("assembleRelease"));
+  const buildStep = qualificationApk.slice(qualificationApk.indexOf("- name: Build canonical-signed qualification APK"));
+  assert.ok(buildStep.includes("AURELIA_RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/aurelia-release.p12"));
+  assert.ok(buildStep.includes("AURELIA_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEYSTORE_PASSWORD }}"));
+  assert.ok(buildStep.includes("AURELIA_RELEASE_KEY_ALIAS: ${{ secrets.AURELIA_RELEASE_KEY_ALIAS }}"));
+  assert.ok(buildStep.includes("AURELIA_RELEASE_KEY_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEY_PASSWORD }}"));
+  assert.ok(buildStep.includes("assembleRelease"));
+  assert.ok(qualificationApk.includes('"$APKSIGNER" verify --verbose "$apk"'));
+  assert.ok(qualificationApk.includes('"$APKSIGNER" verify --print-certs "$apk"'));
+  assert.ok(qualificationApk.includes("aurelia-pms-device-qualification-apk"));
+  assert.ok(qualificationApk.includes("8e334d04fbd77f312b742f00231f66a82324922a"));
+  assert.ok(qualificationApk.includes("562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86"));
 });
