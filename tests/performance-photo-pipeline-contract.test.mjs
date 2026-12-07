@@ -86,3 +86,18 @@ test("encrypted thumbnail AAD accepts only the original photo key or its thumbna
   assert.ok(androidPatch.includes('key.matches("[A-Za-z0-9_-]{1,120}(:thumbnail)?")'));
   assert.match(androidPatch, /TRIM_MEMORY_UI_HIDDEN/);
 });
+
+
+test("failed guest photo imports stage both encrypted files and preserve the previous photo pair", () => {
+  const start = androidPatch.indexOf("private void importGuestPhotoFromUri(");
+  const end = androidPatch.indexOf("private void writePhoto(", start);
+  assert.ok(start >= 0 && end > start);
+  const importer = androidPatch.slice(start, end);
+  assert.match(importer, /stagedOriginal/);
+  assert.match(importer, /stagedThumbnail/);
+  assert.match(importer, /restorePhotoImportTarget/);
+  assert.match(importer, /renameTo\(original\)/);
+  assert.match(importer, /renameTo\(thumb\)/);
+  assert.doesNotMatch(importer, /original\.delete\(\)/);
+  assert.doesNotMatch(importer, /thumb\.delete\(\)/);
+});

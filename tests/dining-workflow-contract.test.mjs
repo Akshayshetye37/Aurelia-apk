@@ -111,3 +111,20 @@ test("UPI dining settlement stores the canonical bill calculation and restaurant
     'if (reference && paymentReferenceExists(reference))'
   ]) assert.ok(callback.includes(expected), expected);
 });
+
+
+test("dining UPI collection uses the complete discounted and taxed bill total", () => {
+  const start = html.indexOf("getTables: () =>");
+  const end = html.indexOf("toast: message =>", start);
+  const adapter = html.slice(start, end);
+  assert.match(adapter, /amountPaise: Math\.round\(diningBillTotals\(table\)\.total \* 100\)/);
+});
+
+test("Charge to Room quotes the same full total that it posts to the folio", () => {
+  const start = html.indexOf('if (act === "dining-to-room")');
+  const end = html.indexOf('if (act === "dining-post-room-go")', start);
+  const modal = html.slice(start, end);
+  assert.match(modal, /const totals = diningBillTotals\(t\)/);
+  assert.match(modal, /const sum = totals\.total/);
+  assert.doesNotMatch(modal, /t\.o\.reduce\(/);
+});
