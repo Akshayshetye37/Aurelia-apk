@@ -22,7 +22,7 @@ jobs:
   build:
     # Only the reviewed candidate branch can build here; signing is separately gated by owner approval in the protected environment.
     # Require both the protected repository variable and a deliberate dispatch confirmation.
-    if: github.ref == 'refs/heads/feat/first-launch-property-onboarding-20261203' && inputs.authorize_release == true && vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true' && github.sha == inputs.reviewed_commit_sha
+    if: github.ref == 'refs/heads/feat/first-launch-property-onboarding-20261203' && inputs.authorize_release == true && vars.AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true' && vars.AURELIA_RELEASE_SIGNING_QUALIFIED == 'true' && vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true' && github.sha == inputs.reviewed_commit_sha
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
