@@ -1147,8 +1147,11 @@ body.access-gate .topbar,body.access-gate .mobile-dock,body.access-gate #mobile-
   "use strict";
 
   const folioDocumentModelPromise = import("./src/folios/folio-document-model.mjs");
+  // A later consumer still receives the rejection, but the early import cannot become an unhandled rejection.
+  void folioDocumentModelPromise.catch(() => {});
   let propertySetup = null;
   const propertySetupPromise = import("./src/onboarding/property-setup.mjs").then(module => { propertySetup = module; return module; });
+  void propertySetupPromise.catch(() => {});
 
 /* Offline QR encoder: QRCode for JavaScript, Copyright (c) 2009 Kazuhiko Arase; MIT License. */
 (function(global){
@@ -2664,8 +2667,11 @@ module.exports = QRCode;
     S = trackDirtyState(S);
     stateMutationRevision += 1;
   });
+  // Keep the original promise rejectable for startup, while observing it immediately.
+  void dirtyStateReady.catch(() => {});
   let diningCalculator = null;
   const diningCalculatorPromise = import("./src/dining/calculations.mjs");
+  void diningCalculatorPromise.catch(() => {});
   let onboardingBusy = false;
   let automaticBackupTimer = null;
   let automaticBackupSuppressed = false;
