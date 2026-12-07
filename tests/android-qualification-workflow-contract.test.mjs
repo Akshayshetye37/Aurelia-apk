@@ -17,6 +17,7 @@ test("device qualification APK is manual, commit-pinned and owner-authorized", (
   assert.match(workflow, /vars\.AURELIA_RELEASE_SIGNING_QUALIFIED == 'true'/);
   assert.match(workflow, /reviewed_commit_sha:/);
   assert.match(workflow, /github\.sha == inputs\.reviewed_commit_sha/);
+  assert.match(workflow, /github\.ref_protected == true/);
 });
 
 test("candidate build runs without signing secrets; only the isolated trusted signing job receives them", () => {
@@ -30,6 +31,7 @@ test("candidate build runs without signing secrets; only the isolated trusted si
   assert.ok(buildJob.includes("assembleRelease"));
   assert.ok(buildJob.includes("reviewed_commit_sha:"));
   assert.ok(buildJob.includes("github.sha == inputs.reviewed_commit_sha"));
+  assert.ok(buildJob.includes("github.ref_protected == true"));
   assert.ok(buildJob.includes("vars.AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true'"));
   assert.ok(buildJob.includes("vars.AURELIA_RELEASE_SIGNING_QUALIFIED == 'true'"));
   assert.ok(buildJob.includes("vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'"));
