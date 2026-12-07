@@ -360,11 +360,7 @@ final class PmsBackupService {
           if (!staging.renameTo(destination)) throw new IOException("Verified legacy backup could not be promoted into private storage.");
           authenticatedIndexEntry(context,destination);
           if (!appendLocalIndex(context,destination)) {
-            // The index owns retention accounting. Roll the private promotion back
-            // before leaving this entry unindexed and invisible to automatic restore.
-            if (!destination.renameTo(staging) && !destination.delete()) {
-              android.util.Log.e("AureliaBackup", "Unindexed legacy backup could not be rolled back; the external original was retained.");
-            }
+            if (!destination.delete()) android.util.Log.w("AureliaBackup", "Unindexed migrated backup could not be removed from private storage; the external original was retained.");
             throw new IOException("Verified legacy backup could not be indexed; external original retained.");
           }
           if (!source.delete()) {
@@ -406,6 +402,25 @@ final class PmsBackupService {
     return path.getUsableSpace();
   }
 
+  private static long localIndexRewriteRequiredBytes(Context context) throws IOException {
+    File index = localIndexFile(context);
+    long indexBytes = index.isFile() ? index.length() : 4096L;
+    try {
+      return Math.max(64L * 1024L, Math.addExact(Math.multiplyExact(indexBytes, 2L), 64L * 1024L));
+    } catch (ArithmeticException overflow) {
+      throw new IOException("Local backup index rewrite capacity cannot be safely estimated.", overflow);
+    }
+  }
+
+  private static void ensureLocalIndexWriteCapacity(Context context) throws IOException {
+    File index = localIndexFile(context);
+    long required = localIndexRewriteRequiredBytes(context);
+    long available = availableBytesForBackupPath(context, index.getParentFile());
+    if (available < required) {
+      throw new IOException("Insufficient private storage for the atomic local backup index retention update; existing backups were not pruned.");
+    }
+  }
+
   private static long ensureBackupScratchCapacity(Context context, boolean localDestination) throws IOException {
     if (context == null) throw new IllegalArgumentException("Backup context is unavailable.");
     File database = context.getDatabasePath("aurelia-pms.db");
@@ -429,7 +444,10 @@ final class PmsBackupService {
       // Local backups peak at three snapshot-sized cache files; cloud verification can peak at four.
       cacheRequired = Math.addExact(Math.multiplyExact(estimatedSnapshotBytes, localDestination ? 3L : 4L), 16L * 1024L * 1024L);
       // Local backup publication also needs one snapshot-sized staging file in filesDir.
-      filesRequired = localDestination ? Math.addExact(estimatedSnapshotBytes, 4L * 1024L * 1024L) : 0L;
+      long indexRewriteRequired = localDestination ? localIndexRewriteRequiredBytes(context) : 0L;
+      filesRequired = localDestination
+          ? Math.addExact(Math.addExact(estimatedSnapshotBytes, 4L * 1024L * 1024L), indexRewriteRequired)
+          : 0L;
     } catch (ArithmeticException overflow) {
       throw new IOException("Required backup storage cannot be safely estimated.", overflow);
     }
@@ -471,6 +489,7 @@ final class PmsBackupService {
         total=Math.addExact(total,f.length());
       }
       if(!published)return retentionResult(entries.size(),total,false);
+       ensureLocalIndexWriteCapacity(context);
       java.util.Set<String> removed=new java.util.HashSet<>();
       for(int i=entries.size()-1;i>=0&&entries.size()-removed.size()>MIN_LOCAL_BACKUPS_TO_RETAIN
           &&(entries.size()-removed.size()>MAX_LOCAL_BACKUPS||total>MAX_LOCAL_BACKUP_BYTES);i--){
