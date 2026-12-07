@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 const workflow = await readFile(new URL("../.github/workflows/build-apk.yml", import.meta.url), "utf8");
 const androidPatch = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
 
-test("device qualification APK is manual, branch-scoped and owner-authorized", () => {
+test("device qualification APK is manual, commit-pinned and owner-authorized", () => {
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /authorize_release:/);
   assert.match(workflow, /inputs\.authorize_release == true/);
@@ -13,7 +13,10 @@ test("device qualification APK is manual, branch-scoped and owner-authorized", (
   assert.match(workflow, /github\.ref == 'refs\/heads\/feat\/first-launch-property-onboarding-20261203'/);
   assert.match(workflow, /name: aurelia-qualification/);
   assert.match(workflow, /Google Sign-In remains unqualified/);
-  assert.doesNotMatch(workflow, /AURELIA_GOOGLE_SIGNIN_QUALIFIED/);
+  assert.match(workflow, /vars\.AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true'/);
+  assert.match(workflow, /vars\.AURELIA_RELEASE_SIGNING_QUALIFIED == 'true'/);
+  assert.match(workflow, /reviewed_commit_sha:/);
+  assert.match(workflow, /github\.sha == inputs\.reviewed_commit_sha/);
 });
 
 test("candidate build runs without signing secrets; only the isolated trusted signing job receives them", () => {
@@ -38,6 +41,9 @@ test("candidate build runs without signing secrets; only the isolated trusted si
   assert.doesNotMatch(buildJob, /AURELIA_RELEASE_KEYSTORE_(?:BASE64|PASSWORD)/);
   assert.match(signJob, /needs: build/);
   assert.match(signJob, /environment:\n      name: aurelia-qualification/);
+  assert.match(signJob, /Revalidate reviewed PR head immediately before signing/);
+  assert.match(signJob, /github\.token/);
+  assert.match(signJob, /PR #118 changed after build approval/);
   assert.match(signJob, /actions\/download-artifact@v4/);
   assert.doesNotMatch(signJob, /actions\/checkout@|gradlew|npm |node scripts\//);
   assert.match(signJob, /\$APKSIGNER" sign/);
