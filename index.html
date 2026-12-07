@@ -2799,7 +2799,9 @@ module.exports = QRCode;
     if (resolve) resolve(mode);
   }
   async function prepareAccessMode() {
+    startupFailureStage = "dirty-state module loading";
     await dirtyStateReady;
+    startupFailureStage = "access-mode preparation";
     const capacitor = window.Capacitor;
     if (!capacitor || typeof capacitor.isNativePlatform !== "function" || !capacitor.isNativePlatform()) {
       appAccessMode = "browser"; return appAccessMode;
@@ -3230,6 +3232,7 @@ module.exports = QRCode;
   }
 
   async function loadState() {
+    startupFailureStage = "workspace storage initialization";
     try {
       const nativeStatus = await prepareNativeWorkspace();
       if (nativeStatus === "loaded") return true;
@@ -9389,15 +9392,7 @@ ${g.imgKey
 
   /* Publish storage readiness before the UPI module is loaded. */
   let startupFailureStage = "property setup module loading";
-  const pmsStorageReady = propertySetupPromise.then(async () => {
-    startupFailureStage = "dirty-state module loading";
-    await dirtyStateReady;
-    startupFailureStage = "access-mode preparation";
-    return prepareAccessMode();
-  }).then(() => {
-    startupFailureStage = "workspace storage initialization";
-    return loadState();
-  }).then(async loaded => {
+  const pmsStorageReady = propertySetupPromise.then(() => prepareAccessMode()).then(() => loadState()).then(async loaded => {
     if (!loaded) return loaded;
     startupFailureStage = "dining calculation module loading";
     diningCalculator = await diningCalculatorPromise;
