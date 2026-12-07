@@ -69,6 +69,7 @@ test('debug APK and staging remain gated; qualification APK uses the protected r
   assert.ok(qualificationApk.includes("vars.AURELIA_RELEASE_SIGNING_QUALIFIED == 'true'"));
   assert.ok(qualificationApk.includes("reviewed_commit_sha:"));
   assert.ok(qualificationApk.includes("github.sha == inputs.reviewed_commit_sha"));
+  assert.ok(qualificationApk.includes("github.ref_protected == true"));
   assert.ok(qualificationApk.includes("PR #118 head moved after review"));
   assert.ok(!qualificationApk.includes("\n  push:"));
   const buildJob = qualificationApk.slice(qualificationApk.indexOf("  build:"), qualificationApk.indexOf("  sign:"));
