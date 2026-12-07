@@ -55,7 +55,12 @@ test("candidate build runs without signing secrets; only the isolated trusted si
   assert.doesNotMatch(signJob, /GITHUB_SHA.*REVIEWED_COMMIT_SHA/);
   assert.match(signJob, /actions\/download-artifact@v4/);
   assert.ok(signJob.includes("verify-android-16kb.sh"));
-  assert.doesNotMatch(signJob, /actions\/checkout@|gradlew|npm |node scripts\//);
+  assert.match(signJob, /Checkout trusted main workflow source, not candidate code/);
+  assert.match(signJob, /actions\/checkout@v4/);
+  assert.match(signJob, /ref: \\$\{\{ github\.sha \}\}/);
+  assert.match(signJob, /path: trusted/);
+  assert.doesNotMatch(signJob, /ref: \\$\{\{ inputs\.reviewed_commit_sha \}\}/);
+  assert.doesNotMatch(signJob, /gradlew|npm |node scripts\//);
   assert.match(signJob, /\$APKSIGNER" sign/);
   assert.match(signJob, /secrets\.AURELIA_RELEASE_KEYSTORE_BASE64/);
   assert.match(signJob, /secrets\.AURELIA_RELEASE_KEY_PASSWORD/);

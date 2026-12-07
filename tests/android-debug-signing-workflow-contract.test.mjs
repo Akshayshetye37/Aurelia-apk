@@ -92,7 +92,11 @@ test('debug APK and staging remain gated; qualification signing runs only from t
   assert.ok(signJob.includes("Revalidate reviewed PR head immediately before signing"));
   assert.ok(signJob.includes("github.token"));
   assert.ok(signJob.includes("PR #118 changed after build approval"));
-  assert.doesNotMatch(signJob, /actions\/checkout@|gradlew|npm |node scripts\//);
+  assert.match(signJob, /Checkout trusted main workflow source, not candidate code/);
+  assert.match(signJob, /actions\/checkout@v4/);
+  assert.match(signJob, /ref: \\$\{\{ github\.sha \}\}/);
+  assert.doesNotMatch(signJob, /ref: \\$\{\{ inputs\.reviewed_commit_sha \}\}/);
+  assert.doesNotMatch(signJob, /gradlew|npm |node scripts\//);
   assert.ok(signJob.includes('"$APKSIGNER" sign'));
   assert.ok(signJob.includes('"$APKSIGNER" verify --verbose "$signed_apk"'));
   assert.ok(signJob.includes("aurelia-pms-device-qualification-release"));

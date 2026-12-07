@@ -168,7 +168,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      # No checkout or execution of candidate-controlled code occurs in this job.
+      # Only trusted main workflow source is checked out; candidate source is never checked out or executed.
       - name: Revalidate reviewed PR head immediately before signing
         shell: bash
         env:
@@ -181,6 +181,12 @@ jobs:
           [[ "$current_pr_branch" == "feat/first-launch-property-onboarding-20261203" ]] || { echo "::error::PR #118 head branch changed; refusing to sign."; exit 1; }
           current_pr_head="$(gh api repos/Akshayshetye37/Aurelia-apk/pulls/118 --jq .head.sha)"
           [[ "$current_pr_head" == "$REVIEWED_COMMIT_SHA" ]] || { echo "::error::PR #118 changed after build approval; refusing to sign."; exit 1; }
+
+      - name: Checkout trusted main workflow source, not candidate code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: trusted
 
       - name: Download unsigned qualification APK
         uses: actions/download-artifact@v4
@@ -250,7 +256,7 @@ jobs:
           printf '%s\\n' "$signed_cert" | grep -Fqi "Signer #1 certificate SHA-256 digest: 562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$signed_apk" | grep -F "package: name='com.aurelia.pms'"
 
-          jarsigner -keystore "$keystore" -storetype PKCS12 -storepass:env AURELIA_RELEASE_KEYSTORE_PASSWORD -keypass:env AURELIA_RELEASE_KEY_PASSWORD -signedjar "$signed_aab" "$unsigned_aab" "$AURELIA_RELEASE_KEY_ALIAS"
+          jarsigner -keystore "$keystore" -storetype PKCS12 -storepass:env AURELIA_RELEASE_KEYSTORE_PASSWORD -keypass:env AURELIA_RELEASE_KEYSTORE_PASSWORD -signedjar "$signed_aab" "$unsigned_aab" "$AURELIA_RELEASE_KEY_ALIAS"
           jarsigner -verify "$signed_aab"
           aab_cert="$(keytool -printcert -jarfile "$signed_aab")"
           aab_sha1="$(printf '%s\\n' "$aab_cert" | awk -F': ' '/SHA1:/{print $2; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
@@ -262,7 +268,7 @@ jobs:
           mkdir -p signed
           cp "$signed_apk" signed/app-release.apk
           cp "$signed_aab" signed/app-release.aab
-          bash scripts/verify-android-16kb.sh "$signed_apk" "$signed_aab" "$RUNNER_TEMP/bundletool-all-1.18.2.jar"
+          bash trusted/scripts/verify-android-16kb.sh "$signed_apk" "$signed_aab" "$RUNNER_TEMP/bundletool-all-1.18.2.jar"
 
       - name: Upload verified qualification APK
         uses: actions/upload-artifact@v4
