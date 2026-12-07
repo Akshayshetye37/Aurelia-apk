@@ -2752,6 +2752,7 @@ module.exports = QRCode;
       if (!loaded) throw new Error(persistenceMessage || "Encrypted PMS storage could not be opened.");
       if (nativeStorageMigrationPending) await migrateNativeWorkspace();
       if (nativeStorageActive) {
+        startupFailureStage = "native SQLCipher domain projection";
         const { bootstrapNativePmsDomains } = await import("./src/storage/pms-native-domain-bootstrap.mjs");
         nativeDomainPersistence = await bootstrapNativePmsDomains({ plugin: nativePmsPlugin, state: JSON.parse(JSON.stringify(S)) });
         await recoverInterruptedBluetoothPrintJobs();
@@ -9387,8 +9388,18 @@ ${g.imgKey
   });
 
   /* Publish storage readiness before the UPI module is loaded. */
-  const pmsStorageReady = propertySetupPromise.then(() => prepareAccessMode()).then(() => loadState()).then(async loaded => {
+  let startupFailureStage = "property setup module loading";
+  const pmsStorageReady = propertySetupPromise.then(async () => {
+    startupFailureStage = "dirty-state module loading";
+    await dirtyStateReady;
+    startupFailureStage = "access-mode preparation";
+    return prepareAccessMode();
+  }).then(() => {
+    startupFailureStage = "workspace storage initialization";
+    return loadState();
+  }).then(async loaded => {
     if (!loaded) return loaded;
+    startupFailureStage = "dining calculation module loading";
     diningCalculator = await diningCalculatorPromise;
     if (nativeStorageMigrationPending) {
       try { await migrateNativeWorkspace(); }
@@ -9417,8 +9428,8 @@ ${g.imgKey
     return true;
   }).catch(bootError => {
     persistenceLoadBlocked = true;
-    const reason = describeNativeError(bootError, "PMS storage initialization failed");
-    setPersistenceState("unavailable", "NATIVE_SQLCIPHER BOOT FAILED — existing records were not modified. " + reason);
+    const reason = describeNativeError(bootError, "Initialization failed");
+    setPersistenceState("unavailable", "AURELIA PMS STARTUP FAILED — initialization stopped at " + startupFailureStage + ". " + reason);
     return false;
   });
   Object.defineProperty(window, "AureliaPmsStorageReady", {
