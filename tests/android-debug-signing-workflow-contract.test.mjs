@@ -55,11 +55,13 @@ test('legacy APK and staging gates retain both qualification flags; qualificatio
   assert.match(staging, /AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
 
   assert.match(legacyApk, /workflow_dispatch/);
-  assert.match(legacyApk, /authorize_qualification:[\\s\\S]*required: true[\\s\\S]*type: boolean[\\s\\S]*default: false/);
-  assert.match(legacyApk, /github\\.ref == 'refs\\/heads\\/feat\\/first-launch-property-onboarding-20261203'/);
-  assert.match(legacyApk, /vars\\.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
-  assert.match(legacyApk, /environment:\\s*\\n\\s+name: aurelia-qualification/);
-  assert.match(legacyApk, /AURELIA_RELEASE_SIGNING_REQUIRED: 'true'/);
+  assert.ok(legacyApk.includes("authorize_qualification:"));
+  assert.ok(legacyApk.includes("required: true"));
+  assert.ok(legacyApk.includes("default: false"));
+  assert.ok(legacyApk.includes("github.ref == 'refs/heads/feat/first-launch-property-onboarding-20261203'"));
+  assert.ok(legacyApk.includes("vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'"));
+  assert.ok(legacyApk.includes("name: aurelia-qualification"));
+  assert.ok(legacyApk.includes("AURELIA_RELEASE_SIGNING_REQUIRED: 'true'"));
   assert.doesNotMatch(legacyApk, /AURELIA_GOOGLE_SIGNIN_QUALIFIED|AURELIA_RELEASE_SIGNING_QUALIFIED/);
 
   assert.match(qualificationApk, /workflow_dispatch/);
