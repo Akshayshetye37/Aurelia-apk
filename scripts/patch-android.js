@@ -994,11 +994,31 @@ public class MainActivity extends BridgeActivity {
     }
   }
 
+  private void restorePhotoImportTarget(java.io.File target, java.io.File backup, boolean published) {
+    if (published && target.exists() && !target.delete()) {
+      android.util.Log.e("AureliaPhoto", "Could not remove a failed staged photo publication; the previous encrypted copy remains in its recovery file.");
+    }
+    if (backup != null && backup.exists() && !backup.renameTo(target)) {
+      android.util.Log.e("AureliaPhoto", "Could not restore the previous encrypted photo after an import failure; recovery copy retained at " + backup.getName());
+    }
+  }
+
   private void importGuestPhotoFromUri(Uri uri, String key) throws Exception {
     long photoStartedAt = android.os.SystemClock.elapsedRealtime();
     byte[] source = null, compressed = null, thumbnailBytes = null;
     Bitmap decoded = null, scaled = null, thumbnail = null;
+    java.io.File stagedOriginal = null, stagedThumbnail = null, originalBackup = null, thumbnailBackup = null;
+    java.io.File original = null, thumb = null;
+    boolean originalPublished = false, thumbnailPublished = false;
     try {
+      original = photoFile(key);
+      thumb = photoThumbnailFile(key);
+      String transactionId = java.util.UUID.randomUUID().toString().replace("-", "");
+      stagedOriginal = new java.io.File(original.getParentFile(), "." + key + ".import-" + transactionId + ".tmp");
+      stagedThumbnail = new java.io.File(thumb.getParentFile(), "." + key + ".import-" + transactionId + ".tmp");
+      originalBackup = new java.io.File(original.getParentFile(), "." + key + ".previous-" + transactionId + ".tmp");
+      thumbnailBackup = new java.io.File(thumb.getParentFile(), "." + key + ".previous-" + transactionId + ".tmp");
+
       source = readGuestPhotoSource(uri);
       BitmapFactory.Options bounds = new BitmapFactory.Options();
       bounds.inJustDecodeBounds = true;
@@ -1022,8 +1042,8 @@ public class MainActivity extends BridgeActivity {
       if (!scaled.compress(Bitmap.CompressFormat.JPEG, 82, originalOutput)) throw new IllegalStateException("Could not compress the selected guest photo.");
       compressed = originalOutput.toByteArray();
       String originalData = "data:image/jpeg;base64," + Base64.encodeToString(compressed, Base64.NO_WRAP);
-      writePhoto(photoFile(key), key, originalData);
-      if (!originalData.equals(readPhoto(photoFile(key), key))) throw new SecurityException("Encrypted guest photo read-back verification failed.");
+      writePhoto(stagedOriginal, key, originalData);
+      if (!originalData.equals(readPhoto(stagedOriginal, key))) throw new SecurityException("Encrypted guest photo read-back verification failed.");
 
       float thumbScale = Math.min(1f, 160f / Math.max(scaled.getWidth(), scaled.getHeight()));
       int thumbWidth = Math.max(1, Math.round(scaled.getWidth() * thumbScale));
@@ -1033,16 +1053,39 @@ public class MainActivity extends BridgeActivity {
       if (!thumbnail.compress(Bitmap.CompressFormat.JPEG, 68, thumbOutput)) throw new IllegalStateException("Could not create the guest photo thumbnail.");
       thumbnailBytes = thumbOutput.toByteArray();
       String thumbnailData = "data:image/jpeg;base64," + Base64.encodeToString(thumbnailBytes, Base64.NO_WRAP);
-      writePhoto(photoThumbnailFile(key), key + ":thumbnail", thumbnailData);
-      if (!thumbnailData.equals(readPhoto(photoThumbnailFile(key), key + ":thumbnail"))) throw new SecurityException("Encrypted guest photo thumbnail verification failed.");
-      trimPhotoThumbnailCache();
+      writePhoto(stagedThumbnail, key + ":thumbnail", thumbnailData);
+      if (!thumbnailData.equals(readPhoto(stagedThumbnail, key + ":thumbnail"))) throw new SecurityException("Encrypted guest photo thumbnail verification failed.");
+
+      // Both encrypted files are completely written and authenticated before the current pair is touched.
+      if (original.exists() && !original.renameTo(originalBackup)) {
+        throw new IllegalStateException("Could not preserve the previous guest photo before publishing its replacement.");
+      }
+      if (thumb.exists() && !thumb.renameTo(thumbnailBackup)) {
+        if (originalBackup.exists() && !originalBackup.renameTo(original)) {
+          android.util.Log.e("AureliaPhoto", "Previous guest photo recovery file could not be restored.");
+        }
+        throw new IllegalStateException("Could not preserve the previous guest photo thumbnail before publishing its replacement.");
+      }
+      if (!stagedOriginal.renameTo(original)) {
+        throw new IllegalStateException("Could not publish the verified guest photo; the previous photo was preserved.");
+      }
+      originalPublished = true;
+      if (!stagedThumbnail.renameTo(thumb)) {
+        throw new IllegalStateException("Could not publish the verified guest photo thumbnail; the previous photo was preserved.");
+      }
+      thumbnailPublished = true;
+
+      if (originalBackup.exists() && !originalBackup.delete()) android.util.Log.w("AureliaPhoto", "An obsolete encrypted photo recovery file could not be removed.");
+      if (thumbnailBackup.exists() && !thumbnailBackup.delete()) android.util.Log.w("AureliaPhoto", "An obsolete encrypted thumbnail recovery file could not be removed.");
+      try { trimPhotoThumbnailCache(); }
+      catch (Exception cacheError) { android.util.Log.w("AureliaPhoto", "Guest photo was saved, but thumbnail cache cleanup was incomplete.", cacheError); }
     } catch (Exception error) {
-      java.io.File original = photoFile(key);
-      if (original.exists() && !original.delete()) android.util.Log.w("AureliaPhoto", "Failed photo import left an encrypted original for safe orphan cleanup.");
-      java.io.File thumb = photoThumbnailFile(key);
-      if (thumb.exists() && !thumb.delete()) android.util.Log.w("AureliaPhoto", "Failed photo import left an encrypted thumbnail cache entry.");
+      if (original != null && originalBackup != null) restorePhotoImportTarget(original, originalBackup, originalPublished);
+      if (thumb != null && thumbnailBackup != null) restorePhotoImportTarget(thumb, thumbnailBackup, thumbnailPublished);
       throw error;
     } finally {
+      if (stagedOriginal != null && stagedOriginal.exists() && !stagedOriginal.delete()) android.util.Log.w("AureliaPhoto", "Could not remove failed original photo staging file.");
+      if (stagedThumbnail != null && stagedThumbnail.exists() && !stagedThumbnail.delete()) android.util.Log.w("AureliaPhoto", "Could not remove failed thumbnail staging file.");
       if (source != null) java.util.Arrays.fill(source, (byte) 0);
       if (compressed != null) java.util.Arrays.fill(compressed, (byte) 0);
       if (thumbnailBytes != null) java.util.Arrays.fill(thumbnailBytes, (byte) 0);
@@ -1050,13 +1093,6 @@ public class MainActivity extends BridgeActivity {
       if (scaled != null && scaled != decoded && !scaled.isRecycled()) scaled.recycle();
       if (decoded != null && !decoded.isRecycled()) decoded.recycle();
       PmsPerformanceMonitor.record(this, "photo_import", android.os.SystemClock.elapsedRealtime() - photoStartedAt);
-    }
-  }
-
-  private void validatePhotoData(String value) {
-    if (value == null || value.length() > PHOTO_MAX_CHARS ||
-        !value.matches("(?i)^data:image/(png|jpeg|webp);base64,[a-z0-9+/]*={0,2}$")) {
-      throw new IllegalArgumentException("Photo must be a bounded PNG, JPEG or WebP data URL.");
     }
   }
 

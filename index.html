@@ -7766,7 +7766,8 @@ ${g.imgKey
       const inHouse = S.bookings.filter(b => b.st === "in");
       if (!t || !t.o.length) return;
       if (!inHouse.length) { toast("No checked-in rooms available."); return; }
-      const sum = t.o.reduce((s, x) => s + x.unit * x.qty, 0);
+      const totals = diningBillTotals(t);
+      const sum = totals.total;
       openModal("Post Dining Ticket to Room", `Table ${t.n} · ${fmtMoney(sum)}`, `
         <div class="list-rows">
           ${inHouse.map(b => `
@@ -9152,7 +9153,7 @@ ${g.imgKey
     }),
     getTables: () => S.tables.filter(table => Array.isArray(table.o) && table.o.length > 0).map(table => ({
       id: String(table.n),
-      amountPaise: Math.round(table.o.reduce((sum, item) => sum + (Number(item.unit) || 0) * (Number(item.qty) || 0), 0) * 100),
+      amountPaise: Math.round(diningBillTotals(table).total * 100),
       guestName: table.guest || "Dining guest",
       phone: table.phone || ""
     })),
