@@ -42,7 +42,7 @@ test('native SQLCipher initialization failures are captured in secure diagnostic
   assert.match(source, /saveStorageDiagnostic\("native-sqlite-initialize",e\)/);
 });
 
-test('debug APK and staging remain gated; qualification APK uses the protected reviewed-branch path', async () => {
+test('debug APK and staging remain gated; qualification signing runs only from trusted main', async () => {
   const read = path => readFile(new URL(path, import.meta.url), 'utf8');
   const [legacyApk, qualificationApk, staging] = await Promise.all([
     read('../.github/workflows/android-apk.yml'),
@@ -61,14 +61,16 @@ test('debug APK and staging remain gated; qualification APK uses the protected r
   assert.ok(qualificationApk.includes("required: true"));
   assert.ok(qualificationApk.includes("type: boolean"));
   assert.ok(qualificationApk.includes("default: false"));
-  assert.ok(qualificationApk.includes("github.ref == 'refs/heads/feat/first-launch-property-onboarding-20261203'"));
+  assert.ok(qualificationApk.includes("github.ref == 'refs/heads/main'"));
   assert.ok(qualificationApk.includes("inputs.authorize_release == true"));
   assert.ok(qualificationApk.includes("vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'"));
   assert.ok(qualificationApk.includes("name: aurelia-qualification"));
   assert.ok(qualificationApk.includes("vars.AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true'"));
   assert.ok(qualificationApk.includes("vars.AURELIA_RELEASE_SIGNING_QUALIFIED == 'true'"));
   assert.ok(qualificationApk.includes("reviewed_commit_sha:"));
-  assert.ok(qualificationApk.includes("github.sha == inputs.reviewed_commit_sha"));
+  assert.ok(qualificationApk.includes("ref: ${{ inputs.reviewed_commit_sha }}"));
+  assert.ok(qualificationApk.includes("current_pr_branch"));
+  assert.ok(!qualificationApk.includes("github.sha == inputs.reviewed_commit_sha"));
   assert.ok(qualificationApk.includes("github.ref_protected == true"));
   assert.ok(qualificationApk.includes("PR #118 head moved after review"));
   assert.ok(!qualificationApk.includes("\n  push:"));
