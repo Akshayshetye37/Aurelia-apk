@@ -75,3 +75,27 @@ test('new visual layer has no remote dependencies or imported fonts', () => {
   assert.doesNotMatch(css, /@import\s+url|https?:\/\//i);
   assert.doesNotMatch(html, /fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net/);
 });
+
+
+test('every declared data-action has a delegated click or explicit change handler', () => {
+  const clickStart = html.indexOf('document.addEventListener("click"');
+  const changeStart = html.indexOf('document.addEventListener("change"');
+  assert.ok(clickStart >= 0 && changeStart > clickStart);
+  const clickHandler = html.slice(clickStart, changeStart);
+  const changeHandler = html.slice(changeStart);
+  const actions = [...new Set([...html.matchAll(/data-action=["']([^"']+)["']/g)]
+    .map(match => match[1])
+    .filter(action => !action.includes("\${")))];
+  assert.ok(actions.length >= 100, 'unexpectedly small action surface');
+  const unhandled = actions.filter(action => {
+    const clickHandled = clickHandler.includes('act === "' + action + '"') ||
+      clickHandler.includes("act === '" + action + "'");
+    if (clickHandled) return false;
+    if (action === "dining-link-room") {
+      return !changeHandler.includes('e.target.id === "dining-room-link"') ||
+        !changeHandler.includes('t.room = roomNum');
+    }
+    return true;
+  });
+  assert.deepEqual(unhandled, []);
+});
