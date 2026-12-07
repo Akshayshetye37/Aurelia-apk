@@ -6,10 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       authorize_release:
-        description: "Explicitly authorize a canonical-signed Aurelia device qualification APK build from the reviewed feature branch"
+        description: "Explicitly authorize a canonical-signed Aurelia device qualification APK build"
         required: true
         type: boolean
         default: false
+      reviewed_commit_sha:
+        description: "Exact 40-character commit SHA independently reviewed for this qualification build"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -18,14 +22,32 @@ jobs:
   build:
     # Only the reviewed candidate branch can build here; signing is separately gated by owner approval in the protected environment.
     # Require both the protected repository variable and a deliberate dispatch confirmation.
-    if: github.ref == 'refs/heads/feat/first-launch-property-onboarding-20261203' && inputs.authorize_release == true && vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'
+    if: github.ref == 'refs/heads/feat/first-launch-property-onboarding-20261203' && inputs.authorize_release == true && vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true' && github.sha == inputs.reviewed_commit_sha
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
       contents: read
+      pull-requests: read
     steps:
-      - name: Checkout selected branch
+      - name: Checkout selected branch at the dispatched commit
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Verify the exact reviewed commit is still the PR head
+        shell: bash
+        env:
+          REVIEWED_COMMIT_SHA: ${{ inputs.reviewed_commit_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::A full 40-character reviewed commit SHA is required."; exit 1; }
+          [[ "$GITHUB_SHA" == "$REVIEWED_COMMIT_SHA" ]] || { echo "::error::The dispatched commit does not match the independently reviewed SHA."; exit 1; }
+          checked_out_sha="$(git rev-parse HEAD)"
+          [[ "$checked_out_sha" == "$REVIEWED_COMMIT_SHA" ]] || { echo "::error::Checkout did not resolve to the reviewed commit."; exit 1; }
+          current_pr_head="$(gh api repos/Akshayshetye37/Aurelia-apk/pulls/118 --jq .head.sha)"
+          [[ "$current_pr_head" == "$REVIEWED_COMMIT_SHA" ]] || { echo "::error::PR #118 head moved after review; obtain a new review before building."; exit 1; }
+          echo "Build source is pinned to reviewed PR #118 commit $REVIEWED_COMMIT_SHA."
 
       - name: Setup Node
         uses: actions/setup-node@v4
