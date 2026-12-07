@@ -391,4 +391,12 @@ test("legacy backup migration staging filenames retain the authenticated backup 
   assert.ok(service.includes('new File(internalDirectory, ".migration-" + UUID.randomUUID() + "-" + name)'));
   assert.match(service, /String expectedSuffix = "-" \+ header\.backupId\.substring\(0, 8\) \+ BACKUP_SUFFIX/);
   assert.match(service, /verifyLegacyDatabaseBackup\(context, staging\)/);
+  const promotionStart = service.indexOf("if (!staging.renameTo(destination))");
+  const promotionEnd = service.indexOf("if (!source.delete())", promotionStart);
+  const promotion = service.slice(promotionStart, promotionEnd);
+  assert.ok(promotion.includes("if (!appendLocalIndex(context,destination))"));
+  assert.ok(promotion.includes("destination.renameTo(staging)"));
+  assert.ok(promotion.includes("!destination.delete()"));
+  assert.ok(promotion.indexOf("destination.renameTo(staging)") < promotion.indexOf("throw new IOException"));
+  assert.ok(service.includes("if (staging.exists() && !staging.delete())"));
 });
