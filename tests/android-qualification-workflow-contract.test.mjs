@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const workflow = await readFile(new URL("../.github/workflows/build-apk.yml", import.meta.url), "utf8");
+const androidPatch = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
 
 test("device qualification APK is manual, branch-scoped and owner-authorized", () => {
   assert.match(workflow, /workflow_dispatch:/);
@@ -15,17 +16,26 @@ test("device qualification APK is manual, branch-scoped and owner-authorized", (
   assert.doesNotMatch(workflow, /AURELIA_GOOGLE_SIGNIN_QUALIFIED/);
 });
 
-test("release credentials are not materialized until dependencies, tests and web preparation complete", () => {
-  const install = workflow.indexOf("npm ci --no-audit --no-fund");
-  const tests = workflow.indexOf("npm test");
-  const webBuild = workflow.indexOf("npm run build");
-  const signing = workflow.indexOf("name: Verify canonical signing key after untrusted build steps");
-  const patch = workflow.indexOf("node scripts/patch-android.js");
-  assert.ok(install >= 0 && tests > install && webBuild > tests && signing > webBuild && patch > signing);
-  assert.match(workflow, /chmod 600 "\$keystore"/);
-  assert.match(workflow, /keytool -list -v/);
-  assert.match(workflow, /8e334d04fbd77f312b742f00231f66a82324922a/);
-  assert.match(workflow, /562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
+test("candidate build runs without signing secrets; only the isolated trusted signing job receives them", () => {
+  const buildEnd = workflow.indexOf("\n  sign:");
+  const buildJob = workflow.slice(0, buildEnd);
+  const signJob = workflow.slice(buildEnd);
+  assert.ok(buildJob.includes("npm ci --no-audit --no-fund"));
+  assert.ok(buildJob.includes("npm test"));
+  assert.ok(buildJob.includes("npm run build"));
+  assert.ok(buildJob.includes("node scripts/patch-android.js"));
+  assert.ok(buildJob.includes("assembleRelease"));
+  assert.doesNotMatch(buildJob, /secrets\./);
+  assert.doesNotMatch(buildJob, /AURELIA_RELEASE_KEYSTORE_(?:BASE64|PASSWORD)/);
+  assert.match(signJob, /needs: build/);
+  assert.match(signJob, /environment:\n      name: aurelia-qualification/);
+  assert.match(signJob, /actions\/download-artifact@v4/);
+  assert.doesNotMatch(signJob, /actions\/checkout@|gradlew|npm |node scripts\//);
+  assert.match(signJob, /apksigner" sign/);
+  assert.match(signJob, /secrets\.AURELIA_RELEASE_KEYSTORE_BASE64/);
+  assert.match(signJob, /secrets\.AURELIA_RELEASE_KEY_PASSWORD/);
+  assert.match(signJob, /apksigner" verify --verbose/);
+  assert.match(signJob, /562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
 });
 
 test("Firebase package, project, Android signer and Web OAuth client are checked before build", () => {
@@ -43,4 +53,11 @@ test("qualification artifact is canonical-signed, verified and uploaded without 
   assert.match(workflow, /aurelia-pms-device-qualification-apk/);
   assert.match(workflow, /app-release\.apk/);
   assert.doesNotMatch(workflow, /merge_pull_request|enable_auto_merge/);
+});
+
+
+test("guest government-ID photo preview is protected against screenshots before the dialog is shown", () => {
+  const flag = androidPatch.indexOf("dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)");
+  const show = androidPatch.indexOf("dialog.show()", flag);
+  assert.ok(flag >= 0 && show > flag);
 });
