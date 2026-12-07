@@ -99,3 +99,12 @@ test('every declared data-action has a delegated click or explicit change handle
   });
   assert.deepEqual(unhandled, []);
 });
+
+
+test('modern colour mixing has solid fallbacks for older Android WebView versions', () => {
+  assert.match(css, /background: var\(--bg\);[\s\S]*?background: color-mix/);
+  assert.match(css, /border: 1px solid var\(--crimson\);[\s\S]*?border: 1px solid color-mix/);
+  assert.match(css, /background: var\(--bg-card\);[\s\S]*?color-mix\(in srgb, var\(--bg-card\)/);
+  assert.match(css, /border: 1px solid var\(--border-strong\);[\s\S]*?color-mix\(in srgb, var\(--a-violet\)/);
+  assert.match(css, /background: var\(--bg-elev\);[\s\S]*?background: color-mix/);
+});
