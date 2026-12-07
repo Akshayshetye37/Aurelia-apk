@@ -38,7 +38,7 @@ test("Firebase package, project, Android signer and Web OAuth client are checked
 test("qualification artifact is canonical-signed, verified and uploaded without changing production authorization", () => {
   assert.match(workflow, /assembleRelease/);
   assert.match(workflow, /APKSIGNER.*verify --verbose/);
-  assert.match(workflow, /apksigner verify --print-certs/);
+  assert.match(workflow, /APKSIGNER.*verify --print-certs/);
   assert.match(workflow, /aapt.*dump badging/);
   assert.match(workflow, /aurelia-pms-device-qualification-apk/);
   assert.match(workflow, /app-release\.apk/);
