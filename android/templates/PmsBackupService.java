@@ -222,7 +222,7 @@ final class PmsBackupService {
           clean.add(entry);names.add(entry.fileName);ids.add(entry.backupId);
           indexedBytes=Math.addExact(indexedBytes,candidateBytes);
         }catch(Exception invalidCandidate){
-          android.util.Log.w("AureliaBackup","Skipping an unauthenticated or over-quota private archive during index-append retry.");
+          android.util.Log.w("AureliaBackup","Skipping an unauthenticated private archive or over-quota candidate during index-append retry.");
         }
       }
       clean.sort((a,b)->{int t=Long.compare(b.createdAt,a.createdAt);return t!=0?t:b.fileName.compareTo(a.fileName);});
@@ -345,6 +345,7 @@ final class PmsBackupService {
         }
         LocalBackupIndexEntry sourceEntry;
         try {
+          verifyLegacyDatabaseBackup(context, source);
           sourceEntry = authenticatedIndexEntry(context, source);
         } catch (Exception invalidArchive) {
           markLegacyBackupMigrationSkipped(context);
@@ -361,7 +362,7 @@ final class PmsBackupService {
           if (sameIdentity.fileName.equals(name) && indexedFile.isFile()
               && sameIdentity.sha256.equals(sha256(indexedFile))
               && sameIdentity.sha256.equals(sourceEntry.sha256)) {
-            if (!source.delete()) android.util.Log.w("AureliaBackup", "Already-indexed legacy backup remains in the previous external folder.");
+            // Keep the external copy; indexed identity makes this migration idempotent without mutating its source.
           } else {
             android.util.Log.w("AureliaBackup", "Skipping a legacy archive whose authenticated backup identity is already indexed.");
           }
