@@ -28,6 +28,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      checks: read
     steps:
       - name: Checkout selected branch at the dispatched commit
         uses: actions/checkout@v4
@@ -48,6 +49,9 @@ jobs:
           [[ "$current_pr_branch" == "feat/first-launch-property-onboarding-20261203" ]] || { echo "::error::PR #118 head branch is not the approved candidate branch."; exit 1; }
           current_pr_head="$(gh api repos/Akshayshetye37/Aurelia-apk/pulls/118 --jq .head.sha)"
           [[ "$current_pr_head" == "$REVIEWED_COMMIT_SHA" ]] || { echo "::error::PR #118 head moved after review; obtain a new review before building."; exit 1; }
+          check_runs="$(gh api "repos/Akshayshetye37/Aurelia-apk/commits/$REVIEWED_COMMIT_SHA/check-runs?per_page=100")"
+          strix_approval_count="$(jq --arg sha "$REVIEWED_COMMIT_SHA" '[.check_runs[] | select(.name == "Strix Security Review" and .app.id == 2749804 and .head_sha == $sha and .status == "completed" and .conclusion == "success")] | length' <<< "$check_runs")"
+          [[ "$strix_approval_count" -ge 1 ]] || { echo "::error::No successful Strix Security Review check exists for this exact commit; obtain a clean security review before building."; exit 1; }
           echo "Build source is pinned to PR #118 candidate commit $REVIEWED_COMMIT_SHA."
 
       - name: Setup Node
@@ -181,6 +185,9 @@ jobs:
           [[ "$current_pr_branch" == "feat/first-launch-property-onboarding-20261203" ]] || { echo "::error::PR #118 head branch changed; refusing to sign."; exit 1; }
           current_pr_head="$(gh api repos/Akshayshetye37/Aurelia-apk/pulls/118 --jq .head.sha)"
           [[ "$current_pr_head" == "$REVIEWED_COMMIT_SHA" ]] || { echo "::error::PR #118 changed after build approval; refusing to sign."; exit 1; }
+          check_runs="$(gh api "repos/Akshayshetye37/Aurelia-apk/commits/$REVIEWED_COMMIT_SHA/check-runs?per_page=100")"
+          strix_approval_count="$(jq --arg sha "$REVIEWED_COMMIT_SHA" '[.check_runs[] | select(.name == "Strix Security Review" and .app.id == 2749804 and .head_sha == $sha and .status == "completed" and .conclusion == "success")] | length' <<< "$check_runs")"
+          [[ "$strix_approval_count" -ge 1 ]] || { echo "::error::No successful Strix Security Review check exists for this exact commit; obtain a clean security review before building."; exit 1; }
 
       - name: Checkout trusted main workflow source, not candidate code
         uses: actions/checkout@v4
