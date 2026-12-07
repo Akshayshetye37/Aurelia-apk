@@ -67,24 +67,25 @@ test('debug APK and staging remain gated; qualification APK uses the protected r
   assert.ok(qualificationApk.includes("name: aurelia-qualification"));
   assert.doesNotMatch(qualificationApk, /AURELIA_GOOGLE_SIGNIN_QUALIFIED|AURELIA_RELEASE_SIGNING_QUALIFIED/);
   assert.ok(!qualificationApk.includes("\n  push:"));
+  const buildJob = qualificationApk.slice(qualificationApk.indexOf("  build:"), qualificationApk.indexOf("  sign:"));
+  const signJob = qualificationApk.slice(qualificationApk.indexOf("  sign:"));
   for (const secret of [
     'AURELIA_RELEASE_KEYSTORE_BASE64',
     'AURELIA_RELEASE_KEYSTORE_PASSWORD',
     'AURELIA_RELEASE_KEY_ALIAS',
     'AURELIA_RELEASE_KEY_PASSWORD'
-  ]) assert.ok(qualificationApk.includes(secret), `missing required signing secret reference: ${secret}`);
-
-  assert.ok(qualificationApk.includes("AURELIA_RELEASE_SIGNING_REQUIRED: 'true'"));
-  assert.ok(qualificationApk.includes("assembleRelease"));
-  const buildStep = qualificationApk.slice(qualificationApk.indexOf("- name: Build canonical-signed qualification APK"));
-  assert.ok(buildStep.includes("AURELIA_RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/aurelia-release.p12"));
-  assert.ok(buildStep.includes("AURELIA_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEYSTORE_PASSWORD }}"));
-  assert.ok(buildStep.includes("AURELIA_RELEASE_KEY_ALIAS: ${{ secrets.AURELIA_RELEASE_KEY_ALIAS }}"));
-  assert.ok(buildStep.includes("AURELIA_RELEASE_KEY_PASSWORD: ${{ secrets.AURELIA_RELEASE_KEY_PASSWORD }}"));
-  assert.ok(buildStep.includes("assembleRelease"));
-  assert.ok(qualificationApk.includes('"$APKSIGNER" verify --verbose "$apk"'));
-  assert.ok(qualificationApk.includes('"$APKSIGNER" verify --print-certs "$apk"'));
-  assert.ok(qualificationApk.includes("aurelia-pms-device-qualification-apk"));
-  assert.ok(qualificationApk.includes("8e334d04fbd77f312b742f00231f66a82324922a"));
-  assert.ok(qualificationApk.includes("562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86"));
+  ]) {
+    assert.ok(signJob.includes(secret), `missing protected signing secret reference: ${secret}`);
+    assert.ok(!buildJob.includes(secret), `candidate build must not receive signing secret reference: ${secret}`);
+  }
+  assert.doesNotMatch(buildJob, /environment:\\s*name: aurelia-qualification|secrets\\./);
+  assert.ok(buildJob.includes("Apply Aurelia native Android configuration without signing credentials"));
+  assert.ok(buildJob.includes("assembleRelease"));
+  assert.ok(signJob.includes("actions/download-artifact@v4"));
+  assert.doesNotMatch(signJob, /actions\\/checkout@|gradlew|npm |node scripts\\//);
+  assert.ok(signJob.includes('"$APKSIGNER" sign'));
+  assert.ok(signJob.includes('"$APKSIGNER" verify --verbose "$signed_apk"'));
+  assert.ok(signJob.includes("aurelia-pms-device-qualification-apk"));
+  assert.ok(signJob.includes("8e334d04fbd77f312b742f00231f66a82324922a"));
+  assert.ok(signJob.includes("562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86"));
 });
