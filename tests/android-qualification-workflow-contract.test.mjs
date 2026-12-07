@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const workflow = await readFile(new URL("../.github/workflows/qualification-apk.yml", import.meta.url), "utf8");
+const workflow = await readFile(new URL("../.github/workflows/android-apk.yml", import.meta.url), "utf8");
 
 test("device qualification APK is manual, branch-scoped and owner-authorized", () => {
   assert.match(workflow, /workflow_dispatch:/);
