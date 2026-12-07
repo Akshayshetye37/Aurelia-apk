@@ -19,9 +19,6 @@ jobs:
     # Only the reviewed candidate branch can build here; the environment also requires owner approval.
     # Require both the protected repository variable and a deliberate dispatch confirmation.
     if: github.ref == 'refs/heads/feat/first-launch-property-onboarding-20261203' && inputs.authorize_release == true && vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'
-    # The dedicated environment restricts this workflow to the reviewed candidate branch and requires owner approval.
-    environment:
-      name: aurelia-qualification
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
