@@ -18,8 +18,9 @@ test("release secret migration is manual, main-only and protected by qualificati
 test("repository signing secrets are copied and verified in the environment before repository copies are deleted", () => {
   const copy = workflow.indexOf("gh secret set");
   const verify = workflow.indexOf("environment_secrets=");
-  const remove = workflow.indexOf("gh secret delete");
+  const remove = workflow.indexOf("gh api -X DELETE");
   assert.ok(copy >= 0 && verify > copy && remove > verify);
+  assert.match(workflow, /remaining_repository_secrets=/);
   for (const name of ["AURELIA_RELEASE_KEYSTORE_BASE64","AURELIA_RELEASE_KEYSTORE_PASSWORD","AURELIA_RELEASE_KEY_ALIAS","AURELIA_RELEASE_KEY_PASSWORD"]) {
     assert.ok(workflow.includes(name));
   }

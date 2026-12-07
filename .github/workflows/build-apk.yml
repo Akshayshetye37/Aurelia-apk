@@ -187,6 +187,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           path: trusted
+          persist-credentials: false
 
       - name: Download unsigned qualification APK
         uses: actions/download-artifact@v4
