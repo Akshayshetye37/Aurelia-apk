@@ -65,7 +65,11 @@ test('debug APK and staging remain gated; qualification APK uses the protected r
   assert.ok(qualificationApk.includes("inputs.authorize_release == true"));
   assert.ok(qualificationApk.includes("vars.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'"));
   assert.ok(qualificationApk.includes("name: aurelia-qualification"));
-  assert.doesNotMatch(qualificationApk, /AURELIA_GOOGLE_SIGNIN_QUALIFIED|AURELIA_RELEASE_SIGNING_QUALIFIED/);
+  assert.ok(qualificationApk.includes("vars.AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true'"));
+  assert.ok(qualificationApk.includes("vars.AURELIA_RELEASE_SIGNING_QUALIFIED == 'true'"));
+  assert.ok(qualificationApk.includes("reviewed_commit_sha:"));
+  assert.ok(qualificationApk.includes("github.sha == inputs.reviewed_commit_sha"));
+  assert.ok(qualificationApk.includes("PR #118 head moved after review"));
   assert.ok(!qualificationApk.includes("\n  push:"));
   const buildJob = qualificationApk.slice(qualificationApk.indexOf("  build:"), qualificationApk.indexOf("  sign:"));
   const signJob = qualificationApk.slice(qualificationApk.indexOf("  sign:"));
@@ -82,6 +86,9 @@ test('debug APK and staging remain gated; qualification APK uses the protected r
   assert.ok(buildJob.includes("Apply Aurelia native Android configuration without signing credentials"));
   assert.ok(buildJob.includes("assembleRelease"));
   assert.ok(signJob.includes("actions/download-artifact@v4"));
+  assert.ok(signJob.includes("Revalidate reviewed PR head immediately before signing"));
+  assert.ok(signJob.includes("github.token"));
+  assert.ok(signJob.includes("PR #118 changed after build approval"));
   assert.doesNotMatch(signJob, /actions\/checkout@|gradlew|npm |node scripts\//);
   assert.ok(signJob.includes('"$APKSIGNER" sign'));
   assert.ok(signJob.includes('"$APKSIGNER" verify --verbose "$signed_apk"'));
