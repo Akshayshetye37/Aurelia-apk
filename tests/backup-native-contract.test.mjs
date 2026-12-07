@@ -454,3 +454,21 @@ test("private backup reconciliation removes invalid and duplicate orphan archive
   assert.ok(migration.indexOf("reconcileUnindexedLocalArchives(context, internalDirectory)") >= 0);
   assert.ok(migration.indexOf("reconcileUnindexedLocalArchives(context, internalDirectory)") < migration.indexOf("getExternalFilesDir"));
 });
+
+
+test("first-time private backup index enrollment deduplicates authenticated copies and enforces count and byte retention", () => {
+  const service = backupService;
+  const start = service.indexOf("private static void ensureLocalIndex");
+  const end = service.indexOf("private static java.util.List<LocalBackupIndexEntry> loadLocalIndex", start);
+  assert.ok(start >= 0 && end > start);
+  const enrollment = service.slice(start, end);
+  assert.match(enrollment, /authenticatedIndexEntry\(c,archive\)/);
+  assert.match(enrollment, /identities\.get\(candidate\.backupId\)/);
+  assert.match(enrollment, /previous\.sha256\.equals\(candidate\.sha256\)/);
+  assert.match(enrollment, /archive\.delete\(\)/);
+  assert.match(enrollment, /Long\.compare\(b\.createdAt,a\.createdAt\)/);
+  assert.match(enrollment, /entries\.size\(\)>MAX_LOCAL_BACKUPS/);
+  assert.match(enrollment, /totalBytes>MAX_LOCAL_BACKUP_BYTES/);
+  assert.match(enrollment, /entries\.size\(\)>MIN_LOCAL_BACKUPS_TO_RETAIN/);
+  assert.match(enrollment, /oldest\.delete\(\)/);
+});
