@@ -397,6 +397,9 @@ test("legacy backup migration staging filenames retain the authenticated backup 
   assert.ok(promotion.includes("if (!appendLocalIndex(context,destination))"));
   assert.ok(promotion.includes("destination.renameTo(staging)"));
   assert.ok(promotion.includes("!destination.delete()"));
-  assert.ok(promotion.indexOf("destination.renameTo(staging)") < promotion.indexOf("throw new IOException"));
+  const indexFailure = promotion.indexOf("if (!appendLocalIndex(context,destination))");
+  const rollback = promotion.indexOf("destination.renameTo(staging)", indexFailure);
+  const indexError = promotion.indexOf("throw new IOException", indexFailure);
+  assert.ok(indexFailure >= 0 && rollback > indexFailure && indexError > rollback);
   assert.ok(service.includes("if (staging.exists() && !staging.delete())"));
 });
