@@ -50,11 +50,17 @@ test('legacy APK and staging gates retain both qualification flags; qualificatio
     read('../.github/workflows/gate-3-real-sms-staging.yml')
   ]);
 
-  for (const workflow of [legacyApk, staging]) {
-    assert.match(workflow, /AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true'/);
-    assert.match(workflow, /AURELIA_RELEASE_SIGNING_QUALIFIED == 'true'/);
-    assert.match(workflow, /AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
-  }
+  assert.match(staging, /AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true'/);
+  assert.match(staging, /AURELIA_RELEASE_SIGNING_QUALIFIED == 'true'/);
+  assert.match(staging, /AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
+
+  assert.match(legacyApk, /workflow_dispatch/);
+  assert.match(legacyApk, /authorize_qualification:[\\s\\S]*required: true[\\s\\S]*type: boolean[\\s\\S]*default: false/);
+  assert.match(legacyApk, /github\\.ref == 'refs\\/heads\\/feat\\/first-launch-property-onboarding-20261203'/);
+  assert.match(legacyApk, /vars\\.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
+  assert.match(legacyApk, /environment:\\s*\\n\\s+name: aurelia-qualification/);
+  assert.match(legacyApk, /AURELIA_RELEASE_SIGNING_REQUIRED: 'true'/);
+  assert.doesNotMatch(legacyApk, /AURELIA_GOOGLE_SIGNIN_QUALIFIED|AURELIA_RELEASE_SIGNING_QUALIFIED/);
 
   assert.match(qualificationApk, /workflow_dispatch/);
   assert.match(qualificationApk, /authorize_release:[\s\S]*required: true[\s\S]*type: boolean[\s\S]*default: false/);
