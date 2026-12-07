@@ -10,7 +10,7 @@ const prepareWeb = await readFile(path.join(root, 'scripts', 'prepare-web.js'), 
 
 function localModuleSpecifiers(source) {
   const found = [];
-  const pattern = /\\b(?:import|export)\\s+(?:[^'"]*?\\s+from\\s*)?['"]([^'"]+)['"]|\\bimport\\s*\\(\\s*['"]([^'"]+)['"]\\s*\\)/g;
+  const pattern = /\b(?:import|export)\s+(?:[^'"]*?\s+from\s*)?['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
   for (const match of source.matchAll(pattern)) {
     const specifier = match[1] || match[2];
     if (specifier.startsWith('.')) found.push(specifier);
@@ -38,7 +38,7 @@ async function assertModuleGraphExists(entryFiles) {
 }
 
 test('every literal module imported by the HTML shell and its local dependency graph exists', async () => {
-  const entries = [...html.matchAll(/\\bimport\\s*\\(\\s*['"](.+?)['"]\\s*\\)/g)]
+  const entries = [...html.matchAll(/\bimport\s*\(\s*['"](.+?)['"]\s*\)/g)]
     .map(match => match[1])
     .filter(specifier => specifier.startsWith('.'))
     .map(specifier => path.normalize(specifier));
@@ -51,20 +51,20 @@ test('every literal module imported by the HTML shell and its local dependency g
 
 test('production web preparation copies every local module family referenced by the HTML shell', () => {
   const directories = new Set(
-    [...html.matchAll(/\\bimport\\s*\\(\\s*['"](.+?)['"]\\s*\\)/g)]
+    [...html.matchAll(/\bimport\s*\(\s*['"](.+?)['"]\s*\)/g)]
       .map(match => path.normalize(match[1]))
       .filter(specifier => specifier.startsWith('.'))
       .map(specifier => specifier.split(path.sep)[1])
   );
   const copyRules = {
-    storage: /copyDirectory\\(path\\.join\\(root, 'src', 'storage'\\)/,
-    performance: /copyDirectory\\(path\\.join\\(root, 'src', 'performance'\\)/,
-    folios: /copyDirectory\\(path\\.join\\(root, 'src', 'folios'\\)/,
-    onboarding: /copyDirectory\\(path\\.join\\(root, 'src', 'onboarding'\\)/,
-    dining: /sourceDining, path\\.join\\(outputDir, 'src', 'dining'\\)/,
-    printing: /copyDirectory\\(path\\.join\\(root, 'src', 'printing'\\)/,
-    reports: /copyDirectory\\(path\\.join\\(root, 'src', 'reports'\\)/,
-    aurelia-upi: /sourceUpi, path\\.join\\(outputDir, 'src', 'aurelia-upi'\\)/
+    storage: /copyDirectory\(path\.join\(root, 'src', 'storage'\)/,
+    performance: /copyDirectory\(path\.join\(root, 'src', 'performance'\)/,
+    folios: /copyDirectory\(path\.join\(root, 'src', 'folios'\)/,
+    onboarding: /copyDirectory\(path\.join\(root, 'src', 'onboarding'\)/,
+    dining: /sourceDining, path\.join\(outputDir, 'src', 'dining'\)/,
+    printing: /copyDirectory\(path\.join\(root, 'src', 'printing'\)/,
+    reports: /copyDirectory\(path\.join\(root, 'src', 'reports'\)/,
+    'aurelia-upi': /sourceUpi, path\.join\(outputDir, 'src', 'aurelia-upi'\)/
   };
   for (const directory of directories) {
     assert.ok(copyRules[directory], 'test must define a production-copy rule for ' + directory);
