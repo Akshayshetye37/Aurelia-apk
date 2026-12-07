@@ -3410,7 +3410,9 @@ module.exports = QRCode;
     const mutationRevision = stateMutationRevision;
     if (!forceAfterValidatedRestore && mutationRevision === lastSavedStateMutationRevision && !nativeDomainSyncPending) return pendingWrite;
     if (mutationRevision === lastQueuedStateMutationRevision) return pendingWrite;
+    const signatureStartedAt = Date.now();
     const businessSerialized = persistentStateSignature(S);
+    recordLocalPerformance("workspace_signature", Date.now() - signatureStartedAt);
     if (businessSerialized === lastQueuedBusinessSerialized && lastQueuedBusinessSerialized) {
       lastQueuedStateMutationRevision = mutationRevision;
       return pendingWrite.then(saved => {
@@ -3428,9 +3430,12 @@ module.exports = QRCode;
     }
     lastQueuedBusinessSerialized = businessSerialized;
     lastQueuedStateMutationRevision = mutationRevision;
+    const serializationStartedAt = Date.now();
     const serialized = JSON.stringify(S);
+    recordLocalPerformance("workspace_serialize", Date.now() - serializationStartedAt);
     if (nativeStorageActive) {
       pendingWrite = pendingWrite.catch(() => false).then(async () => {
+        const nativeCommitStartedAt = Date.now();
         try {
           const expectedVersion = nativeWorkspaceVersion;
           const result = await nativePmsPlugin.saveWorkspace({ raw: serialized, expectedVersion });
@@ -3439,6 +3444,7 @@ module.exports = QRCode;
           const { verifyNativeWorkspaceCommit } =
             await import("./src/storage/native-workspace-attestation.mjs");
           await verifyNativeWorkspaceCommit({ raw: serialized, result, workspace, expectedVersion });
+          recordLocalPerformance("workspace_commit", Date.now() - nativeCommitStartedAt);
           const nextVersion = Number(result && result.version);
           nativeWorkspaceVersion = nextVersion;
           markDeviceSaved();
@@ -3469,6 +3475,7 @@ module.exports = QRCode;
           if (lastQueuedStateMutationRevision === mutationRevision) lastQueuedStateMutationRevision = -1;
           return true;
         } catch (error) {
+          recordLocalPerformance("workspace_commit", Date.now() - nativeCommitStartedAt);
           if (lastQueuedBusinessSerialized === businessSerialized) lastQueuedBusinessSerialized = "";
           if (lastQueuedStateMutationRevision === mutationRevision) lastQueuedStateMutationRevision = -1;
           setPersistenceState("unavailable", "NOT SAVED — SQLCipher workspace write was not independently verified. " + describeNativeError(error, "Storage verification failed") + ". Browser storage fallback is disabled to prevent split-brain PMS data.");
@@ -5339,6 +5346,7 @@ ${g.imgKey
 
   /* Main Render */
   function render() {
+    const renderStartedAt = Date.now();
     const savedUiTheme = readUiThemePreference();
     if (savedUiTheme && S.settings) S.settings.theme = savedUiTheme;
     // A later UI event (including the theme toggle) must never render in-memory
@@ -5346,15 +5354,18 @@ ${g.imgKey
     if (persistenceLoadBlocked || (nativeStorageRequired && !nativeStorageActive)) {
       document.body.dataset.theme = S.settings && S.settings.theme === "light" ? "light" : "dark";
       renderStorageBlocked();
+      recordLocalPerformance("ui_render", Date.now() - renderStartedAt);
       return;
     }
     if (accessModePending) {
       renderAccessGate();
+      recordLocalPerformance("ui_render", Date.now() - renderStartedAt);
       return;
     }
     if (S.onboarding && S.onboarding.completed !== true) {
       if (S.onboarding.step === "tour") renderGuidedOnboardingTour();
       else renderOnboarding();
+      recordLocalPerformance("ui_render", Date.now() - renderStartedAt);
       return;
     }
     document.getElementById("aurelia-guided-tour")?.remove();
@@ -5370,6 +5381,7 @@ ${g.imgKey
     mainView.innerHTML = viewFn();
     renderUpiQrBlocks(mainView);
     mountCharts();
+    recordLocalPerformance("ui_render", Date.now() - renderStartedAt);
   }
 
   function collectPmsIntegrityFindings(state) {
