@@ -145,9 +145,14 @@ function hardenGroovyReleaseBuild(gradle) {
   return gradle.slice(0, release.open + 1) + body + gradle.slice(release.close);
 }
 
-function configureCapacitorSdkVersions(source, compileSdkVersion, targetSdkVersion) {
+function configureCapacitorSdkVersions(source, compileSdkVersion, targetSdkVersion, minSdkVersion = 30) {
   if (typeof source !== 'string') throw new TypeError('Capacitor variables.gradle source must be a string');
-  for (const [name, value] of [['compileSdkVersion', compileSdkVersion], ['targetSdkVersion', targetSdkVersion]]) {
+  if (!Number.isSafeInteger(minSdkVersion) || minSdkVersion < 1 ||
+      !Number.isSafeInteger(targetSdkVersion) || targetSdkVersion < minSdkVersion ||
+      !Number.isSafeInteger(compileSdkVersion) || compileSdkVersion < targetSdkVersion) {
+    throw new TypeError('Capacitor SDK versions must satisfy minSdkVersion <= targetSdkVersion <= compileSdkVersion.');
+  }
+  for (const [name, value] of [['minSdkVersion', minSdkVersion], ['compileSdkVersion', compileSdkVersion], ['targetSdkVersion', targetSdkVersion]]) {
     if (!Number.isSafeInteger(value) || value < 1) throw new TypeError(name + ' must be a positive integer');
     const matches = source.split(String.fromCharCode(10)).filter(line => line.trim().split('=')[0].trim() === name);
     if (matches.length !== 1) throw new Error('Expected exactly one ' + name + ' assignment in generated variables.gradle.');

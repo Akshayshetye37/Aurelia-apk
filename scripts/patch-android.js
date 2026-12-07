@@ -278,9 +278,11 @@ if (!agpPinned) throw new Error('Android Gradle Plugin 8.9.1 could not be pinned
 const variablesGradle = path.join(androidDir, 'variables.gradle');
 if (!fs.existsSync(variablesGradle)) throw new Error('Capacitor variables.gradle was not found.');
 let variablesSource = fs.readFileSync(variablesGradle, 'utf8');
-variablesSource = configureCapacitorSdkVersions(variablesSource, 36, 36);
-if (!variablesSource.includes('compileSdkVersion = 36') || !variablesSource.includes('targetSdkVersion = 36')) {
-  throw new Error('Android compileSdkVersion and targetSdkVersion 36 could not be configured.');
+variablesSource = configureCapacitorSdkVersions(variablesSource, 36, 36, 30);
+if (!variablesSource.includes('minSdkVersion = 30') ||
+    !variablesSource.includes('compileSdkVersion = 36') ||
+    !variablesSource.includes('targetSdkVersion = 36')) {
+  throw new Error('Android minSdkVersion 30 (Android 11), compileSdkVersion 36 and targetSdkVersion 36 could not be configured.');
 }
 fs.writeFileSync(variablesGradle, variablesSource);
 

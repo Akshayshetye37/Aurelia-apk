@@ -138,7 +138,7 @@ test('Bluetooth printing declares only paired-device connection permission and n
 });
 
  
-test('pins Capacitor compile and target SDK to API 36 without changing the minimum SDK', () => {
+test('pins minimum SDK to Android 11 and compile/target SDK to API 36', () => {
   const source = [
     'ext {',
     '    minSdkVersion = 23',
@@ -146,11 +146,12 @@ test('pins Capacitor compile and target SDK to API 36 without changing the minim
     '    targetSdkVersion = 35',
     '}',
   ].join('\n');
-  const configured = configureCapacitorSdkVersions(source, 36, 36);
-  assert.match(configured, /minSdkVersion = 23/);
+  const configured = configureCapacitorSdkVersions(source, 36, 36, 30);
+  assert.match(configured, /minSdkVersion = 30/);
   assert.match(configured, /compileSdkVersion = 36/);
   assert.match(configured, /targetSdkVersion = 36/);
-  assert.equal(configureCapacitorSdkVersions(configured, 36, 36), configured);
+  assert.equal(configureCapacitorSdkVersions(configured, 36, 36, 30), configured);
+  assert.throws(() => configureCapacitorSdkVersions(source, 29, 36, 30), /minSdkVersion <= targetSdkVersion <= compileSdkVersion/);
 });
 
 test('fails closed when the generated Capacitor SDK variables are missing or ambiguous', () => {
@@ -158,7 +159,9 @@ test('fails closed when the generated Capacitor SDK variables are missing or amb
   assert.throws(() => configureCapacitorSdkVersions(['ext {', ' compileSdkVersion = 35', ' compileSdkVersion = 34', ' targetSdkVersion = 35', '}'].join(String.fromCharCode(10)), 36, 36), /exactly one compileSdkVersion/);
 });
 
-test('Android project generation applies both API 36 SDK values', () => {
-  assert.match(patchSource, /configureCapacitorSdkVersions\(variablesSource, 36, 36\)/);
+test('Android project generation applies minSdk 30 and API 36 compile/target SDK values', () => {
+  assert.match(patchSource, /configureCapacitorSdkVersions\(variablesSource, 36, 36, 30\)/);
+  assert.match(patchSource, /minSdkVersion = 30/);
+  assert.match(patchSource, /compileSdkVersion = 36/);
   assert.match(patchSource, /targetSdkVersion = 36/);
 });
