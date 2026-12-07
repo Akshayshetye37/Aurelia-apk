@@ -32,7 +32,7 @@ test("candidate build runs without signing secrets; only the isolated trusted si
   assert.match(signJob, /environment:\n      name: aurelia-qualification/);
   assert.match(signJob, /actions\/download-artifact@v4/);
   assert.doesNotMatch(signJob, /actions\/checkout@|gradlew|npm |node scripts\//);
-  assert.match(signJob, /apksigner" sign/);
+  assert.match(signJob, /\$APKSIGNER" sign/);
   assert.match(signJob, /secrets\.AURELIA_RELEASE_KEYSTORE_BASE64/);
   assert.match(signJob, /secrets\.AURELIA_RELEASE_KEY_PASSWORD/);
   assert.match(signJob, /apksigner" verify --verbose/);
