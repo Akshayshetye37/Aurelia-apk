@@ -11,8 +11,8 @@ test("device qualification APK is manual, branch-scoped and owner-authorized", (
   assert.match(workflow, /vars\.AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/feat\/first-launch-property-onboarding-20261203'/);
   assert.match(workflow, /name: aurelia-qualification/);
-  assert.match(workflow, /AURELIA_GOOGLE_SIGNIN_QUALIFIED/);
-  assert.doesNotMatch(workflow, /AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true'/);
+  assert.match(workflow, /Google Sign-In remains unqualified/);
+  assert.doesNotMatch(workflow, /AURELIA_GOOGLE_SIGNIN_QUALIFIED/);
 });
 
 test("release credentials are not materialized until dependencies, tests and web preparation complete", () => {
