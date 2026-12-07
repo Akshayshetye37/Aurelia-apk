@@ -371,17 +371,16 @@ test('auth-per-use AES-GCM AAD is applied only after BiometricPrompt authenticat
 });
 
 
-test('Android signing workflow validates canonical release identity without building APKs', () => {
+test('Android OAuth metadata workflow validates public release identity without exposing signing secrets', () => {
   const workflow = read('.github/workflows/android-debug-apk.yml');
-  assert.match(workflow, /Validate production Firebase and OAuth client configuration/);
-  assert.match(workflow, /validate-protected-release-keystore/);
-  assert.match(workflow, /AURELIA_RELEASE_KEYSTORE_BASE64/);
-  assert.match(workflow, /AURELIA_RELEASE_KEYSTORE_PASSWORD/);
-  assert.match(workflow, /AURELIA_RELEASE_KEY_ALIAS/);
-  assert.match(workflow, /AURELIA_RELEASE_KEY_PASSWORD/);
+  assert.match(workflow, /Validate Aurelia Android OAuth metadata/);
+  assert.match(workflow, /Validate Firebase project and canonical Android OAuth identity/);
+  assert.match(workflow, /aurelia-production-763b7/);
+  assert.match(workflow, /com\\.aurelia\\.pms/);
   assert.match(workflow, /8e334d04fbd77f312b742f00231f66a82324922a/);
-  assert.match(workflow, /562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
-  assert.doesNotMatch(workflow, /assembleDebug|assembleRelease|upload-artifact/);
+  assert.match(workflow, /client_type === 3/);
+  assert.match(workflow, /client_type === 1/);
+  assert.doesNotMatch(workflow, /secrets\\.|AURELIA_RELEASE_KEYSTORE|assembleDebug|assembleRelease|upload-artifact/);
 });
 
 test('Google Credential Manager cancellation, missing credentials and developer errors are distinct', () => {

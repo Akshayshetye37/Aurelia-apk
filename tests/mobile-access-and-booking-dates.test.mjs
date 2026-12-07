@@ -69,14 +69,15 @@ test('native SQLCipher DEK unwrap failure logs exception type without logging ke
   assert.match(plugin, /PMS_DEVICE_AUTH_CRYPTO_FAILED/);
 });
 
-test('Android signing workflow validates OAuth and release-key identity without building or publishing an APK', async () => {
+test('Android OAuth workflow validates public configuration without exposing release-key material', async () => {
   const workflow = await read('../.github/workflows/android-debug-apk.yml');
-  assert.match(workflow, /name: Aurelia Android signing configuration validation/);
-  assert.match(workflow, /Validate production Firebase and OAuth client configuration/);
+  assert.match(workflow, /name: Validate Aurelia Android OAuth metadata/);
+  assert.match(workflow, /Validate Firebase project and canonical Android OAuth identity/);
   assert.match(workflow, /Exactly one valid Web OAuth client/);
-  assert.match(workflow, /validate-protected-release-keystore/);
-  assert.match(workflow, /562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
-  assert.doesNotMatch(workflow, /assembleDebug|assembleRelease|upload-artifact|npx cap add android/);
+  assert.match(workflow, /aurelia-production-763b7/);
+  assert.match(workflow, /com\\.aurelia\\.pms/);
+  assert.match(workflow, /8e334d04fbd77f312b742f00231f66a82324922a/);
+  assert.doesNotMatch(workflow, /secrets\\.|AURELIA_RELEASE_KEYSTORE|assembleDebug|assembleRelease|upload-artifact|npx cap add android/);
 });
 test('native storage failure hides demo/default bookings and exposes only a secure retry screen', async () => {
   const html = await read('../index.html');
