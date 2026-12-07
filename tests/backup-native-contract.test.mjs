@@ -387,7 +387,7 @@ test("verified but unindexed local archives are not reported as automatic restor
 
 
 test("legacy backup migration staging filenames retain the authenticated backup identity suffix", async () => {
-  const service = await read("android/templates/PmsBackupService.java");
+  const service = backupService;
   assert.match(service, /new File\(internalDirectory, "\\.migration-" \+ UUID\.randomUUID\(\) \+ "-" \+ name\)/);
   assert.match(service, /String expectedSuffix = "-" \+ header\.backupId\.substring\(0, 8\) \+ BACKUP_SUFFIX/);
   assert.match(service, /verifyLegacyDatabaseBackup\(context, staging\)/);

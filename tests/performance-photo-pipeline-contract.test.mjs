@@ -109,7 +109,7 @@ test("generated native photo bridge retains the validator used by encrypted phot
   assert.ok(start >= 0 && end > start);
   const validator = androidPatch.slice(start, end);
   assert.match(validator, /value\.length\(\) > PHOTO_MAX_CHARS/);
-  assert.match(validator, /data:image\/(png\|jpeg\|webp\);base64/);
+  assert.ok(validator.includes("data:image/(png|jpeg|webp);base64"));
   assert.match(androidPatch, /validatePhotoData\(value\)/);
   assert.match(androidPatch, /validatePhotoData\(legacy\)/);
 });
