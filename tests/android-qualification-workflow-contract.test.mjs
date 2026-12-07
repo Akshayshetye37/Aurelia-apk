@@ -64,6 +64,7 @@ test("candidate build runs without signing secrets; only the isolated trusted si
   assert.match(signJob, /\$APKSIGNER" sign/);
   assert.match(signJob, /secrets\.AURELIA_RELEASE_KEYSTORE_BASE64/);
   assert.match(signJob, /secrets\.AURELIA_RELEASE_KEY_PASSWORD/);
+  assert.match(signJob, /PKCS12 release keystores require matching store and private-key passwords/);
   assert.match(signJob, /\$APKSIGNER" verify --verbose "\$signed_apk"/);
   assert.match(signJob, /jarsigner -verify "\$signed_aab"/);
   assert.match(signJob, /ndk;28\.2\.13676358/);

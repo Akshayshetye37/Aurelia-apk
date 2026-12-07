@@ -234,6 +234,10 @@ jobs:
               exit 1
             fi
           done
+          if [[ "$AURELIA_RELEASE_KEY_PASSWORD" != "$AURELIA_RELEASE_KEYSTORE_PASSWORD" ]]; then
+            echo "::error::PKCS12 release keystores require matching store and private-key passwords."
+            exit 1
+          fi
           unsigned_apk="unsigned/app-release-unsigned.apk"
           unsigned_aab="unsigned/app-release.aab"
           test -s "$unsigned_apk"
