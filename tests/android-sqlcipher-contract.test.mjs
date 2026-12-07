@@ -448,6 +448,6 @@ test('guest photo backups authenticate and migrate legacy plaintext before local
 test('generated minimum Android version matches the device-credential Keystore requirement', () => {
   assert.match(unlockManager, /Build\.VERSION\.SDK_INT < Build\.VERSION_CODES\.R/);
   assert.match(patch, /configureCapacitorSdkVersions\(variablesSource, 36, 36, 30\)/);
-  assert.match(patch, /minSdkVersion = 30/);
+  assert.ok(patch.includes('minSdkVersion\\s*=\\s*30'));
 });
 
