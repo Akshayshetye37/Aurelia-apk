@@ -506,3 +506,12 @@ test("startup reconciliation repairs an index committed before a process-death r
   assert.match(reconcile, /recoveredRetention\.optBoolean\("retentionCleanupComplete", false\)/);
   assert.ok(reconcile.indexOf("pruneLocalBackupsAfterVerifiedPublish") < reconcile.indexOf("directory.listFiles"));
 });
+
+
+test("guest photo cloud synchronization removes duplicate same-key provider documents after verified publication", () => {
+  assert.match(generator, /private void pruneDuplicatePhotoDocuments\(Uri root, Uri keep, String name\)/);
+  const upload = generator.slice(generator.indexOf("private void uploadPhotoToDrive"), generator.indexOf("private void performanceResult"));
+  assert.ok(upload.indexOf("read-back verification") < upload.indexOf("pruneDuplicatePhotoDocuments(root, published, name)"));
+  assert.match(generator, /Could not enumerate guest photo backups for duplicate cleanup/);
+  assert.match(generator, /selected backup provider refused to remove a duplicate guest photo copy/);
+});
