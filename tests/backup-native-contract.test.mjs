@@ -515,3 +515,15 @@ test("guest photo cloud synchronization removes duplicate same-key provider docu
   assert.match(generator, /Could not enumerate guest photo backups for duplicate cleanup/);
   assert.match(generator, /selected backup provider refused to remove a duplicate guest photo copy/);
 });
+
+
+test("local encrypted guest photo backups enforce explicit count and byte ceilings without evicting existing photos", () => {
+  assert.match(generator, /MAX_LOCAL_PHOTO_BACKUP_COUNT = 5000/);
+  assert.match(generator, /MAX_LOCAL_PHOTO_BACKUP_BYTES = 2L \* 1024L \* 1024L \* 1024L/);
+  const copy = generator.slice(generator.indexOf("private void copyPhotoToLocalBackup"), generator.indexOf("private void pruneDuplicatePhotoDocuments"));
+  assert.match(copy, /directory\.listFiles/);
+  assert.match(copy, /existingBackups == null\) throw new IllegalStateException/);
+  assert.match(copy, /resultingCount > MAX_LOCAL_PHOTO_BACKUP_COUNT/);
+  assert.match(copy, /resultingBytes > MAX_LOCAL_PHOTO_BACKUP_BYTES/);
+  assert.match(copy, /Existing backups were preserved/);
+});
