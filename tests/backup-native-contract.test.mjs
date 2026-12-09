@@ -472,3 +472,22 @@ test("first-time private backup index enrollment deduplicates authenticated copi
   assert.match(enrollment, /entries\.size\(\)>MIN_LOCAL_BACKUPS_TO_RETAIN/);
   assert.match(enrollment, /obsolete\.delete\(\)/);
 });
+
+
+test("guest photo backup enumeration fails closed instead of reporting a successful empty sync", () => {
+  const local = generator.slice(generator.indexOf("private void backupAllPhotosToLocal"), generator.indexOf("private void syncAllPhotosToDrive"));
+  const cloud = generator.slice(generator.indexOf("private void syncAllPhotosToDrive"), generator.indexOf("private static void assertPhotoEnvelope"));
+  assert.match(local, /files == null\) throw new IllegalStateException/);
+  assert.match(cloud, /files == null\) throw new IllegalStateException/);
+  assert.doesNotMatch(local, /files == null\) return/);
+  assert.doesNotMatch(cloud, /files == null\) return/);
+});
+
+test("deleting a guest photo removes its exact local and selected-provider encrypted backup copies first", () => {
+  assert.match(generator, /private void deletePhotoBackupCopies\(String key\)/);
+  assert.match(generator, /aurelia-photo-\" \+ key \+ \"\.bin/);
+  assert.match(generator, /DocumentsContract\.deleteDocument\(getContentResolver\(\), document\)/);
+  assert.match(generator, /Could not enumerate selected guest photo backups for deletion/);
+  const deletion = generator.slice(generator.indexOf('} else if ("photoDelete".equals(type))'), generator.indexOf('} else if ("chooseDeviceBackupFolder".equals(type))'));
+  assert.ok(deletion.indexOf("deletePhotoBackupCopies(key)") < deletion.indexOf("file.delete()"));
+});
