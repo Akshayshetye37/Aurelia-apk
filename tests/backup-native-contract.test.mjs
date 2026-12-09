@@ -491,3 +491,18 @@ test("deleting a guest photo removes its exact local and selected-provider encry
   const deletion = generator.slice(generator.indexOf('} else if ("photoDelete".equals(type))'), generator.indexOf('} else if ("chooseDeviceBackupFolder".equals(type))'));
   assert.ok(deletion.indexOf("deletePhotoBackupCopies(key)") < deletion.indexOf("file.delete()"));
 });
+
+
+test("startup reconciliation repairs an index committed before a process-death retention prune", async () => {
+  const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+  const start = service.indexOf("private static void reconcileUnindexedLocalArchives");
+  const end = service.indexOf("private static void migrateLegacyExternalBackups", start);
+  assert.ok(start >= 0 && end > start);
+  const reconcile = service.slice(start, end);
+  assert.ok(reconcile.indexOf("entries = loadLocalIndex(context)") < reconcile.indexOf("indexedBytesBeforeRecovery"));
+  assert.match(reconcile, /entries\.size\(\) > MAX_LOCAL_BACKUPS/);
+  assert.match(reconcile, /indexedBytesBeforeRecovery > MAX_LOCAL_BACKUP_BYTES/);
+  assert.match(reconcile, /pruneLocalBackupsAfterVerifiedPublish\(context, directory, newestIndexedArchive\)/);
+  assert.match(reconcile, /recoveredRetention\.optBoolean\("retentionCleanupComplete", false\)/);
+  assert.ok(reconcile.indexOf("pruneLocalBackupsAfterVerifiedPublish") < reconcile.indexOf("directory.listFiles"));
+});
