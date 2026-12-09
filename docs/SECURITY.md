@@ -2,24 +2,23 @@
 
 This document records a preliminary static review of Aurelia PMS source. It is not a substitute for an independent security audit, penetration test, or release qualification.
 
-## PR #118 candidate security status — 7 December 2026
+## PR #118 candidate security status — 9 December 2026
 
-This is the current candidate-specific status for draft PR #118, branch `feat/first-launch-property-onboarding-20261203`, commit `30810ec08bcf00c8bdcf58ad9daba157ee03cd5e`. It supersedes older main-branch and PR #94 observations below where they conflict; those dated sections are historical records, not current candidate claims.
+This is the current candidate-specific status for draft PR #118, branch `feat/first-launch-property-onboarding-20261203`, head `7d5ed8803facea8ed039a50d4b4269b80718388a`. Older dated sections below are historical records and must not be treated as current candidate evidence where they conflict.
 
-- **Android storage authority:** Android startup requires the native PMS storage/SQLCipher path and fails closed if the native workspace cannot be unlocked or verified. Browser storage migration/compatibility code remains for legacy and non-native paths; it is not a fallback after a required native Android storage failure. The compatibility workspace remains authoritative; normalized domain reads are not cut over.
-- **Local backup integrity:** the private local backup index is Keystore-authenticated and atomically written. Automatic restore selects the newest authenticated indexed entry only and fails closed rather than falling back to an older archive.
-- **Backup retention:** first-time index enrollment deduplicates authenticated archive copies and enforces the five-backup/two-GiB bounds while preserving at least two verified recovery points. Migration reconciles invalid and duplicate orphan archives, verifies identities before indexing, and stops or rolls back when the index rejects an archive.
-- **Guest-photo protection:** photo archives and thumbnails use encrypted envelopes. The decrypted guest government-ID preview window sets Android `FLAG_SECURE` before display.
-- **Release signing:** candidate build steps receive no production signing secrets. A separate protected signing job performs no checkout and executes no candidate repository scripts. Dispatch requires owner authorization, the existing Google Sign-In and release-signing qualification variables, a protected ref, and an exact reviewed commit SHA. The workflow checks the PR head before build and again immediately before signing.
-- **CSP:** the source inline-script hash matches the shipped inline script; production preparation replaces source hashes with a per-build nonce and disallows inline event handlers.
-- **Performance diagnostics:** the private bounded local ring buffer records UI render, workspace signature/serialization, SQLCipher commit/read-back, photo preview, jank, slow-query and backup timings. It stores category, duration and timestamp only; no guest or payment data.
-- **CI evidence for this exact candidate:** Node contract suite **421 passed, 0 failed**; production dependency audit **0 vulnerabilities**; Android native Java compilation **passed**; explicit assertion that no APK was assembled **passed**.
-- **Not yet qualified:** no APK has been built; Google Sign-In, backup/restore, Bluetooth printing, long-session stability and photo-heavy performance still require physical-device testing. Cross-device backup-key recovery remains device-bound and is not operationally qualified.
-- **Review status:** earlier Strix findings have been triaged as fixed; a fresh independent Strix review against the final candidate head is still required. Graphify's PR review quota is exhausted for this month, so no Graphify review result is available for this PR.
-- **Repository state:** PR #118 remains open and draft. No merge, production deployment or APK build has occurred.
+- **Android storage authority:** Android startup requires the native PMS storage/SQLCipher path and fails closed if the native workspace cannot be unlocked or verified. The compatibility workspace remains authoritative; normalized domain reads are not cut over.
+- **Local backup integrity:** the private local backup index is Keystore-authenticated and atomically written. Startup reconciliation now repairs the process-death window where the index was advanced but retention pruning did not finish. Automatic restore still selects only the newest authenticated indexed entry and fails closed rather than silently falling back.
+- **Database backup retention:** five local database archives / 2 GiB maximum, preserving at least two verified recovery points. Startup repairs interrupted retention when the index is over its limits.
+- **Guest-photo backup integrity and retention:** local and selected-provider copies are deleted before the source photo is removed; provider enumeration/deletion failures fail closed. Repeated cloud uploads deduplicate same-key documents. Local encrypted photo backups are capped at 5,000 files / 2 GiB; exceeding the cap preserves existing copies and reports failure. A failed photo enumeration is no longer reported as an empty successful sync.
+- **Release signing:** candidate build steps receive no production signing secrets. The candidate does not perform production signing or secret migration. Protected signing remains gated by the trusted main-branch workflow and exact reviewed commit.
+- **CSP and WebView:** source inline-script hash and production nonce preparation are covered by contract tests. Native operations remain allowlisted; runtime/device security still requires qualification.
+- **Verification at this head:** Node contract suite **454 passed, 0 failed**; production dependency audit workflow was still running at the last check; both Snyk PR checks reported **success**; Vercel preview deployment for this exact SHA reached **READY**. Android native Java compilation was still in progress at the last check. The compile-only workflow must not be represented as an APK build.
+- **Not yet qualified:** no APK/AAB has been built; no physical Android acceptance testing has been performed. Google Sign-In, backup/restore, photo deletion across actual providers, Bluetooth printing, long-session stability and photo-heavy performance still require physical-device testing.
+- **Cross-device recovery:** the current Tink keyset and SQLCipher key remain Android-Keystore/device-bound. The selected Google Block Store PRK design is documented but not implemented or physically qualified. A Drive archive is not a replacement-phone recovery guarantee.
+- **Independent security review:** fresh Strix review remains unavailable from the connected account; the earlier review is not evidence for this head. Graphify's index is stale at `main` commit `2c227c6` and was not used to certify this branch.
+- **Repository state:** PR #118 remains open, draft and unmerged. No merge, production deployment or APK build has occurred.
 
-The workflow intentionally fails closed unless GitHub reports the candidate ref as protected. The GitHub integration could not read this branch's protection configuration, so the repository owner must confirm that a branch-protection rule or ruleset covers this branch before dispatching a qualification build.
-
+The workflow intentionally fails closed unless GitHub reports the candidate ref as protected. The GitHub integration previously could not read this branch's protection configuration, so the owner must confirm that a branch-protection rule or ruleset covers this branch before any qualification signing.
 
 ## Candidate implementation update — 28 November 2026
 
