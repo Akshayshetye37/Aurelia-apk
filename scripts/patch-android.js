@@ -687,7 +687,7 @@ public class MainActivity extends BridgeActivity {
   }
   private void backupAllPhotosToLocal() throws Exception {
     java.io.File[] files = photoDir().listFiles((dir, name) -> name.matches("[A-Za-z0-9_-]{1,120}\\.txt"));
-    if (files == null) return;
+    if (files == null) throw new IllegalStateException("Private guest photo archive could not be enumerated for local backup.");
     for (java.io.File file : files) {
       String key = file.getName().substring(0, file.getName().length() - 4);
       copyPhotoToLocalBackup(key);
@@ -695,7 +695,7 @@ public class MainActivity extends BridgeActivity {
   }
   private void syncAllPhotosToDrive() throws Exception {
     java.io.File[] files = photoDir().listFiles((dir, name) -> name.matches("[A-Za-z0-9_-]{1,120}\\.txt"));
-    if (files == null) return;
+    if (files == null) throw new IllegalStateException("Private guest photo archive could not be enumerated for cloud synchronization.");
     for (java.io.File file : files) {
       String key = file.getName().substring(0, file.getName().length() - 4);
       uploadPhotoToDrive(key);
@@ -741,6 +741,42 @@ public class MainActivity extends BridgeActivity {
   private java.io.File photoFile(String key) {
     if (key == null || !key.matches("[A-Za-z0-9_-]{1,120}")) throw new IllegalArgumentException("Invalid photo key");
     return new java.io.File(photoDir(), key + ".txt");
+  }
+
+  private void deletePhotoBackupCopies(String key) throws Exception {
+    java.io.File localCopy = new java.io.File(localPhotoBackupDir(), "aurelia-photo-" + key + ".bin");
+    if (localCopy.exists() && !localCopy.delete()) {
+      throw new IllegalStateException("Could not remove the encrypted local guest photo backup.");
+    }
+
+    String saved = prefs.getString("backup_tree_uri", "");
+    if (saved == null || saved.isEmpty()) return;
+    Uri tree = Uri.parse(saved);
+    boolean granted = false;
+    for (android.content.UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
+      if (tree.equals(permission.getUri()) && permission.isReadPermission() && permission.isWritePermission()) {
+        granted = true;
+        break;
+      }
+    }
+    if (!granted) throw new SecurityException("The selected backup folder permission was revoked; reconnect it before deleting this guest photo.");
+    Uri root = PmsBackupService.ensureBackupCategoryFolder(this, tree, "GuestPhotos");
+    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(root));
+    try (Cursor cursor = getContentResolver().query(children,
+        new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+        null, null, null)) {
+      if (cursor == null) throw new IllegalStateException("Could not enumerate selected guest photo backups for deletion.");
+      int idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+      int nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+      String expectedName = "aurelia-photo-" + key + ".bin";
+      while (cursor.moveToNext()) {
+        if (!expectedName.equals(cursor.getString(nameColumn))) continue;
+        Uri document = DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(idColumn));
+        if (!DocumentsContract.deleteDocument(getContentResolver(), document)) {
+          throw new IllegalStateException("The selected backup provider refused to delete the encrypted guest photo copy.");
+        }
+      }
+    }
   }
   private boolean isDriveStorageFull(Throwable error) {
     for (Throwable current = error; current != null; current = current.getCause()) {
@@ -1350,7 +1386,8 @@ public class MainActivity extends BridgeActivity {
         } else if ("photoDelete".equals(type)) {
           String key = obj.optString("key", "");
           java.io.File file = photoFile(key);
-          if (file.exists() && !file.delete()) throw new IllegalStateException("Could not remove the unuploaded guest photo from device storage.");
+          deletePhotoBackupCopies(key);
+          if (file.exists() && !file.delete()) throw new IllegalStateException("Could not remove the guest photo from device storage.");
           try {
             java.io.File thumbnail = photoThumbnailFile(key);
             if (thumbnail.exists() && !thumbnail.delete()) android.util.Log.w("AureliaPhoto", "Could not remove the disposable thumbnail cache entry.");
