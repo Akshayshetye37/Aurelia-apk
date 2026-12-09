@@ -360,6 +360,24 @@ final class PmsBackupService {
     synchronized (PmsBackupService.class) {
       try {
         java.util.List<LocalBackupIndexEntry> entries = loadLocalIndex(context);
+        // Recover the process-death window after index append but before retention pruning.
+        // All entries may already be indexed, so unindexed-archive reconciliation alone
+        // cannot repair an over-limit index.
+        entries.sort((a,b)->{int t=Long.compare(b.createdAt,a.createdAt);return t!=0?t:b.fileName.compareTo(a.fileName);});
+        long indexedBytesBeforeRecovery = 0L;
+        for (LocalBackupIndexEntry entry : entries) {
+          File indexedArchive = new File(directory, entry.fileName);
+          if (indexedArchive.isFile()) indexedBytesBeforeRecovery = Math.addExact(indexedBytesBeforeRecovery, indexedArchive.length());
+        }
+        if (entries.size() > MAX_LOCAL_BACKUPS || indexedBytesBeforeRecovery > MAX_LOCAL_BACKUP_BYTES) {
+          if (entries.isEmpty()) throw new IOException("Over-limit local backup index has no recoverable newest entry.");
+          File newestIndexedArchive = new File(directory, entries.get(0).fileName);
+          JSONObject recoveredRetention = pruneLocalBackupsAfterVerifiedPublish(context, directory, newestIndexedArchive);
+          if (!recoveredRetention.optBoolean("retentionCleanupComplete", false)) {
+            throw new IOException("Interrupted local backup retention could not be reconciled safely; existing archives were preserved where possible.");
+          }
+          entries = loadLocalIndex(context);
+        }
         java.util.Set<String> indexedNames = new java.util.HashSet<>();
         java.util.Set<String> indexedIds = new java.util.HashSet<>();
         for (LocalBackupIndexEntry entry : entries) {
