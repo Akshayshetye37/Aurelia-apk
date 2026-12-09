@@ -646,8 +646,24 @@ public class MainActivity extends BridgeActivity {
     readPhoto(source, key);
     assertPhotoEnvelopeFile(source);
     byte[] sourceDigest = sha256(source);
-    java.io.File destination = new java.io.File(localPhotoBackupDir(), "aurelia-photo-" + key + ".bin");
+    java.io.File directory = localPhotoBackupDir();
+    java.io.File destination = new java.io.File(directory, "aurelia-photo-" + key + ".bin");
     if (destination.isFile() && java.util.Arrays.equals(sourceDigest, sha256(destination))) return;
+    java.io.File[] existingBackups = directory.listFiles((dir, name) -> name.matches("^aurelia-photo-[A-Za-z0-9_-]{1,120}\\.bin$"));
+    if (existingBackups == null) throw new IllegalStateException("Local guest photo backup directory could not be enumerated for retention.");
+    long retainedBytes = 0L;
+    int retainedCount = 0;
+    for (java.io.File existing : existingBackups) {
+      if (!existing.isFile()) continue;
+      retainedCount++;
+      retainedBytes = Math.addExact(retainedBytes, existing.length());
+    }
+    long replacedBytes = destination.isFile() ? destination.length() : 0L;
+    int resultingCount = destination.isFile() ? retainedCount : retainedCount + 1;
+    long resultingBytes = Math.addExact(retainedBytes - replacedBytes, source.length());
+    if (resultingCount > MAX_LOCAL_PHOTO_BACKUP_COUNT || resultingBytes > MAX_LOCAL_PHOTO_BACKUP_BYTES) {
+      throw new IllegalStateException("Local encrypted guest photo backups reached the configured 5,000-file or 2 GiB retention limit. Existing backups were preserved.");
+    }
     java.io.File staging = new java.io.File(destination.getParentFile(), "." + destination.getName() + ".staging");
     java.io.File previous = new java.io.File(destination.getParentFile(), "." + destination.getName() + ".previous");
     if (previous.exists() && !destination.exists() && !previous.renameTo(destination)) {
@@ -897,6 +913,8 @@ public class MainActivity extends BridgeActivity {
   private static final String PHOTO_KEY_ALIAS = "com.aurelia.pms.photo.archive.v1";
   private static final int PHOTO_ENVELOPE_VERSION = 1;
   private static final int PHOTO_MAX_CHARS = 20 * 1024 * 1024;
+  private static final int MAX_LOCAL_PHOTO_BACKUP_COUNT = 5000;
+  private static final long MAX_LOCAL_PHOTO_BACKUP_BYTES = 2L * 1024L * 1024L * 1024L;
   private static final int PHOTO_IV_BYTES = 12;
 
   private SecretKey photoArchiveKey() throws Exception {
