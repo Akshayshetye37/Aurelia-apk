@@ -809,6 +809,25 @@ public class MainActivity extends BridgeActivity {
     }
   }
 
+  private void pruneDuplicatePhotoDocuments(Uri root, Uri keep, String name) throws Exception {
+    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(root, DocumentsContract.getDocumentId(root));
+    try (Cursor cursor = getContentResolver().query(children,
+        new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+        null, null, null)) {
+      if (cursor == null) throw new IllegalStateException("Could not enumerate guest photo backups for duplicate cleanup.");
+      int idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+      int nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+      while (cursor.moveToNext()) {
+        if (!name.equals(cursor.getString(nameColumn))) continue;
+        Uri document = DocumentsContract.buildDocumentUriUsingTree(root, cursor.getString(idColumn));
+        if (keep.equals(document)) continue;
+        if (!DocumentsContract.deleteDocument(getContentResolver(), document)) {
+          throw new IllegalStateException("The selected backup provider refused to remove a duplicate guest photo copy.");
+        }
+      }
+    }
+  }
+
   private void uploadPhotoToDrive(String key) throws Exception {
     String saved = prefs.getString("backup_tree_uri", "");
     if (saved == null || saved.isEmpty()) throw new IllegalStateException("Select your Google Drive backup folder before uploading guest photos.");
@@ -857,6 +876,7 @@ public class MainActivity extends BridgeActivity {
       if (!published.equals(stage)) {
         try { DocumentsContract.deleteDocument(getContentResolver(), stage); } catch (Exception cleanupError) { android.util.Log.w("AureliaPhoto", "Could not remove photo staging document.", cleanupError); }
       }
+      pruneDuplicatePhotoDocuments(root, published, name);
       prefs.edit().putBoolean("drive_storage_full", false).apply();
     } catch (Exception error) {
       // A failed upload removes only its staging document; the private source photo is untouched.
