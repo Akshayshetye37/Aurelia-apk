@@ -103,7 +103,8 @@ test("PMS backup UI uses native SQLCipher backup and restore instead of server-w
   assert.match(html, /type: "restoreSelectedBackup"/);
   assert.match(html, /Confirm Backup Restore/);
   assert.match(html, /window\.aureliaNativeEncryptedRestoreResult/);
-  assert.match(html, /Portable browser JSON export is disabled/);
+  assert.match(html, /Encrypted backups are stored automatically/);
+  assert.match(html, /restoreLatestLocalBackup/);
   assert.match(html, /data-action="backup-device"/);
   assert.match(html, /data-action="backup-recover"/);
   assert.doesNotMatch(html, /data-action="backup-download"|data-action="restore-json"/);

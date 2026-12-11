@@ -46,6 +46,8 @@ test('native app boots from SQLCipher and saves to it after migration without br
   assert.match(html, /nativeMigrationSourceRaw/);
   assert.match(html, /sourceRaw, raw/);
   assert.match(html, /saveWorkspace/);
+  assert.match(html, /getWorkspaceState\(\)/);
+  assert.match(html, /verifyNativeWorkspaceCommit\(\{ raw: serialized, result, workspace, expectedVersion \}\)/);
   assert.match(html, /nativeStorageActive/);
   assert.match(html, /nativeWorkspaceVersion/);
   assert.match(html, /NATIVE_SQLCIPHER/);
@@ -133,7 +135,7 @@ test('native workspace boot diagnostics include stable plugin error codes withou
   assert.match(html, /function describeNativeError\(error, fallback\)/);
   assert.match(html, /error\?\.code/);
   assert.match(html, /describeNativeError\(migrationError/);
-  assert.match(html, /describeNativeError\(bootstrapError/);
+  assert.match(html, /describeNativeError\(projectionError/);
 });
 
 test('copy-first workspace migration preserves pre-existing native UPI entities instead of requiring an empty entity table', async () => {
@@ -199,5 +201,48 @@ test('Google sign-in distinguishes cancellation from developer OAuth configurati
   assert.doesNotMatch(plugin, /cancelled or could not be authorized/);
   assert.doesNotMatch(plugin, /android\.credentials\.GetCredentialException\.TYPE_USER_CANCELED/);
   assert.doesNotMatch(plugin, /android\.credentials\.GetCredentialException\.TYPE_NO_CREDENTIAL/);
+});
+
+test('native workspace writes accept safe JSON numeric versions across Integer, Long and Double representations', async () => {
+  const plugin = await read('android/templates/CapacitorPmsStoragePlugin.java');
+  assert.match(plugin, /private static Long readSafeWorkspaceVersion\(PluginCall call\)/);
+  const parser = plugin.slice(plugin.indexOf('private static Long readSafeWorkspaceVersion'), plugin.indexOf('@PluginMethod public void saveWorkspace'));
+  assert.match(parser, /raw instanceof Number/);
+  assert.match(parser, /Double\.isFinite\(asDouble\)/);
+  assert.match(parser, /asDouble < 1d/);
+  assert.match(parser, /asDouble != Math\.rint\(asDouble\)/);
+  assert.match(parser, /asDouble >= 9007199254740991d/);
+  assert.ok(plugin.includes("Long expected = readSafeWorkspaceVersion(call)"));
+  assert.match(plugin, /workspace-write-validation/);
+  assert.doesNotMatch(plugin, /Long expected = call\.getLong\("expectedVersion"\)/);
+});
+
+test('hot-path SQLCipher workspace writes avoid redundant full-database integrity scans', async () => {
+  const repository = await read('android/templates/LocalPmsRepository.java');
+  const saveStart = repository.indexOf('synchronized JSONObject saveWorkspace(');
+  const saveEnd = repository.indexOf('private static JSONObject workspaceMigrationResult', saveStart);
+  assert.ok(saveStart >= 0 && saveEnd > saveStart, 'workspace save method must be present');
+  const save = repository.slice(saveStart, saveEnd);
+  assert.match(save, /workspace_write_readback_mismatch/);
+  assert.ok(save.includes('sha256Hex(check.getString(1))'), 'workspace row read-back must verify the exact digest');
+  assert.doesNotMatch(save, /verifyIntegrityInsideTransaction|PRAGMA integrity_check|PRAGMA cipher_integrity_check/);
+
+  const integrityStart = repository.indexOf('synchronized JSONObject storageIntegrityCheck()');
+  assert.ok(integrityStart >= 0, 'full integrity verification must remain available');
+  const integrityEnd = repository.indexOf('\\n  synchronized ', integrityStart + 20);
+  const integrity = repository.slice(integrityStart, integrityEnd < 0 ? repository.length : integrityEnd);
+  assert.match(integrity, /PRAGMA integrity_check/);
+  assert.match(integrity, /PRAGMA cipher_integrity_check/);
+});
+
+test('native domain projection is limited to dirty workspace roots and retries with a full reconciliation', async () => {
+  const html = await read('index.html');
+  assert.match(html, /DOMAIN_PROJECTION_ROOT_KEYS/);
+  assert.match(html, /dirtyRootRevisions/);
+  assert.match(html, /function recordStateMutation\(path, key\)/);
+  assert.match(html, /projectionRootsAtSave/);
+  assert.match(html, /syncSnapshot\(JSON\.parse\(serialized\), \[\.\.\.projectionRootsAtSave\]\)/);
+  assert.match(html, /else if \(nativeDomainSyncPending\)/);
+  assert.match(html, /markAllDomainProjectionRootsDirty\(\)/);
 });
 

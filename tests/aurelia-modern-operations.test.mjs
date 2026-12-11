@@ -47,9 +47,9 @@ test('thermal receipts and A4 invoices remain separate document workflows', () =
   assert.match(html, /data-action="print-now"/);
 });
 
-test('bank statement review remains manual and all notification parsing is removed', () => {
-  assert.match(upi, /async function importStatementFile/);
-  assert.match(upi, /Import bank statement CSV/);
+test('bank statement upload is removed and notification parsing remains disabled', () => {
+  assert.doesNotMatch(upi, /async function importStatementFile/);
+  assert.doesNotMatch(upi, /Import bank statement CSV|au-statement-file/);
   assert.doesNotMatch(upi, /importEvidence|parseIncomingUpiNotification|importSignal|nativeEvidence|observerStatus|announceMatchedPayment|matchEvidenceToFolios/);
   assert.doesNotMatch(html, /au-alert-text|import-evidence|importLegacyUpiAlerts|openNotificationAccessSettings/);
 });
@@ -133,9 +133,9 @@ test('notification capture, message parsing, automatic folio matching and spoken
   assert.doesNotMatch(domain, /parseIncomingUpiNotification|matchEvidenceToFolios|notificationEvidenceCanSettle/);
 });
 
-test('session-based UPI confirmation requires a unique UTR and locks immutable retry identity', () => {
+test('session-based UPI confirmation makes UTR optional and locks immutable retry identity', () => {
   const confirm = upi.slice(upi.indexOf('async function confirmEvidence'), upi.indexOf('async function retryPendingPosting'));
-  assert.match(confirm, /A valid bank UTR \/ RRN is required/);
+  assert.match(confirm, /if \(utr && !\/\^\[A-Z0-9\]/);
   assert.match(confirm, /including pending or reversed records/);
   assert.match(confirm, /different bank UTR/);
   assert.match(confirm, /immutable folio, table or amount/);

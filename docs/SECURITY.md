@@ -2,6 +2,24 @@
 
 This document records a preliminary static review of Aurelia PMS source. It is not a substitute for an independent security audit, penetration test, or release qualification.
 
+## PR #118 candidate security status — 9 December 2026
+
+This is the current candidate-specific status for draft PR #118, branch `feat/first-launch-property-onboarding-20261203`, head `7d5ed8803facea8ed039a50d4b4269b80718388a`. Older dated sections below are historical records and must not be treated as current candidate evidence where they conflict.
+
+- **Android storage authority:** Android startup requires the native PMS storage/SQLCipher path and fails closed if the native workspace cannot be unlocked or verified. The compatibility workspace remains authoritative; normalized domain reads are not cut over.
+- **Local backup integrity:** the private local backup index is Keystore-authenticated and atomically written. Startup reconciliation now repairs the process-death window where the index was advanced but retention pruning did not finish. Automatic restore still selects only the newest authenticated indexed entry and fails closed rather than silently falling back.
+- **Database backup retention:** five local database archives / 2 GiB maximum, preserving at least two verified recovery points. Startup repairs interrupted retention when the index is over its limits.
+- **Guest-photo backup integrity and retention:** local and selected-provider copies are deleted before the source photo is removed; provider enumeration/deletion failures fail closed. Repeated cloud uploads deduplicate same-key documents. Local encrypted photo backups are capped at 5,000 files / 2 GiB; exceeding the cap preserves existing copies and reports failure. A failed photo enumeration is no longer reported as an empty successful sync.
+- **Release signing:** candidate build steps receive no production signing secrets. The candidate does not perform production signing or secret migration. Protected signing remains gated by the trusted main-branch workflow and exact reviewed commit.
+- **CSP and WebView:** source inline-script hash and production nonce preparation are covered by contract tests. Native operations remain allowlisted; runtime/device security still requires qualification.
+- **Verification at this head:** Node contract suite **454 passed, 0 failed**; production dependency audit workflow was still running at the last check; both Snyk PR checks reported **success**; Vercel preview deployment for this exact SHA reached **READY**. Android native Java compilation was still in progress at the last check. The compile-only workflow must not be represented as an APK build.
+- **Not yet qualified:** no APK/AAB has been built; no physical Android acceptance testing has been performed. Google Sign-In, backup/restore, photo deletion across actual providers, Bluetooth printing, long-session stability and photo-heavy performance still require physical-device testing.
+- **Cross-device recovery:** the current Tink keyset and SQLCipher key remain Android-Keystore/device-bound. The selected Google Block Store PRK design is documented but not implemented or physically qualified. A Drive archive is not a replacement-phone recovery guarantee.
+- **Independent security review:** fresh Strix review remains unavailable from the connected account; the earlier review is not evidence for this head. Graphify's index is stale at `main` commit `2c227c6` and was not used to certify this branch.
+- **Repository state:** PR #118 remains open, draft and unmerged. No merge, production deployment or APK build has occurred.
+
+The workflow intentionally fails closed unless GitHub reports the candidate ref as protected. The GitHub integration previously could not read this branch's protection configuration, so the owner must confirm that a branch-protection rule or ruleset covers this branch before any qualification signing.
+
 ## Candidate implementation update — 28 November 2026
 
 This section applies only to the isolated `feature/native-device-auth-sqlcipher-cutover` branch and draft PR #94. It does not describe the unchanged `main` branch.
@@ -13,7 +31,7 @@ This section applies only to the isolated `feature/native-device-auth-sqlcipher-
 - **Still open:** selected-folder JSON backups contain plaintext PMS and photo data; portable authenticated backup encryption and cross-device key recovery are not implemented. Google Credential Manager/Firebase owner authorization, domain-repository UI cutover, legacy SQLCipher database transition and physical-device tests also remain open.
 
 
-## Current application identity and integrity
+## Source identity and integrity notes — 24 November 2026 (main-branch baseline)
 
 - The maintained application entry point is `index.html`.
 - The HTML document is complete and ends with closing `</body>` and `</html>` tags. The earlier truncation warning is obsolete.
@@ -27,7 +45,7 @@ This section applies only to the isolated `feature/native-device-auth-sqlcipher-
 - WebView debugging is disabled in non-debuggable builds.
 - Node contract tests cover permission filtering, backup policy, release hardening, idempotency and fail-closed behaviour.
 
-These are source-level changes only. No APK build or physical-device verification is claimed for the current commit. R8 does not minify or obfuscate index.html JavaScript.
+These are source-level changes only. No APK build or physical-device verification is claimed for the current commit. Production web-asset preparation now minifies inline index.html scripts and shipped ES modules without source maps; this raises reverse-engineering cost but does not make client logic secret. Selective obfuscation and signed offline licensing remain outstanding.
 
 ## Security audit — 24 November 2026
 
@@ -45,7 +63,7 @@ This source-level audit was performed against `main`. Findings are ranked by imp
 8. **MEDIUM — dynamic HTML and inline event handlers remain an XSS attack surface.** Added JSON-string encoding for dynamic inline-handler arguments in guest contact, reservation, room and menu-category flows; escaped room, guest, menu, logo and booking preview values; and escaped confirmation dialog text while constraining callback names/arguments. The codebase still contains many `innerHTML` renderers and permits inline scripts in CSP; this is a partial mitigation, not a complete XSS audit. Continue migrating renderers to DOM APIs and test backup-imported strings.
 9. **NOT FOUND IN REVIEWED QUERIES — SQL injection and committed static secrets.** Reviewed SQL queries use bound parameters for dynamic values; schema `execSQL` statements are static. No common hard-coded key/token patterns were found in the inspected app and native source. This is not a complete repository-history secret scan.
 
-## Verification performed
+## Verification performed — 24 November 2026 (main-branch audit)
 
 - Executed the source contract test cases through a repository-backed JavaScript harness: **27 passed, 0 failed**.
 - Executed manifest/release-helper behavior checks: **7 passed, 0 failed**.
@@ -56,7 +74,7 @@ This source-level audit was performed against `main`. Findings are ranked by imp
 
 **Not verified:** the actual `npm test` command, lockfile-based `npm audit`, Java/Gradle compilation, merged Android manifest, APK build, physical-device biometric/Keystore behavior, backup encryption, or a full Git-history secret scan. No APK was built during this audit.
 
-## Address before production
+## Address before production — 24 November 2026 (main-branch audit)
 
 1. **UPI QR generation uses a third-party endpoint.** The QR image URL includes an encoded UPI payment URI. That URI can contain the payee, amount, guest-related text, and transaction reference. Prefer generating QR images locally or in a trusted backend, and avoid sending guest/payment details to third-party URL services.
 2. **Booking API credentials are handled in client-side settings.** A browser-delivered HTML app cannot keep a shared API secret confidential. Do not store production bearer tokens in local storage or expose privileged API credentials in frontend code. Use a backend proxy with appropriate authentication and authorization.
@@ -67,7 +85,7 @@ This source-level audit was performed against `main`. Findings are ranked by imp
 7. **Defaults and sample data need review.** Confirm property name, phone, UPI ID, currency, room rates, restaurant menu, and all sample records before operational use.
 8. **Dependency audit remains open.** The 24 November 2026 main-branch APK workflow install reported one high-severity npm advisory. Resolve it with a reviewed dependency update and a fresh audit; do not use an unreviewed forced upgrade.
 
-## Validation status
+## Validation status — 24 November 2026 (main-branch audit)
 
 - The source HTML structure is complete.
 - HTML and inline JavaScript syntax checks do not establish browser runtime behavior, Android WebView integration, payment correctness, authorization, or backend connectivity.
@@ -75,7 +93,7 @@ This source-level audit was performed against `main`. Findings are ranked by imp
 - Six direct checks of the manifest/release helper behaviour passed: forbidden-permission filtering, preservation of INTERNET, backup disabling, R8/resource-shrink configuration, release debuggability and idempotent/fail-closed behaviour. The complete `npm test` suite and SQLCipher source-contract tests were not run in a Node checkout. None of these checks validates Java compilation, Gradle dependency resolution, R8 output, native runtime behaviour or storage security.
 - CI evidence applies only to the exact SHA tested. Failed or in-progress runs must not be represented as passing evidence.
 
-## Release gate
+## Release gate — 24 November 2026 (main-branch audit)
 
 Do not process real guest data or payments until client-side secrets have been removed, third-party data flows have been reviewed, dependency advisories have been resolved, Android permission and native bridge boundaries have been verified, and browser plus Android end-to-end tests have passed.
 
@@ -87,7 +105,7 @@ This section supersedes earlier statements in this review that describe PIN/reco
 ### Authentication
 
 - Google Sign-In through Android Credential Manager is the only account-login method in Google Mode.
-- Firebase Authentication validates the Google ID token; Aurelia separately authorizes owner/property membership.
+- Firebase Authentication validates the Google ID token for optional provider linking. No Firestore owner registry or online membership lookup is required for local PMS access.
 - No email/password, email verification link, email OTP, SMS OTP, verification email/message, separate Aurelia password, recovery PIN, recovery passphrase or user-held recovery key.
 - Local Mode remains available without Google authentication.
 
@@ -99,14 +117,14 @@ This section supersedes earlier statements in this review that describe PIN/reco
 - A missing/invalidated Keystore key or failed/cancelled device authentication must fail closed without deleting the encrypted database or generating a replacement key.
 - Google Sign-In alone does not unlock the local database or prove device ownership.
 
-### Current source status
+### Current source status — 28 November 2026 (main / PR #94 scope)
 
 The main branch currently contains the earlier PmsUnlockManager implementation with an Aurelia PIN and a generated recovery key, and the native SQLCipher repository is not wired into live business reads/writes. The frontend still uses browser-side persistence as the active store. These are known mismatches against the final product decision and remain implementation blockers. Do not claim the final screen-lock flow or encrypted canonical storage is implemented until the legacy unlock design is replaced safely, existing data is preserved, and the new flow is compiled and device-tested.
 
 ### Backup and restore
 
 - The approved zero-server backup direction is encrypted backup archives written to an owner-selected SAF folder, such as a Google Drive folder exposed by the installed DocumentsProvider. This is distinct from Drive REST API/OAuth.
-- After Google Sign-In and owner/property authorization, show one backup-discovery permission explanation. Allow launches the SAF picker; Deny is remembered and must not cause repeat automatic prompts or a persistent dashboard warning. Users can later initiate discovery in Settings → Backup & Storage.
+- Immediately after successful Google Sign-In, explain that encrypted backups can be saved safely in a user-selected Google Drive folder and launch the Android SAF picker. If cancelled, keep local PMS and encrypted local backups fully operational; users can connect a provider later in Settings → Backup & Storage.
 - Search only the folder the owner selected. If a matching backup is found, present Skip (left) and Restore (right). Never restore automatically.
 - Android Auto Backup is supplementary only, not a guaranteed PMS backup.
 - Encrypt backup archives before writing them. Never put plaintext database files or DEKs in the selected folder.
@@ -121,7 +139,7 @@ A device-bound Android Keystore key from the old phone cannot be used by the new
 - User-facing errors must be generic and must not disclose stack traces, file paths, SQL statements, tokens, cryptographic material, guest details, payment details or raw provider responses.
 - Redact secrets and personal/financial data from logs and crash diagnostics.
 - Keep credentials and privileged API secrets out of HTML, JavaScript, APK resources and source control.
-- Use R8/resource shrinking, release debuggable=false, WebView debugging disabled, restrictive WebView settings, reviewed CSP and private/restricted repository access. Treat obfuscation as deterrence, not a guarantee against reverse engineering.
+- Use R8/resource shrinking, production JavaScript minification without source maps, release debuggable=false, WebView debugging disabled, restrictive WebView settings, reviewed CSP and private/restricted repository access. Treat minification/obfuscation as deterrence, not a guarantee against reverse engineering.
 - Protect app signing credentials outside source control and use protected release signing.
 
 No production-readiness claim is permitted until Credential Manager/Firebase, native screen-lock-bound DEK access, SQLCipher live-store migration, backup encryption, replacement-device key recovery, error redaction and physical-device verification pass.

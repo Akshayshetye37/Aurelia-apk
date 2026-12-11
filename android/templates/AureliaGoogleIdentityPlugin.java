@@ -29,6 +29,7 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.GoogleAuthProvider;
+import com.google.firebase.auth.UserInfo;
 import java.util.concurrent.Executor;
 
 /**
@@ -40,6 +41,17 @@ import java.util.concurrent.Executor;
  */
 @CapacitorPlugin(name = "AureliaGoogleIdentity")
 public final class AureliaGoogleIdentityPlugin extends Plugin {
+  private static String googleSubject(FirebaseUser user) {
+    if (user == null) return "";
+    for (UserInfo provider : user.getProviderData()) {
+      if ("google.com".equals(provider.getProviderId())) {
+        String subject = provider.getUid();
+        if (subject != null && !subject.isEmpty()) return subject;
+      }
+    }
+    return "";
+  }
+
   private static JSObject userPayload(FirebaseUser user) {
     JSObject result = new JSObject();
     result.put("available", true);
@@ -47,6 +59,9 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
     if (user != null) {
       result.put("email", user.getEmail() == null ? "" : user.getEmail());
       result.put("displayName", user.getDisplayName() == null ? "" : user.getDisplayName());
+      result.put("googleSubject", googleSubject(user));
+    } else {
+      result.put("googleSubject", "");
     }
     return result;
   }
@@ -159,7 +174,7 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
                       return;
                     }
                     FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-                    if (user == null || user.getUid() == null || user.getUid().isEmpty()) {
+                    if (user == null || user.getUid() == null || user.getUid().isEmpty() || googleSubject(user).isEmpty()) {
                       FirebaseAuth.getInstance().signOut();
                       call.reject("Firebase did not return a verified Google account.");
                       return;
@@ -200,6 +215,7 @@ public final class AureliaGoogleIdentityPlugin extends Plugin {
           }
         });
   }
+
 
   @PluginMethod
   public void signOut(PluginCall call) {

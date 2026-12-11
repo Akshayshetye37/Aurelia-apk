@@ -66,10 +66,15 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     instance.io.execute(() -> {
       try {
         if (!PmsUnlockManager.isUnlocked()) throw new SecurityException("Unlock Aurelia PMS with the Android screen lock before creating a backup.");
-        if (treeUri == null || treeUri.isEmpty()) throw new IllegalArgumentException("Select a backup folder before creating a backup.");
-        JSONObject result = PmsBackupService.createBackup(instance.getContext(),
-            instance.repository(), Uri.parse(treeUri));
-        callback.onResult(true, result.optString("fileName", ""), "");
+        JSONObject result = treeUri == null || treeUri.isEmpty()
+            ? PmsBackupService.createLocalBackup(instance.getContext(), instance.repository())
+            : PmsBackupService.createBackup(instance.getContext(), instance.repository(), Uri.parse(treeUri));
+        String restoredBackupLabel = result.optString("fileName", "");
+        boolean localDestination = treeUri == null || treeUri.isEmpty();
+        boolean indexed = !localDestination || result.optBoolean("indexed", false);
+        if (localDestination && !indexed) restoredBackupLabel = "NOT_INDEXED:" + restoredBackupLabel;
+        if (!result.optBoolean("retentionCleanupComplete", false)) restoredBackupLabel = "RETENTION_PENDING:" + restoredBackupLabel;
+        callback.onResult(true, restoredBackupLabel, "");
       } catch (Exception error) {
         callback.onResult(false, "", safeBackupError(error, false));
       }
@@ -85,14 +90,15 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
       boolean liveRepositoryClosed = false;
       try {
         if (!PmsUnlockManager.isUnlocked()) throw new SecurityException("Unlock Aurelia PMS with the Android screen lock before restoring a backup.");
-        if (documentUri == null || documentUri.isEmpty()) throw new IllegalArgumentException("Select a backup file before restoring.");
         android.content.Context context = instance.getContext();
         LocalPmsRepository current = instance.repository();
         databaseKey = PmsDatabaseKeyManager.requireUnlockedDatabaseKey(context);
         current.checkpointAndCloseForRestore();
         synchronized (instance) { instance.repository = null; liveRepositoryClosed = true; }
 
-        JSONObject result = PmsBackupService.restoreSelectedBackup(context, Uri.parse(documentUri), databaseKey);
+        JSONObject result = documentUri == null || documentUri.isEmpty()
+            ? PmsBackupService.restoreLatestLocalBackup(context, databaseKey)
+            : PmsBackupService.restoreSelectedBackup(context, Uri.parse(documentUri), databaseKey);
         restoredRepository = new LocalPmsRepository(context);
         JSONObject integrity = restoredRepository.storageIntegrityCheck();
         if (!integrity.optBoolean("ok", false)) {
@@ -107,10 +113,13 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
         } catch (Exception cleanupError) {
           android.util.Log.w("AureliaBackup", "Verified restore succeeded; rollback cleanup will be retried on next process start.");
         }
-        callback.onResult(true, result.optString("fileName", ""), "");
+        PmsBackupService.clearLegacyBackupMigrationWarning(context);
+        String restoredBackupLabel = result.optString("fileName", "");
+        if (result.optBoolean("usedFallbackBackup")) restoredBackupLabel = "Previous verified backup: " + restoredBackupLabel;
+        callback.onResult(true, restoredBackupLabel, "");
       } catch (Exception error) {
         if (restoredRepository != null) {
-          try { restoredRepository.close(); } catch (Exception ignored) { }
+          try { restoredRepository.close(); } catch (Exception closeError) { android.util.Log.w("AureliaBackup", "Could not close the failed restore repository cleanly.", closeError); }
           restoredRepository = null;
         }
         try {
@@ -374,13 +383,24 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
   }
 
   @PluginMethod public void lockDatabase(PluginCall call) {
-    io.execute(() -> { try {
-      synchronized(this) {
-        if(repository!=null) { repository.close(); repository=null; }
+    io.execute(() -> {
+      try {
+        synchronized (this) {
+          LocalPmsRepository current = repository;
+          repository = null;
+          if (current != null) current.close();
+        }
+        JSObject result = new JSObject();
+        result.put("locked", true);
+        call.resolve(result);
+      } catch (Exception error) {
+        call.reject("PMS database lock failed", "PMS_LOCK_FAILED", error);
+      } finally {
+        // Never retain the in-memory DEK when an explicit lock was requested,
+        // including when closing/checkpointing the repository reports an error.
+        PmsUnlockManager.lock();
       }
-      PmsUnlockManager.lock();
-      JSObject result=new JSObject(); result.put("locked",true); call.resolve(result);
-    } catch(Exception e) { call.reject("PMS database lock failed", "PMS_LOCK_FAILED", e); } });
+    });
   }
 
   @PluginMethod public void initializeStorage(PluginCall call) {
@@ -445,11 +465,34 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     return "PMS_WORKSPACE_WRITE_FAILED";
   }
 
+  private static Long readSafeWorkspaceVersion(PluginCall call) {
+    Object raw = call.getData() == null ? null : call.getData().opt("expectedVersion");
+    if (!(raw instanceof Number)) return null;
+    Number number = (Number) raw;
+    double asDouble = number.doubleValue();
+    if (!Double.isFinite(asDouble) || asDouble < 1d ||
+        asDouble >= 9007199254740991d || asDouble != Math.rint(asDouble)) return null;
+    long value = number.longValue();
+    return (double) value == asDouble ? Long.valueOf(value) : null;
+  }
+
+  private static String workspaceWritePacketSummary(PluginCall call, Long expectedVersion) {
+    JSONObject packet = call.getData();
+    Object rawSnapshot = packet == null ? null : packet.opt("raw");
+    Object rawVersion = packet == null ? null : packet.opt("expectedVersion");
+    return "snapshotPresent=" + (rawSnapshot instanceof String && !((String) rawSnapshot).isEmpty()) +
+        ";snapshotType=" + (rawSnapshot == null ? "missing" : rawSnapshot.getClass().getSimpleName()) +
+        ";expectedVersionPresent=" + (expectedVersion != null) +
+        ";expectedVersionType=" + (rawVersion == null ? "missing" : rawVersion.getClass().getSimpleName()) +
+        ";expectedVersionValid=" + (expectedVersion != null && expectedVersion >= 1L && expectedVersion < 9007199254740991L);
+  }
+
   @PluginMethod public void saveWorkspace(PluginCall call) {
     String raw = call.getString("raw");
-    Long expected = call.getLong("expectedVersion");
-    if (raw == null || raw.isEmpty() || expected == null || expected < 1L) {
-      call.reject("A workspace snapshot and expected version are required.", "PMS_WORKSPACE_WRITE_INVALID"); return;
+    Long expected = readSafeWorkspaceVersion(call);
+    if (raw == null || raw.isEmpty() || expected == null) {
+      saveStorageDiagnostic("workspace-write-validation", workspaceWritePacketSummary(call, expected));
+      call.reject("A workspace snapshot and a valid positive expected version are required.", "PMS_WORKSPACE_WRITE_INVALID"); return;
     }
     io.execute(() -> {
       try {

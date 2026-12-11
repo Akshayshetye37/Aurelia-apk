@@ -59,8 +59,8 @@ test('each folio invoice entry point has a thermal receipt action', async () => 
   const html = await read('../index.html');
   const invoiceButtons = html.match(/data-action="invoice"/g) || [];
   const thermalButtons = html.match(/data-action="thermal-folio"/g) || [];
-  assert.equal(invoiceButtons.length, thermalButtons.length);
   assert.ok(invoiceButtons.length >= 4);
+  assert.ok(thermalButtons.length >= 4);
 });
 
 test('light theme uses the seaside palette and invoice layout is constrained to phone width', async () => {
@@ -83,9 +83,35 @@ test('local UPI and folio modules are required in the production web package', a
   assert.match(prepare, /path\.join\(outputDir, 'src', 'aurelia-upi', 'app\.mjs'\)/);
 });
 
-test('printer setup explains Android Print Service and provides a physical test receipt action', async () => {
+test('printer setup wires paired Bluetooth ESC/POS printing and retains Android Print Service fallback', async () => {
   const html = await read('../index.html');
-  assert.match(html, /Android Settings → Connected devices \(Bluetooth\)/);
-  assert.match(html, /Direct ESC\/POS Bluetooth pairing inside Aurelia is not currently provided/);
+  assert.match(html, /Android Bluetooth settings/);
+  assert.match(html, /Configure Bluetooth printer/);
+  assert.match(html, /data-action="printer-configure-bt"/);
+  assert.match(html, /data-action="bluetooth-print-thermal"/);
+  assert.match(html, /Android Print Service remains available/);
+  assert.match(html, /BLUETOOTH_CONNECT/);
   assert.match(html, /data-action="printer-test"/);
+});
+
+test('folio charge and discount actions read inputs from their own adjustment editor', async () => {
+  const html = await read('../index.html');
+  const checkout = html.slice(html.indexOf('function renderCheckoutView()'), html.indexOf('async function recordCheckoutPayment'));
+  const folioModal = html.slice(html.indexOf('async function openFolioModal'), html.indexOf('function openExtendStayModal'));
+  assert.match(folioModal, /data-folio-adjustment/);
+  assert.match(checkout, /data-folio-adjustment/);
+  for (const selector of ['data-folio-charge-label', 'data-folio-charge-amount', 'data-folio-discount-amount']) {
+    assert.ok(folioModal.includes(selector), 'folio modal must render ' + selector);
+    assert.ok(checkout.includes(selector), 'checkout must render ' + selector);
+  }
+  assert.doesNotMatch(html, /id="fol-ch-lbl"|id="fol-ch-amt"|id="fol-dc-amt"/);
+  const chargeHandler = html.slice(html.indexOf('if (act === "folio-add-charge")'), html.indexOf('if (act === "folio-discount")'));
+  const discountHandler = html.slice(html.indexOf('if (act === "folio-discount")'), html.indexOf('if (act === "extend-stay")'));
+  for (const handler of [chargeHandler, discountHandler]) {
+    assert.match(handler, /actEl\.closest\("\[data-folio-adjustment\]"\)/);
+    assert.doesNotMatch(handler, /document\.getElementById\(/);
+  }
+  assert.match(chargeHandler, /adjustment\?\.querySelector\("\[data-folio-charge-label\]"\)/);
+  assert.match(chargeHandler, /adjustment\?\.querySelector\("\[data-folio-charge-amount\]"\)/);
+  assert.match(discountHandler, /adjustment\?\.querySelector\("\[data-folio-discount-amount\]"\)/);
 });

@@ -15,7 +15,11 @@ test('document head declares Aurelia PMS identity, viewport, privacy and restric
   assert.match(html, /name="application-name" content="Aurelia PMS"/);
   assert.match(html, /name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/);
   assert.match(html, /name="referrer" content="no-referrer"/);
-  assert.match(html, /script-src 'self' 'unsafe-inline'/);
+  assert.match(html, /script-src 'self' 'sha256-[A-Za-z0-9+/=]+'/);
+  assert.doesNotMatch(html, /script-src[^;]*'unsafe-inline'/);
+  assert.match(html, /script-src-attr 'none'/);
+  assert.match(html, /worker-src 'none'/);
+  assert.match(html, /default-src 'self'/);
   assert.match(html, /frame-src 'none'/);
   assert.match(html, /child-src 'none'/);
   assert.match(html, /object-src 'none'/);
@@ -43,4 +47,37 @@ test('README documents the actual local build and test workflow', () => {
   assert.match(readme, /npm test/);
   assert.match(readme, /npm run build/);
   assert.match(readme, /Aurelia UPI/);
+});
+
+
+test('mobile toast positioning cannot stretch between top and bottom viewport edges', () => {
+  assert.ok(html.includes('#toast { top: auto; bottom: calc(148px'));
+  assert.ok(html.includes('#toast{left:50%;top:auto;bottom:calc(148px'));
+  assert.ok(html.includes('max-height:30vh;width:fit-content'));
+});
+
+test('HTML output avoids inline event-handler attributes and javascript URLs', () => {
+  const markup = html.replace(/<script\b[\s\S]*?<\/script>/gi, '');
+  assert.doesNotMatch(markup, /\son[a-z]+\s*=/i);
+  assert.doesNotMatch(markup, /(?:href|src)\s*=\s*["']\s*javascript:/i);
+});
+test('application HTML has unique static IDs and no executable HTML injection hooks', () => {
+  const markup = html.replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<style\b[\s\S]*?<\/style>/gi, '');
+  const ids = [...markup.matchAll(/\bid=["']([^"']+)["']/gi)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length, 'static HTML IDs must be unique');
+  assert.doesNotMatch(html, /\bonclick\s*=/i);
+  assert.doesNotMatch(html, /(?:href|src)\s*=\s*["']\s*javascript:/i);
+  assert.doesNotMatch(html, /\beval\s*\(|new Function\s*\(/);
+});
+
+ 
+test('guest rendering indexes booking counts once instead of scanning all bookings per guest', () => {
+  const start = html.indexOf('    guests() {');
+  const end = html.indexOf('    inv() {', start);
+  assert.ok(start >= 0 && end > start, 'guest renderer must remain discoverable');
+  const renderer = html.slice(start, end);
+  assert.match(renderer, /const stayCounts = new Map\(\)/);
+  assert.match(renderer, /for \(const booking of S\.bookings\)/);
+  assert.match(renderer, /stayCounts\.get\(g\.n\)/);
+  assert.doesNotMatch(renderer, /S\.bookings\.filter\(b => b\.g === g\.n\)/);
 });

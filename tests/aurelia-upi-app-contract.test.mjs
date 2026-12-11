@@ -51,16 +51,21 @@ test('project PMS adapter posts verified folio and dining payments idempotently'
   assert.match(html, /The verified Aurelia UPI payment remains pending posting/);
 });
 
-test('bank statement import stores normalized UPI rows as evidence without retaining the uploaded file', async () => {
+test('payment review removes bank statement upload and makes UTR/RRN optional', async () => {
   const app = await read('src/aurelia-upi/app.mjs');
   const domain = await read('src/aurelia-upi/domain.mjs');
-  assert.match(app, /Import bank statement CSV/);
-  assert.match(app, /file\.text\(\)/);
-  assert.match(app, /new FileReader\(\)/);
-  assert.match(app, /AURELIA_UPI_BANK_STATEMENT_IMPORTED/);
-  assert.match(app, /The original file is not retained/);
-  assert.match(domain, /export function parseBankStatementCsv/);
-  assert.match(domain, /source: "BANK_STATEMENT_CSV"/);
+  const reviewStart = app.indexOf('function renderReviewCard');
+  const reviewEnd = app.indexOf('function renderRefunds()', reviewStart);
+  const review = app.slice(reviewStart, reviewEnd);
+  const confirm = app.slice(app.indexOf('async function confirmEvidence'), app.indexOf('async function retryPendingPosting'));
+  assert.doesNotMatch(app, /Import bank statement CSV|au-statement-file|importStatementFile|AURELIA_UPI_BANK_STATEMENT_IMPORTED/);
+  assert.doesNotMatch(domain, /parseBankStatementCsv|BANK_STATEMENT_CSV/);
+  assert.match(review, /never asks you to upload a bank statement/);
+  assert.match(review, /UTR \/ RRN is optional/);
+  assert.match(review, /Optional UTR \/ RRN/);
+  assert.match(confirm, /if \(utr && !\/\^\[A-Z0-9\]/);
+  assert.match(confirm, /if \(utr && state\.payments\.some/);
+  assert.match(confirm, /if \(utr && state\.evidence\.some/);
 });
 
 test('verified payment keeps its FIFO slot until PMS posting and session finalization complete', async () => {
@@ -117,15 +122,15 @@ test('WhatsApp sharing uses a universal wa.me URL and supports saved guest phone
   assert.doesNotMatch(app, /package=com\\.whatsapp(?:\\.w4b)?/);
 });
 
-test('Aurelia UPI requires a bank UTR while receiving-bank confirmation remains mandatory', async () => {
+test('Aurelia UPI makes UTR optional while receiving-bank confirmation remains mandatory', async () => {
   const app = await read('src/aurelia-upi/app.mjs');
   const reviewStart = app.indexOf('function renderReviewCard');
   const reviewEnd = app.indexOf('function renderReview()', reviewStart);
   const review = app.slice(reviewStart, reviewEnd);
   const confirm = app.slice(app.indexOf('async function confirmEvidence'), app.indexOf('async function retryPendingPosting'));
-  assert.match(review, /Enter bank UTR \/ RRN \(required\)/);
+  assert.match(review, /Optional UTR \/ RRN/);
   assert.match(confirm, /Confirm that you checked the credit in the receiving bank account/);
-  assert.match(confirm, /if \(!\/\^\[A-Z0-9\]/);
+  assert.match(confirm, /if \(utr && !\/\^\[A-Z0-9\]/);
 });
 
 test('UPI evidence cannot auto-match or post payments to guest folios', async () => {
@@ -173,4 +178,64 @@ test('native UPI becomes read-only when encrypted storage is blocked or a native
   assert.match(refresh, /if \(state\.storageError !== previousStorageError\) rerender\(\)/);
   assert.match(view, /if \(repository\.isNative && \(nativeStorageBlocked \|\| state\.storageError\)\)/);
   assert.match(view, /Collection, reconciliation, refunds and payment writes are disabled/);
+});
+
+
+test('UPI QR renderer uses the locally bundled Aurelia QR encoder and a canvas target', async () => {
+  const app = await read('src/aurelia-upi/app.mjs');
+  assert.match(app, /globalThis\.AureliaQRCode/);
+  assert.match(app, /new Encoder\(-1, level\)/);
+  assert.match(app, /canvas\[data-aurelia-upi-qr\]/);
+  assert.doesNotMatch(app, /globalThis\.QRCode/);
+  assert.doesNotMatch(app, /QRCode\.toDataURL|QRCode\.toString/);
+});
+
+test('restaurant invoice rendering never mutates an immutable settled sale', async () => {
+  const html = await read('index.html');
+  const start = html.indexOf('async function openRestaurantInvoiceModal(saleId)');
+  const end = html.indexOf('function thermalTermsBlock()', start);
+  const invoice = html.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(invoice, /const invoice = sale\.invoiceSnapshot \|\|/);
+  assert.doesNotMatch(invoice, /sale\.invoiceSnapshot\s*=|sale\.invoiceNumber\s*=|persistOrRollback\(/);
+});
+
+
+test('restaurant invoice snapshot is derived without changing canonical sale fields', async () => {
+  const html = await read('index.html');
+  const start = html.indexOf('async function openRestaurantInvoiceModal(saleId)');
+  const end = html.indexOf('function thermalTermsBlock()', start);
+  const body = html.slice(start, end);
+  assert.match(body, /const invoice = sale\.invoiceSnapshot \|\|/);
+  assert.match(body, /sourceItems/);
+  assert.doesNotMatch(body, /sale\.invoiceSnapshot\s*=|sale\.invoiceNumber\s*=|persistOrRollback\(/);
+  assert.match(html, /className === "dining-brand-logo"[\s\S]{0,180}width:64px;height:64px/);
+});
+
+
+test('folio checkout copy makes UTR optional while retaining mandatory bank-credit confirmation', async () => {
+  const html = await read('index.html');
+  const checkoutStart = html.indexOf('checkout-reference');
+  assert.ok(checkoutStart >= 0);
+  const checkout = html.slice(Math.max(0, checkoutStart - 250), checkoutStart + 300);
+  assert.match(checkout, /UTR \/ RRN <small>\(Optional\)<\/small>/);
+  assert.match(checkout, /Enter only if available/);
+  assert.doesNotMatch(checkout, /Required for bank transfer/);
+  assert.match(html, /actual bank credit is verified\. UTR \/ RRN is optional/);
+  assert.match(html, /receiving bank account before posting\. UTR \/ RRN is optional/);
+  assert.match(html, /checkout-payment-confirm/);
+});
+
+
+
+ 
+test('optional UTR settlement discloses reduced cross-payment duplicate detection', async () => {
+  const app = await read('src/aurelia-upi/app.mjs');
+  const start = app.indexOf('async function confirmEvidence(');
+  const end = app.indexOf('\nasync function ', start + 20);
+  const body = app.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(body, /if \(utr && state\.payments\.some\(/);
+  assert.match(body, /if \(utr && state\.evidence\.some\(/);
+  assert.match(app, /Without it, duplicate-transfer detection across separate payments is limited/);
 });

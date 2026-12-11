@@ -156,8 +156,12 @@ test('native print WebView cannot execute JavaScript or load local/network resou
   assert.match(patch, /printSettings\.setBlockNetworkLoads\(true\)/);
 });
 
-test('native external URL actions reject dangerous URI schemes', () => {
-  assert.match(patch, /scheme\.matches\("https\|tel\|mailto"\)/);
+test('native external URL actions allow only UPI intents and WhatsApp HTTPS links', () => {
+  assert.match(patch, /"wa\.me"\.equals\(target\.getHost\(\)\)/);
+  assert.match(patch, /target\.getUserInfo\(\)/);
+  assert.match(patch, /target\.getPort\(\)/);
+  assert.match(patch, /Unsupported URL scheme/);
+  assert.doesNotMatch(patch, /scheme\.matches\("https\|tel\|mailto"\)/);
 });
 
 test('direct dependencies meet patched Capacitor and sharp security floors', () => {
@@ -367,17 +371,17 @@ test('auth-per-use AES-GCM AAD is applied only after BiometricPrompt authenticat
 });
 
 
-test('Android signing workflow validates canonical release identity without building APKs', () => {
+test('Android OAuth metadata workflow validates public release identity without exposing signing secrets', () => {
   const workflow = read('.github/workflows/android-debug-apk.yml');
-  assert.match(workflow, /Validate production Firebase and OAuth client configuration/);
-  assert.match(workflow, /validate-protected-release-keystore/);
-  assert.match(workflow, /AURELIA_RELEASE_KEYSTORE_BASE64/);
-  assert.match(workflow, /AURELIA_RELEASE_KEYSTORE_PASSWORD/);
-  assert.match(workflow, /AURELIA_RELEASE_KEY_ALIAS/);
-  assert.match(workflow, /AURELIA_RELEASE_KEY_PASSWORD/);
+  assert.match(workflow, /Validate Aurelia Android OAuth metadata/);
+  assert.match(workflow, /Validate Firebase project and canonical Android OAuth identity/);
+  assert.match(workflow, /aurelia-production-763b7/);
+  assert.ok(workflow.includes("com.aurelia.pms"));
   assert.match(workflow, /8e334d04fbd77f312b742f00231f66a82324922a/);
-  assert.match(workflow, /562c833fcb8808b226d6b0c33633c9771a47ec63cca5c42d8ef16c4c7b92bf86/);
-  assert.doesNotMatch(workflow, /assembleDebug|assembleRelease|upload-artifact/);
+  assert.match(workflow, /client_type === 3/);
+  assert.match(workflow, /client_type === 1/);
+  assert.ok(!workflow.includes("secrets."));
+  assert.doesNotMatch(workflow, /AURELIA_RELEASE_KEYSTORE|assembleDebug|assembleRelease|upload-artifact/);
 });
 
 test('Google Credential Manager cancellation, missing credentials and developer errors are distinct', () => {
@@ -413,5 +417,37 @@ test('Google identity failures log only sanitized exception classes and diagnost
   assert.ok(plugin.includes('Credential Manager sign-in failed: "\n                + exceptionType + " (" + safeType + "), diagnostic=" + diagnosticCode'));
   assert.doesNotMatch(plugin, /Log\.[ew]\([^;]+,\s*(?:failure|error)\)/);
   assert.doesNotMatch(plugin, /call\.reject\([^;]+,\s*(?:failure|error)\)/);
+});
+
+
+
+test('explicit database lock wipes the in-memory DEK even when repository close fails', () => {
+  const start = plugin.indexOf('@PluginMethod public void lockDatabase(PluginCall call)');
+  const end = plugin.indexOf('@PluginMethod public void initializeStorage(PluginCall call)', start);
+  assert.ok(start >= 0 && end > start, 'lockDatabase method must exist');
+  const block = plugin.slice(start, end);
+  assert.ok(block.includes("finally {"));
+  assert.ok(block.indexOf("finally {") < block.indexOf("PmsUnlockManager.lock()"));
+  assert.ok(block.includes("repository = null"));
+});
+
+
+
+test('guest photo backups authenticate and migrate legacy plaintext before local or Drive export', () => {
+  const localStart = patch.indexOf('private void copyPhotoToLocalBackup(String key)');
+  const localEnd = patch.indexOf('private void backupAllPhotosToLocal()', localStart);
+  const local = patch.slice(localStart, localEnd);
+  assert.ok(local.indexOf('readPhoto(source, key);') < local.indexOf('byte[] sourceDigest = sha256(source);'));
+  const readerStart = patch.indexOf('private byte[] readPrivatePhotoBytes(java.io.File file, String key)');
+  const readerEnd = patch.indexOf('private void uploadPhotoToDrive(String key)', readerStart);
+  const reader = patch.slice(readerStart, readerEnd);
+  assert.ok(reader.indexOf('readPhoto(file, key);') < reader.indexOf('new java.io.FileInputStream(file)'));
+  assert.ok(patch.includes('readPrivatePhotoBytes(source, key)'));
+});
+
+test('generated minimum Android version matches the device-credential Keystore requirement', () => {
+  assert.match(unlockManager, /Build\.VERSION\.SDK_INT < Build\.VERSION_CODES\.R/);
+  assert.match(patch, /configureCapacitorSdkVersions\(variablesSource, 36, 36, 30\)/);
+  assert.ok(patch.includes('minSdkVersion\\s*=\\s*30'));
 });
 

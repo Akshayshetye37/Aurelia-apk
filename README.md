@@ -49,7 +49,7 @@ The visual system is maintained in [assets/aurelia-sovereign-theme.css](assets/a
 
 - Keep the Content Security Policy in the document head synchronized with actual runtime dependencies. It blocks frames, child frames and objects, restricts base/form targets, and limits script execution to the application plus the explicitly pinned invoice-rendering dependency.
 - Invoice capture loads `html2canvas@1.4.1` only when that feature is invoked, from its exact jsDelivr URL with a fixed SHA-256 Subresource Integrity hash and anonymous CORS. If the dependency is upgraded, update the URL, integrity hash, CSP allowlist and relevant tests together. Do not load arbitrary script URLs.
-- Inline scripts and inline event handlers remain in the legacy application, so the current CSP still requires `'unsafe-inline'`. This is a known hardening boundary, not a claim of strict nonce/hash-based CSP. Migrate inline code in a separately tested security change before removing that directive.
+- Source HTML authorizes its two executable inline scripts with exact SHA-256 CSP hashes and does not allow inline script execution or inline event-handler attributes. The production web build replaces those source hashes with a fresh per-build nonce, adds `script-src-attr 'none'`, and verifies the nonce is attached to executable inline scripts. Inline styles remain allowed for the current UI and are a separate CSS-hardening task.
 - Keep all business values sourced from the existing application state and durable storage. A failed or unavailable storage write must remain visible and fail closed; never fall back silently to volatile in-memory data or report an unsaved mutation as successful.
 - A UPI QR/intent, customer claim or client-side response is not proof of settlement. Keep payment posting behind the existing Aurelia UPI evidence-review and manual-confirmation flow.
 - The HTML shell exposes a skip link, a named main landmark and a labelled primary navigation landmark. Preserve keyboard access, semantic controls, focus visibility and reduced-motion behavior when changing the interface.
@@ -108,7 +108,7 @@ Follow the [build and verification instructions](#build-and-verification) above.
 
 The accepted offline-first, local-versus-server, storage, financial-integrity, offline-licensing and anti-cloning decisions are documented in [docs/ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md). Android release patching now enables R8 minification/resource shrinking, disables release debuggability and WebView debugging, disables Android automatic app-data backup, and removes broad camera/legacy shared-storage permissions. Contract tests cover the manifest and release-hardening helpers (`npm test`).
 
-On the Android feature branch, native SQLCipher becomes the canonical PMS store only after the verified transactional migration completes; subsequent native reads/writes use the SQLCipher workspace and fail closed if it is missing or fails integrity checks. Browser preview remains on its browser persistence adapter and is not evidence of Android storage security. The previous PIN/recovery-key unlock design is not approved: Aurelia must not ask users to create or enter a separate database PIN, recovery PIN, recovery passphrase or user-held recovery code. The approved local unlock uses Android's native device-credential authentication (PIN, pattern or password, with supported biometric authentication) to authorize an Android Keystore-protected database key. Google Sign-In does not itself unlock a device-bound key. Legacy encrypted databases must never be deleted or silently re-keyed as a shortcut. Native migration, rollback, process-death and physical-device tests remain release gates. R8 does not protect WebView JavaScript; production JavaScript minification/obfuscation and signed offline licensing also remain outstanding.
+On the Android feature branch, native SQLCipher becomes the canonical PMS store only after the verified transactional migration completes; subsequent native reads/writes use the SQLCipher workspace and fail closed if it is missing or fails integrity checks. Browser preview remains on its browser persistence adapter and is not evidence of Android storage security. The previous PIN/recovery-key unlock design is not approved: Aurelia must not ask users to create or enter a separate database PIN, recovery PIN, recovery passphrase or user-held recovery code. The approved local unlock uses Android's native device-credential authentication (PIN, pattern or password, with supported biometric authentication) to authorize an Android Keystore-protected database key. Google Sign-In does not itself unlock a device-bound key. Legacy encrypted databases must never be deleted or silently re-keyed as a shortcut. Native migration, rollback, process-death and physical-device tests remain release gates. R8 does not protect WebView JavaScript. The production web-asset preparation step now minifies inline scripts and shipped ES modules without generating source maps. Selective obfuscation and signed offline licensing remain outstanding; licensing requires a server-held signing key and an entitlement policy.
 
 This repository is a source project, not a declaration of production readiness. Review [docs/SECURITY.md](docs/SECURITY.md), verify the exact release build and test on supported physical devices before distribution. Do not place provider secrets in browser storage, source files, APK resources or client-side configuration.
 
@@ -149,8 +149,8 @@ The following product decisions define the intended authentication, local-operat
 - The first-run welcome screen offers **Continue with Google** and **Use without login**.
 - Google Sign-In is the only account-login method. Do not add email/password login, email verification, SMS OTP or recovery-key prompts to the Google login flow.
 - Use Android Credential Manager for Google account selection. Present eligible accounts through Google's supported account picker; allow the user to choose or add another Google account through that flow.
-- Validate the Google ID token with Firebase Authentication, then independently verify the authenticated UID's owner/property membership before granting cloud-linked owner access.
-- An authenticated but unauthorized Google account must not silently create a new property or gain access to an existing property.
+- Validate the Google ID token with Firebase Authentication. Google authentication is used to connect the chosen backup provider; it does not create a mandatory cloud account or authorize access to another device's local PMS database.
+- Do not require a Firestore owner registry, Firebase database deployment or online owner-membership lookup to open or operate the local PMS workspace.
 - Local Mode is not a trial or restricted demo. Core PMS operations use the same PMS engine and business rules in both modes and remain available offline.
 - Keep Google account identity, Aurelia owner identity, tenant/property identity and device/installation identity separate.
 - A Local Mode property may later be linked to an authorized Google owner from Settings. Linking must preserve the existing property ID, device identity and all local business records; it must not create a duplicate property or overwrite local data.
@@ -181,10 +181,10 @@ The following product decisions define the intended authentication, local-operat
 
 - Local PMS operation and local encrypted backup/restore must remain available without Google Sign-In, internet access or a cloud account.
 - Google Sign-In authenticates the owner; it does not grant access to a cloud account or to a backup folder.
-- After owner/property authorization in Google Mode, show one first-time explanation asking whether Aurelia may look for an existing backup in a folder the owner selects. Remember Deny; do not repeatedly prompt or show a persistent warning.
+- Immediately after successful Google Sign-In, show a short explanation that Aurelia can save encrypted backups safely in a user-selected Google Drive folder, then launch the Android SAF folder picker. Cloud backup remains optional; cancelling leaves local encrypted backups active. Cloud backup is optional: selecting and validating a writable folder enables it; cancelling or declining keeps encrypted local backups active and must never block PMS access. Google identity and backup destination are independent states. A Local Mode user who links Google later in Settings follows the same flow.
 - Allow launches Android's Storage Access Framework (SAF) folder picker. Search only the selected folder, retain its URI permission where Android/provider support allows, and verify read/write access before reporting setup success.
-- A Google Drive folder may be selected only through the installed Drive DocumentsProvider exposed by Android SAF. This is not Drive REST API access, OAuth account linking or permission to enumerate the user's Drive.
-- Do not implement cloud-storage OAuth adapters, multi-cloud provider catalogues, Drive REST backup, OneDrive/Dropbox connectors or provider switching as part of this product.
+- Google Drive is supported through its installed DocumentsProvider exposed by Android SAF. Other document providers may also be selected if they support persistent read/write tree access and the required create/read/replace operations. This is not Drive REST API access or permission to enumerate the user's Drive.
+- Do not add provider-specific OAuth adapters, Drive REST backup or proprietary OneDrive/Dropbox connectors. Provider choice remains through the Android SAF picker only; Aurelia must not enumerate or access accounts outside the user-selected tree.
 - Encrypt archives before writing them. Never place plaintext PMS data, SQLCipher DEKs, backup keys or authentication tokens in the selected folder.
 - Restore must authenticate archive integrity and ownership, match the exact Property ID, validate schema and financial consistency, stage the restored database, and preserve the existing workspace if any check fails.
 - Background/scheduled backup is not guaranteed while the app is stopped unless a native scheduling design and supported-device tests prove that behavior.
@@ -192,10 +192,10 @@ The following product decisions define the intended authentication, local-operat
 ### Required product flows
 
 1. **First launch:** choose Local Mode or Google Sign-In.
-2. **Google path:** select Google account → Firebase authentication → owner/property authorization → optional SAF backup-discovery Allow/Deny explanation → open PMS.
-3. **Local path:** initialize or unlock the local property → open the same PMS engine without Google or cloud authorization.
-4. **Later backup changes:** Settings → Backup & Storage → select/change the SAF folder, inspect backups or start a verified restore.
-5. **Later account linking:** Settings → Account → Connect Google Account; authenticate and authorize the existing local property without changing its property ID or replacing its records.
+2. **Google path:** select Google account → Firebase authentication → explain encrypted Google Drive backup → immediately open SAF folder picker → select and validate a provider folder to enable optional cloud backup, or cancel to continue with local backups → property registration → guided tour → Get Started.
+3. **Local path:** select Local Mode → initialize device Backups folder automatically → property registration → guided tour → Get Started.
+4. **Later account linking:** Settings → Account → Google Sign-In → immediately open the same SAF folder picker; preserve the existing local property and records.
+5. **Later backup changes:** Settings → Backup & Storage → change the selected Drive folder or create/restore a verified backup. Local Mode continues to use the device Backups folder.
 
 ### Implementation and release gates
 
@@ -203,7 +203,7 @@ These decisions are not evidence that the features are already implemented. Befo
 - Offline Local Mode creation, restart and continued operation.
 - Canonical SQLCipher-backed live reads/writes and safe legacy-data migration/rollback.
 - Native screen-lock prompt, process-kill/relaunch behavior, temporary background behavior and device-credential-change failure cases.
-- Google Credential Manager, Firebase token validation and owner/property authorization, including unauthorized-account denial.
+- Google Credential Manager, Firebase token validation, and the optional SAF folder-picker flow including cancellation and provider-permission revocation.
 - SAF folder selection, persisted URI permission, folder read/write verification, backup integrity and restore rollback.
 - Explicit denial, permission revocation and provider-unavailable behavior without blocking local PMS operation.
 - Encrypted backup upload, negative integrity cases, restore staging, financial reconciliation and rollback.
@@ -214,25 +214,60 @@ Until these gates pass, describe the relevant capability as planned or in progre
 
 Aurelia uses the Android SAF document-provider interface for an owner-selected folder. Do not add Drive REST API calls, broad Drive OAuth scopes or a Drive-specific cloud-storage adapter. SAF folder access is scoped to the URI the owner grants; do not describe it as a workaround for a provider's API terms or as access to the whole account.
 
-### Backup discovery consent and restore UX — latest decision
+### First-launch onboarding and backup destination — current product decision
 
-This section supersedes earlier backup-login UX wording wherever it conflicts with the decisions below. It defines the intended user experience; it does not claim that SAF backup, key recovery, background scheduling or restore is already implemented or production-qualified.
+This section supersedes the earlier optional backup-discovery popup wording.
 
-- After successful Google Sign-In and owner/property authorization, Aurelia shows **one** first-time explanation popup asking whether the user allows Aurelia to look for an existing property backup in a user-selected storage folder.
-- The popup has **Deny** on the left and **Allow** on the right.
-- **Allow:** launch Android's Storage Access Framework (SAF) folder picker. Where supported, suggest Google Drive as the initial location, but do not assume Android can force a particular provider or folder to open. The owner selects the existing Aurelia backup folder and grants access. Aurelia persists the granted URI permission where supported, then searches only within the selected folder for backups matching the authenticated owner and authorized property.
-- SAF folder permission is not Google Drive OAuth and does not grant access to the entire Drive account. Do not use Drive REST API access or broad Drive OAuth scopes as a substitute for this folder-selection flow.
-- If a matching, valid backup is found, show a separate restore decision with **Skip** on the left and **Restore** on the right. Do not restore automatically merely because a backup was found.
-- **Deny:** remember the user's decision and continue into the PMS. Do not show the discovery popup again automatically, do not show a persistent dashboard warning, and do not interrupt normal PMS operation.
-- After denying, the user can initiate discovery or configure/change the backup destination manually at **Settings → Backup & Storage**. Provide a clear **Find Existing Backup** / **Set Up Automatic Backup** action there. The user may change their decision at any time.
-- Denial of backup discovery is not consent to create a duplicate property and is not evidence that no backup exists. Do not create or initialize a replacement property until the normal property-selection/creation flow and identity checks are complete.
-- If the user allows discovery but no matching backup is found, continue to the normal property setup/selection flow and report that no matching backup was found; do not imply that all of Drive was searched.
-- On a replacement device, Google Sign-In and owner/property authorization happen first. Because SAF URI permissions do not automatically transfer to a new device, the user must select the backup folder again before Aurelia can inspect it.
-- Validate backup ownership metadata, property identity, archive authentication/integrity, schema compatibility and financial-ledger consistency before offering or completing restore. Never overwrite an initialized property silently. Stage restoration and preserve existing data if validation or restore fails.
-- Keep Local Mode available without Google Sign-In. The SAF backup folder is optional; lack of folder permission must never block core local PMS operations.
-- Do not introduce a Property Recovery PIN, recovery passphrase or user-held recovery key. A secure encryption-key recovery design that meets this product constraint remains a prerequisite for claiming cross-device encrypted restore; Google Sign-In by itself does not recover a device-bound encryption key.
-- Android Auto Backup, if configured, is supplementary only. Do not rely on its 25 MB quota or claim it guarantees a complete PMS backup. SAF backup is a separate user-authorized destination and background execution/provider availability must be tested on supported physical devices.
+#### Access and storage selection
 
+- First launch begins with **Local Mode** or **Google Sign-In**.
+- Local Mode requires no Google account, internet connection, storage permission, SAF picker or special Android app access. Its automatic encrypted backup destination is the app-specific device directory returned by `Context.getExternalFilesDir(null)`, under `Backups/`; use private `filesDir/Backups` only if app-specific external storage is unavailable.
+- After Google Sign-In succeeds, Aurelia immediately launches Android's Storage Access Framework folder picker. Selecting a folder from an available provider such as Google Drive enables optional cloud backup after URI permission persistence and read/write validation. Cancelling keeps local encrypted backups active; Google identity does not require a cloud destination.
+- A Local Mode user who later signs in with Google from **Settings → Account** follows the same immediate SAF folder-selection flow. Existing property data and Property ID remain unchanged whether cloud backup is enabled or declined.
+- Google authentication and SAF folder access are separate grants. SAF is not Drive OAuth and does not grant access to the whole Drive account. Do not request broad Drive OAuth scopes or use Drive REST API as a substitute.
+- Cancelling or denying folder selection does not block the PMS. During initial access setup, offer retry or Local Mode. When linking Google from an existing Local Mode workspace, keep Local Mode active until the folder has been validated.
+- Revalidate the persisted URI grant on startup. If it has been revoked or is unavailable, fall back safely to Local Mode and let the user reconnect Google.
+
+#### Unified backup folder
+
+All persistent backup artifacts belong under a single `Backups/` root in the selected destination:
+
+```text
+Backups/
+├── Database/
+├── GuestPhotos/
+├── Documents/
+├── Invoices/
+└── Metadata/
+```
+
+- Device destination: `Android/data/com.aurelia.pms/files/Backups/` (resolved through Android APIs, never hardcoded).
+- Google/SAF destination: create or use `Backups/` beneath the folder selected by the user.
+- Database archives belong in `Backups/Database`; encrypted guest-photo files belong in `Backups/GuestPhotos`. Documents, invoices and metadata must remain within the same backup root when persisted as backup artifacts.
+- The live SQLCipher database remains in private internal app storage. A SAF/cloud document provider is not a transactional database filesystem. The selected folder is the persistent backup destination, not the live database location.
+- Encrypt backup data before writing, verify read-back/integrity, publish only verified archives, and retain the previous verified backup if a new one fails. Backup errors must not block bookings, checkout or other PMS operations.
+- Local app-specific files are deleted on uninstall or clear app data. They are not independent disaster recovery. A user-selected external folder provides a separate copy.
+- Guest-photo files are encrypted separately and synchronized into `Backups/GuestPhotos`; they are not yet part of one atomic database-plus-photo restore transaction. This remains a release qualification gate.
+- Invoice/folio records are included in the SQLCipher database backup. PDF print/share outputs are generated by the UI and are not automatically archived into `Backups/Invoices` unless an explicit export workflow is added.
+- Backup scheduling and restore must be qualified on physical devices, including process death, provider disconnection, revoked URI grants, low storage and rollback. Do not claim guaranteed background backup until native scheduling has been tested.
+- Current backup-key protection is device-bound. Google Sign-In and a Drive folder grant do not recover that key on a replacement device. Cross-device restore remains blocked until an approved recovery design is implemented and tested; never claim that selecting Drive alone makes encrypted backups recoverable on a new phone.
+
+#### Property setup, branding and currency
+
+- After access/storage setup, collect and validate the required property details before the guided tour: property name, property type, owner/business name, primary contact number, street address, city/town, state/province, postal code and country.
+- Email address is optional. Property logo is optional. If no property logo is supplied, use the official Aurelia PMS logo on the dashboard and invoices.
+- Dining setup is optional. If the user does not configure a dining identity, its default name is **Aurelia Dinning**.
+- Country selection automatically determines the property's ISO 4217 currency. India defaults to INR (₹). There is no separate manual currency picker. All monetary views use the configured property currency. Aurelia UPI remains INR-only; do not issue UPI intents for non-INR properties.
+- Standard application brands are **Aurelia PMS**, **Aurelia Dinning** and **Aurelia UPI**.
+
+#### Guided tour and empty workspace
+
+- After property details are saved, show a guided tour explaining dashboard, rooms/rates, bookings/guests, folio/invoices, dining, payments, backup and settings.
+- The user enters the operational dashboard only after tapping **Get Started**.
+- A genuinely new property must start with no sample rooms, guests, bookings, dining orders, invoices, expenses, payments, audit transactions or revenue. All counters and revenue begin at zero. Do not insert demo business data.
+- Preserve existing records and legacy migrations. The clean workspace rule applies only when no prior property workspace exists.
+- No runtime or special permission prompts are shown during onboarding. Do not request location, broad storage access or `MANAGE_EXTERNAL_STORAGE`. Use app-specific storage and SAF only when the user explicitly selects an external backup folder.
+- The Android manifest policy adds `tools:node="remove"` merge directives for location, camera, broad media/storage, contacts and unnecessary special app-access permissions so library manifests cannot silently reintroduce them. The final merged manifest must still be inspected during Android qualification.
 
 ## Final authentication, device unlock and data-protection decisions — 28 November 2026
 
@@ -240,15 +275,15 @@ This section is the authoritative product decision and supersedes earlier README
 
 ### Authentication policy
 
-- Google Sign-In through Android Credential Manager is the only account-login method in Google Mode.
-- Firebase Authentication validates the Google ID token; Aurelia then independently verifies owner/property membership. An authenticated but unauthorized Google account receives no property access and must not silently create a property.
+- Google Sign-In through Android Credential Manager is an optional identity/provider-linking method, not a prerequisite for Local Mode or local PMS access.
+- Firebase Authentication validates the Google ID token. No Firestore owner registry or cloud membership lookup is required to open the device's local property.
 - No Aurelia email/password login, email verification link, email OTP, SMS OTP, verification email/message, separate Aurelia password, recovery PIN, recovery passphrase or user-held recovery key.
 - Local Mode remains permanent and available without Google Sign-In. It uses the same PMS business rules and must not be a restricted demo.
 - Google identity, Aurelia owner identity, tenant/property identity and device/installation identity remain separate.
 
 ### Device screen-lock authorization
 
-- After Google authentication and owner/property authorization, a device with an existing local encrypted property must request Android's genuine native device credential prompt before opening the database.
+- A device with an existing local encrypted property must request Android's genuine native device credential prompt before opening the database. Google authentication is not a prerequisite for this local unlock.
 - Accept the device's configured PIN, pattern or password and supported biometric authenticators through AndroidX BiometricPrompt / Android Keystore. Do not create or store an Aurelia-specific passcode.
 - Use an authentication-bound Android Keystore key to protect access to the random 256-bit SQLCipher DEK. The screen-lock credential is an authorization factor handled by Android; it is not the DEK and must never be copied into Aurelia storage.
 - After successful authentication, make the database available only for the lifetime of the authenticated app process/session. Lock and clear in-memory key material on process termination and explicit lock. Do not re-prompt for ordinary navigation or temporary app switching while the same authorized process remains alive.
@@ -260,20 +295,14 @@ This section is the authoritative product decision and supersedes earlier README
 - HTML and JavaScript are presentation/client code only. They must not be the canonical store for guest, booking, folio, payment, identity-document or other property business data.
 - The target canonical store is native SQLCipher SQLite, accessed through a narrow validated Capacitor bridge. Browser storage may be used only for non-sensitive UI preferences or a deliberately temporary migration/cache layer; it must not remain the authority for business records after cutover.
 - Keep the random 256-bit DEK protected by Android Keystore. Never expose it to WebView JavaScript, localStorage, HTML, logs, crash messages, analytics or exported files.
-- Google Drive is an optional encrypted backup destination via the approved SAF user-selected-folder flow. It is not live storage and must never receive plaintext PMS data.
+- A user-selected SAF provider folder is required when Google Mode is configured and optional for Local Mode. It is an encrypted backup destination, not live storage, and must never receive plaintext PMS data.
 - Keep provider/API secrets out of HTML, JavaScript, APK resources and source control. Use server-side secret management for future backend credentials.
 - Production errors shown to users must be generic, actionable and non-sensitive. Never expose stack traces, filesystem paths, SQL statements, tokens, keys, guest details, payment details or raw provider responses in popups. Redact sensitive values from logs and crash diagnostics.
 - Keep R8/resource shrinking, release debuggable=false, WebView debugging disabled, restrictive WebView settings, reviewed CSP, dependency pinning and private/restricted repository access. Minification/obfuscation raises reverse-engineering cost but cannot make shipped app logic impossible to inspect.
 
 ### Backup and restore UX
 
-- After Google Sign-In and owner/property authorization, show one first-time backup-discovery consent popup with Deny on the left and Allow on the right.
-- Allow opens the Android SAF folder picker; Aurelia searches only the folder the user selects.
-- Deny is remembered. Do not automatically prompt again and do not show a persistent dashboard warning. The user can later choose Find Existing Backup or Set Up Automatic Backup in Settings → Backup & Storage.
-- If a matching valid backup is found, show Skip on the left and Restore on the right. Never restore automatically.
-- If no backup is found, proceed to normal property selection/creation without claiming that all Drive storage was searched.
-- Validate owner/property binding, archive authentication, schema compatibility, database integrity and financial ledger continuity before restore. Stage restore and preserve current data on failure.
-- Android Auto Backup is supplementary only and is not a guaranteed full PMS backup.
+The current first-launch and destination rules are defined in **First-launch onboarding and backup destination — current product decision** below. There is no optional Deny/Allow backup-discovery popup after Google Sign-In: successful Google authentication immediately leads to the SAF folder picker. If the picker is cancelled, retry or return to Local Mode.
 
 ### Replacement-device key recovery — selected design, not qualified
 
@@ -294,14 +323,13 @@ The current isolated implementation is under review in draft PR #98. Do not trea
 - A random 256-bit database DEK is protected by an Android Keystore auth-per-use key and the Android device credential/strong-biometric prompt. The DEK is not exposed to the WebView.
 - A one-time migration path exists for legacy databases that still have a usable v1 biometric envelope: it rewraps the same DEK, opens the existing database and verifies integrity before retiring old envelopes.
 - PMS domain entities and outbox records are projected from the SQLCipher workspace and synchronized after workspace saves. Financial ledger and audit history are append-only.
-- The compatibility workspace remains the UI read model. Direct domain command/read cutover and a single atomic transaction spanning the compatibility workspace and all domain writes are not yet complete.
+- The versioned workspace row in native SQLCipher is the canonical PMS record used by the live UI for reads and writes. Normalized domain entities and outbox rows are a secondary projection for migration/diagnostics; they do not override or independently authorize the workspace. A projection failure is surfaced as pending and retried, but never blocks a verified SQLCipher workspace save. Unwired experimental domain command/read helpers were removed rather than leaving a parallel, untested write path.
 - The native SAF backup implementation uses Tink Streaming AEAD with an Android-Keystore-protected keyset to encrypt SQLCipher snapshots. The backup keyset and database key are device-bound: copying the archive to Drive or another SAF provider does **not** make it decryptable on a replacement phone. This is a same-device encrypted backup path, not portable cross-device recovery.
 - The separate BACKUP-KEY-RECOVERY-CONTRACT document records an older Firebase + Cloud Run + Cloud KMS envelope prototype. It is not the native SAF implementation, is not deployed, conflicts with the no-central-key-service decision, and is not approved for release.
 
 ### Explicitly not yet operational
 
-- Google Credential Manager sign-in, Firebase Authentication and trusted owner/property membership authorization are not yet configured or deployed.
-- The account-wide one-active-property invariant is not enforceable until a trusted online owner registry is selected, implemented and qualified. Until then, Google Mode creation/replacement must fail closed if the global rule remains in force; the product may instead explicitly revise the rule to one active workspace per installation.
+- Google Credential Manager and Firebase Authentication are wired in the Android native plugin. Google authentication no longer depends on Firestore owner-registry access; selecting a SAF folder is a separate, optional backup decision. Local PMS access remains independent of all cloud services.
 - Cross-device backup-key recovery is not yet implemented. The approved no-Aurelia-server direction is a random 256-bit recovery secret carried by Google Play services Block Store, only when its E2E-encryption availability check succeeds. Block Store is a byte carrier, not a global registry; see the recovery decision document for limits and release gates.
 - Existing legacy databases that have only the old PIN/recovery envelope still require the original legacy unlock factor. No replacement key is generated and the old database is not overwritten.
 - Physical-device qualification (biometric/device credential, process death, device credential change, restore and Keystore invalidation) is outstanding.
@@ -316,85 +344,34 @@ The latest candidate commit was verified with Node contract tests, web packaging
 
 ## Drive storage-full behavior
 
-When the owner-selected SAF provider explicitly reports a storage-quota exhaustion error, Aurelia marks the Drive destination as full and shows a persistent dashboard warning. The canonical PMS workspace continues saving text records in the encrypted on-device SQLCipher database. Guest photo capture/upload is paused; photos are not silently downgraded to unencrypted local copies. A guest photo is encrypted with the device's Android Keystore key, uploaded to the selected Drive folder as ciphertext, and accepted only after a SHA-256 read-back check. If the upload fails, the new local photo staging file is deleted.
+When the selected SAF provider reports a storage-quota exhaustion or write error, Aurelia keeps the PMS operational and retains the encrypted guest photo in private app storage; it marks photo synchronization as pending and reports the failure. A guest photo is encrypted with the device's Android Keystore key, copied to the selected Drive folder as ciphertext, and accepted only after a SHA-256 read-back check. It is never deleted merely because the provider upload failed.
 
 The Drive-full warning remains until a subsequent verified backup or photo upload succeeds. SAF providers do not expose a universal quota API, so Aurelia detects explicit quota/full errors returned during provider writes; it cannot reliably predict remaining Drive quota before an upload. If the provider returns only a generic write failure, Aurelia reports a backup/upload failure without claiming that Drive is full.
 
 The local fallback is the existing encrypted SQLCipher PMS database on the same device, not a second portable cloud backup. Android Keystore-protected database/photo keys remain device-bound. This behavior does not claim cross-device or post-uninstall recovery; that remains gated on a standards-based recovery mechanism that does not export or co-store a plaintext key.
 
-## Google passwordless sign-in and single-property lifecycle — 30 November 2026
+## Google sign-in and local property lifecycle — current product decision
 
-This section records the current product decision for Google Mode. It supersedes any earlier README wording that implies that one Google account can manage multiple active properties or that creating a new property permanently deletes the previous property's identity or backups.
+- Google Sign-In is optional. It authenticates the selected Google account for provider linking; it does not determine whether the PMS can open.
+- Firebase Authentication validates the Google ID token. Firestore, a Firebase owner registry, a service-account deployment secret or any other mandatory cloud control plane is not required for ordinary PMS use.
+- Each installation maintains its own immutable Property ID and encrypted SQLCipher workspace. A Google account does not automatically merge, overwrite or unlock another device's local property.
+- Local Mode remains fully operational without Google, internet access or a cloud provider.
+- After successful Google Sign-In, Aurelia explains that encrypted backups can be saved safely in Google Drive and immediately opens Android's SAF folder picker. Selecting and validating a writable folder enables optional backup. Cancelling leaves Local Mode and local encrypted backups available.
+- The Android SAF picker may expose Google Drive or another installed document provider. Aurelia may access only the folder explicitly selected by the user and must not enumerate other accounts or folders.
+- Property replacement, cross-device key recovery and cross-device restore remain unavailable until their separate secure workflows are implemented and physically qualified. Do not infer ownership of another installation from a Google email address or copy device-bound keys.
+- Existing local property identity, database, bookings, folios, payment records and backups must remain unchanged when Google is linked, disconnected or a folder selection is cancelled.
 
-### Account and property identity
+## Optional cloud and provider boundary
 
-- In Google Mode, the owner must complete Google Sign-In through the approved passwordless account-login flow before creating a new Google-owned property. Aurelia does not collect or create an Aurelia password.
-- The authenticated Google account is the owner's account identity for the property. Bind the property to the verified Google identity (the stable Google account subject); show the associated Gmail address to the owner. Do not trust a manually typed email address as proof of identity.
-- Aurelia's product target is one active property per Google account, not a multi-property management interface. Enforcing this across devices requires an approved trusted owner registry with atomic compare-and-set semantics. That registry is not approved or qualified. Do not claim global uniqueness or silently downgrade the rule to per-installation uniqueness; Google Mode property creation/replacement remains gated until the registry is approved or the owner explicitly changes the requirement.
-- Each property has its own permanent, unique Property ID. Replacing the active property creates a new Property ID; it never reuses or mutates the previous Property ID.
-- The previous property is archived and remains independently recoverable. "Delete old property" in the replacement confirmation means remove it from the active device workspace, not erase its property identity, cloud backup folder, backup generations or recovery metadata.
-- Local Mode remains a separate offline mode and does not claim or create a Google-account-owned property.
+Aurelia's cloud backup is an opt-in destination, not an operating dependency. Android SAF is the provider interface: the user may select Google Drive or another installed document provider that supports the required persistent folder operations. Aurelia must not enumerate accounts or access folders outside the exact URI grant chosen by the user. Backup archives are encrypted before they leave the device. Local encrypted backups remain available when the user does not connect a provider or when a provider becomes unavailable.
 
-### Sign-in and existing-property flow
-
-1. The owner completes Google Sign-In.
-2. Aurelia resolves the property already associated with that verified Google account.
-3. If the existing property's local workspace is present and valid, open it after the required Android native device-credential authorization. Do not ask the owner to restore a backup when valid local property data is already available.
-4. If local property data is missing or requires recovery (for example, on a replacement phone), offer the SAF folder-selection and restore flow for that same Property ID.
-5. Do not show a generic restore prompt before Aurelia has identified the signed-in account and its associated property.
-
-### Create New Property / replace active property
-
-- Show **Create New Property** only after successful Google passwordless sign-in in Google Mode.
-- Only after an approved owner registry identifies the account's active Property ID may Aurelia offer the replacement flow. Without that registry (or an explicitly approved per-installation rule), fail closed and do not create or replace a Google-owned property.
-- The confirmation action should clearly say that the old property will be removed from the active device workspace. Do not claim that its cloud identity or backups will be deleted.
-- Require Android's native device-credential authentication (device PIN, pattern or password, with supported biometric authentication) before authorizing the replacement. This is the Android system credential prompt, not an Aurelia-created PIN or password.
-- If authentication is cancelled or fails, cancel the replacement and leave the existing property active and unchanged.
-- Preserve the old Property ID, authenticated property metadata, recovery metadata and all existing backup generations in the owner's previously selected storage location. Never delete the old Drive/SAF folder as part of property replacement.
-- Archive the old local workspace safely. Do not destroy or overwrite it until the new workspace has been initialized and validated. If new-property initialization fails, the previous property must remain recoverable.
-- Generate a new Property ID and initialize an independent SQLCipher workspace for the new property. Do not copy old bookings, guests, folios, payment history, settings or other business records into the new property.
-- After the new property is initialized, ask the owner to select a **new SAF backup destination** for it. Explain: "Do not select the previous property's Aurelia backup folder."
-- Create a new property-specific Aurelia folder beneath the selected parent folder where supported. Authenticate and inspect its manifest before accepting it. If the selected folder or its manifest belongs to the previous Property ID, reject it and ask the owner to select a different destination. A warning alone is not sufficient.
-- Keep the old property and new property backup namespaces isolated. A restore must match the authenticated owner and the exact Property ID selected for recovery; it must never overwrite another property's workspace.
-
-### Required user-facing warning
-
-When an owner with an existing property chooses **Create New Property**, show a destructive-action confirmation similar to:
-
-> **Replace the active property on this device?**
->
-> The approved owner registry has identified your current active property. It will be archived on this device and a new, separate property will be created only after the replacement operation is authorized. Your old property's identity and existing backups in its selected storage folder will remain intact and recoverable.
->
-> You will need to authenticate with your Android device lock before continuing. You must choose a different backup folder for the new property.
-
-The final action should be explicit (for example, **Archive Old Property & Create New**). A cancel action must leave the current property untouched.
-
-### Qualification requirements
-
-Before this lifecycle is considered implemented or release-qualified, verify:
-
-- Google Sign-In is required before Google Mode property creation; no Aurelia password is introduced.
-- An approved trusted owner registry resolves one active property per Google account, while archived Property IDs remain distinct and recoverable. The registry is not yet approved or qualified; until it is, Google Mode creation/replacement remains gated unless the owner explicitly approves a per-installation rule.
-- Native device authentication is required for replacing an existing active property.
-- Authentication cancellation, process death and initialization failure preserve the previous property.
-- The new property receives a fresh Property ID and isolated SQLCipher workspace.
-- The previous property's SAF backup folder and generations remain unchanged.
-- Selecting the previous property's backup folder for the new property is detected and rejected by authenticated Property ID, not just by folder name.
-- Restore discovers only backups matching the authenticated owner and explicitly selected Property ID.
-- Cross-device restoration is not claimed until the approved PRK recovery mechanism is verified on a replacement device.
-
-These are product and security requirements, not evidence that the complete lifecycle is already implemented or physically tested.
+Google Restore Credentials restores WebAuthn sign-in credentials; it does not expose a private key or arbitrary backup database-encryption key. Google Block Store recovery remains a separate, unimplemented candidate for cross-device key recovery. It must not be treated as a live owner registry or a prerequisite for ordinary PMS operation. The current native backup key material is device-bound, so do not claim that Drive folder selection alone makes backups restorable on a replacement device.
 
 
-## Account-wide property uniqueness and cross-device recovery — engineering resolution
+## Direct Bluetooth thermal receipts
 
-The single-property lifecycle is a product requirement, but two platform constraints must be respected:
+Aurelia supports paired **Classic Bluetooth SPP ESC/POS** thermal printers using 58mm and 80mm receipt profiles. Pair the printer in Android Bluetooth settings, then open Settings → Printer & receipts → Configure Bluetooth printer. Direct thermal receipt printing uses the encrypted SQLCipher print queue; Android Print Service remains available for PDF/A4 output and other printer types.
 
-- **Account-wide uniqueness needs an authority.** Offline clients and SAF folders cannot coordinate a globally unique active-property pointer across concurrent devices. A metadata-only owner registry is required in Google Mode if the product keeps the global one-active-property rule. It may store the verified Google subject, active/archived Property IDs, version and idempotent operation state only; it must not store PMS records, backup bytes, database keys or backup DEKs. This control-plane service has not been approved. Do not silently scope the guarantee to one active property per installation; keep Google Mode property creation/replacement gated until the owner approves the registry or explicitly changes the product rule.
-- **Google Restore Credentials is not backup-key recovery.** It restores WebAuthn sign-in credentials and requires a relying-party server; it does not expose a private key for arbitrary backup ciphertext.
+The app requests **BLUETOOTH_CONNECT** (Nearby devices on Android 12+) and the legacy BLUETOOTH permission on Android 11 and below. It does not request Bluetooth scanning, advertising or location permission. See [docs/BLUETOOTH_PRINTING.md](docs/BLUETOOTH_PRINTING.md) for queue states, safe retry behavior and hardware qualification steps.
 
-- **Google Block Store is a distinct candidate carrier for app-generated key material.** It can store a small byte array (key plus payload up to 1,024 bytes) and transfer it during supported Google cloud/device restore flows. The app must check `isEndToEndEncryptionAvailable()` and require `true` before relying on cloud recovery, store with cloud backup enabled, and verify retrieval. The API does not promise availability forever and data can be cleared. It is not a live registry and cannot serialize concurrent property creation across devices.
-
-The selected recovery design uses a random 256-bit PRK in Block Store, never derived from Google identity. Per-backup SQLCipher DEKs and Tink Streaming AEAD keysets are wrapped by this PRK with AAD binding owner subject, Property ID, backup ID, format and algorithm. On a replacement phone, the app must verify the Google owner identity, recover the PRK, unwrap the archive keys, require native device-lock authentication to protect the restored DEK under the new phone's Keystore, and validate the staged SQLCipher database before promotion. If Block Store E2EE is unavailable or the secret is absent, fail closed; do not silently generate a new PRK or claim recovery. No Aurelia server, Cloud KMS, user-held recovery code or plaintext fallback is introduced.
-
-See [the property lifecycle and recovery decision record](docs/PROPERTY-LIFECYCLE-AND-RECOVERY-DECISIONS.md) for the exact boundaries and release gates.
+A successful transport result means receipt bytes were sent to the printer. It is not proof that paper physically emerged. Ambiguous/partial sends are marked UNKNOWN and are never automatically retried; an operator must inspect the printer and confirm no receipt was produced before retrying.

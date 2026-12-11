@@ -23,7 +23,7 @@ The responsive header carries the property identity, fixed INR currency, languag
 2. Only one session per receiving VPA is active. Additional sessions are FIFO queued.
 3. The active UPI intent/QR has a five-minute payment window.
 4. A customer returning from a UPI app can be marked **Customer says payment sent**. This starts a 30-second verification window; it is a claim, not proof of payment.
-5. Staff may import a bank statement CSV to review an explicitly created collection session. Manual UTR entry is required during operator verification.
+5. Staff check the receiving bank or UPI account directly. No bank statement upload is requested. UTR/RRN is optional and may be recorded when available with supporting evidence.
 6. A match is only a suggestion. The operator must check the receiving bank account and explicitly confirm the credit.
 7. Only after manual verification does Aurelia post the amount to the existing folio or dining ledger. The session reference is retained for idempotent retries.
 8. A rejected claim releases the FIFO queue. A review-pending session blocks the next collection for that VPA.
@@ -32,17 +32,15 @@ Terminal and review states are retained in the encrypted repository and audit tr
 
 ## Payment evidence boundary
 
-Aurelia does not request Android Notification Access, read bank or UPI app notifications, ingest SMS previews, or announce payments. Bank evidence may be imported from a bank statement and is used only to review an explicitly created UPI collection session. Evidence is not matched to guest folios and cannot post a folio payment. Folio receipts are recorded through the normal operator-controlled Folios payment workflow.
+Aurelia does not request Android Notification Access, read bank or UPI app notifications, ingest SMS previews, or announce payments. Staff review the receiving account directly; Aurelia does not request or import bank statements. Evidence is not matched to guest folios and cannot post a folio payment. Folio receipts are recorded through the normal operator-controlled Folios payment workflow.
 
 ## Reconciliation and refunds
 
-- Manual alert paste/import, local Android notifications and bank-statement CSV rows enter the same review workflow.
-- The CSV importer supports common comma- or semicolon-delimited exports with date, narration/description, credit (or amount plus CR/type), UTR/RRN and optional debit columns. It extracts dated UPI credit rows with exact amount and UTR/RRN, discards debit/non-UPI rows, and stores only the normalized candidate row—not the original statement file. Import batches are capped at 500 rows.
-- Unmatched and ambiguous alerts can be assigned to an exact-amount session for manual review.
-- Statement imports remain operator-supplied evidence. They do not settle payments automatically; the operator must inspect the receiving bank record and explicitly confirm.
+- A guest payment claim remains unverified until staff inspect the actual receiving account and explicitly confirm the credit.
+- UTR/RRN is optional. When available, staff may record it alongside supporting payment evidence; duplicate checks apply only when a reference is supplied.
 - Confirming one session marks other alerts linked to that session as duplicates.
 - Refund creation records a refund obligation only. Aurelia does not initiate a transfer.
-- After the operator completes the refund in the bank/UPI app, they record the transfer UTR and explicitly attest that the transfer was verified.
+- After the operator completes the refund in the bank/UPI app, they explicitly attest that the transfer was verified. A refund UTR/RRN is optional and may be recorded when available.
 
 ## Deliberately excluded integrations
 

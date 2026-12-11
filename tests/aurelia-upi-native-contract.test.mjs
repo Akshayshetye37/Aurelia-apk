@@ -44,7 +44,7 @@ test('legacy SQLCipher evidence rows are preserved without destructive migration
 test('UPI native reads wait for the main SQLCipher migration and domain projection to finish', async () => {
   const html = await read('index.html');
   const app = await read('src/aurelia-upi/app.mjs');
-  assert.match(html, /const pmsStorageReady = prepareAccessMode\(\)\.then\(\(\) => loadState\(\)\)\.then/);
+  assert.match(html, /const pmsStorageReady = propertySetupPromise\.then\(\(\) => prepareAccessMode\(\)\)\.then\(\(\) => loadState\(\)\)\.then/);
   assert.match(html, /Object\.defineProperty\(window, "AureliaPmsStorageReady"/);
   assert.match(html, /writable: false/);
   assert.match(html, /configurable: false/);
@@ -66,4 +66,16 @@ test('UPI storage errors preserve the Capacitor error code for diagnosis without
   const app = await read('src/aurelia-upi/app.mjs');
   assert.match(app, /error\?\.code/);
   assert.match(app, /\[" \+ code \+ "\]/);
+});
+
+
+test('native UPI amount allow-list accepts decimal amounts and rejects malformed QR payload amounts', async () => {
+  const patcher = await read('scripts/patch-android.js');
+  const match = patcher.match(/amount == null \|\| !amount\.matches\("([^"]+)"\)/);
+  assert.ok(match, 'native UPI amount allow-list must exist');
+  const javaRegex = match[1].replaceAll("\\\\", "\\");
+  const allowed = new RegExp("^(?:" + javaRegex + ")$");
+  assert.match("123.45", allowed);
+  assert.doesNotMatch("123x45", allowed);
+  assert.doesNotMatch("123.456", allowed);
 });
