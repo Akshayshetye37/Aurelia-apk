@@ -22,7 +22,7 @@ test("SQLCipher snapshot export preserves PRAGMA user_version and verification c
   const verifier = method(repository, "static void verifyEncryptedSnapshot", "private static String sqlCipherHexKey");
   assert.match(exportSnapshot, /int sourceSchemaVersion\s*=\s*db\.getVersion\(\)/);
   assert.match(exportSnapshot, /PRAGMA aurelia_backup\.user_version/);
-  assert.match(verifier, /PRAGMA user_version/);
+  assert.match(verifier, /check\.getVersion\(\)/);
   assert.match(verifier, /schemaVersion/);
 });
 

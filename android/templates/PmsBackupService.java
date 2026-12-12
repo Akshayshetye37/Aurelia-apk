@@ -80,7 +80,8 @@ final class PmsBackupService {
 
   private static final byte[] MAGIC = "AURELIA1".getBytes(StandardCharsets.US_ASCII);
   private static final int FORMAT_VERSION = 1;
-  private static final int DATABASE_SCHEMA_VERSION = 8;
+  private static final int DATABASE_SCHEMA_VERSION = LocalPmsRepository.schemaVersion();
+  private static final int LEGACY_DATABASE_SCHEMA_VERSION = LocalPmsRepository.LEGACY_BACKUP_SCHEMA_VERSION;
   private static final long MAX_DATABASE_BYTES = 512L * 1024L * 1024L;
   private static final long MAX_ARCHIVE_BYTES = MAX_DATABASE_BYTES + 64L * 1024L * 1024L;
   private static final int MAX_LOCAL_BACKUPS = 5;
@@ -301,7 +302,7 @@ final class PmsBackupService {
       if (!expectedPropertyId.equals(header.propertyId)) {
         throw new SecurityException("Legacy database backup belongs to another property.");
       }
-      if (header.schemaVersion != DATABASE_SCHEMA_VERSION) {
+      if (header.schemaVersion != DATABASE_SCHEMA_VERSION && header.schemaVersion != LEGACY_DATABASE_SCHEMA_VERSION) {
         throw new SecurityException("Legacy database backup schema is unsupported.");
       }
       String expectedSuffix = "-" + header.backupId.substring(0, 8) + BACKUP_SUFFIX;
@@ -912,7 +913,7 @@ final class PmsBackupService {
       if (!expectedPropertyId.equals(header.propertyId)) {
         throw new SecurityException("This backup belongs to a different local property identity.");
       }
-      if (header.schemaVersion != DATABASE_SCHEMA_VERSION) {
+      if (header.schemaVersion != DATABASE_SCHEMA_VERSION && header.schemaVersion != LEGACY_DATABASE_SCHEMA_VERSION) {
         throw new SecurityException("This backup uses an unsupported SQLCipher database schema version.");
       }
       StreamingAead primitive = PmsBackupKeyManager.getExisting(context);
@@ -925,6 +926,7 @@ final class PmsBackupService {
       if (verification.plaintextBytes < 4096L || !stage.isFile()) {
         throw new SecurityException("Decrypted SQLCipher backup is incomplete.");
       }
+      LocalPmsRepository.normalizeSnapshotSchemaVersion(stage, databaseKey, header.schemaVersion);
       LocalPmsRepository.verifyEncryptedSnapshot(stage, databaseKey);
       PmsBackupRestoreManager.restoreDatabase(context, stage, databaseKey);
       JSONObject result = new JSONObject();

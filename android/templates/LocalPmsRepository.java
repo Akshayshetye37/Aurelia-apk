@@ -17,7 +17,10 @@ import java.io.FileOutputStream;
 final class LocalPmsRepository extends SQLiteOpenHelper {
   private static final String NAME = "aurelia-pms.db";
   private static final int VERSION = 9;
+  static final int LEGACY_BACKUP_SCHEMA_VERSION = 8;
   private static final String MIGRATION_KEY = "legacy-localstorage";
+
+  static int schemaVersion() { return VERSION; }
   private static final String[] LEGACY_ARRAYS = {"rooms","b","g","t","exp","inv","led","aud"};
   private final byte[] databaseKey;
   private final Context appContext;
@@ -73,6 +76,10 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     }
 
     SQLiteDatabase db = getWritableDatabase();
+    int sourceSchemaVersion = db.getVersion();
+    if (sourceSchemaVersion != VERSION) {
+      throw new SecurityException("The live SQLCipher database schema does not match the repository version.");
+    }
     try (Cursor checkpoint = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null)) {
       if (!checkpoint.moveToFirst() || checkpoint.getInt(0) != 0) {
         throw new IllegalStateException("SQLCipher WAL checkpoint was busy; backup was not created.");
@@ -86,6 +93,8 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
       attached = true;
       // rawExecSQL is required because sqlcipher_export is a row-returning SELECT.
       db.rawExecSQL("SELECT sqlcipher_export('aurelia_backup')");
+      // SQLCipher export copies schema and data, but not PRAGMA user_version.
+      db.execSQL("PRAGMA aurelia_backup.user_version = " + sourceSchemaVersion);
     } finally {
       if (attached) db.execSQL("DETACH DATABASE aurelia_backup");
     }
@@ -99,6 +108,61 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     verifyEncryptedSnapshot(target, databaseKey);
   }
 
+  /**
+   * Restores the schema marker omitted by older sqlcipher_export snapshots.
+   * Header version 8 was emitted by builds whose live repository was already
+   * version 9, so the authenticated evidence-table columns disambiguate it.
+   */
+  static void normalizeSnapshotSchemaVersion(File snapshot, byte[] databaseKey, int archiveSchemaVersion)
+      throws Exception {
+    if (snapshot == null || !snapshot.isFile() || databaseKey == null || databaseKey.length != 32) {
+      throw new SecurityException("SQLCipher snapshot schema metadata is unavailable.");
+    }
+    if (archiveSchemaVersion != VERSION && archiveSchemaVersion != LEGACY_BACKUP_SCHEMA_VERSION) {
+      throw new SecurityException("Backup archive schema version is unsupported.");
+    }
+    System.loadLibrary("sqlcipher");
+    SQLiteDatabase database = SQLiteDatabase.openDatabase(snapshot.getAbsolutePath(),
+        sqlCipherHexKey(databaseKey), null, SQLiteDatabase.OPEN_READWRITE, null);
+    try {
+      int schemaVersion = database.getVersion();
+      boolean hasSenderVpa = hasEvidenceColumn(database, "sender_vpa");
+      boolean hasSenderName = hasEvidenceColumn(database, "sender_name");
+      if (!hasSenderVpa) {
+        throw new SecurityException("SQLCipher snapshot is missing the required UPI evidence schema.");
+      }
+      if (schemaVersion == 0) {
+        schemaVersion = hasSenderName ? VERSION : LEGACY_BACKUP_SCHEMA_VERSION;
+        database.setVersion(schemaVersion);
+      } else if (schemaVersion == LEGACY_BACKUP_SCHEMA_VERSION && hasSenderName) {
+        // Older backups carried header v8 even when the source DB had v9 tables.
+        schemaVersion = VERSION;
+        database.setVersion(schemaVersion);
+      } else if (schemaVersion != LEGACY_BACKUP_SCHEMA_VERSION && schemaVersion != VERSION) {
+        throw new SecurityException("SQLCipher snapshot database version is unsupported.");
+      }
+      if (schemaVersion == VERSION && !hasSenderName) {
+        throw new SecurityException("SQLCipher schema v9 is missing its sender-name column.");
+      }
+      if (archiveSchemaVersion == VERSION && schemaVersion != VERSION) {
+        throw new SecurityException("Backup header and SQLCipher database schema do not match.");
+      }
+    } finally {
+      database.close();
+    }
+  }
+
+  private static boolean hasEvidenceColumn(SQLiteDatabase database, String expectedColumn) {
+    try (Cursor columns = database.rawQuery("PRAGMA table_info(aurelia_upi_evidence)", null)) {
+      int nameIndex = columns.getColumnIndex("name");
+      if (nameIndex < 0) throw new SecurityException("UPI evidence schema metadata is invalid.");
+      while (columns.moveToNext()) {
+        if (expectedColumn.equalsIgnoreCase(columns.getString(nameIndex))) return true;
+      }
+      return false;
+    }
+  }
+
   /** Validates SQLCipher authentication, SQLite integrity and required PMS tables. */
   static void verifyEncryptedSnapshot(File snapshot, byte[] databaseKey) throws Exception {
     if (snapshot == null || !snapshot.isFile() || snapshot.length() < 4096L
@@ -109,6 +173,14 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     SQLiteDatabase check = SQLiteDatabase.openDatabase(snapshot.getAbsolutePath(),
         sqlCipherHexKey(databaseKey), null, SQLiteDatabase.OPEN_READONLY, null);
     try {
+      int schemaVersion = check.getVersion();
+      boolean hasSenderVpa = hasEvidenceColumn(check, "sender_vpa");
+      boolean hasSenderName = hasEvidenceColumn(check, "sender_name");
+      if ((schemaVersion != VERSION && schemaVersion != LEGACY_BACKUP_SCHEMA_VERSION)
+          || !hasSenderVpa || (schemaVersion == VERSION && !hasSenderName)
+          || (schemaVersion == LEGACY_BACKUP_SCHEMA_VERSION && hasSenderName)) {
+        throw new SecurityException("SQLCipher snapshot schema version or evidence columns are inconsistent.");
+      }
       try (Cursor integrity = check.rawQuery("PRAGMA integrity_check", null)) {
         if (!integrity.moveToFirst() || !"ok".equalsIgnoreCase(integrity.getString(0))) {
           throw new SecurityException("Restored SQLCipher database failed SQLite integrity_check.");
