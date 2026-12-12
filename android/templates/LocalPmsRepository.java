@@ -94,7 +94,8 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
       // rawExecSQL is required because sqlcipher_export is a row-returning SELECT.
       db.rawExecSQL("SELECT sqlcipher_export('aurelia_backup')");
       // SQLCipher export copies schema and data, but not PRAGMA user_version.
-      db.execSQL("PRAGMA aurelia_backup.user_version = " + sourceSchemaVersion);
+      db.execSQL(String.format(java.util.Locale.ROOT,
+          "PRAGMA aurelia_backup.user_version = %d", sourceSchemaVersion));
     } finally {
       if (attached) db.execSQL("DETACH DATABASE aurelia_backup");
     }
