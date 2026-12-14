@@ -14,7 +14,7 @@ async function transformJavaScript(source, esbuild, sourcefile, externalMaps) {
   let code = result.code;
   if (externalMaps) {
     const finalized = finalizeMappedCode(code, result.map, sourcefile);
-    writeSourceMap(externalMaps.dir, sourcefile, finalized.map);
+    writeSourceMap(externalMaps.dir, sourcefile, finalized.map, finalized.code);
     code = finalized.code;
   }
   if (/sourceMappingURL\s*=/.test(code)) throw new Error('Production JavaScript must not contain source-map references: ' + sourcefile);

@@ -78,7 +78,7 @@ async function main() {
   const finalizedSentry = finalizeMappedCode(sentryJs.text, sentryMap.text, 'assets/aurelia-sentry.js');
   fs.mkdirSync(path.dirname(path.join(outputDir, 'assets', 'aurelia-sentry.js')), { recursive: true });
   fs.writeFileSync(path.join(outputDir, 'assets', 'aurelia-sentry.js'), finalizedSentry.code);
-  writeSourceMap(sourceMapDir, 'assets/aurelia-sentry.js', finalizedSentry.map);
+  writeSourceMap(sourceMapDir, 'assets/aurelia-sentry.js', finalizedSentry.map, finalizedSentry.code);
   const sentrySandbox = {
     console,
     navigator: { userAgent: 'AureliaSentrySmoke' },

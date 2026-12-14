@@ -28,11 +28,28 @@ function finalizeMappedCode(code, map, webPath) {
   return { code: output, map: parsed, debugId };
 }
 
-function writeSourceMap(sourceMapDir, webPath, map) {
-  const target = path.join(sourceMapDir, webPath + '.map');
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, JSON.stringify(map));
-  return target;
+function writeSourceMap(sourceMapDir, webPath, map, code) {
+  if (!sourceMapDir || !webPath || path.isAbsolute(webPath) || typeof code !== 'string') {
+    throw new TypeError('A source-map directory, relative web path and companion JavaScript are required');
+  }
+  const root = path.resolve(sourceMapDir);
+  const jsTarget = path.resolve(root, webPath);
+  const mapTarget = path.resolve(root, webPath + '.map');
+  for (const target of [jsTarget, mapTarget]) {
+    const relative = path.relative(root, target);
+    if (!relative || relative.startsWith('..' + path.sep) || relative === '..' || path.isAbsolute(relative)) {
+      throw new Error('Source-map output path escapes its destination directory');
+    }
+  }
+  const debugId = String(map && map.debug_id || '');
+  if (!map || map.file !== webPath || !debugId || !Array.isArray(map.sourcesContent) ||
+      !code.includes('//# debugId=' + debugId)) {
+    throw new Error('Source map and companion JavaScript do not match: ' + webPath);
+  }
+  fs.mkdirSync(path.dirname(jsTarget), { recursive: true });
+  fs.writeFileSync(jsTarget, code, 'utf8');
+  fs.writeFileSync(mapTarget, JSON.stringify(map));
+  return mapTarget;
 }
 
 function walk(directory, visitor) {
@@ -62,7 +79,17 @@ function assertUploadableMaps(sourceMapDir, wwwDir) {
   walk(sourceMapDir, file => {
     if (!file.endsWith('.map')) return;
     const map = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!map.debug_id || !map.sourcesContent) problems.push('incomplete source map ' + path.relative(sourceMapDir, file));
+    if (!map.debug_id || !map.sourcesContent || !map.file) {
+      problems.push('incomplete source map ' + path.relative(sourceMapDir, file));
+    } else {
+      const companion = path.resolve(sourceMapDir, map.file);
+      const relative = path.relative(path.resolve(sourceMapDir), companion);
+      if (!relative || relative.startsWith('..' + path.sep) || relative === '..' || path.isAbsolute(relative) || !fs.existsSync(companion)) {
+        problems.push('missing companion JavaScript ' + map.file);
+      } else if (!fs.readFileSync(companion, 'utf8').includes('//# debugId=' + map.debug_id)) {
+        problems.push('companion JavaScript debug id mismatch ' + map.file);
+      }
+    }
     maps.push(map);
   });
   if (!maps.length) problems.push('no source maps generated');
