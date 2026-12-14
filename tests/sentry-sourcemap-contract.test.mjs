@@ -70,6 +70,10 @@ test('source map upload is planned without putting the auth token on the command
     assert.equal(ready.upload, true);
     assert.equal(ready.tokenInArgs, false);
     assert.ok(ready.args.includes('--url-prefix') && ready.args.includes('https://localhost/'));
+    assert.equal(ready.args[0], 'sourcemap');
+    assert.equal(ready.args[1], 'upload');
+    assert.equal(ready.args.includes('--org'), false);
+    assert.equal(ready.args.includes('--project'), false);
     assert.equal(ready.args.includes(token), false);
     const calls = [];
     const result = await uploadSentrySourceMaps({
@@ -81,6 +85,14 @@ test('source map upload is planned without putting the auth token on the command
     assert.equal(calls[0].file, '/fake/sentry-cli');
     assert.equal(calls[0].tokenPresent, true);
     assert.equal(calls[0].args.includes(token), false);
+    let defaultCliPath;
+    await uploadSentrySourceMaps({
+      sourceMapDir, wwwDir, required: true,
+      env: { SENTRY_AUTH_TOKEN: token, SENTRY_ORG: 'aurelia', SENTRY_PROJECT: 'pms', AURELIA_SENTRY_RELEASE: 'aurelia-pms@abc123' },
+      execFile(file) { defaultCliPath = file; }
+    });
+    assert.equal(defaultCliPath, path.join(process.cwd(), 'node_modules', '.bin', 'sentry-cli'));
+    assert.equal(fs.existsSync(defaultCliPath), true);
     await assert.rejects(() => uploadSentrySourceMaps({ sourceMapDir, wwwDir, env: {}, required: true, execFile() {} }), /required but not ready/);
     const skipped = await uploadSentrySourceMaps({ sourceMapDir, wwwDir, env: {}, required: false, execFile() { throw new Error('should not run'); } });
     assert.equal(skipped.uploaded, false);
@@ -112,9 +124,20 @@ test('build metadata injects only validated public DSN data and the upload workf
   assert.match(prepareWeb, /aurelia-sentry\.js/);
   assert.match(prepareWeb, /assertProductionHasNoSourceMaps/);
   assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /npm run sentry:sourcemaps/);
-  assert.match(workflow, /AURELIA_SENTRY_UPLOAD_REQUIRED/);
-  assert.doesNotMatch(workflow, /pull_request:|gradle|assemble|keystore|\bapk\b|\baab\b|signingConfigs|release-signing/i);
+  assert.match(workflow, /github\.ref_protected/);
+  assert.match(workflow, /refs\/heads\/feat\/first-launch-property-onboarding-20261203/);
+  assert.match(workflow, /pull-requests: read/);
+  assert.match(workflow, /persist-credentials: false/);
+  assert.match(workflow, /gh api .*pulls\/\$\{EXPECTED_PR_NUMBER\}/);
+  assert.match(workflow, /SENTRY_ORG: aurelia-9z/);
+  assert.match(workflow, /SENTRY_PROJECT: aurelia-apk/);
+  assert.match(workflow, /node_modules\/\.bin\/sentry-cli sourcemap upload/);
+  assert.doesNotMatch(workflow, /npm run sentry:sourcemaps|--auth-token|--validate|AURELIA_SENTRY_UPLOAD_REQUIRED/);
+  const beforeUploadSecret = workflow.split('- name: Upload source maps with the Sentry CLI')[0];
+  assert.doesNotMatch(beforeUploadSecret, /SENTRY_AUTH_TOKEN/);
+  const uploadSecretStep = workflow.split('- name: Upload source maps with the Sentry CLI')[1];
+  assert.ok(uploadSecretStep.includes('SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}'));
+  assert.doesNotMatch(workflow, /pull_request:|gradle|assemble(?:Debug|Release)|keystore|signingConfigs|release-signing|build-apk|android-apk/i);
   assert.doesNotMatch(apkWorkflow, /sentry/i);
   assert.doesNotMatch(signingWorkflow, /sentry/i);
 });

@@ -1,20 +1,45 @@
 name: Sentry source maps
 
-# Manual only. Web bundle preparation and external source-map upload.
+# Manual only. Runs only for the protected Aurelia candidate branch and its current PR head.
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
+
+concurrency:
+  group: sentry-sourcemaps-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   upload-sourcemaps:
+    if: github.ref == 'refs/heads/feat/first-launch-property-onboarding-20261203' && github.ref_protected
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify protected candidate PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_HEAD_REF: feat/first-launch-property-onboarding-20261203
+          EXPECTED_BASE_REF: feat/optional-provider-backup-onboarding-20261202
+          EXPECTED_PR_NUMBER: "118"
+        run: |
+          set -euo pipefail
+          pr_json="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${EXPECTED_PR_NUMBER}")"
+          jq -e \
+            --arg sha "$GITHUB_SHA" \
+            --arg head "$EXPECTED_HEAD_REF" \
+            --arg base "$EXPECTED_BASE_REF" \
+            '(.state == "open") and (.head.ref == $head) and (.head.sha == $sha) and (.base.ref == $base)' \
+            <<<"$pr_json" >/dev/null
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
       - name: Prepare web bundle and external source maps
@@ -22,11 +47,37 @@ jobs:
         env:
           AURELIA_SENTRY_RELEASE: aurelia-pms@${{ github.sha }}
           AURELIA_SENTRY_DSN: ${{ secrets.AURELIA_SENTRY_DSN }}
-      - name: Upload source maps without packaging them
-        run: npm run sentry:sourcemaps
+          AURELIA_SENTRY_ENVIRONMENT: production
+      - name: Verify source maps are external and uploadable
+        run: |
+          node <<'NODE'
+          const path = require('node:path');
+          const {
+            assertProductionHasNoSourceMaps,
+            assertUploadableMaps
+          } = require('./scripts/sentry-sourcemaps.cjs');
+          const sourceMapDir = path.resolve('build/sentry-sourcemaps');
+          const wwwDir = path.resolve('www');
+          const problems = [
+            ...assertProductionHasNoSourceMaps(wwwDir),
+            ...assertUploadableMaps(sourceMapDir, wwwDir)
+          ];
+          if (problems.length) {
+            console.error('Sentry source-map preflight failed:', problems.join(', '));
+            process.exit(1);
+          }
+          console.log('Sentry source maps are complete and none are packaged in www.');
+          NODE
+      - name: Upload source maps with the Sentry CLI
         env:
-          AURELIA_SENTRY_UPLOAD_REQUIRED: "true"
-          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ github.sha }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          SENTRY_ORG: aurelia-9z
+          SENTRY_PROJECT: aurelia-apk
+          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test -n "$SENTRY_AUTH_TOKEN"
+          node_modules/.bin/sentry-cli sourcemap upload \
+            --release "$AURELIA_SENTRY_RELEASE" \
+            --url-prefix 'https://localhost/' \
+            build/sentry-sourcemaps

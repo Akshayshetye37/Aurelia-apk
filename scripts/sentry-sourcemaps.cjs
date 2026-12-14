@@ -89,9 +89,7 @@ function planSentrySourceMapUpload({ sourceMapDir, wwwDir, env }) {
   if (!org || !project || !RELEASE_NAME.test(release)) problems.push('missing-coordinates');
   if (!token) problems.push('missing-token');
   const args = [
-    'sourcemaps', 'upload',
-    '--org', org,
-    '--project', project,
+    'sourcemap', 'upload',
     '--release', release,
     '--url-prefix', 'https://localhost/',
     sourceMapDir
@@ -111,7 +109,7 @@ function uploadSentrySourceMaps({ sourceMapDir, wwwDir, env, required = false, e
     if (required) return Promise.reject(new Error('Sentry source map upload is required but not ready: ' + plan.problems.join(', ')));
     return Promise.resolve({ uploaded: false, reason: plan.problems.join(', '), plan });
   }
-  const cli = env.SENTRY_CLI_PATH || path.join(__dirname, '..', 'node_modules', '@sentry', 'cli', 'bin', 'sentry-cli');
+  const cli = env.SENTRY_CLI_PATH || path.join(__dirname, '..', 'node_modules', '.bin', 'sentry-cli');
   const childEnv = { ...env };
   return Promise.resolve(run(cli, plan.args, childEnv)).then(() => ({ uploaded: true, plan }));
 }
