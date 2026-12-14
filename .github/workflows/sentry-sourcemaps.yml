@@ -2,6 +2,9 @@ name: Sentry source maps
 
 # Manual only. Runs only for the protected Aurelia candidate branch and its current PR head.
 on:
+  push:
+    branches:
+      - feat/first-launch-property-onboarding-20261203
   workflow_dispatch:
 
 permissions:

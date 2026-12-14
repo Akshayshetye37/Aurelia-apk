@@ -124,6 +124,7 @@ test('build metadata injects only validated public DSN data and the upload workf
   assert.match(prepareWeb, /aurelia-sentry\.js/);
   assert.match(prepareWeb, /assertProductionHasNoSourceMaps/);
   assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /push:\s*branches:\s*- feat\/first-launch-property-onboarding-20261203/);
   assert.match(workflow, /github\.ref_protected/);
   assert.match(workflow, /refs\/heads\/feat\/first-launch-property-onboarding-20261203/);
   assert.match(workflow, /pull-requests: read/);
