@@ -4,6 +4,7 @@ const path = require('path');
 const vm = require('vm');
 const esbuild = require('esbuild');
 const { minifyWebAssets } = require('./minify-web-assets');
+const { applySentryBuildMetadata, assertProductionHasNoSourceMaps, finalizeMappedCode, writeSourceMap } = require('./sentry-sourcemaps.cjs');
 
 const root = path.join(__dirname, '..');
 const sourceHtml = path.join(root, 'index.html');
@@ -52,12 +53,51 @@ async function main() {
   });
   if (!String(smokeSvg).includes('<svg')) throw new Error('Local SVG QR smoke test failed.');
 
+  const sourceMapDir = path.join(root, 'build', 'sentry-sourcemaps');
+  fs.rmSync(sourceMapDir, { recursive: true, force: true });
+  fs.mkdirSync(sourceMapDir, { recursive: true });
+  const preparedHtml = path.join(outputDir, 'index.html');
+  fs.writeFileSync(preparedHtml, applySentryBuildMetadata(fs.readFileSync(preparedHtml, 'utf8'), process.env));
+  const sentryBundle = await esbuild.build({
+    entryPoints: [path.join(root, 'scripts', 'sentry-browser-entry.mjs')],
+    bundle: true,
+    write: false,
+    outfile: path.join(outputDir, 'assets', 'aurelia-sentry.js'),
+    platform: 'browser',
+    format: 'iife',
+    target: ['es2020'],
+    minify: true,
+    legalComments: 'none',
+    sourcemap: 'external',
+    sourcesContent: true,
+    logLevel: 'warning'
+  });
+  const sentryJs = sentryBundle.outputFiles.find(file => file.path.endsWith('.js'));
+  const sentryMap = sentryBundle.outputFiles.find(file => file.path.endsWith('.js.map'));
+  if (!sentryJs || !sentryMap) throw new Error('Sentry browser bundle did not emit JavaScript and an external source map.');
+  const finalizedSentry = finalizeMappedCode(sentryJs.text, sentryMap.text, 'assets/aurelia-sentry.js');
+  fs.mkdirSync(path.dirname(path.join(outputDir, 'assets', 'aurelia-sentry.js')), { recursive: true });
+  fs.writeFileSync(path.join(outputDir, 'assets', 'aurelia-sentry.js'), finalizedSentry.code);
+  writeSourceMap(sourceMapDir, 'assets/aurelia-sentry.js', finalizedSentry.map);
+  const sentrySandbox = {
+    console,
+    navigator: { userAgent: 'AureliaSentrySmoke' },
+    location: { href: 'https://localhost/index.html' },
+    document: { querySelector() { return { getAttribute() { return ''; } }; } },
+    fetch() { throw new Error('Sentry startup sent a network request without a DSN.'); }
+  };
+  sentrySandbox.window = sentrySandbox;
+  sentrySandbox.globalThis = sentrySandbox;
+  sentrySandbox.self = sentrySandbox;
+  vm.runInNewContext(finalizedSentry.code, sentrySandbox, { timeout: 5000 });
+
   fs.cpSync(sourceUpi, path.join(outputDir, 'src', 'aurelia-upi'), { recursive: true });
   fs.cpSync(sourceDining, path.join(outputDir, 'src', 'dining'), { recursive: true });
 
   for (const required of [
     path.join(outputDir, 'assets', 'aurelia-upi.css'),
     path.join(outputDir, 'assets', 'qrcode.min.js'),
+    path.join(outputDir, 'assets', 'aurelia-sentry.js'),
     path.join(outputDir, 'src', 'aurelia-upi', 'app.mjs'),
     path.join(outputDir, 'src', 'aurelia-upi', 'domain.mjs'),
     path.join(outputDir, 'src', 'aurelia-upi', 'repository.mjs'),
@@ -118,9 +158,11 @@ async function main() {
   fs.copyFileSync(stayExtensionSource, path.join(scriptsOutput, 'stay-extension.js'));
 
   const scriptNonce = randomBytes(18).toString('base64');
-  const minifyStats = await minifyWebAssets({ outputDir, esbuild, scriptNonce });
+  const minifyStats = await minifyWebAssets({ outputDir, esbuild, scriptNonce, sourceMapDir });
+  const unpackagedMaps = assertProductionHasNoSourceMaps(outputDir);
+  if (unpackagedMaps.length) throw new Error('Production web bundle leaked source maps: ' + unpackagedMaps.join('; '));
   console.log('Minified production WebView scripts and PMS modules (' +
-    minifyStats.inlineScriptsMinified + ' inline scripts, ' + minifyStats.modulesMinified + ' modules); nonce-based script CSP applied; no source maps emitted.');
+    minifyStats.inlineScriptsMinified + ' inline scripts, ' + minifyStats.modulesMinified + ' modules); nonce-based script CSP applied; external Sentry source maps were written outside www and no sourceMappingURL was packaged.');
   console.log('Prepared Aurelia PMS web app, local SVG QR engine, Aurelia UPI and Bluetooth ESC/POS printing modules.');
 }
 

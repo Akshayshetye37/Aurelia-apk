@@ -1,9 +1,24 @@
 const fs = require('fs');
 const path = require('path');
-async function transformJavaScript(source, esbuild, sourcefile) {
-  const result = await esbuild.transform(source, { loader: 'js', target: ['es2020'], minify: true, legalComments: 'none', sourcemap: false, sourcefile });
-  if (/sourceMappingURL\s*=/.test(result.code)) throw new Error('Production JavaScript must not contain source-map references: ' + sourcefile);
-  return result.code;
+const { finalizeMappedCode, writeSourceMap } = require('./sentry-sourcemaps.cjs');
+async function transformJavaScript(source, esbuild, sourcefile, externalMaps) {
+  const result = await esbuild.transform(source, {
+    loader: 'js',
+    target: ['es2020'],
+    minify: true,
+    legalComments: 'none',
+    sourcemap: externalMaps ? 'external' : false,
+    sourcesContent: Boolean(externalMaps),
+    sourcefile
+  });
+  let code = result.code;
+  if (externalMaps) {
+    const finalized = finalizeMappedCode(code, result.map, sourcefile);
+    writeSourceMap(externalMaps.dir, sourcefile, finalized.map);
+    code = finalized.code;
+  }
+  if (/sourceMappingURL\s*=/.test(code)) throw new Error('Production JavaScript must not contain source-map references: ' + sourcefile);
+  return code;
 }
 function applyProductionScriptNonce(html, nonce) {
   if (!nonce) return html;
@@ -39,7 +54,7 @@ function applyProductionScriptNonce(html, nonce) {
   if (nonceCount < 1) throw new Error('No executable inline scripts received the production nonce');
   return html;
 }
-async function minifyInlineScripts(html, esbuild) {
+async function minifyInlineScripts(html, esbuild, externalMaps) {
   const pattern = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
   const matches = [...html.matchAll(pattern)];
   let output = '', cursor = 0, minifiedCount = 0;
@@ -52,7 +67,8 @@ async function minifyInlineScripts(html, esbuild) {
     const dataScript = type && !['module', 'text/javascript', 'application/javascript'].includes(type);
     if (external || dataScript || !source.trim()) output += match[0];
     else {
-      const minified = await transformJavaScript(source, esbuild, 'inline-script.js');
+      const sourcefile = externalMaps ? 'inline-script-' + minifiedCount + '.js' : 'inline-script.js';
+      const minified = await transformJavaScript(source, esbuild, sourcefile, externalMaps);
       output += '<script' + attributes + '>' + minified + '</script>';
       minifiedCount++;
     }
@@ -69,19 +85,21 @@ async function walkJavaScriptFiles(directory, visitor) {
     else if (entry.isFile() && /\.(?:mjs|js)$/i.test(entry.name)) await visitor(file);
   }
 }
-async function minifyWebAssets({ outputDir, esbuild, scriptNonce } = {}) {
+async function minifyWebAssets({ outputDir, esbuild, scriptNonce, sourceMapDir } = {}) {
   if (!outputDir || !esbuild || typeof esbuild.transform !== 'function') throw new TypeError('Web asset output directory and esbuild transform API are required');
   const htmlPath = path.join(outputDir, 'index.html');
   if (!fs.existsSync(htmlPath)) throw new Error('Prepared index.html is missing before minification');
+  const externalMaps = sourceMapDir ? { dir: sourceMapDir } : null;
   const productionHtml = applyProductionScriptNonce(fs.readFileSync(htmlPath, 'utf8'), scriptNonce);
-  const inline = await minifyInlineScripts(productionHtml, esbuild);
+  const inline = await minifyInlineScripts(productionHtml, esbuild, externalMaps);
   if (inline.count < 1) throw new Error('No inline WebView scripts were minified');
   fs.writeFileSync(htmlPath, inline.html, 'utf8');
   let modulesMinified = 0;
   for (const directory of ['src', 'scripts']) {
     await walkJavaScriptFiles(path.join(outputDir, directory), async file => {
       const source = fs.readFileSync(file, 'utf8');
-      fs.writeFileSync(file, await transformJavaScript(source, esbuild, path.relative(outputDir, file)), 'utf8');
+      const webPath = path.relative(outputDir, file).split(path.sep).join('/');
+      fs.writeFileSync(file, await transformJavaScript(source, esbuild, webPath, externalMaps), 'utf8');
       modulesMinified++;
     });
   }

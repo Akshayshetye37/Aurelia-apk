@@ -1,0 +1,32 @@
+name: Sentry source maps
+
+# Manual only. Web bundle preparation and external source-map upload.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upload-sourcemaps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Prepare web bundle and external source maps
+        run: npm run build
+        env:
+          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ github.sha }}
+          AURELIA_SENTRY_DSN: ${{ secrets.AURELIA_SENTRY_DSN }}
+      - name: Upload source maps without packaging them
+        run: npm run sentry:sourcemaps
+        env:
+          AURELIA_SENTRY_UPLOAD_REQUIRED: "true"
+          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ github.sha }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}

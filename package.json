@@ -5,16 +5,20 @@
   "description": "Aurelia PMS Android wrapper",
   "scripts": {
     "build": "node scripts/prepare-web.js",
+    "sentry:sourcemaps": "node scripts/upload-sentry-sourcemaps.js",
     "android:sync": "npx cap sync android",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.9",
     "@capacitor/core": "^7.6.9",
+    "@sentry/browser": "10.76.2",
+    "@sentry/capacitor": "4.6.0",
     "qrcode": "1.5.4"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.6.9",
+    "@sentry/cli": "4.8.0",
     "esbuild": "0.28.1",
     "sharp": "^0.35.5"
   },
