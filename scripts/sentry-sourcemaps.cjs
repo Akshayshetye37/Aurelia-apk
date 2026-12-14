@@ -150,6 +150,7 @@ module.exports = {
   finalizeMappedCode,
   writeSourceMap,
   assertProductionHasNoSourceMaps,
+  assertUploadableMaps,
   planSentrySourceMapUpload,
   uploadSentrySourceMaps,
   applySentryBuildMetadata

@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
 const esbuild = require('esbuild');
 const { minifyWebAssets } = require('../scripts/minify-web-assets.js');
-const { applySentryBuildMetadata, planSentrySourceMapUpload, uploadSentrySourceMaps } = require('../scripts/sentry-sourcemaps.cjs');
+const { applySentryBuildMetadata, assertUploadableMaps, planSentrySourceMapUpload, uploadSentrySourceMaps } = require('../scripts/sentry-sourcemaps.cjs');
 const workflow = fs.readFileSync(new URL('../.github/workflows/sentry-sourcemaps.yml', import.meta.url), 'utf8');
 const apkWorkflow = fs.readFileSync(new URL('../.github/workflows/android-apk.yml', import.meta.url), 'utf8');
 const signingWorkflow = fs.readFileSync(new URL('../.github/workflows/build-apk.yml', import.meta.url), 'utf8');
@@ -123,6 +123,7 @@ test('build metadata injects only validated public DSN data and the upload workf
   assert.match(prepareWeb, /sourceMapDir/);
   assert.match(prepareWeb, /aurelia-sentry\.js/);
   assert.match(prepareWeb, /assertProductionHasNoSourceMaps/);
+  assert.equal(typeof assertUploadableMaps, 'function');
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /push:\s*branches:\s*- feat\/first-launch-property-onboarding-20261203/);
   assert.match(workflow, /github\.ref_protected/);
