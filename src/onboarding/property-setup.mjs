@@ -36,6 +36,15 @@ export function currencyForCountry(countryCode) {
   return Object.prototype.hasOwnProperty.call(COUNTRY_CURRENCY, code) ? COUNTRY_CURRENCY[code] : null;
 }
 
+function supportsPmsBillingCurrency(currencyCode) {
+  const code = String(currencyCode || "").trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(code)) return false;
+  try {
+    return new Intl.NumberFormat("en", { style: "currency", currency: code })
+      .resolvedOptions().maximumFractionDigits === 2;
+  } catch (_) { return false; }
+}
+
 export function currencySymbolForCountry(countryCode) {
   const currency = currencyForCountry(countryCode);
   if (!currency) return "";
@@ -55,7 +64,7 @@ export function getCountryOptions(locale = "en") {
   let names;
   try { names = new Intl.DisplayNames([locale], { type: "region" }); }
   catch (_) { names = null; }
-  return Object.keys(COUNTRY_CURRENCY).sort().map(code => ({
+  return Object.keys(COUNTRY_CURRENCY).filter(code => supportsPmsBillingCurrency(COUNTRY_CURRENCY[code])).sort().map(code => ({
     code,
     name: names ? names.of(code) : code,
     currencyCode: COUNTRY_CURRENCY[code]
@@ -72,7 +81,8 @@ export function validatePropertyProfile(profile = {}) {
   const email = String(profile.email || "").trim();
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push("email");
   const country = String(profile.countryCode || "").trim().toUpperCase();
-  if (country && !currencyForCountry(country) && !errors.includes("countryCode")) errors.push("countryCode");
+  const currency = currencyForCountry(country);
+  if (country && (!currency || !supportsPmsBillingCurrency(currency)) && !errors.includes("countryCode")) errors.push("countryCode");
   return errors;
 }
 
