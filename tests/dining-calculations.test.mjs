@@ -77,3 +77,13 @@ test("dining arithmetic uses the selected ISO currency's minor-unit precision", 
 test("dining arithmetic rejects malformed currency codes instead of silently using paise", () => {
   assert.throws(() => calculateDiningBill({ lines: [{ unit: 1, qty: 1 }], config: { currencyCode: "NOT-A-CURRENCY" } }), /currency/i);
 });
+
+
+test("PMS dining totals and manual settlement use the selected property currency precision", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /config: \{ \.\.\.\(S\.restaurant \|\| \{\}\), currencyCode: S\.settings\?\.currencyCode \|\| "INR" \}/);
+  assert.match(html, /currencyAmountToMinorUnits\([\s\S]*?totals\.currencyCode\)/);
+  assert.match(html, /const currencyStep = \(10 \*\* -currencyDigits\)\.toFixed\(currencyDigits\)/);
+  assert.match(html, /enteredMinor !== totals\.totalMinor/);
+});
