@@ -1,0 +1,144 @@
+name: Sentry runtime verification APK
+
+# Manual, candidate-branch-only test build. The DSN is public client configuration;
+# the auth token is used only by the source-map upload step.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: sentry-runtime-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-upload:
+    if: github.ref == 'refs/heads/feat/first-launch-property-onboarding-20261203' && github.ref_protected
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify current candidate PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pr_json="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/118")"
+          jq -e --arg sha "$GITHUB_SHA" \
+            '(.state == "open") and (.head.ref == "feat/first-launch-property-onboarding-20261203") and (.head.sha == $sha) and (.base.ref == "main")' \
+            <<<"$pr_json" >/dev/null
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      # Build once with the DSN, then upload the exact maps emitted by this APK build.
+      - name: Prepare Sentry-enabled production web bundle
+        run: npm run build
+        env:
+          AURELIA_SENTRY_DSN: ${{ secrets.AURELIA_SENTRY_DSN }}
+          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ github.sha }}
+          AURELIA_SENTRY_ENVIRONMENT: production
+          GITHUB_SHA: ${{ github.sha }}
+
+      - name: Validate Sentry metadata and source maps
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const html = fs.readFileSync('www/index.html', 'utf8');
+          const dsn = html.match(/<meta name="aurelia-sentry-dsn" content="([^"]*)">/)?.[1] || '';
+          const release = html.match(/<meta name="aurelia-sentry-release" content="([^"]*)">/)?.[1] || '';
+          const environment = html.match(/<meta name="aurelia-sentry-environment" content="([^"]*)">/)?.[1] || '';
+          if (!/^https:\/\/[a-z0-9]+@[a-z0-9.-]+\/[0-9]+$/i.test(dsn)) throw new Error('Production Sentry DSN was not injected.');
+          if (release !== 'aurelia-pms@' + process.env.GITHUB_SHA) throw new Error('Sentry release does not match this commit.');
+          if (environment !== 'production') throw new Error('Sentry environment is not production.');
+          const { assertProductionHasNoSourceMaps, assertUploadableMaps } = require('./scripts/sentry-sourcemaps.cjs');
+          const problems = [
+            ...assertProductionHasNoSourceMaps(path.resolve('www')),
+            ...assertUploadableMaps(path.resolve('build/sentry-sourcemaps'), path.resolve('www'))
+          ];
+          if (problems.length) throw new Error(problems.join('; '));
+          console.log('Sentry DSN, release, environment and exact-build source maps validated.');
+          NODE
+
+      - name: Upload matching source maps to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: aurelia-9z
+          SENTRY_PROJECT: aurelia-apk
+          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test -n "$SENTRY_AUTH_TOKEN"
+          node_modules/.bin/sentry-cli sourcemap upload \
+            --release "$AURELIA_SENTRY_RELEASE" \
+            --url-prefix 'https://localhost/' \
+            build/sentry-sourcemaps
+
+      - name: Generate Android project and restore Aurelia native templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          template_dir="$RUNNER_TEMP/aurelia-android-templates"
+          if [[ -d android/templates ]]; then mv android/templates "$template_dir"; fi
+          if [[ -d android ]]; then rmdir android; fi
+          npx cap add android
+          if [[ -d "$template_dir" ]]; then
+            mkdir -p android/templates
+            cp -a "$template_dir/." android/templates/
+          fi
+          test -f android/gradlew
+          test -f android/app/build.gradle
+
+      - name: Apply Aurelia native Android configuration
+        run: node scripts/patch-android.js
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Verify generated native project
+        run: |
+          set -euo pipefail
+          test -f android/app/src/main/AndroidManifest.xml
+          test -f android/app/src/main/java/com/aurelia/pms/MainActivity.java
+          grep -q 'AureliaNative' android/app/src/main/java/com/aurelia/pms/MainActivity.java
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload Sentry-enabled debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurelia-sentry-runtime-test-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
