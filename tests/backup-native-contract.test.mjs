@@ -527,3 +527,16 @@ test("local encrypted guest photo backups enforce explicit count and byte ceilin
   assert.match(copy, /resultingBytes > MAX_LOCAL_PHOTO_BACKUP_BYTES/);
   assert.match(copy, /Existing backups were preserved/);
 });
+
+
+test("restore is not acknowledged when the durable COMMITTED journal marker fails", () => {
+  const restoreFlow = storagePlugin.slice(storagePlugin.indexOf("static void restoreNativeBackup"), storagePlugin.indexOf("private static String safeBackupError"));
+  assert.doesNotMatch(restoreFlow, /catch \(Exception cleanupError\)/);
+  const finalizeStart = restoreManager.indexOf("static synchronized void finalizeRestore");
+  const finalizeEnd = restoreManager.indexOf("static synchronized void rollbackValidatedRestore", finalizeStart);
+  const finalize = restoreManager.slice(finalizeStart, finalizeEnd);
+  assert.ok(finalize.indexOf('writeJournal(journal, "COMMITTED"') >= 0);
+  assert.ok(finalize.indexOf('writeJournal(journal, "COMMITTED"') < finalize.indexOf("rollback.delete()"));
+  assert.match(finalize, /catch \(IOException cleanupError\)/);
+  assert.match(finalize, /commit marker is durable/i);
+});
