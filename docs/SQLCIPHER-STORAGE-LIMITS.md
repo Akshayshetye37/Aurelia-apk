@@ -35,6 +35,10 @@ SQLCipher disk-full exceptions are normalized to `STORAGE_FULL` whether they ori
 
 Backup and restore staging files are written under app-private cache. Before backup capacity is calculated, Aurelia removes only known backup/restore scratch filename families older than 24 hours. Fresh files are left untouched. Cleanup failure aborts the backup preflight instead of pretending capacity is available.
 
+## Restore journal crash recovery
+
+The restore coordinator treats either the AtomicFile base journal or its legacy `.bak` journal as present. Startup recovery, restore finalization and rollback all use the same check; `AtomicFile.openRead()` then restores the last complete journal before the phase is interpreted. This closes the crash window where a process dies while replacing the journal after a database swap.
+
 ## Data safety invariants
 
 - The SQLCipher DEK remains protected by Android Keystore and device authentication.
