@@ -48,7 +48,7 @@ test("signing is isolated to a protected environment and never checks out candid
   assert.match(sign, /apksigner verify --verbose --print-certs/);
   assert.match(sign, /8e334d04fbd77f312b742f00231f66a82324922a/);
   assert.match(sign, /-P 16 4/);
-  assert.match(sign, /cd unsigned && sha256sum app-release\\.apk/);
+  assert.match(sign, /cd unsigned && sha256sum app-release[.]apk/);
 });
 
 test("the signer uses only pinned GitHub actions and never uploads the keystore", () => {
@@ -57,5 +57,5 @@ test("the signer uses only pinned GitHub actions and never uploads the keystore"
   assert.match(workflow, /actions\/setup-java@dded0888837ed1f317902acf8a20df0ad188d165/);
   assert.match(workflow, /actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02/);
   assert.match(workflow, /actions\/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093/);
-  assert.doesNotMatch(signedUpload, /release\\.p12|RELEASE_KEYSTORE/);
+  assert.doesNotMatch(signedUpload, /release[.]p12|RELEASE_KEYSTORE/);
 });
