@@ -330,7 +330,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     long cutoff = System.currentTimeMillis() - ACKNOWLEDGED_OUTBOX_RETENTION_MS;
     db.delete("pms_outbox",
         "status='ACKNOWLEDGED' AND (acknowledged_at<? OR event_id NOT IN " +
-        "(SELECT event_id FROM pms_outbox WHERE status='ACKNOWLEDGED' ORDER BY acknowledged_at DESC,event_id DESC LIMIT ?)",
+        "(SELECT event_id FROM pms_outbox WHERE status='ACKNOWLEDGED' ORDER BY acknowledged_at DESC,event_id DESC LIMIT ?))",
         new String[]{String.valueOf(cutoff), String.valueOf(MAX_ACKNOWLEDGED_OUTBOX_ROWS)});
   }
 
