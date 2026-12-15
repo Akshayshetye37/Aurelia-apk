@@ -78,8 +78,11 @@ test('country selection determines the standard ISO 4217 currency without a manu
   assert.equal(currencyForCountry('DE'), 'EUR');
   assert.equal(currencyForCountry('ZZ'), null);
   assert.ok(currencySymbolForCountry('IN').includes('₹'));
-  assert.ok(getCountryOptions().some(country => country.code === 'IN' && country.name === 'India'));
-  assert.ok(getCountryOptions().length >= 190, 'country selector must cover international countries and territories');
+  const supportedCountries = getCountryOptions();
+  assert.ok(supportedCountries.some(country => country.code === 'IN' && country.name === 'India'));
+  assert.ok(supportedCountries.length >= 190, 'country selector must cover supported international currencies');
+  assert.ok(!supportedCountries.some(country => ['JP', 'KW', 'CL'].includes(country.code)), 'zero- and three-decimal currencies must not be offered while folio/accounting ledgers remain two-decimal');
+  assert.ok(validatePropertyProfile({ propertyName: 'Property', propertyType: 'Hotel', ownerName: 'Owner', phone: '1234567890', address: 'Road', city: 'City', state: 'State', postalCode: '12345', countryCode: 'JP' }).includes('countryCode'));
 });
 
 test('first-run UI offers SAF immediately after Google sign-in while keeping cloud backup optional', () => {
