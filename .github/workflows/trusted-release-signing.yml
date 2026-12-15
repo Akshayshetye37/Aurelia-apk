@@ -56,8 +56,9 @@ jobs:
           reviews="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/118/reviews" | jq -c 'add')"
           jq -e --arg sha "$CANDIDATE_SHA" --arg author "$author" '
             group_by(.user.login) |
-            map(sort_by(.submitted_at) | last) |
-            any(.state == "APPROVED" and .commit_id == $sha and .user.login != $author)
+            map(sort_by(.submitted_at) | last) as $latest |
+            any($latest[]; .state == "APPROVED" and .commit_id == $sha and .user.login != $author) and
+            all($latest[]; .state != "CHANGES_REQUESTED")
           ' <<<"$reviews" >/dev/null || {
             echo "::error::The exact candidate SHA has no current approval from someone other than the PR author."
             exit 1
@@ -181,8 +182,9 @@ jobs:
           reviews="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/118/reviews" | jq -c 'add')"
           jq -e --arg sha "$CANDIDATE_SHA" --arg author "$author" '
             group_by(.user.login) |
-            map(sort_by(.submitted_at) | last) |
-            any(.state == "APPROVED" and .commit_id == $sha and .user.login != $author)
+            map(sort_by(.submitted_at) | last) as $latest |
+            any($latest[]; .state == "APPROVED" and .commit_id == $sha and .user.login != $author) and
+            all($latest[]; .state != "CHANGES_REQUESTED")
           ' <<<"$reviews" >/dev/null
 
           check_runs="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$CANDIDATE_SHA/check-runs" | jq -c '[.[].check_runs[]?]')"
