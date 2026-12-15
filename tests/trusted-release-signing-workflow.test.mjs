@@ -36,12 +36,23 @@ test("candidate build runs without signing secrets and produces an unsigned dige
   assert.match(build, /app-release-unsigned\.apk/);
   assert.match(build, /sha256sum/);
   assert.match(build, /actions\/upload-artifact@/);
+  assert.match(build, /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.doesNotMatch(build.slice(build.indexOf("actions/checkout@")), /GH_TOKEN/);
   assert.doesNotMatch(build, /secrets\.|RELEASE_KEYSTORE|RELEASE_KEY_PASSWORD|AURELIA_RELEASE_KEY/);
 });
 
 test("signing is isolated to a protected environment and never checks out candidate code", () => {
   assert.match(sign, /environment:\s+name: aurelia-qualification/);
   assert.match(sign, /actions\/download-artifact@/);
+  assert.match(sign, /checks: read/);
+  const signStepStart = sign.indexOf("      - name: Sign and verify qualification APK");
+  const validationAndDownload = sign.slice(0, signStepStart);
+  const actualSigningStep = sign.slice(signStepStart, sign.indexOf("      - uses: actions/upload-artifact@", signStepStart));
+  assert.doesNotMatch(validationAndDownload, /RELEASE_KEYSTORE_BASE64|RELEASE_KEYSTORE_PASSWORD|RELEASE_KEY_ALIAS|RELEASE_KEY_PASSWORD/);
+  assert.match(actualSigningStep, /RELEASE_KEYSTORE_BASE64: \$\{\{ secrets\.AURELIA_QUALIFICATION_RELEASE_KEYSTORE_BASE64 \}\}/);
+  assert.match(actualSigningStep, /RELEASE_KEYSTORE_PASSWORD: \$\{\{ secrets\.AURELIA_QUALIFICATION_RELEASE_KEYSTORE_PASSWORD \}\}/);
+  assert.match(actualSigningStep, /RELEASE_KEY_ALIAS: \$\{\{ secrets\.AURELIA_QUALIFICATION_RELEASE_KEY_ALIAS \}\}/);
+  assert.match(actualSigningStep, /RELEASE_KEY_PASSWORD: \$\{\{ secrets\.AURELIA_QUALIFICATION_RELEASE_KEY_PASSWORD \}\}/);
   assert.doesNotMatch(sign, /actions\/checkout@/);
   assert.match(sign, /AURELIA_QUALIFICATION_RELEASE_KEYSTORE_BASE64/);
   assert.match(sign, /AURELIA_QUALIFICATION_RELEASE_KEYSTORE_PASSWORD/);
