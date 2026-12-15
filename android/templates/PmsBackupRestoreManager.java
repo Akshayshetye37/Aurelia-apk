@@ -29,7 +29,12 @@ final class PmsBackupRestoreManager {
     File directory = database.getParentFile();
     if (directory == null) throw new IOException("PMS database directory is unavailable.");
     AtomicFile journal = new AtomicFile(new File(directory, JOURNAL_NAME));
-    if (!journal.getBaseFile().exists()) return;
+    File journalBase = journal.getBaseFile();
+    File journalBackup = new File(journalBase.getPath() + ".bak");
+    // AtomicFile.openRead() restores its legacy .bak file to the base path.
+    // Do not skip recovery merely because a process died between the backup
+    // rename and completion of the replacement journal write.
+    if (!journalBase.exists() && !journalBackup.exists()) return;
 
     JSONObject state;
     try (FileInputStream input = journal.openRead();
