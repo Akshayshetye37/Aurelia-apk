@@ -28,7 +28,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_HEAD_REF: feat/first-launch-property-onboarding-20261203
-          EXPECTED_BASE_REF: feat/optional-provider-backup-onboarding-20261202
+          EXPECTED_BASE_REF: main
           EXPECTED_PR_NUMBER: "118"
         run: |
           set -euo pipefail

@@ -140,6 +140,7 @@ test('build metadata injects only validated public DSN data and the upload workf
   assert.match(workflow, /pull-requests: read/);
   assert.match(workflow, /persist-credentials: false/);
   assert.match(workflow, /gh api .*pulls\/\$\{EXPECTED_PR_NUMBER\}/);
+  assert.match(workflow, /EXPECTED_BASE_REF: main/);
   assert.match(workflow, /SENTRY_ORG: aurelia-9z/);
   assert.match(workflow, /SENTRY_PROJECT: aurelia-apk/);
   assert.match(workflow, /node_modules\/\.bin\/sentry-cli sourcemap upload/);
