@@ -52,3 +52,28 @@ test("dining calculation keeps currency arithmetic in integer paise", () => {
   assert.equal(bill.totalPaise, 9999);
   assert.equal(bill.total, 99.99);
 });
+
+
+test("dining arithmetic uses the selected ISO currency's minor-unit precision", () => {
+  const kwd = calculateDiningBill({ lines: [{ unit: 1.001, qty: 1 }], config: { currencyCode: "KWD" } });
+  assert.equal(kwd.minorUnitDigits, 3);
+  assert.equal(kwd.minorUnitScale, 1000);
+  assert.equal(kwd.subtotalMinor, 1001);
+  assert.equal(kwd.totalMinor, 1001);
+  assert.equal(kwd.total, 1.001);
+
+  const jpy = calculateDiningBill({ lines: [{ unit: 101, qty: 1 }], config: { currencyCode: "JPY" } });
+  assert.equal(jpy.minorUnitDigits, 0);
+  assert.equal(jpy.minorUnitScale, 1);
+  assert.equal(jpy.totalMinor, 101);
+  assert.equal(jpy.total, 101);
+
+  const inr = calculateDiningBill({ lines: [{ unit: 33.33, qty: 3 }], config: { currencyCode: "INR" } });
+  assert.equal(inr.minorUnitDigits, 2);
+  assert.equal(inr.subtotalMinor, 9999);
+  assert.equal(inr.total, 99.99);
+});
+
+test("dining arithmetic rejects malformed currency codes instead of silently using paise", () => {
+  assert.throws(() => calculateDiningBill({ lines: [{ unit: 1, qty: 1 }], config: { currencyCode: "NOT-A-CURRENCY" } }), /currency/i);
+});
