@@ -231,7 +231,7 @@ jobs:
           }
           "$zipalign" -c -P 16 4 unsigned/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging unsigned/app-release.apk | grep -F "package: name='com.aurelia.pms'"
-          sha256sum unsigned/app-release.apk > unsigned/app-release.apk.sha256
+          (cd unsigned && sha256sum app-release.apk > app-release.apk.sha256)
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
