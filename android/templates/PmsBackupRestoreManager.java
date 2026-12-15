@@ -151,23 +151,30 @@ final class PmsBackupRestoreManager {
   static synchronized void finalizeRestore(Context context) throws Exception {
     File database = context.getDatabasePath(DATABASE_NAME).getCanonicalFile();
     File directory = database.getParentFile();
+    if (directory == null) throw new IOException("PMS database directory is unavailable.");
     AtomicFile journal = new AtomicFile(new File(directory, JOURNAL_NAME));
     if (!journal.getBaseFile().exists()) return;
     JSONObject state = readJournal(journal);
     if (!"VALIDATED".equals(state.optString("phase", ""))) {
       throw new SecurityException("Cannot finalize a restore that has not passed repository integrity validation.");
     }
-    // Durable commit marker must land before rollback deletion. A crash after
-    // this point keeps the newly reopened and domain-validated database.
-    writeJournal(journal, "COMMITTED", state.optString("stage", ""),
-        state.optString("rollback", ""), state.optBoolean("hadDatabase", false));
     String rollbackName = state.optString("rollback", "");
     File rollback = rollbackName.isEmpty() ? null : safeChild(directory, rollbackName, "aurelia-pms.rollback-");
     String stageName = state.optString("stage", "");
     File stage = stageName.isEmpty() ? null : safeChild(directory, stageName, "aurelia-pms.restore-");
-    if (rollback != null) deleteIfPresent(rollback);
-    if (stage != null) deleteIfPresent(stage);
-    journal.delete();
+
+    // This durable marker is the restore commit point. Failures before it
+    // propagate so the caller rolls back; cleanup after it is best-effort.
+    writeJournal(journal, "COMMITTED", stageName, rollbackName, state.optBoolean("hadDatabase", false));
+    try {
+      if (rollback != null) deleteIfPresent(rollback);
+      if (stage != null) deleteIfPresent(stage);
+      journal.delete();
+    } catch (IOException cleanupError) {
+      // The COMMITTED journal makes the new database authoritative. Startup
+      // recovery retries cleanup without rolling back the committed restore.
+      android.util.Log.w("AureliaBackup", "Restore commit marker is durable; deferred cleanup will be retried at startup.", cleanupError);
+    }
   }
 
   static synchronized void rollbackValidatedRestore(Context context) throws Exception {
