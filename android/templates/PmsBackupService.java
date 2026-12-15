@@ -619,8 +619,8 @@ final class PmsBackupService {
   }
 
   private static long ensureBackupScratchCapacity(Context context, boolean localDestination) throws IOException {
-    cleanupStaleBackupScratch(context);
     if (context == null) throw new IllegalArgumentException("Backup context is unavailable.");
+    cleanupStaleBackupScratch(context);
     File database = context.getDatabasePath("aurelia-pms.db");
     File wal = new File(database.getPath() + "-wal");
     long sourceBytes = database.isFile() ? database.length() : 0L;
