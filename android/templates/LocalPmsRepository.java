@@ -620,8 +620,9 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     long queryStartedAt = android.os.SystemClock.elapsedRealtime();
     validateIdentity(type,"entity type"); JSONArray rows=new JSONArray();
     SQLiteDatabase readable = getReadableDatabase();
-    try (Cursor count = readable.rawQuery("SELECT COUNT(*) FROM pms_entities WHERE entity_type=?", new String[]{type})) {
-      if (!count.moveToFirst() || count.getLong(0) > MAX_STORAGE_LIST_ROWS) throw new IllegalStateException("PMS_STORAGE_LIST_LIMIT_REACHED");
+    try (Cursor count = readable.rawQuery("SELECT COUNT(*),COALESCE(SUM(LENGTH(data_json)),0) FROM pms_entities WHERE entity_type=?", new String[]{type})) {
+      if (!count.moveToFirst() || count.getLong(0) > MAX_STORAGE_LIST_ROWS
+          || count.getLong(1) > MAX_STORAGE_LIST_BYTES) throw new IllegalStateException("PMS_STORAGE_LIST_LIMIT_REACHED");
     }
     try(Cursor c=readable.rawQuery("SELECT entity_id,version,data_json,updated_at FROM pms_entities WHERE entity_type=? ORDER BY entity_id",new String[]{type})) {
       while(c.moveToNext()) { JSONObject row=new JSONObject(); row.put("key",type+":"+c.getString(0)); row.put("type",type); row.put("id",c.getString(0)); row.put("version",c.getLong(1)); row.put("data",new JSONTokener(c.getString(2)).nextValue()); row.put("updatedAt",isoTimestamp(c.getLong(3)));rows.put(row); }
