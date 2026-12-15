@@ -327,18 +327,21 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     }
   }
 
+  private static final long MAX_STORAGE_LIST_BYTES = 16L * 1024L * 1024L;
+
   private static void requireBoundedResultCount(SQLiteDatabase db, String table) {
     final String query;
     switch (table) {
-      case "pms_meta": query = "SELECT COUNT(*) FROM pms_meta"; break;
-      case "pms_legacy_backup": query = "SELECT COUNT(*) FROM pms_legacy_backup"; break;
-      case "pms_entities": query = "SELECT COUNT(*) FROM pms_entities"; break;
-      case "pms_migration_snapshots": query = "SELECT COUNT(*) FROM pms_migration_snapshots"; break;
-      case "pms_outbox": query = "SELECT COUNT(*) FROM pms_outbox"; break;
+      case "pms_meta": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(value_json)),0) FROM pms_meta"; break;
+      case "pms_legacy_backup": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(raw_json)),0) FROM pms_legacy_backup"; break;
+      case "pms_entities": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(data_json)),0) FROM pms_entities"; break;
+      case "pms_migration_snapshots": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(raw_json)),0) FROM pms_migration_snapshots"; break;
+      case "pms_outbox": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(payload_json)),0) FROM pms_outbox"; break;
       default: throw new IllegalArgumentException("unsupported_storage_count_table");
     }
     try (Cursor count = db.rawQuery(query, null)) {
-      if (!count.moveToFirst() || count.getLong(0) > MAX_STORAGE_LIST_ROWS) {
+      if (!count.moveToFirst() || count.getLong(0) > MAX_STORAGE_LIST_ROWS
+          || count.getLong(1) > MAX_STORAGE_LIST_BYTES) {
         throw new IllegalStateException("PMS_STORAGE_LIST_LIMIT_REACHED");
       }
     }
