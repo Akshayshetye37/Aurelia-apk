@@ -451,3 +451,23 @@ test('generated minimum Android version matches the device-credential Keystore r
   assert.ok(patch.includes('minSdkVersion\\s*=\\s*30'));
 });
 
+
+
+test('SQLCipher storage writes enforce database, row and outbox capacity with bounded acknowledged-event retention', () => {
+  assert.match(repository, /MAX_DATABASE_BYTES\s*=\s*512L\s*\*\s*1024L\s*\*\s*1024L/);
+  assert.match(repository, /ensureDatabaseCapacity\(db\)/);
+  assert.match(repository, /MAX_OUTBOX_ACTIVE_ROWS/);
+  assert.match(repository, /pruneAcknowledgedOutbox\(db\)/);
+  assert.match(repository, /MAX_OUTBOX_PAYLOAD_BYTES/);
+  assert.match(repository, /MAX_STORAGE_VALUE_BYTES/);
+});
+
+test('native storage list APIs fail safely before materializing unbounded result sets', () => {
+  assert.match(repository, /MAX_STORAGE_LIST_ROWS/);
+  assert.match(repository, /requireBoundedResultCount/);
+});
+
+test('SQLCipher SQLITE_FULL errors are recognized independently of Android framework exception package', () => {
+  assert.match(plugin, /SQLiteFullException/);
+  assert.match(plugin, /SQLITE_FULL|database or disk is full/i);
+});
