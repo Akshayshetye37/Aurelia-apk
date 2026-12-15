@@ -150,6 +150,13 @@ test('build metadata injects only validated public DSN data and the upload workf
   const uploadSecretStep = workflow.split('- name: Upload source maps with the Sentry CLI')[1];
   assert.ok(uploadSecretStep.includes('SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}'));
   assert.doesNotMatch(workflow, /pull_request:|gradle|assemble(?:Debug|Release)|keystore|signingConfigs|release-signing|build-apk|android-apk/i);
+  assert.match(signingWorkflow, /workflow_dispatch:/);
+  assert.match(signingWorkflow, /github\.ref == 'refs\/heads\/feat\/first-launch-property-onboarding-20261203'/);
+  assert.match(signingWorkflow, /github\.ref_protected/);
+  assert.match(signingWorkflow, /AURELIA_SENTRY_DSN: \$\{\{ secrets\.AURELIA_SENTRY_DSN \}\}/);
+  assert.match(signingWorkflow, /AURELIA_SENTRY_RELEASE: aurelia-pms@\$\{\{ github\.sha \}\}/);
+  assert.match(signingWorkflow, /AURELIA_SENTRY_ENVIRONMENT: production/);
+  assert.match(signingWorkflow, /npm ci --no-audit --no-fund/);
+  assert.doesNotMatch(signingWorkflow, /SENTRY_AUTH_TOKEN|SENTRY_ORG|SENTRY_PROJECT|assembleRelease|signingConfigs|keystore/i);
   assert.doesNotMatch(apkWorkflow, /sentry/i);
-  assert.doesNotMatch(signingWorkflow, /sentry/i);
 });
