@@ -46,6 +46,7 @@ test('PayBridge exposes connection lifecycle only; payment operations remain uni
   assert.match(client, /SIGNATURE_MATCH/);
   assert.match(client, /MSG_HANDSHAKE/);
   assert.match(client, /pendingNonce/);
+  assert.match(client, /Unsupported capability/);
   assert.doesNotMatch(plugin, /createPayment|requestRefund|settlePayment/i);
   assert.doesNotMatch(client, /MSG_CREATE_PAYMENT|MSG_REQUEST_REFUND|settlePayment/i);
   assert.match(protocol, /Protocol v1 is intentionally limited to authenticated connection handshake/);
