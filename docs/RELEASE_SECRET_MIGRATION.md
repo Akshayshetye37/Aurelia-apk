@@ -72,3 +72,32 @@ This workflow does not itself sign an APK. Production signing remains blocked
 until a separate main-controlled signing workflow is reviewed, installed on
 `main`, and verified against the exact reviewed commit and successful
 independent security checks.
+
+## Trusted qualification signing workflow
+
+The candidate branch also contains
+`.github/workflows/trusted-release-signing.yml`. It is intentionally
+main-controlled and is not dispatchable for a usable signing run until the
+workflow has been merged into protected `main`.
+
+Before building, it requires PR #118 to be open and marked ready for review,
+the requested 40-character SHA to equal the current PR head, and a current
+approval from someone other than the PR author for that exact SHA. It also
+requires the repository-owned `contract-tests`, `compile-native`, and
+`npm-audit` check runs for that SHA to have completed successfully.
+
+The build job checks out that exact SHA and creates an unsigned release APK
+without any signing credentials. The separate signing job runs from the
+main-controlled workflow, waits on the `aurelia-qualification` environment,
+downloads only the unsigned artifact from the same workflow run, verifies its
+SHA-256, package identity and 16 KB alignment, then signs it with the four
+environment-scoped secrets. It verifies the resulting signer SHA-1 against
+the registered Aurelia Android OAuth identity before publishing a
+qualification APK artifact. The keystore is never uploaded, and the signing
+job does not check out or execute candidate code.
+
+This is a qualification artifact workflow, not a Play Store publishing
+workflow. It does not bypass required environment reviewers. The PR is
+currently draft and has no independent approving review, so signing remains
+fail-closed until the PR is reviewed, approved, merged, the environment
+secrets are migrated, and the protected environment settings are verified.
