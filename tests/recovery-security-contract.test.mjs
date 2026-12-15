@@ -23,7 +23,7 @@ test('legacy Firebase phone-grant recovery implementation is not shipped', () =>
     'android/templates/security/RecoveryGate.kt',
     'android/templates/FirebasePhoneIdentity.kt'
   ]) assert.equal(exists(file), false, `${file} must not reintroduce the retired recovery service`);
-  assert.match(recovery, /older Firebase \\+ Cloud Run \\+ Cloud KMS prototype/);
+  assert.match(recovery, /older Firebase \+ Cloud Run \+ Cloud KMS prototype/);
   assert.match(recovery, /not approved for release/);
 });
 
