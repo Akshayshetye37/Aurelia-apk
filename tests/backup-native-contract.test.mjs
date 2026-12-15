@@ -536,7 +536,7 @@ test("restore is not acknowledged when the durable COMMITTED journal marker fail
   const finalizeEnd = restoreManager.indexOf("static synchronized void rollbackValidatedRestore", finalizeStart);
   const finalize = restoreManager.slice(finalizeStart, finalizeEnd);
   assert.ok(finalize.indexOf('writeJournal(journal, "COMMITTED"') >= 0);
-  assert.ok(finalize.indexOf('writeJournal(journal, "COMMITTED"') < finalize.indexOf("rollback.delete()"));
+  assert.ok(finalize.indexOf('writeJournal(journal, "COMMITTED"') < finalize.indexOf("deleteIfPresent(rollback)"));
   assert.match(finalize, /catch \(IOException cleanupError\)/);
   assert.match(finalize, /commit marker is durable/i);
 });
