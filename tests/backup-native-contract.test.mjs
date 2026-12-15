@@ -60,7 +60,8 @@ test("Android Gradle generation uses a valid dependencies-block regex", () => {
 
 test("restore journal uses Android AtomicFile APIs and a durable repository-validated commit marker", () => {
   assert.ok(!restoreManager.includes("journal.exists()"));
-  assert.ok(restoreManager.includes("journal.getBaseFile().exists()"));
+  assert.ok(restoreManager.includes("hasJournalFile(journal)"));
+  assert.ok(restoreManager.includes('new File(base.getPath() + ".bak")'));
   assert.ok(restoreManager.includes("if (\"VALIDATED\".equals(phase))"));
   assert.ok(restoreManager.includes("writeJournal(journal, \"COMMITTED\""));
   assert.ok(restoreManager.includes("if (\"COMMITTED\".equals(phase))"));
