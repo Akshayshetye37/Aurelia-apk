@@ -315,10 +315,16 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   }
 
   private static void requireBoundedResultCount(SQLiteDatabase db, String table) {
-    if (!java.util.Arrays.asList("pms_meta", "pms_legacy_backup", "pms_entities", "pms_migration_snapshots", "pms_outbox").contains(table)) {
-      throw new IllegalArgumentException("unsupported_storage_count_table");
+    final String query;
+    switch (table) {
+      case "pms_meta": query = "SELECT COUNT(*) FROM pms_meta"; break;
+      case "pms_legacy_backup": query = "SELECT COUNT(*) FROM pms_legacy_backup"; break;
+      case "pms_entities": query = "SELECT COUNT(*) FROM pms_entities"; break;
+      case "pms_migration_snapshots": query = "SELECT COUNT(*) FROM pms_migration_snapshots"; break;
+      case "pms_outbox": query = "SELECT COUNT(*) FROM pms_outbox"; break;
+      default: throw new IllegalArgumentException("unsupported_storage_count_table");
     }
-    try (Cursor count = db.rawQuery("SELECT COUNT(*) FROM " + table, null)) {
+    try (Cursor count = db.rawQuery(query, null)) {
       if (!count.moveToFirst() || count.getLong(0) > MAX_STORAGE_LIST_ROWS) {
         throw new IllegalStateException("PMS_STORAGE_LIST_LIMIT_REACHED");
       }
