@@ -548,3 +548,14 @@ test('backup startup reclaims only stale app-private scratch files left by inter
   assert.match(backupService, /aurelia-pms-(?:local-)?(?:snapshot|archive|verify|readback|published|restore)-/);
   assert.match(backupService, /aurelia-legacy-backup-verify-/);
 });
+
+test("restore journal recovery opens AtomicFile legacy backup when the journal base is missing", () => {
+  const recovery = restoreManager.slice(
+    restoreManager.indexOf("static synchronized void recoverInterruptedSwap"),
+    restoreManager.indexOf("static synchronized void installValidatedRestore")
+  );
+  assert.match(recovery, /journalBackup/);
+  assert.match(recovery, /journalBackup\.exists\(\)/);
+  assert.ok(recovery.indexOf("journalBackup.exists()") < recovery.indexOf("return;"),
+    "AtomicFile .bak must be considered before skipping journal recovery");
+});
