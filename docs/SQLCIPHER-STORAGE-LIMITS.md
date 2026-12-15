@@ -42,4 +42,4 @@ Backup and restore staging files are written under app-private cache. Before bac
 - Capacity rejection rolls back the entire transaction.
 - Unacknowledged or conflicted outbox events are not silently deleted.
 - Backup archives are authenticated and verified before publication or restore.
-- No live database, guest photo archive, or user backup is deleted to satisfy a quota.
+- A database write is rolled back rather than deleting backup data to make room. Separate post-publication backup retention verifies archives and preserves at least two recovery points.
