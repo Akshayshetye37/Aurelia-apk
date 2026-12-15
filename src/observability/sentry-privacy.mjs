@@ -32,9 +32,22 @@ const VALUE_PATTERNS = [
   /(?:^|[^A-Z0-9+/])([A-Za-z0-9+/]{100,}={0,2})(?=$|[^A-Za-z0-9+/])/g
 ];
 
+const SENSITIVE_KEY_SHAPES = [
+  /^(?:guest|customer|client)(?:name|phone(?:number)?|mobile(?:number)?|email(?:address)?|address|contact|id(?:type|number|no|photo|document)?|upi(?:id|vpa)?|vpa|photo|image|note|details|record)$/,
+  /^(?:phone|mobile)(?:number|no|value)?$/,
+  /^email(?:address|id)?$/,
+  /^upi(?:id|vpa|address)?$/,
+  /^(?:first|last|full|display)name$/,
+  /^(?:government|govt)?id(?:type|number|no|photo|image|document)?$/,
+  /^(?:aadhaar|aadhar|pan|passport)(?:number|no|id|photo|image|document)?$/,
+  /^vpa$/
+];
+
 function isSensitiveKey(key) {
   const normalized = String(key || '').replace(/[_-]/g, '').toLowerCase();
-  return SENSITIVE_KEYS.has(normalized) || SENSITIVE_KEY_FRAGMENT.test(String(key || ''));
+  return SENSITIVE_KEYS.has(normalized) ||
+    SENSITIVE_KEY_FRAGMENT.test(String(key || '')) ||
+    SENSITIVE_KEY_SHAPES.some(pattern => pattern.test(normalized));
 }
 
 function patternMatches(value) {
