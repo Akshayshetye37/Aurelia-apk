@@ -19,6 +19,14 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   private static final int VERSION = 9;
   static final int LEGACY_BACKUP_SCHEMA_VERSION = 8;
   private static final String MIGRATION_KEY = "legacy-localstorage";
+  private static final long MAX_DATABASE_BYTES = 512L * 1024L * 1024L;
+  private static final int MAX_OUTBOX_ACTIVE_ROWS = 20000;
+  private static final int MAX_ACKNOWLEDGED_OUTBOX_ROWS = 5000;
+  private static final long ACKNOWLEDGED_OUTBOX_RETENTION_MS = 90L * 24L * 60L * 60L * 1000L;
+  private static final int MAX_OUTBOX_PAYLOAD_BYTES = 1024 * 1024;
+  private static final int MAX_STORAGE_VALUE_BYTES = 1024 * 1024;
+  private static final long MAX_STORAGE_TRANSACTION_BYTES = 4L * 1024L * 1024L;
+  private static final int MAX_STORAGE_LIST_ROWS = 5000;
 
   static int schemaVersion() { return VERSION; }
   private static final String[] LEGACY_ARRAYS = {"rooms","b","g","t","exp","inv","led","aud"};
@@ -283,6 +291,58 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     if(newVersion>VERSION) throw new IllegalStateException("Explicit versioned PMS repository migration required");
   }
 
+  private static long jsonBytes(String value) {
+    return value == null ? 0L : value.getBytes(StandardCharsets.UTF_8).length;
+  }
+
+  private static void requireJsonBytes(String value, long maximum, String code) {
+    if (jsonBytes(value) > maximum) throw new IllegalArgumentException(code);
+  }
+
+  /** Checks allocated database pages before a write transaction is committed. */
+  private static void ensureDatabaseCapacity(SQLiteDatabase db) {
+    long pages, pageSize;
+    try (Cursor count = db.rawQuery("PRAGMA page_count", null);
+         Cursor size = db.rawQuery("PRAGMA page_size", null)) {
+      if (!count.moveToFirst() || !size.moveToFirst()) throw new IllegalStateException("database_capacity_unavailable");
+      pages = count.getLong(0);
+      pageSize = size.getLong(0);
+    }
+    final long allocated;
+    try { allocated = Math.multiplyExact(pages, pageSize); }
+    catch (ArithmeticException overflow) { throw new IllegalStateException("database_capacity_overflow", overflow); }
+    if (allocated > MAX_DATABASE_BYTES) throw new IllegalStateException("PMS_DATABASE_CAPACITY_REACHED");
+  }
+
+  private static void requireBoundedResultCount(SQLiteDatabase db, String table) {
+    if (!java.util.Arrays.asList("pms_meta", "pms_legacy_backup", "pms_entities", "pms_migration_snapshots", "pms_outbox").contains(table)) {
+      throw new IllegalArgumentException("unsupported_storage_count_table");
+    }
+    try (Cursor count = db.rawQuery("SELECT COUNT(*) FROM " + table, null)) {
+      if (!count.moveToFirst() || count.getLong(0) > MAX_STORAGE_LIST_ROWS) {
+        throw new IllegalStateException("PMS_STORAGE_LIST_LIMIT_REACHED");
+      }
+    }
+  }
+
+  /** Keep acknowledged delivery history bounded; never prune pending, retry or conflict events. */
+  private static void pruneAcknowledgedOutbox(SQLiteDatabase db) {
+    long cutoff = System.currentTimeMillis() - ACKNOWLEDGED_OUTBOX_RETENTION_MS;
+    db.delete("pms_outbox",
+        "status='ACKNOWLEDGED' AND acknowledged_at<? AND event_id NOT IN " +
+        "(SELECT event_id FROM pms_outbox WHERE status='ACKNOWLEDGED' ORDER BY acknowledged_at DESC,event_id DESC LIMIT ?)",
+        new String[]{String.valueOf(cutoff), String.valueOf(MAX_ACKNOWLEDGED_OUTBOX_ROWS)});
+  }
+
+  private static void requireOutboxCapacity(SQLiteDatabase db, int incoming) {
+    pruneAcknowledgedOutbox(db);
+    try (Cursor count = db.rawQuery("SELECT COUNT(*) FROM pms_outbox WHERE status<>'ACKNOWLEDGED'", null)) {
+      if (!count.moveToFirst() || count.getLong(0) + incoming > MAX_OUTBOX_ACTIVE_ROWS) {
+        throw new IllegalStateException("PMS_OUTBOX_CAPACITY_REACHED");
+      }
+    }
+  }
+
   synchronized JSONObject getEntity(String type,String id) {
     long queryStartedAt = android.os.SystemClock.elapsedRealtime();
     validateIdentity(type,"entity type"); validateIdentity(id,"entity ID");
@@ -364,7 +424,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
         if (existing != null && migrationId.equals(committedMigrationId)
             && digest.equals(existing.optString("sha256", ""))) {
           verifyMigrationSource(db, migrationId, sourceKey, sourceRawJson, sourceDigest);
-          db.setTransactionSuccessful();
+          ensureDatabaseCapacity(db); db.setTransactionSuccessful();
           return workspaceMigrationResult(true, migrationId, digest, sourceDigest, existing.optLong("version", 1));
         }
         throw new IllegalStateException("native_workspace_already_canonical");
@@ -429,7 +489,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
         }
       }
       verifyMigrationSource(db, migrationId, sourceKey, sourceRawJson, sourceDigest);
-      db.setTransactionSuccessful();
+      ensureDatabaseCapacity(db); db.setTransactionSuccessful();
       return workspaceMigrationResult(false, migrationId, digest, sourceDigest, 1);
     } catch (Exception e) {
       throw e instanceof RuntimeException ? (RuntimeException) e : failure("workspace_migration_failed", e);
@@ -506,7 +566,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
       // This hot path already verifies the exact workspace row and SHA-256 digest;
       // rescanning every database page on each business write makes saves scale with
       // total database size instead of the changed workspace record.
-      db.setTransactionSuccessful();
+      ensureDatabaseCapacity(db); db.setTransactionSuccessful();
       String committedMigrationId = authority.isNull("migrationId") ? "" : authority.optString("migrationId", "");
       return workspaceMigrationResult(false, committedMigrationId, digest, "", next);
     } catch (Exception e) {
@@ -537,7 +597,11 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   synchronized JSONArray listEntities(String type) {
     long queryStartedAt = android.os.SystemClock.elapsedRealtime();
     validateIdentity(type,"entity type"); JSONArray rows=new JSONArray();
-    try(Cursor c=getReadableDatabase().rawQuery("SELECT entity_id,version,data_json,updated_at FROM pms_entities WHERE entity_type=? ORDER BY entity_id",new String[]{type})) {
+    SQLiteDatabase readable = getReadableDatabase();
+    try (Cursor count = readable.rawQuery("SELECT COUNT(*) FROM pms_entities WHERE entity_type=?", new String[]{type})) {
+      if (!count.moveToFirst() || count.getLong(0) > MAX_STORAGE_LIST_ROWS) throw new IllegalStateException("PMS_STORAGE_LIST_LIMIT_REACHED");
+    }
+    try(Cursor c=readable.rawQuery("SELECT entity_id,version,data_json,updated_at FROM pms_entities WHERE entity_type=? ORDER BY entity_id",new String[]{type})) {
       while(c.moveToNext()) { JSONObject row=new JSONObject(); row.put("key",type+":"+c.getString(0)); row.put("type",type); row.put("id",c.getString(0)); row.put("version",c.getLong(1)); row.put("data",new JSONTokener(c.getString(2)).nextValue()); row.put("updatedAt",isoTimestamp(c.getLong(3)));rows.put(row); }
       return rows;
     } catch(Exception e){throw failure("pms_entity_list_failed",e);}
@@ -553,13 +617,16 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     SQLiteDatabase db=getWritableDatabase(); db.beginTransactionNonExclusive();
     try {
       requireCanonicalAuthority(db);
+      String payloadJson = event.has("payload") ? safeSerialize(event.get("payload")) : "null";
+      requireJsonBytes(payloadJson, MAX_OUTBOX_PAYLOAD_BYTES, "PMS_OUTBOX_PAYLOAD_TOO_LARGE");
+      requireOutboxCapacity(db, 1);
       long actual=entityVersion(db,type,id);
       if(actual!=expectedVersion)throw conflict("ENTITY_VERSION_CONFLICT");
       long now=System.currentTimeMillis(); ContentValues entity=new ContentValues();
       entity.put("entity_type",type);entity.put("entity_id",id);entity.put("version",actual+1);entity.put("data_json",nextData.toString());entity.put("updated_at",now);
       db.insertWithOnConflict("pms_entities",null,entity,SQLiteDatabase.CONFLICT_REPLACE);
       ContentValues out=new ContentValues();out.put("event_id",event.getString("eventId"));out.put("tenant_id",event.getString("tenantId"));out.put("property_id",event.getString("propertyId"));out.put("device_id",event.getString("deviceId"));out.put("entity_type",type);out.put("entity_id",id);out.put("sequence",expectedVersion+1);out.put("event_type",event.getString("eventType"));out.put("schema_version",event.getInt("schemaVersion"));out.put("occurred_at",event.getString("occurredAt"));out.put("payload_json",event.opt("payload")==null?"null":safeSerialize(event.opt("payload")));out.put("status","PENDING");out.put("attempts",0);out.put("created_at",now);
-      db.insertOrThrow("pms_outbox",null,out); db.setTransactionSuccessful();
+      db.insertOrThrow("pms_outbox",null,out); ensureDatabaseCapacity(db); db.setTransactionSuccessful();
       JSONObject result=new JSONObject();result.put("key",type+":"+id);result.put("type",type);result.put("id",id);result.put("version",actual+1);result.put("data",nextData);result.put("updatedAt",isoTimestamp(now));return result;
     } catch(Exception e){throw e instanceof RuntimeException?(RuntimeException)e:failure("pms_transaction_failed",e);}
     finally {
@@ -578,12 +645,18 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     SQLiteDatabase db=getWritableDatabase();db.beginTransactionNonExclusive();
     try {
       requireCanonicalAuthority(db);
+      for (int i=0;i<changes.length();i++) {
+        JSONObject event = changes.getJSONObject(i).getJSONObject("event");
+        String payloadJson = event.has("payload") ? safeSerialize(event.get("payload")) : "null";
+        requireJsonBytes(payloadJson, MAX_OUTBOX_PAYLOAD_BYTES, "PMS_OUTBOX_PAYLOAD_TOO_LARGE");
+      }
+      requireOutboxCapacity(db, changes.length());
       JSONArray results=new JSONArray();long now=System.currentTimeMillis();
       for(int i=0;i<changes.length();i++){JSONObject c=changes.getJSONObject(i),event=c.getJSONObject("event");String type=c.getString("entityType"),id=c.getString("entityId");long expected=c.getLong("expectedVersion"),actual=entityVersion(db,type,id);if(actual!=expected)throw conflict("ENTITY_VERSION_CONFLICT");}
       for(int i=0;i<changes.length();i++){JSONObject c=changes.getJSONObject(i),event=c.getJSONObject("event");String type=c.getString("entityType"),id=c.getString("entityId");long version=c.getLong("expectedVersion")+1;JSONObject data=c.getJSONObject("data");ContentValues entity=new ContentValues();entity.put("entity_type",type);entity.put("entity_id",id);entity.put("version",version);entity.put("data_json",data.toString());entity.put("updated_at",now);db.insertWithOnConflict("pms_entities",null,entity,SQLiteDatabase.CONFLICT_REPLACE);
         ContentValues out=new ContentValues();out.put("event_id",event.getString("eventId"));out.put("tenant_id",event.getString("tenantId"));out.put("property_id",event.getString("propertyId"));out.put("device_id",event.getString("deviceId"));out.put("entity_type",type);out.put("entity_id",id);out.put("sequence",version);out.put("event_type",event.getString("eventType"));out.put("schema_version",event.getInt("schemaVersion"));out.put("occurred_at",event.getString("occurredAt"));out.put("payload_json",event.opt("payload")==null?"null":safeSerialize(event.opt("payload")));out.put("status","PENDING");out.put("attempts",0);out.put("created_at",now);db.insertOrThrow("pms_outbox",null,out);
         JSONObject row=new JSONObject();row.put("key",type+":"+id);row.put("type",type);row.put("id",id);row.put("version",version);row.put("data",data);row.put("updatedAt",isoTimestamp(now));results.put(row);}
-      db.setTransactionSuccessful();return results;
+      ensureDatabaseCapacity(db); db.setTransactionSuccessful();return results;
     } catch(Exception e){throw e instanceof RuntimeException?(RuntimeException)e:failure("pms_business_batch_failed",e);}
     finally{db.endTransaction();}
   }
@@ -605,7 +678,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
           try(Cursor s=db.rawQuery("SELECT raw_json FROM pms_migration_snapshots WHERE snapshot_id=?",new String[]{migrationId});Cursor b=db.rawQuery("SELECT raw_json,sha256 FROM pms_legacy_backup WHERE backup_id=?",new String[]{migrationId})) {
             if(!s.moveToFirst()||!rawJson.equals(s.getString(0))||!b.moveToFirst()||!rawJson.equals(b.getString(0))||!sha256Hex(rawJson).equals(b.getString(1)))throw new IllegalStateException("legacy_migration_replay_payload_mismatch");
           }
-          db.setTransactionSuccessful();return migrationResult(true,migrationId,parsed.length());
+          ensureDatabaseCapacity(db); db.setTransactionSuccessful();return migrationResult(true,migrationId,parsed.length());
         }
       }
       try(Cursor authorityRow=db.rawQuery("SELECT state,migration_id FROM pms_authority WHERE singleton=1",null)){if(authorityRow.moveToFirst()){String state=authorityRow.getString(0),activeMigration=authorityRow.isNull(1)?null:authorityRow.getString(1);if("canonical".equals(state))throw new IllegalStateException("canonical_authority_cannot_be_downgraded");if("migrating".equals(state)&&!migrationId.equals(activeMigration))throw new IllegalStateException("different_migration_already_in_progress");}}
@@ -623,7 +696,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
         }
       }
       ContentValues authority=new ContentValues();authority.put("singleton",1);authority.put("state","migrating");authority.put("migration_id",migrationId);authority.put("updated_at",System.currentTimeMillis());db.insertWithOnConflict("pms_authority",null,authority,SQLiteDatabase.CONFLICT_REPLACE);
-      db.setTransactionSuccessful();
+      ensureDatabaseCapacity(db); db.setTransactionSuccessful();
     } catch(Exception e){throw e instanceof RuntimeException?(RuntimeException)e:failure("legacy_migration_backup_failed",e);}
     finally{db.endTransaction();}
     // One independently committed batch per legacy table. The table row and its
@@ -643,14 +716,14 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
           ContentValues row=new ContentValues();row.put("entity_type","legacy");row.put("entity_id",key);row.put("version",1);row.put("data_json",encoded);row.put("updated_at",System.currentTimeMillis());db.insertOrThrow("pms_entities",null,row);
           ContentValues checkpoint=new ContentValues();checkpoint.put("migration_id",migrationId);checkpoint.put("table_name",key);checkpoint.put("last_id",key);checkpoint.put("updated_at",System.currentTimeMillis());db.insertWithOnConflict("pms_migration_checkpoints",null,checkpoint,SQLiteDatabase.CONFLICT_REPLACE);
         }
-        db.setTransactionSuccessful();
+        ensureDatabaseCapacity(db); db.setTransactionSuccessful();
       } catch(Exception e){throw e instanceof RuntimeException?(RuntimeException)e:failure("legacy_migration_batch_failed_"+key,e);}
       finally{db.endTransaction();}
     }
     db.beginTransactionNonExclusive();
     try {
       ContentValues marker=new ContentValues();marker.put("migration_key",MIGRATION_KEY);marker.put("migration_id",migrationId);marker.put("source_key",sourceKey);marker.put("completed_at",System.currentTimeMillis());marker.put("entity_count",parsed.length());db.insertOrThrow("pms_migrations",null,marker);
-      db.setTransactionSuccessful();return migrationResult(false,migrationId,parsed.length());
+      ensureDatabaseCapacity(db); db.setTransactionSuccessful();return migrationResult(false,migrationId,parsed.length());
     } catch(Exception e){throw e instanceof RuntimeException?(RuntimeException)e:failure("legacy_migration_commit_failed",e);}
     finally{db.endTransaction();}
   }
@@ -676,7 +749,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
           rows.put(outboxRow(c,deviceId,until,c.getInt(12)+1));
         }
       }
-      db.setTransactionSuccessful();return rows;
+      ensureDatabaseCapacity(db); db.setTransactionSuccessful();return rows;
     } catch(Exception e){throw e instanceof RuntimeException?(RuntimeException)e:failure("outbox_claim_failed",e);}
     finally{db.endTransaction();}
   }
@@ -687,7 +760,8 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     try {
       requireCanonicalAuthority(db);
       for(int i=0;i<acknowledgements.length();i++){JSONObject a=acknowledgements.getJSONObject(i);String id=a.getString("eventId");long seq=a.getLong("sequence");ContentValues v=new ContentValues();v.put("status","ACKNOWLEDGED");v.put("acknowledged_at",System.currentTimeMillis());v.put("lease_owner",(String)null);v.put("lease_until",(Long)null);v.putNull("retry_at_ms");v.put("last_error_code",(String)null);int changed=db.update("pms_outbox",v,"event_id=? AND sequence=? AND status='IN_FLIGHT' AND lease_owner=? AND lease_until>?",new String[]{id,String.valueOf(seq),deviceId,String.valueOf(System.currentTimeMillis())});if(changed!=1)throw new IllegalStateException("OUTBOX_LEASE_MISMATCH");}
-      db.setTransactionSuccessful();JSONObject result=new JSONObject();result.put("acknowledged",acknowledgements.length());return result;
+      pruneAcknowledgedOutbox(db);
+      ensureDatabaseCapacity(db); db.setTransactionSuccessful();JSONObject result=new JSONObject();result.put("acknowledged",acknowledgements.length());return result;
     } catch(Exception e){throw e instanceof RuntimeException?(RuntimeException)e:failure("outbox_ack_failed",e);}
     finally{db.endTransaction();}
   }
@@ -702,7 +776,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     validateIdentity(deviceId,"device ID");validateIdentity(eventId,"event ID");validateIdentity(errorCode,"error code");
     if("RETRY".equals(status)&& (retryAt==null||!Double.isFinite(parseDate(retryAt))))throw new IllegalArgumentException("invalid_retry_timestamp");
     SQLiteDatabase db=getWritableDatabase();db.beginTransactionNonExclusive();
-    try {requireCanonicalAuthority(db);ContentValues v=new ContentValues();v.put("status",status);if(retryAt==null){v.putNull("retry_at_ms");}else{double retryAtMs=parseDate(retryAt);if(!Double.isFinite(retryAtMs)||retryAtMs<0d||retryAtMs>9007199254740991d)throw new IllegalArgumentException("invalid_retry_at");v.put("retry_at_ms",(long)retryAtMs);}v.put("last_error_code",errorCode);v.put("lease_owner",(String)null);v.put("lease_until",(Long)null);int changed=db.update("pms_outbox",v,"event_id=? AND status='IN_FLIGHT' AND lease_owner=? AND lease_until>?",new String[]{eventId,deviceId,String.valueOf(System.currentTimeMillis())});if(changed!=1)throw new IllegalStateException("OUTBOX_LEASE_MISMATCH");db.setTransactionSuccessful();return true;}
+    try {requireCanonicalAuthority(db);ContentValues v=new ContentValues();v.put("status",status);if(retryAt==null){v.putNull("retry_at_ms");}else{double retryAtMs=parseDate(retryAt);if(!Double.isFinite(retryAtMs)||retryAtMs<0d||retryAtMs>9007199254740991d)throw new IllegalArgumentException("invalid_retry_at");v.put("retry_at_ms",(long)retryAtMs);}v.put("last_error_code",errorCode);v.put("lease_owner",(String)null);v.put("lease_until",(Long)null);int changed=db.update("pms_outbox",v,"event_id=? AND status='IN_FLIGHT' AND lease_owner=? AND lease_until>?",new String[]{eventId,deviceId,String.valueOf(System.currentTimeMillis())});if(changed!=1)throw new IllegalStateException("OUTBOX_LEASE_MISMATCH");ensureDatabaseCapacity(db); db.setTransactionSuccessful();return true;}
     finally{db.endTransaction();}
   }
 
@@ -769,7 +843,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
       if("legacy_backup".equals(store)) { try(Cursor c=getReadableDatabase().rawQuery("SELECT raw_json FROM pms_legacy_backup WHERE backup_id=?",new String[]{key})){return c.moveToFirst()?new JSONObject(c.getString(0)):null;} }
       if("entities".equals(store)) { int split=key.indexOf(':');if(split<1)throw new IllegalArgumentException("invalid_entity_storage_key");return getEntity(key.substring(0,split),key.substring(split+1)); }
       if("migration_snapshots".equals(store))return readMigrationSnapshot(key);
-      if("outbox".equals(store)){try(Cursor c=getReadableDatabase().rawQuery("SELECT event_id,tenant_id,property_id,device_id,entity_type,entity_id,sequence,event_type,schema_version,occurred_at,payload_json,status,attempts,retry_at_ms,lease_owner,lease_until,last_error_code,created_at,acknowledged_at FROM pms_outbox WHERE event_id=?",new String[]{key})){return c.moveToFirst()?storageOutboxRow(c):null;}}
+      if("outbox".equals(store)){requireBoundedResultCount(getReadableDatabase(),"pms_outbox");try(Cursor c=getReadableDatabase().rawQuery("SELECT event_id,tenant_id,property_id,device_id,entity_type,entity_id,sequence,event_type,schema_version,occurred_at,payload_json,status,attempts,retry_at_ms,lease_owner,lease_until,last_error_code,created_at,acknowledged_at FROM pms_outbox WHERE event_id=?",new String[]{key})){return c.moveToFirst()?storageOutboxRow(c):null;}}
       throw new IllegalArgumentException("unsupported_storage_store");
     } catch(RuntimeException e){throw e;} catch(Exception e){throw failure("storage_get_failed",e);}
   }
@@ -777,10 +851,10 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   synchronized JSONArray storageList(String store) {
     JSONArray rows=new JSONArray();
     try {
-      if("meta".equals(store)){try(Cursor c=getReadableDatabase().rawQuery("SELECT meta_key,value_json FROM pms_meta ORDER BY meta_key",null)){while(c.moveToNext()){JSONObject row=new JSONObject(c.getString(1));row.put("key",c.getString(0));rows.put(row);}return rows;}}
-      if("legacy_backup".equals(store)){try(Cursor c=getReadableDatabase().rawQuery("SELECT backup_id,raw_json FROM pms_legacy_backup ORDER BY backup_id",null)){while(c.moveToNext()){JSONObject row=new JSONObject(c.getString(1));row.put("id",c.getString(0));rows.put(row);}return rows;}}
-      if("entities".equals(store)){try(Cursor c=getReadableDatabase().rawQuery("SELECT entity_type,entity_id,version,data_json,updated_at FROM pms_entities ORDER BY entity_type,entity_id",null)){while(c.moveToNext()){JSONObject row=new JSONObject();row.put("key",c.getString(0)+":"+c.getString(1));row.put("type",c.getString(0));row.put("id",c.getString(1));row.put("version",c.getLong(2));row.put("data",new JSONTokener(c.getString(3)).nextValue());row.put("updatedAt",isoTimestamp(c.getLong(4)));rows.put(row);}return rows;}}
-      if("migration_snapshots".equals(store)){try(Cursor c=getReadableDatabase().rawQuery("SELECT snapshot_id,source_key,raw_json,source_timestamp,created_at,format_version FROM pms_migration_snapshots ORDER BY snapshot_id",null)){while(c.moveToNext()){JSONObject row=new JSONObject();row.put("id",c.getString(0));row.put("sourceKey",c.getString(1));row.put("raw",c.getString(2));row.put("sourceTimestamp",c.getString(3));row.put("importedAt",isoTimestamp(c.getLong(4)));row.put("formatVersion",c.getLong(5));rows.put(row);}return rows;}}
+      if("meta".equals(store)){requireBoundedResultCount(getReadableDatabase(),"pms_meta");try(Cursor c=getReadableDatabase().rawQuery("SELECT meta_key,value_json FROM pms_meta ORDER BY meta_key",null)){while(c.moveToNext()){JSONObject row=new JSONObject(c.getString(1));row.put("key",c.getString(0));rows.put(row);}return rows;}}
+      if("legacy_backup".equals(store)){requireBoundedResultCount(getReadableDatabase(),"pms_legacy_backup");try(Cursor c=getReadableDatabase().rawQuery("SELECT backup_id,raw_json FROM pms_legacy_backup ORDER BY backup_id",null)){while(c.moveToNext()){JSONObject row=new JSONObject(c.getString(1));row.put("id",c.getString(0));rows.put(row);}return rows;}}
+      if("entities".equals(store)){requireBoundedResultCount(getReadableDatabase(),"pms_entities");try(Cursor c=getReadableDatabase().rawQuery("SELECT entity_type,entity_id,version,data_json,updated_at FROM pms_entities ORDER BY entity_type,entity_id",null)){while(c.moveToNext()){JSONObject row=new JSONObject();row.put("key",c.getString(0)+":"+c.getString(1));row.put("type",c.getString(0));row.put("id",c.getString(1));row.put("version",c.getLong(2));row.put("data",new JSONTokener(c.getString(3)).nextValue());row.put("updatedAt",isoTimestamp(c.getLong(4)));rows.put(row);}return rows;}}
+      if("migration_snapshots".equals(store)){requireBoundedResultCount(getReadableDatabase(),"pms_migration_snapshots");try(Cursor c=getReadableDatabase().rawQuery("SELECT snapshot_id,source_key,raw_json,source_timestamp,created_at,format_version FROM pms_migration_snapshots ORDER BY snapshot_id",null)){while(c.moveToNext()){JSONObject row=new JSONObject();row.put("id",c.getString(0));row.put("sourceKey",c.getString(1));row.put("raw",c.getString(2));row.put("sourceTimestamp",c.getString(3));row.put("importedAt",isoTimestamp(c.getLong(4)));row.put("formatVersion",c.getLong(5));rows.put(row);}return rows;}}
       if("outbox".equals(store)){try(Cursor c=getReadableDatabase().rawQuery("SELECT event_id,tenant_id,property_id,device_id,entity_type,entity_id,sequence,event_type,schema_version,occurred_at,payload_json,status,attempts,retry_at_ms,lease_owner,lease_until,last_error_code,created_at,acknowledged_at FROM pms_outbox ORDER BY created_at,event_id",null)){while(c.moveToNext())rows.put(storageOutboxRow(c));return rows;}}
       throw new IllegalArgumentException("unsupported_storage_store");
     } catch(RuntimeException e){throw e;} catch(Exception e){throw failure("storage_list_failed",e);}
@@ -788,6 +862,17 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
 
   synchronized void storageTransaction(JSONArray operations) {
     if(operations==null||operations.length()<1||operations.length()>100)throw new IllegalArgumentException("invalid_storage_operations");
+    long transactionBytes = 0L;
+    for (int i=0;i<operations.length();i++) {
+      JSONObject operation = operations.optJSONObject(i);
+      JSONObject value = operation == null ? null : operation.optJSONObject("value");
+      if (value == null) throw new IllegalArgumentException("invalid_storage_operation_value");
+      long bytes = jsonBytes(value.toString());
+      if (bytes > MAX_STORAGE_VALUE_BYTES) throw new IllegalArgumentException("PMS_STORAGE_VALUE_TOO_LARGE");
+      try { transactionBytes = Math.addExact(transactionBytes, bytes); }
+      catch (ArithmeticException overflow) { throw new IllegalArgumentException("PMS_STORAGE_TRANSACTION_TOO_LARGE", overflow); }
+    }
+    if (transactionBytes > MAX_STORAGE_TRANSACTION_BYTES) throw new IllegalArgumentException("PMS_STORAGE_TRANSACTION_TOO_LARGE");
     SQLiteDatabase db=getWritableDatabase();db.beginTransactionNonExclusive();
     try {
       for(int i=0;i<operations.length();i++){
@@ -812,7 +897,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
           throw new SecurityException("generic_write_to_domain_store_forbidden");
         }
       }
-      db.setTransactionSuccessful();
+      ensureDatabaseCapacity(db); db.setTransactionSuccessful();
     } catch(Exception e){throw e instanceof RuntimeException?(RuntimeException)e:failure("storage_transaction_failed",e);}
     finally{db.endTransaction();}
   }
@@ -820,7 +905,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   synchronized JSONObject setStorageAuthority(String state,String migrationId) {
     if(!"legacy".equals(state)&&!"migrating".equals(state)&&!"canonical".equals(state))throw new IllegalArgumentException("invalid_storage_authority");
     SQLiteDatabase db=getWritableDatabase();db.beginTransactionNonExclusive();
-    try {JSONObject current=storageAuthority();String prior=current.optString("state","legacy");if("canonical".equals(prior)&&!"canonical".equals(state))throw new IllegalStateException("canonical_authority_cannot_be_downgraded");if("canonical".equals(state)){try(Cursor c=db.rawQuery("SELECT value_json FROM pms_meta WHERE meta_key='migration_verified'",null)){if(!c.moveToFirst()||!new JSONObject(c.getString(0)).optBoolean("value",false))throw new IllegalStateException("migration_verification_required_before_canonical_authority");}}ContentValues row=new ContentValues();row.put("singleton",1);row.put("state",state);if(migrationId==null)row.putNull("migration_id");else row.put("migration_id",migrationId);row.put("updated_at",System.currentTimeMillis());db.insertWithOnConflict("pms_authority",null,row,SQLiteDatabase.CONFLICT_REPLACE);db.setTransactionSuccessful();return storageAuthority();}catch(Exception e){throw e instanceof RuntimeException?(RuntimeException)e:failure("storage_authority_update_failed",e);}finally{db.endTransaction();}
+    try {JSONObject current=storageAuthority();String prior=current.optString("state","legacy");if("canonical".equals(prior)&&!"canonical".equals(state))throw new IllegalStateException("canonical_authority_cannot_be_downgraded");if("canonical".equals(state)){try(Cursor c=db.rawQuery("SELECT value_json FROM pms_meta WHERE meta_key='migration_verified'",null)){if(!c.moveToFirst()||!new JSONObject(c.getString(0)).optBoolean("value",false))throw new IllegalStateException("migration_verification_required_before_canonical_authority");}}ContentValues row=new ContentValues();row.put("singleton",1);row.put("state",state);if(migrationId==null)row.putNull("migration_id");else row.put("migration_id",migrationId);row.put("updated_at",System.currentTimeMillis());db.insertWithOnConflict("pms_authority",null,row,SQLiteDatabase.CONFLICT_REPLACE);ensureDatabaseCapacity(db); db.setTransactionSuccessful();return storageAuthority();}catch(Exception e){throw e instanceof RuntimeException?(RuntimeException)e:failure("storage_authority_update_failed",e);}finally{db.endTransaction();}
   }
 
   private static String sha256Hex(String value) { try { byte[] digest=MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));StringBuilder out=new StringBuilder(digest.length*2);for(byte b:digest)out.append(String.format(java.util.Locale.ROOT,"%02x",b&0xff));return out.toString(); } catch(Exception e){throw new IllegalStateException("sha256_unavailable",e);} }
