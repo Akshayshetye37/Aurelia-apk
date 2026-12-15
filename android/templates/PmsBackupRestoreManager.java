@@ -29,12 +29,9 @@ final class PmsBackupRestoreManager {
     File directory = database.getParentFile();
     if (directory == null) throw new IOException("PMS database directory is unavailable.");
     AtomicFile journal = new AtomicFile(new File(directory, JOURNAL_NAME));
-    File journalBase = journal.getBaseFile();
-    File journalBackup = new File(journalBase.getPath() + ".bak");
     // AtomicFile.openRead() restores its legacy .bak file to the base path.
-    // Do not skip recovery merely because a process died between the backup
-    // rename and completion of the replacement journal write.
-    if (!journalBase.exists() && !journalBackup.exists()) return;
+    // Do not skip recovery if a process died during journal replacement.
+    if (!hasJournalFile(journal)) return;
 
     JSONObject state;
     try (FileInputStream input = journal.openRead();
@@ -158,7 +155,7 @@ final class PmsBackupRestoreManager {
     File directory = database.getParentFile();
     if (directory == null) throw new IOException("PMS database directory is unavailable.");
     AtomicFile journal = new AtomicFile(new File(directory, JOURNAL_NAME));
-    if (!journal.getBaseFile().exists()) return;
+    if (!hasJournalFile(journal)) return;
     JSONObject state = readJournal(journal);
     if (!"VALIDATED".equals(state.optString("phase", ""))) {
       throw new SecurityException("Cannot finalize a restore that has not passed repository integrity validation.");
@@ -205,6 +202,11 @@ final class PmsBackupRestoreManager {
     }
     deleteSidecars(database);
     journal.delete();
+  }
+
+  private static boolean hasJournalFile(AtomicFile journal) {
+    File base = journal.getBaseFile();
+    return base.exists() || new File(base.getPath() + ".bak").exists();
   }
 
   private static JSONObject readJournal(AtomicFile journal) throws Exception {
