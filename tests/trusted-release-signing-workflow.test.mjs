@@ -53,6 +53,7 @@ test("signing is isolated to a protected environment and never checks out candid
   assert.match(actualSigningStep, /RELEASE_KEYSTORE_PASSWORD: \$\{\{ secrets\.AURELIA_QUALIFICATION_RELEASE_KEYSTORE_PASSWORD \}\}/);
   assert.match(actualSigningStep, /RELEASE_KEY_ALIAS: \$\{\{ secrets\.AURELIA_QUALIFICATION_RELEASE_KEY_ALIAS \}\}/);
   assert.match(actualSigningStep, /RELEASE_KEY_PASSWORD: \$\{\{ secrets\.AURELIA_QUALIFICATION_RELEASE_KEY_PASSWORD \}\}/);
+  assert.match(actualSigningStep, /for value in "\$RELEASE_KEYSTORE_BASE64"/);
   assert.doesNotMatch(sign, /actions\/checkout@/);
   assert.match(sign, /AURELIA_QUALIFICATION_RELEASE_KEYSTORE_BASE64/);
   assert.match(sign, /AURELIA_QUALIFICATION_RELEASE_KEYSTORE_PASSWORD/);
