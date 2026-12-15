@@ -44,8 +44,8 @@ test("signing is isolated to a protected environment and never checks out candid
   assert.match(sign, /AURELIA_QUALIFICATION_RELEASE_KEYSTORE_PASSWORD/);
   assert.match(sign, /AURELIA_QUALIFICATION_RELEASE_KEY_ALIAS/);
   assert.match(sign, /AURELIA_QUALIFICATION_RELEASE_KEY_PASSWORD/);
-  assert.match(sign, /apksigner sign/);
-  assert.match(sign, /apksigner verify --verbose --print-certs/);
+  assert.match(sign, /\$apksigner\" sign/);
+  assert.match(sign, /\$apksigner\" verify --verbose --print-certs/);
   assert.match(sign, /8e334d04fbd77f312b742f00231f66a82324922a/);
   assert.match(sign, /-P 16 4/);
   assert.match(sign, /cd unsigned && sha256sum app-release[.]apk/);
