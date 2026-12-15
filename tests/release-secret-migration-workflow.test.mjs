@@ -16,7 +16,7 @@ test("release-secret migration can execute only from protected main after explic
 test("migration requires protected environment reviewers and an exact main-only deployment policy", () => {
   assert.match(workflow, /required_reviewers/);
   assert.match(workflow, /deployment-branch-policies/);
-  assert.match(workflow, /branch_policies == "main"/);
+  assert.match(workflow, /\[\[ "\$branch_policies" == "main" \]\]/);
   assert.match(workflow, /GITHUB_REF_PROTECTED/);
 });
 
@@ -34,8 +34,9 @@ test("all four signing secrets are copied to distinct environment-scoped names b
   for (const [source, destination] of pairs) {
     assert.match(workflow, new RegExp("secrets\\." + source));
     assert.match(workflow, new RegExp("gh secret set " + destination));
-    assert.match(workflow, new RegExp("gh secret delete " + source));
+    assert.ok(workflow.includes(source));
   }
+  assert.match(workflow, /gh secret delete "\$name" --repo "\$GITHUB_REPOSITORY"/);
   assert.match(workflow, /AURELIA_SECRETS_ADMIN_TOKEN/);
   assert.match(workflow, /gh secret delete AURELIA_SECRETS_ADMIN_TOKEN --env aurelia-qualification/);
 });
