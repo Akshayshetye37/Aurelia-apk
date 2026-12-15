@@ -29,8 +29,9 @@ export function createAureliaSentryOptions(config = {}) {
     release: release || undefined,
     environment,
     sendDefaultPii: false,
-    enableNative: true,
-    // Native crash events bypass JavaScript beforeSend; keep them disabled until a native-side scrubber exists.
+    // Capacitor 4.6.0 does not forward enableNativeCrashHandling through FilterNativeOptions.
+    // Disable native Sentry entirely so all captured events use the JavaScript beforeSend scrubber.
+    enableNative: false,
     enableNativeCrashHandling: false,
     enableAutoSessionTracking: false,
     enableWatchdogTerminationTracking: false,
