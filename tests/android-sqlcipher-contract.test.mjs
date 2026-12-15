@@ -456,7 +456,8 @@ test('generated minimum Android version matches the device-credential Keystore r
 test('SQLCipher storage writes enforce database, row and outbox capacity with bounded acknowledged-event retention', () => {
   assert.match(repository, /MAX_DATABASE_BYTES\s*=\s*512L\s*\*\s*1024L\s*\*\s*1024L/);
   assert.match(repository, /ensureDatabaseCapacity\(db\)/);
-  assert.match(repository, /physicalBytes > MAX_DATABASE_BYTES/);
+  assert.match(repository, /MAX_DATABASE_WAL_BYTES/);
+  assert.match(repository, /walBytes > MAX_DATABASE_WAL_BYTES/);
   assert.match(repository, /MAX_ENTITY_JSON_BYTES/);
   assert.match(repository, /MAX_BATCH_ENTITY_JSON_BYTES/);
   assert.match(repository, /MAX_OUTBOX_ACTIVE_ROWS/);
