@@ -467,6 +467,8 @@ test('SQLCipher storage writes enforce database, row and outbox capacity with bo
 
 test('native storage list APIs fail safely before materializing unbounded result sets', () => {
   assert.match(repository, /MAX_STORAGE_LIST_ROWS/);
+  assert.match(repository, /MAX_STORAGE_LIST_BYTES/);
+  assert.match(repository, /SUM\(LENGTH\(/);
   assert.match(repository, /requireBoundedResultCount/);
 });
 
