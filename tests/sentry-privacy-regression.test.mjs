@@ -46,3 +46,18 @@ test('native Sentry is disabled because Capacitor 4.6.0 does not forward the nat
   assert.equal(options.enableNative, false, 'all events must use the JavaScript transport and beforeSend scrubber');
   assert.equal(options.enableNativeCrashHandling, false);
 });
+
+test('unstructured guest names in free-text messages and breadcrumbs are removed', () => {
+  const scrubbed = scrubSentryEvent({
+    type: 'error',
+    message: 'Could not save guest John Smith',
+    exception: { values: [{ type: 'Error', value: 'Booking failed for John Smith' }] },
+    breadcrumbs: [{ category: 'navigation', message: 'Opened profile for John Smith' }]
+  });
+  assert.ok(scrubbed);
+  const serialized = JSON.stringify(scrubbed);
+  assert.equal(serialized.includes('John Smith'), false);
+  assert.equal(scrubbed.message, '[Filtered]');
+  assert.equal(scrubbed.exception.values[0].value, '[Filtered]');
+  assert.equal(scrubbed.breadcrumbs[0].message, '[Filtered]');
+});
