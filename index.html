@@ -3721,7 +3721,7 @@ module.exports = QRCode;
     return diningCalculator.calculateDiningBill({
       lines: Array.isArray(table?.o) ? table.o : [],
       discountPercent: Number(table?.discountPercent) || 0,
-      config: S.restaurant || {}
+      config: { ...(S.restaurant || {}), currencyCode: S.settings?.currencyCode || "INR" }
     });
   }
 
@@ -5828,9 +5828,16 @@ ${g.imgKey
   }
 
   function openManualPaymentForm(title, subtitle, amount, action, id, allowPartial) {
+    const currencyCode = String(S.settings?.currencyCode || "INR").toUpperCase();
+    let currencyDigits = 2;
+    try {
+      currencyDigits = new Intl.NumberFormat("en", { style: "currency", currency: currencyCode }).resolvedOptions().maximumFractionDigits;
+    } catch (_) { /* Keep the legacy two-decimal input only for an invalid legacy code. */ }
+    const currencyStep = (10 ** -currencyDigits).toFixed(currencyDigits);
+    const amountText = Number(amount).toFixed(currencyDigits);
     openModal(title, subtitle, `
       <label class="fld"><span>Payment Method</span><select id="manual-pay-method"><option value="cash">Cash</option><option value="bank">Bank Transfer</option></select></label>
-      <label class="fld"><span>${allowPartial ? "Amount received" : "Exact bill amount"} (${esc(cur())})</span><input id="manual-pay-amount" type="number" min="0.01" max="${Number(amount).toFixed(2)}" step="0.01" value="${Number(amount).toFixed(2)}"></label>
+      <label class="fld"><span>${allowPartial ? "Amount received" : "Exact bill amount"} (${esc(cur())})</span><input id="manual-pay-amount" type="number" min="${currencyStep}" max="${amountText}" step="${currencyStep}" value="${amountText}"></label>
       <label class="fld"><span>UTR / RRN <small>(Optional)</small></span><input id="manual-pay-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter only if available"><small class="dim">Optional. If recorded with proper payment evidence, enter the reference number.</small></label>
       <div class="checkout-note" id="manual-pay-note">Cash: confirm the amount received at the front desk.</div>
       <label class="check-row"><input id="manual-pay-confirm" type="checkbox"><span>I confirm the payment was actually received / approved outside Aurelia PMS.</span></label>
@@ -5903,10 +5910,12 @@ ${g.imgKey
     const table = S.tables.find(x => Number(x.n) === Number(tableId)); if (!table || !table.o.length) return;
     const totals = diningBillTotals(table);
     const amount = totals.total;
-    const entered = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
+    const enteredMinor = diningCalculator.currencyAmountToMinorUnits(
+      Number(document.getElementById("manual-pay-amount").value) || 0, totals.currencyCode
+    );
     const method = document.getElementById("manual-pay-method").value;
     const reference = document.getElementById("manual-pay-reference").value.trim();
-    if (Math.abs(entered - amount) > 0.009) { toast(`Dining bill must be settled in full: ${fmtMoney(amount)}.`); return; }
+    if (enteredMinor !== totals.totalMinor) { toast(`Dining bill must be settled in full: ${fmtMoney(amount)}.`); return; }
     if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
     if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
     if (reference && (!/^[A-Z0-9]{8,30}$/i.test(reference) || paymentReferenceExists(reference))) {
