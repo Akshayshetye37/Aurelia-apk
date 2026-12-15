@@ -332,11 +332,11 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   private static void requireBoundedResultCount(SQLiteDatabase db, String table) {
     final String query;
     switch (table) {
-      case "pms_meta": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(value_json)),0) FROM pms_meta"; break;
-      case "pms_legacy_backup": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(raw_json)),0) FROM pms_legacy_backup"; break;
-      case "pms_entities": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(data_json)),0) FROM pms_entities"; break;
-      case "pms_migration_snapshots": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(raw_json)),0) FROM pms_migration_snapshots"; break;
-      case "pms_outbox": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(payload_json)),0) FROM pms_outbox"; break;
+      case "pms_meta": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(CAST(value_json AS BLOB))),0) FROM pms_meta"; break;
+      case "pms_legacy_backup": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(CAST(raw_json AS BLOB))),0) FROM pms_legacy_backup"; break;
+      case "pms_entities": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(CAST(data_json AS BLOB))),0) FROM pms_entities"; break;
+      case "pms_migration_snapshots": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(CAST(raw_json AS BLOB))),0) FROM pms_migration_snapshots"; break;
+      case "pms_outbox": query = "SELECT COUNT(*),COALESCE(SUM(LENGTH(CAST(payload_json AS BLOB))),0) FROM pms_outbox"; break;
       default: throw new IllegalArgumentException("unsupported_storage_count_table");
     }
     try (Cursor count = db.rawQuery(query, null)) {
@@ -620,7 +620,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     long queryStartedAt = android.os.SystemClock.elapsedRealtime();
     validateIdentity(type,"entity type"); JSONArray rows=new JSONArray();
     SQLiteDatabase readable = getReadableDatabase();
-    try (Cursor count = readable.rawQuery("SELECT COUNT(*),COALESCE(SUM(LENGTH(data_json)),0) FROM pms_entities WHERE entity_type=?", new String[]{type})) {
+    try (Cursor count = readable.rawQuery("SELECT COUNT(*),COALESCE(SUM(LENGTH(CAST(data_json AS BLOB))),0) FROM pms_entities WHERE entity_type=?", new String[]{type})) {
       if (!count.moveToFirst() || count.getLong(0) > MAX_STORAGE_LIST_ROWS
           || count.getLong(1) > MAX_STORAGE_LIST_BYTES) throw new IllegalStateException("PMS_STORAGE_LIST_LIMIT_REACHED");
     }
