@@ -24,6 +24,8 @@ test("the exact ready PR head must have an independent approval for the exact SH
   assert.match(workflow, /\.base\.ref == "main"/);
   assert.match(workflow, /\.state == "APPROVED" and \.commit_id == \$sha and \.user\.login != \$author/);
   assert.equal((workflow.match(/pulls\/118\/reviews/g) || []).length, 2);
+  assert.equal((workflow.match(/commits\/\$CANDIDATE_SHA\/check-runs/g) || []).length, 2);
+  for (const context of ["contract-tests", "compile-native", "npm-audit"]) assert.ok(workflow.includes(context));
 });
 
 test("candidate build runs without signing secrets and produces an unsigned digest-recorded APK", () => {
