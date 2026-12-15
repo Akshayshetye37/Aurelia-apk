@@ -6,8 +6,8 @@ Aurelia's canonical Android PMS repository is the encrypted SQLCipher database i
 
 | Resource | Limit | Behavior at limit |
 |---|---:|---|
-| Allocated SQLCipher database pages | 512 MiB | The active write transaction is rolled back. |
-| SQLCipher database + WAL files | 512 MiB | The active write transaction is rolled back. |
+| SQLCipher database pages and main database file | 512 MiB | The active write transaction is rolled back. |
+| SQLCipher WAL sidecar | 64 MiB | The active write transaction is rolled back. |
 | One business entity JSON document | 16 MiB | Reject before the transaction commits. |
 | Multi-entity business batch JSON | 32 MiB total | Reject the complete batch atomically. |
 | One outbox event payload | 1 MiB | Reject before enqueue. |
@@ -17,7 +17,7 @@ Aurelia's canonical Android PMS repository is the encrypted SQLCipher database i
 | Generic storage list | 5,000 rows and 16 MiB serialized column data | Reject before materializing the result set. |
 | Entity list | 5,000 rows and 16 MiB serialized data | Reject before materializing the result set. |
 
-The 512 MiB SQLCipher ceiling matches the encrypted backup database ceiling. The commit-time guard checks both logical page allocation and the on-disk database/WAL footprint. This is a fail-closed ceiling, not an automatic database truncation mechanism.
+The 512 MiB SQLCipher main-database ceiling matches the encrypted backup database ceiling. The commit-time guard checks allocated pages, the main database file and a separate 64 MiB WAL ceiling. The bounded WAL allowance avoids falsely blocking reuse of free database pages merely because the WAL sidecar is non-empty. This is a fail-closed ceiling, not an automatic database truncation mechanism.
 
 ## Outbox retention
 
