@@ -46,7 +46,7 @@ test("signing is isolated to a protected environment and never checks out candid
   assert.match(sign, /apksigner sign/);
   assert.match(sign, /apksigner verify --verbose --print-certs/);
   assert.match(sign, /8e334d04fbd77f312b742f00231f66a82324922a/);
-  assert.match(sign, /-P 16 4/);
+  assert.match(sign, /-P 16 4/);\n  assert.match(sign, /cd unsigned && sha256sum app-release\\.apk/);
 });
 
 test("the signer uses only pinned GitHub actions and never uploads the keystore", () => {
