@@ -11,7 +11,7 @@ export function currencyMinorUnitDigits(currencyCode = "INR") {
     }
     return digits;
   } catch (error) {
-    throw new TypeError("Dining currency code is not supported.", { cause: error });
+    throw new TypeError("Dining currency code is not supported.");
   }
 }
 
