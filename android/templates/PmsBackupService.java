@@ -593,7 +593,33 @@ final class PmsBackupService {
     }
   }
 
+  private static final long STALE_BACKUP_SCRATCH_AGE_MS = 24L * 60L * 60L * 1000L;
+  private static final java.util.regex.Pattern BACKUP_SCRATCH_NAME = java.util.regex.Pattern.compile(
+      "^aurelia-pms-(?:snapshot|archive|verify|readback|published|legacy-backup-verify)-[A-Za-z0-9._-]+(?:\\.db|\\.tmp)?$");
+
+  private static void deleteStalePrivateTree(File file) throws IOException {
+    if (file.isDirectory()) {
+      File[] children = file.listFiles();
+      if (children == null) throw new IOException("Stale private backup scratch directory could not be enumerated.");
+      for (File child : children) deleteStalePrivateTree(child);
+    }
+    if (!file.delete() && file.exists()) throw new IOException("Stale private backup scratch data could not be removed.");
+  }
+
+  private static void cleanupStaleBackupScratch(Context context) throws IOException {
+    File cache = context.getCacheDir();
+    File[] entries = cache.listFiles();
+    if (entries == null) throw new IOException("Private backup cache could not be enumerated.");
+    long cutoff = System.currentTimeMillis() - STALE_BACKUP_SCRATCH_AGE_MS;
+    for (File entry : entries) {
+      boolean knownScratch = BACKUP_SCRATCH_NAME.matcher(entry.getName()).matches()
+          || (entry.isDirectory() && entry.getName().matches("aurelia-cloud-retention-[A-Za-z0-9-]{1,64}"));
+      if (knownScratch && entry.lastModified() <= cutoff) deleteStalePrivateTree(entry);
+    }
+  }
+
   private static long ensureBackupScratchCapacity(Context context, boolean localDestination) throws IOException {
+    cleanupStaleBackupScratch(context);
     if (context == null) throw new IllegalArgumentException("Backup context is unavailable.");
     File database = context.getDatabasePath("aurelia-pms.db");
     File wal = new File(database.getPath() + "-wal");
