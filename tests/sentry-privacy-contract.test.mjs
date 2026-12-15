@@ -51,7 +51,7 @@ test('initialization is disabled without a DSN and refuses replay or tracing whe
   assert.equal(calls.length, 1);
   const options = calls[0];
   assert.equal(options.sendDefaultPii, false);
-  assert.equal(options.enableNative, true);
+  assert.equal(options.enableNative, false, 'privacy mode uses only the JavaScript transport and scrubber');
   assert.equal(options.enableCaptureFailedRequests, false);
   assert.equal(options.enableAutoSessionTracking, false);
   assert.equal(options.tracesSampleRate, 0);
