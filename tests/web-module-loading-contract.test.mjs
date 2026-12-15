@@ -96,3 +96,7 @@ test('missing project modules are diagnosed separately from SQLCipher authentica
   assert.match(html, /const moduleLoadFailure = nativeError && nativeError.code === "AURELIA_MODULE_LOAD_FAILED"/);
 });
 
+
+test('retired KMS implementation is not a required production web bundle directory', () => {
+  assert.doesNotMatch(prepareWeb, /copyDirectory\\(path\\.join\\(root, 'src', 'security'\\)/);
+});

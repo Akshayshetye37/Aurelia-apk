@@ -96,10 +96,7 @@ final class PayBridgeClient {
             if (capability.isEmpty() || !seen.add(capability)) {
               throw new IllegalArgumentException("Capabilities must be non-empty and unique");
             }
-            if (!"handshake".equals(capability)) {
-              throw new IllegalArgumentException("Unsupported capability");
-            }
-            hasHandshake = true;
+            if ("handshake".equals(capability)) hasHandshake = true;
           }
           if (!hasHandshake) throw new IllegalArgumentException("Required handshake capability is missing");
         } catch (Exception e) {
