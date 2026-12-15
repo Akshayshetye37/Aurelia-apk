@@ -540,3 +540,10 @@ test("restore is not acknowledged when the durable COMMITTED journal marker fail
   assert.match(finalize, /catch \(IOException cleanupError\)/);
   assert.match(finalize, /commit marker is durable/i);
 });
+
+
+test('backup startup reclaims only stale app-private scratch files left by interrupted backup jobs', () => {
+  assert.match(backupService, /cleanupStaleBackupScratch\(context\)/);
+  assert.match(backupService, /STALE_BACKUP_SCRATCH_AGE_MS/);
+  assert.match(backupService, /aurelia-pms-(?:snapshot|archive|verify|readback|published|legacy-backup-verify)-/);
+});
