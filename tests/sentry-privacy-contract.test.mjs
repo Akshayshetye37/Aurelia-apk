@@ -102,7 +102,7 @@ test('sensitive guest, identity, payment and secret data is removed before an ev
   for (const forbidden of ['Aarav Deshmukh', 'aarav@example.com', '98220', '9822051204', '1234 5678 9012', 'ABCDE1234F', 'shop@okaxis', 'Bearer', 'super-secret-token', 'UTR433199012233', 'data:image', 'keystore-secret', 'guest=']) {
     assert.equal(serialized.includes(forbidden), false, forbidden);
   }
-  assert.match(scrubbed.message, /Folio save failed/);
+  assert.equal(scrubbed.message, '[Filtered]');
   assert.equal(scrubBreadcrumb({ category: 'ui.click', message: 'Aarav Deshmukh' }), null);
   assert.equal(scrubSentryEvent({ type: 'transaction', transaction: 'folio' }), null);
 });
