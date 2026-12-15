@@ -30,7 +30,8 @@ export function createAureliaSentryOptions(config = {}) {
     environment,
     sendDefaultPii: false,
     enableNative: true,
-    enableNativeCrashHandling: true,
+    // Native crash events bypass JavaScript beforeSend; keep them disabled until a native-side scrubber exists.
+    enableNativeCrashHandling: false,
     enableAutoSessionTracking: false,
     enableWatchdogTerminationTracking: false,
     enableCaptureFailedRequests: false,
