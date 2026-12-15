@@ -3,6 +3,9 @@ name: Sentry runtime verification APK
 # Manual, candidate-branch-only test build. The DSN is public client configuration;
 # the auth token is used only by the source-map upload step.
 on:
+  push:
+    branches:
+      - feat/first-launch-property-onboarding-20261203
   workflow_dispatch:
 
 permissions:
