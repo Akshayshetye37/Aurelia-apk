@@ -183,7 +183,7 @@ final class PmsBackupRestoreManager {
     File database = context.getDatabasePath(DATABASE_NAME).getCanonicalFile();
     File directory = database.getParentFile();
     AtomicFile journal = new AtomicFile(new File(directory, JOURNAL_NAME));
-    if (!journal.getBaseFile().exists()) return;
+    if (!hasJournalFile(journal)) return;
     JSONObject state = readJournal(journal);
     String phase = state.optString("phase", "");
     if (!"VALIDATED".equals(phase)) {
