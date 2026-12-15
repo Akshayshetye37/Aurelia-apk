@@ -550,7 +550,7 @@ test('backup startup reclaims only stale app-private scratch files left by inter
 });
 
 test("all restore phases recognize AtomicFile .bak journals before skipping recovery", () => {
-  assert.match(restoreManager, /base\.getPath\(\) \+ "\\.bak"/);
+  assert.match(restoreManager, /base\.getPath\(\) \+ "\.bak"/);
   assert.match(restoreManager, /private static boolean hasJournalFile\(AtomicFile journal\)/);
   assert.equal((restoreManager.match(/if \(!hasJournalFile\(journal\)\) return;/g) || []).length, 3);
 });
