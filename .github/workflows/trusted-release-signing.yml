@@ -31,10 +31,11 @@ jobs:
       checks: read
     env:
       CANDIDATE_SHA: ${{ inputs.candidate_sha }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Verify exact open, ready-for-review PR head and independent approval
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_REPOSITORY" == "Akshayshetye37/Aurelia-apk" ]]
@@ -161,14 +162,11 @@ jobs:
       checks: read
     env:
       CANDIDATE_SHA: ${{ inputs.candidate_sha }}
-      GH_TOKEN: ${{ github.token }}
-      RELEASE_KEYSTORE_BASE64: ${{ secrets.AURELIA_QUALIFICATION_RELEASE_KEYSTORE_BASE64 }}
-      RELEASE_KEYSTORE_PASSWORD: ${{ secrets.AURELIA_QUALIFICATION_RELEASE_KEYSTORE_PASSWORD }}
-      RELEASE_KEY_ALIAS: ${{ secrets.AURELIA_QUALIFICATION_RELEASE_KEY_ALIAS }}
-      RELEASE_KEY_PASSWORD: ${{ secrets.AURELIA_QUALIFICATION_RELEASE_KEY_PASSWORD }}
     steps:
       - name: Revalidate approved PR head before exposing signing credentials
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF" == "refs/heads/main" && "$GITHUB_REF_PROTECTED" == "true" ]]
@@ -230,6 +228,11 @@ jobs:
 
       - name: Sign and verify qualification APK
         shell: bash
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.AURELIA_QUALIFICATION_RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.AURELIA_QUALIFICATION_RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.AURELIA_QUALIFICATION_RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.AURELIA_QUALIFICATION_RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           umask 077
