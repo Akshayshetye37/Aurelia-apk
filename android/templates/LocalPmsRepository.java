@@ -24,6 +24,8 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   private static final int MAX_ACKNOWLEDGED_OUTBOX_ROWS = 5000;
   private static final long ACKNOWLEDGED_OUTBOX_RETENTION_MS = 90L * 24L * 60L * 60L * 1000L;
   private static final int MAX_OUTBOX_PAYLOAD_BYTES = 1024 * 1024;
+  private static final int MAX_ENTITY_JSON_BYTES = 16 * 1024 * 1024;
+  private static final long MAX_BATCH_ENTITY_JSON_BYTES = 32L * 1024L * 1024L;
   private static final int MAX_STORAGE_VALUE_BYTES = 1024 * 1024;
   private static final long MAX_STORAGE_TRANSACTION_BYTES = 4L * 1024L * 1024L;
   private static final int MAX_STORAGE_LIST_ROWS = 5000;
@@ -311,7 +313,18 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     final long allocated;
     try { allocated = Math.multiplyExact(pages, pageSize); }
     catch (ArithmeticException overflow) { throw new IllegalStateException("database_capacity_overflow", overflow); }
-    if (allocated > MAX_DATABASE_BYTES) throw new IllegalStateException("PMS_DATABASE_CAPACITY_REACHED");
+    File databaseFile = new File(db.getPath());
+    File walFile = new File(db.getPath() + "-wal");
+    long physicalBytes;
+    try {
+      physicalBytes = Math.addExact(databaseFile.isFile() ? databaseFile.length() : 0L,
+          walFile.isFile() ? walFile.length() : 0L);
+    } catch (ArithmeticException overflow) {
+      throw new IllegalStateException("database_capacity_overflow", overflow);
+    }
+    if (allocated > MAX_DATABASE_BYTES || physicalBytes > MAX_DATABASE_BYTES) {
+      throw new IllegalStateException("PMS_DATABASE_CAPACITY_REACHED");
+    }
   }
 
   private static void requireBoundedResultCount(SQLiteDatabase db, String table) {
@@ -623,6 +636,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     SQLiteDatabase db=getWritableDatabase(); db.beginTransactionNonExclusive();
     try {
       requireCanonicalAuthority(db);
+      requireJsonBytes(nextData.toString(), MAX_ENTITY_JSON_BYTES, "PMS_ENTITY_TOO_LARGE");
       String payloadJson = event.has("payload") ? safeSerialize(event.get("payload")) : "null";
       requireJsonBytes(payloadJson, MAX_OUTBOX_PAYLOAD_BYTES, "PMS_OUTBOX_PAYLOAD_TOO_LARGE");
       requireOutboxCapacity(db, 1);
@@ -646,7 +660,8 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     if(changes==null||changes.length()<2||changes.length()>20)throw new IllegalArgumentException("invalid_business_batch_size");
     java.util.HashSet<String> keys=new java.util.HashSet<>(),eventIds=new java.util.HashSet<>();
     try {
-      for(int i=0;i<changes.length();i++){JSONObject c=changes.getJSONObject(i),event=c.getJSONObject("event");String type=c.getString("entityType"),id=c.getString("entityId"),key=type+":"+id;validateIdentity(type,"entity type");validateIdentity(id,"entity ID");safeJsonInteger(c,"expectedVersion",0);if(!(c.opt("data") instanceof JSONObject))throw new IllegalArgumentException("invalid_batch_entity_data");validateEvent(event,type,id,c.getLong("expectedVersion")+1);if(!keys.add(key))throw new IllegalArgumentException("duplicate_business_batch_entity");if(!eventIds.add(event.getString("eventId")))throw new IllegalArgumentException("duplicate_business_batch_event");}
+      long batchEntityBytes=0L;
+      for(int i=0;i<changes.length();i++){JSONObject c=changes.getJSONObject(i),event=c.getJSONObject("event");String type=c.getString("entityType"),id=c.getString("entityId"),key=type+":"+id;validateIdentity(type,"entity type");validateIdentity(id,"entity ID");safeJsonInteger(c,"expectedVersion",0);if(!(c.opt("data") instanceof JSONObject))throw new IllegalArgumentException("invalid_batch_entity_data");long entityBytes=jsonBytes(c.getJSONObject("data").toString());if(entityBytes>MAX_ENTITY_JSON_BYTES)throw new IllegalArgumentException("PMS_ENTITY_TOO_LARGE");batchEntityBytes=Math.addExact(batchEntityBytes,entityBytes);if(batchEntityBytes>MAX_BATCH_ENTITY_JSON_BYTES)throw new IllegalArgumentException("PMS_BUSINESS_BATCH_TOO_LARGE");validateEvent(event,type,id,c.getLong("expectedVersion")+1);if(!keys.add(key))throw new IllegalArgumentException("duplicate_business_batch_entity");if(!eventIds.add(event.getString("eventId")))throw new IllegalArgumentException("duplicate_business_batch_event");}
     } catch(RuntimeException e){throw e;}catch(Exception e){throw failure("invalid_business_batch",e);}
     SQLiteDatabase db=getWritableDatabase();db.beginTransactionNonExclusive();
     try {
@@ -670,7 +685,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   /** Imports the exact original localStorage payload and every top-level key atomically. */
   synchronized JSONObject migrateLegacySnapshot(String migrationId,String sourceKey,String sourceTimestamp,String rawJson) {
     validateIdentity(migrationId,"migration ID");validateIdentity(sourceKey,"source key");
-    if(rawJson==null||rawJson.isEmpty()||sourceTimestamp==null||!Double.isFinite(parseDate(sourceTimestamp)))throw new IllegalArgumentException("invalid_legacy_snapshot");
+    if(rawJson==null||rawJson.isEmpty()||jsonBytes(rawJson)>64L*1024L*1024L||sourceTimestamp==null||!Double.isFinite(parseDate(sourceTimestamp)))throw new IllegalArgumentException("invalid_legacy_snapshot");
     final JSONObject parsed;
     try { parsed=new JSONObject(rawJson); for(String key:LEGACY_ARRAYS)if(!(parsed.opt(key) instanceof JSONArray))throw new IllegalArgumentException("legacy_snapshot_missing_"+key); if(!(parsed.opt("set") instanceof JSONObject)||!(parsed.opt("menu") instanceof JSONObject))throw new IllegalArgumentException("legacy_snapshot_missing_object"); }
     catch(RuntimeException e){throw e;} catch(Exception e){throw failure("invalid_legacy_snapshot",e);}
