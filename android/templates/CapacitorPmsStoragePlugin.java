@@ -582,7 +582,12 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
   @PluginMethod public void storageGetAuthority(PluginCall call) { io.execute(()->{try{call.resolve(new JSObject(repository().storageAuthority().toString()));}catch(Exception e){call.reject("Storage authority read failed",storageErrorCode(e,"PMS_AUTHORITY_READ_FAILED"),e);}}); }
   private static String storageErrorCode(Throwable error,String fallback) {
     for(Throwable current=error;current!=null;current=current.getCause()) {
-      if(current instanceof SQLiteFullException) return "STORAGE_FULL";
+      if(current instanceof SQLiteFullException || "SQLiteFullException".equals(current.getClass().getSimpleName())) return "STORAGE_FULL";
+      String storageMessage = current.getMessage();
+      if (storageMessage != null) {
+        String normalized = storageMessage.toLowerCase(java.util.Locale.ROOT);
+        if (normalized.contains("sqlite_full") || normalized.contains("database or disk is full")) return "STORAGE_FULL";
+      }
       if(current instanceof StorageSerializationException) return "PMS_STORAGE_SERIALIZATION_FAILED";
       String message=current.getMessage();
       if(message!=null && message.matches("[A-Za-z][A-Za-z0-9_]{2,100}")) {
