@@ -42,7 +42,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Verify Sentry DSN is configured
         env:
-          AURELIA_SENTRY_DSN: ${ secrets.AURELIA_SENTRY_DSN }
+          AURELIA_SENTRY_DSN: ${{ secrets.AURELIA_SENTRY_DSN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -50,8 +50,8 @@ jobs:
       - name: Prepare web app with Sentry runtime metadata
         run: npm run build
         env:
-          AURELIA_SENTRY_DSN: ${ secrets.AURELIA_SENTRY_DSN }
-          AURELIA_SENTRY_RELEASE: aurelia-pms${ github.sha }
+          AURELIA_SENTRY_DSN: ${{ secrets.AURELIA_SENTRY_DSN }}
+          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ github.sha }}
           AURELIA_SENTRY_ENVIRONMENT: production
       - name: Generate Android project and restore Aurelia native templates
         shell: bash

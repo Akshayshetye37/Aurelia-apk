@@ -55,5 +55,6 @@ test("debug APK and staging workflows remain gated; candidate qualification work
   assert.match(candidateBuild, /workflow_dispatch:/);
   assert.match(candidateBuild, /assembleDebug/);
   assert.match(candidateBuild, /aurelia-pms-debug-apk/);
-  assert.doesNotMatch(candidateBuild, /secrets\.|AURELIA_RELEASE_KEYSTORE|authorize_release|reviewed_commit_sha|assembleRelease|bundleRelease|\n  sign:/);
+  assert.match(candidateBuild, /AURELIA_SENTRY_DSN: \$\{\{ secrets\.AURELIA_SENTRY_DSN \}\}/);
+  assert.doesNotMatch(candidateBuild, /secrets\.(?!AURELIA_SENTRY_DSN\b)|AURELIA_RELEASE_KEYSTORE|authorize_release|reviewed_commit_sha|assembleRelease|bundleRelease|\n  sign:|SENTRY_AUTH_TOKEN/);
 });

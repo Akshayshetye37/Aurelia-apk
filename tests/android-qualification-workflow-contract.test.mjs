@@ -13,7 +13,8 @@ test("candidate branch APK workflow is manual, debug-only and has no production 
   assert.match(workflow, /aurelia-pms-debug-apk/);
   assert.match(workflow, /app-debug\.apk/);
   assert.match(workflow, /npm run build/);
-  assert.doesNotMatch(workflow, /authorize_release|reviewed_commit_sha|assembleRelease|bundleRelease|\n  sign:|secrets\.|AURELIA_RELEASE_KEYSTORE|environment:\s*name:/);
+  assert.match(workflow, /AURELIA_SENTRY_DSN: \$\{\{ secrets\.AURELIA_SENTRY_DSN \}\}/);
+  assert.doesNotMatch(workflow, /authorize_release|reviewed_commit_sha|assembleRelease|bundleRelease|\n  sign:|secrets\.(?!AURELIA_SENTRY_DSN\b)|AURELIA_RELEASE_KEYSTORE|environment:\s*name:|SENTRY_AUTH_TOKEN/);
 });
 
 test("guest government-ID photo preview is protected against screenshots before the dialog is shown", () => {
