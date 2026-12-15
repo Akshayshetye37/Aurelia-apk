@@ -4,14 +4,43 @@ import { readFile } from "node:fs/promises";
 
 const workflow = await readFile(new URL("../.github/workflows/migrate-release-secrets.yml", import.meta.url), "utf8");
 
-test("candidate secret migration workflow is disabled and fails closed", () => {
+test("release-secret migration can execute only from protected main after explicit confirmation", () => {
   assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /This candidate-controlled workflow cannot access or migrate release credentials/);
-  assert.match(workflow, /exit 1/);
-  assert.doesNotMatch(workflow, /secrets\.|AURELIA_RELEASE_KEY|AURELIA_SECRETS_ADMIN_TOKEN|gh secret|actions\/secrets/);
+  assert.match(workflow, /confirm_migration:[\s\S]*type: boolean[\s\S]*default: false/);
+  assert.match(workflow, /if: github\.ref == 'refs\/heads\/main' && github\.ref_protected && inputs\.confirm_migration == true/);
+  assert.match(workflow, /environment:\s+name: aurelia-qualification/);
+  assert.match(workflow, /permissions: \{\}/);
+  assert.doesNotMatch(workflow, /actions\/checkout/);
 });
 
-test("no candidate-controlled workflow can access production signing credentials", async () => {
+test("migration requires protected environment reviewers and an exact main-only deployment policy", () => {
+  assert.match(workflow, /required_reviewers/);
+  assert.match(workflow, /deployment-branch-policies/);
+  assert.match(workflow, /branch_policies == "main"/);
+  assert.match(workflow, /GITHUB_REF_PROTECTED/);
+});
+
+test("all four signing secrets are copied to distinct environment-scoped names before repository copies are deleted", () => {
+  const pairs = [
+    ["AURELIA_RELEASE_KEYSTORE_BASE64", "AURELIA_QUALIFICATION_RELEASE_KEYSTORE_BASE64"],
+    ["AURELIA_RELEASE_KEYSTORE_PASSWORD", "AURELIA_QUALIFICATION_RELEASE_KEYSTORE_PASSWORD"],
+    ["AURELIA_RELEASE_KEY_ALIAS", "AURELIA_QUALIFICATION_RELEASE_KEY_ALIAS"],
+    ["AURELIA_RELEASE_KEY_PASSWORD", "AURELIA_QUALIFICATION_RELEASE_KEY_PASSWORD"]
+  ];
+  const copyStep = workflow.indexOf("Copy all four credentials");
+  const verifyStep = workflow.indexOf("Verify destination secret names");
+  const deleteStep = workflow.indexOf("Delete repository-scoped signing credentials");
+  assert.ok(copyStep >= 0 && verifyStep > copyStep && deleteStep > verifyStep);
+  for (const [source, destination] of pairs) {
+    assert.match(workflow, new RegExp("secrets\\." + source));
+    assert.match(workflow, new RegExp("gh secret set " + destination));
+    assert.match(workflow, new RegExp("gh secret delete " + source));
+  }
+  assert.match(workflow, /AURELIA_SECRETS_ADMIN_TOKEN/);
+  assert.match(workflow, /gh secret delete AURELIA_SECRETS_ADMIN_TOKEN --env aurelia-qualification/);
+});
+
+test("other candidate workflows never receive production signing credentials", async () => {
   const paths = [
     "../.github/workflows/android-apk.yml",
     "../.github/workflows/android-debug-apk.yml",
@@ -19,15 +48,12 @@ test("no candidate-controlled workflow can access production signing credentials
     "../.github/workflows/build-apk.yml",
     "../.github/workflows/dependency-security-audit.yml",
     "../.github/workflows/gate-3-real-sms-staging.yml",
-    "../.github/workflows/migrate-release-secrets.yml",
-    "../.github/workflows/node-contract-tests.yml"
+    "../.github/workflows/node-contract-tests.yml",
+    "../.github/workflows/sentry-runtime-apk.yml",
+    "../.github/workflows/sentry-sourcemaps.yml"
   ];
   for (const path of paths) {
     const source = await readFile(new URL(path, import.meta.url), "utf8");
-    assert.doesNotMatch(
-      source,
-      /secrets\.AURELIA_(?:RELEASE_|SECRETS_ADMIN_TOKEN)/,
-      `${path} must not receive production signing credentials`
-    );
+    assert.doesNotMatch(source, /secrets\.AURELIA_(?:RELEASE_|SECRETS_ADMIN_TOKEN)/, path);
   }
 });
