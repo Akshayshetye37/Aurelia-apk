@@ -595,7 +595,7 @@ final class PmsBackupService {
 
   private static final long STALE_BACKUP_SCRATCH_AGE_MS = 24L * 60L * 60L * 1000L;
   private static final java.util.regex.Pattern BACKUP_SCRATCH_NAME = java.util.regex.Pattern.compile(
-      "^aurelia-pms-(?:snapshot|archive|verify|readback|published|legacy-backup-verify)-[A-Za-z0-9._-]+(?:\\.db|\\.tmp)?$");
+      "^aurelia-(?:legacy-backup-verify-|pms-(?:local-)?(?:snapshot|archive|verify|readback|published(?:-db)?|restore)-)[A-Za-z0-9._-]+(?:\\.db|\\.tmp)?$");
 
   private static void deleteStalePrivateTree(File file) throws IOException {
     if (file.isDirectory()) {
