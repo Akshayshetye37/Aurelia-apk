@@ -10,10 +10,15 @@ const SENSITIVE_KEYS = new Set([
   'photo', 'image', 'thumbnail', 'base64', 'dsn', 'keystore', 'recovery',
   'recoverykey', 'backupkey', 'apikey', 'privatekey', 'otp', 'pin', 'cvv',
   'card', 'cardnumber', 'account', 'accountnumber', 'firstname', 'lastname',
-  'fullname', 'displayname', 'username', 'ip', 'ip_address', 'ipaddress'
+  'fullname', 'displayname', 'username', 'name', 'ip', 'ip_address', 'ipaddress'
 ]);
 
 const SENSITIVE_KEY_FRAGMENT = /password|secret|token|aadhaar|aadhar|passport|keystore|authorization|cookie|cvv|otp|government/i;
+const FREE_TEXT_KEYS = new Set([
+  'message', 'value', 'description', 'reason', 'detail', 'details',
+  'title', 'text', 'body', 'comment', 'label', 'error', 'errormessage',
+  'statusmessage', 'filename', 'filepath'
+]);
 const DROPPED_BREADCRUMB_CATEGORIES = new Set([
   'ui.click', 'ui.input', 'xhr', 'fetch', 'console', 'http', 'sentry.transaction'
 ]);
@@ -90,7 +95,8 @@ function replaceLiterals(value, literals) {
 }
 
 function scrubNode(value, key, literals) {
-  if (key === 'user' || isSensitiveKey(key)) return FILTERED;
+  const normalizedKey = String(key || '').replace(/[_-]/g, '').toLowerCase();
+  if (key === 'user' || isSensitiveKey(key) || FREE_TEXT_KEYS.has(normalizedKey)) return FILTERED;
   if (typeof value === 'string') return replaceLiterals(value, literals);
   if (typeof value === 'number') {
     const text = String(value);
