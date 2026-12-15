@@ -37,12 +37,12 @@ test('Sentry privacy filter redacts expanded guest, contact, identity and UPI fi
   assert.equal(scrubbed.extra.upiVpa, '[Filtered]');
 });
 
-test('native crash capture is disabled because JavaScript beforeSend cannot scrub native crash events', () => {
+test('native Sentry is disabled because Capacitor 4.6.0 does not forward the native crash filter', () => {
   const options = createAureliaSentryOptions({
     dsn: 'https://abc123@o123.ingest.sentry.io/456',
     release: 'aurelia-pms@test',
     environment: 'production'
   });
-  assert.equal(options.enableNative, true, 'native transport remains available for sanitized JavaScript events');
+  assert.equal(options.enableNative, false, 'all events must use the JavaScript transport and beforeSend scrubber');
   assert.equal(options.enableNativeCrashHandling, false);
 });
