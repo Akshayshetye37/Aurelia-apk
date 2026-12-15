@@ -110,6 +110,7 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
         synchronized (instance) { instance.repository = restoredRepository; }
         // Do not report success unless the durable COMMITTED journal marker is written.
         // finalizeRestore propagates pre-commit failures so the outer catch rolls back.
+        PmsBackupRestoreManager.finalizeRestore(context);
         PmsBackupService.clearLegacyBackupMigrationWarning(context);
         String restoredBackupLabel = result.optString("fileName", "");
         if (result.optBoolean("usedFallbackBackup")) restoredBackupLabel = "Previous verified backup: " + restoredBackupLabel;
