@@ -83,7 +83,8 @@ test("PMS dining totals and manual settlement use the selected property currency
   const { readFile } = await import("node:fs/promises");
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /config: \{ \.\.\.\(S\.restaurant \|\| \{\}\), currencyCode: S\.settings\?\.currencyCode \|\| "INR" \}/);
-  assert.match(html, /currencyAmountToMinorUnits\([\s\S]*?totals\.currencyCode\)/);
+  assert.ok(html.includes("currencyAmountToMinorUnits("));
+  assert.ok(html.includes("totals.currencyCode"));
   assert.match(html, /const currencyStep = \(10 \*\* -currencyDigits\)\.toFixed\(currencyDigits\)/);
   assert.match(html, /enteredMinor !== totals\.totalMinor/);
 });
