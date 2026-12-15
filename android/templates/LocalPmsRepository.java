@@ -20,6 +20,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   static final int LEGACY_BACKUP_SCHEMA_VERSION = 8;
   private static final String MIGRATION_KEY = "legacy-localstorage";
   private static final long MAX_DATABASE_BYTES = 512L * 1024L * 1024L;
+  private static final long MAX_DATABASE_WAL_BYTES = 64L * 1024L * 1024L;
   private static final int MAX_OUTBOX_ACTIVE_ROWS = 20000;
   private static final int MAX_ACKNOWLEDGED_OUTBOX_ROWS = 5000;
   private static final long ACKNOWLEDGED_OUTBOX_RETENTION_MS = 90L * 24L * 60L * 60L * 1000L;
@@ -315,14 +316,14 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     catch (ArithmeticException overflow) { throw new IllegalStateException("database_capacity_overflow", overflow); }
     File databaseFile = new File(db.getPath());
     File walFile = new File(db.getPath() + "-wal");
-    long physicalBytes;
-    try {
-      physicalBytes = Math.addExact(databaseFile.isFile() ? databaseFile.length() : 0L,
-          walFile.isFile() ? walFile.length() : 0L);
-    } catch (ArithmeticException overflow) {
-      throw new IllegalStateException("database_capacity_overflow", overflow);
-    }
-    if (allocated > MAX_DATABASE_BYTES || physicalBytes > MAX_DATABASE_BYTES) {
+    long databaseBytes = databaseFile.isFile() ? databaseFile.length() : 0L;
+    long walBytes = walFile.isFile() ? walFile.length() : 0L;
+    // Keep the main database within the backup ceiling while allowing a bounded
+    // WAL sidecar. A full database file may contain reusable free pages; do not
+    // reject writes solely because the WAL makes the combined footprint exceed
+    // the archive ceiling by a small amount.
+    if (allocated > MAX_DATABASE_BYTES || databaseBytes > MAX_DATABASE_BYTES
+        || walBytes > MAX_DATABASE_WAL_BYTES) {
       throw new IllegalStateException("PMS_DATABASE_CAPACITY_REACHED");
     }
   }
