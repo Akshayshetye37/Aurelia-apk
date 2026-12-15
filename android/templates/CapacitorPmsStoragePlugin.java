@@ -108,11 +108,8 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
           throw new SecurityException("Restored PMS database failed native storage integrity validation.");
         }
         synchronized (instance) { instance.repository = restoredRepository; }
-        try {
-          PmsBackupRestoreManager.finalizeRestore(context);
-        } catch (Exception cleanupError) {
-          android.util.Log.w("AureliaBackup", "Verified restore succeeded; rollback cleanup will be retried on next process start.");
-        }
+        // Do not report success unless the durable COMMITTED journal marker is written.
+        // finalizeRestore propagates pre-commit failures so the outer catch rolls back.
         PmsBackupService.clearLegacyBackupMigrationWarning(context);
         String restoredBackupLabel = result.optString("fileName", "");
         if (result.optBoolean("usedFallbackBackup")) restoredBackupLabel = "Previous verified backup: " + restoredBackupLabel;
