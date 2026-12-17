@@ -68,15 +68,15 @@ final class PmsPortableBackupKeyManager {
     byte[] prk = null, keysetKek = null, databaseKek = null;
     JceAesGcmAead keysetAead = null, databaseAead = null;
     try {
-      prk = getOrCreatePrk(client, propertyId, tenantId, ownerHash);
+      prk = getOrCreatePrk(client, ownerHash);
       StreamingAeadConfig.register();
       KeysetHandle keyset = KeysetHandle.generateNew(
           StreamingAeadKeyTemplates.AES256_GCM_HKDF_1MB);
       StreamingAead streamingAead = keyset.getPrimitive(StreamingAead.class);
       byte[] keysetAad = aad("tink-keyset", propertyId, tenantId, backupId, ownerHash);
       byte[] databaseAad = aad("sqlcipher-dek", propertyId, tenantId, backupId, ownerHash);
-      keysetKek = derive(prk, propertyId, tenantId, backupId, "tink-keyset");
-      databaseKek = derive(prk, propertyId, tenantId, backupId, "sqlcipher-dek");
+      keysetKek = derive(prk, ownerHash, propertyId, tenantId, backupId, "tink-keyset");
+      databaseKek = derive(prk, ownerHash, propertyId, tenantId, backupId, "sqlcipher-dek");
       keysetAead = new JceAesGcmAead(keysetKek);
       databaseAead = new JceAesGcmAead(databaseKek);
       String wrappedKeyset = TinkJsonProtoKeysetFormat.serializeEncryptedKeyset(
@@ -115,7 +115,7 @@ final class PmsPortableBackupKeyManager {
     byte[] prk = null, keysetKek = null, databaseKek = null;
     JceAesGcmAead keysetAead = null, databaseAead = null;
     try {
-      prk = getExistingPrk(client, propertyId, tenantId, ownerHash);
+      prk = getExistingPrk(client, ownerHash);
       byte[] keysetAad = aad("tink-keyset", propertyId, tenantId, backupId, ownerHash);
       byte[] databaseAad = aad("sqlcipher-dek", propertyId, tenantId, backupId, ownerHash);
       keysetKek = derive(prk, propertyId, tenantId, backupId, "tink-keyset");
@@ -163,9 +163,9 @@ final class PmsPortableBackupKeyManager {
     }
   }
 
-  private static byte[] getOrCreatePrk(BlockstoreClient client, String propertyId,
-      String tenantId, byte[] ownerHash) throws Exception {
-    String key = blockStoreKey(propertyId, tenantId, ownerHash);
+  private static byte[] getOrCreatePrk(BlockstoreClient client, byte[] ownerHash)
+      throws Exception {
+    String key = blockStoreKey(ownerHash);
     byte[] existing = retrieveRecord(client, key);
     if (existing != null) {
       try { return decodeRecord(existing); }
@@ -199,9 +199,9 @@ final class PmsPortableBackupKeyManager {
     }
   }
 
-  private static byte[] getExistingPrk(BlockstoreClient client, String propertyId,
-      String tenantId, byte[] ownerHash) throws Exception {
-    String key = blockStoreKey(propertyId, tenantId, ownerHash);
+  private static byte[] getExistingPrk(BlockstoreClient client, byte[] ownerHash)
+      throws Exception {
+    String key = blockStoreKey(ownerHash);
     byte[] record = retrieveRecord(client, key);
     if (record == null) {
       throw new SecurityException("Portable recovery key is not available on this device. Restore the original Google account's encrypted Block Store data before restoring this backup.");
@@ -228,26 +228,29 @@ final class PmsPortableBackupKeyManager {
     return Arrays.copyOfRange(record, 1, record.length);
   }
 
-  private static String blockStoreKey(String propertyId, String tenantId, byte[] ownerHash)
-      throws GeneralSecurityException {
-    validatePropertyId(propertyId); validateTenantId(tenantId);
+  /** One small Block Store entry per Firebase Google owner, not per property. */
+  private static String blockStoreKey(byte[] ownerHash) throws GeneralSecurityException {
     if (ownerHash == null || ownerHash.length != 32) {
       throw new GeneralSecurityException("Portable backup owner identity is invalid.");
     }
-    byte[] propertyHash = sha256(propertyId.getBytes(StandardCharsets.UTF_8));
-    byte[] tenantHash = sha256(tenantId.getBytes(StandardCharsets.UTF_8));
-    try {
-      return BLOCKSTORE_KEY_PREFIX + hex(ownerHash).substring(0, 24) + "."
-          + hex(propertyHash).substring(0, 24) + "." + hex(tenantHash).substring(0, 24);
-    } finally { wipe(propertyHash); wipe(tenantHash); }
+    return BLOCKSTORE_KEY_PREFIX + hex(ownerHash);
   }
 
-  private static byte[] derive(byte[] prk, String propertyId, String tenantId,
-      String backupId, String purpose) throws GeneralSecurityException {
-    byte[] salt = sha256(("com.aurelia.pms|portable-backup-prk|v1|" + propertyId + "|" + tenantId)
-        .getBytes(StandardCharsets.UTF_8));
+  private static byte[] derive(byte[] prk, byte[] ownerHash, String propertyId,
+      String tenantId, String backupId, String purpose) throws GeneralSecurityException {
+    byte[] saltInput = null;
+    byte[] salt = null;
     byte[] extracted = null, expanded = null;
     try {
+      ByteArrayOutputStream bytes = new ByteArrayOutputStream(256);
+      try (DataOutputStream output = new DataOutputStream(bytes)) {
+        output.writeUTF("com.aurelia.pms|portable-backup-prk|v1");
+        output.write(ownerHash);
+        output.writeUTF(propertyId);
+        output.writeUTF(tenantId);
+      }
+      saltInput = bytes.toByteArray();
+      salt = sha256(saltInput);
       Mac mac = Mac.getInstance("HmacSHA256");
       mac.init(new SecretKeySpec(salt, "HmacSHA256"));
       extracted = mac.doFinal(prk);
@@ -257,7 +260,7 @@ final class PmsPortableBackupKeyManager {
       mac.update((byte) 1);
       expanded = mac.doFinal();
       return Arrays.copyOf(expanded, 32);
-    } finally { wipe(salt); wipe(extracted); wipe(expanded); }
+    } finally { wipe(saltInput); wipe(salt); wipe(extracted); wipe(expanded); }
   }
 
   private static byte[] aad(String purpose, String propertyId, String tenantId,

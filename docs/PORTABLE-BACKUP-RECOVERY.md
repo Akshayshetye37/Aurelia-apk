@@ -13,11 +13,11 @@ For v2:
 5. The archive header contains the Google-owner hash, tenant ID, property ID, wrapped Tink keyset and wrapped SQLCipher DEK. It never contains the PRK, Google UID, email, OAuth token or plaintext database key.
 6. Header and wrapping AAD bind the material to archive ID, owner, tenant, property and purpose.
 
-The Block Store lookup key is derived from the full owner hash plus tenant/property hashes. The record itself is versioned and read back after storage. Key/value size is checked against the Block Store entry limit. Block Store has a finite per-app entry allowance (currently 16); capacity errors fail the portable-key operation and never evict older recovery keys.
+The Block Store lookup key is derived from the full Firebase Google-owner hash. Per-archive HKDF salt and authenticated data additionally bind the owner hash, tenant ID, property ID, archive ID and wrapping purpose. The record is versioned and read back after storage. Key/value size is checked against the Block Store entry limit. Block Store has a finite per-app entry allowance (currently 16), so one entry per owner leaves the limit available for up to 16 owner accounts; capacity errors fail the portable-key operation and never evict older recovery keys.
 
 ## Replacement-device restore
 
-1. The user must sign in with the same Google account and the matching Block Store data must have arrived on the replacement device.
+1. The user must sign in with the same Firebase-linked Google account used when the backup was created, and the Google account used by Android's device/cloud backup must also be transferred so the matching Block Store data arrives on the replacement device. The app binds the Firebase Google provider UID into the archive and fails closed if either owner binding or Block Store retrieval does not match.
 2. The app validates the owner hash and retrieves the PRK for the exact tenant/property pair.
 3. It unwraps the Tink keyset and source SQLCipher DEK, then authenticates/decrypts the archive into an app-private staging file.
 4. SQLCipher exports that snapshot into a second app-private file encrypted with the replacement device's existing DEK. The source DEK is never installed on the replacement device.
