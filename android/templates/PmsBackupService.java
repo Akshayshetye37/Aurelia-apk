@@ -812,6 +812,7 @@ final class PmsBackupService {
     LocalIdentity identity = localIdentity(context);
     String propertyId = identity.propertyId;
     String tenantId = identity.tenantId;
+    String keyId = identity.installationId;
     String backupId = UUID.randomUUID().toString();
     long createdAt = System.currentTimeMillis();
     BackupCryptoContext crypto = null;
@@ -827,7 +828,7 @@ final class PmsBackupService {
       if (snapshot.length() > MAX_DATABASE_BYTES) {
         throw new SecurityException("PMS database exceeds the configured backup size limit.");
       }
-      crypto = prepareBackupCrypto(context, propertyId, tenantId, backupId, createdAt, DATABASE_SCHEMA_VERSION);
+      crypto = prepareBackupCrypto(context, propertyId, tenantId, keyId, backupId, createdAt, DATABASE_SCHEMA_VERSION);
       StreamingAead primitive = crypto.primitive;
       try (InputStream input = new BufferedInputStream(new FileInputStream(snapshot));
            OutputStream output = new BufferedOutputStream(new FileOutputStream(archive))) {
@@ -849,7 +850,7 @@ final class PmsBackupService {
       File stageReadback = new File(context.getCacheDir(), "aurelia-pms-readback-" + backupId + ".tmp");
       try {
         copyDocumentToFile(context, stageDocument, stageReadback, MAX_ARCHIVE_BYTES);
-        verifyArchive(context, stageReadback, propertyId, tenantId, verifyDb, snapshot);
+        verifyArchive(context, stageReadback, propertyId, tenantId, keyId, verifyDb, snapshot);
       } finally {
         deletePrivate(stageReadback);
         deletePrivate(verifyDb);
@@ -870,7 +871,7 @@ final class PmsBackupService {
       File publishedDb = new File(context.getCacheDir(), "aurelia-pms-published-db-" + backupId + ".db");
       try {
         copyDocumentToFile(context, publishedDocument, publishedReadback, MAX_ARCHIVE_BYTES);
-        verifyArchive(context, publishedReadback, propertyId, tenantId, publishedDb, snapshot);
+        verifyArchive(context, publishedReadback, propertyId, tenantId, keyId, publishedDb, snapshot);
       } finally {
         deletePrivate(publishedReadback);
         deletePrivate(publishedDb);
@@ -947,7 +948,7 @@ final class PmsBackupService {
       PmsBackupRestoreManager.IdentityChange identityChange = null;
       if (header.formatVersion == PORTABLE_FORMAT_VERSION) {
         portableKeys = PmsPortableBackupKeyManager.open(context, header.propertyId,
-            header.tenantId, header.backupId, header.ownerHash,
+            header.tenantId, header.keyId, header.backupId, header.ownerHash,
             header.wrappedDatabaseKey, header.wrappedKeyset);
         identityChange = preparePortableIdentityChange(context, header.propertyId, header.tenantId);
         primitive = portableKeys.streamingAead;
@@ -1000,7 +1001,7 @@ final class PmsBackupService {
   }
 
   private static void verifyArchive(Context context, File archive, String expectedPropertyId,
-      String expectedTenantId, File decrypted, File expectedSnapshot) throws Exception {
+      String expectedTenantId, String expectedKeyId, File decrypted, File expectedSnapshot) throws Exception {
     PmsPortableBackupKeyManager.PortableBackupKeys portableKeys = null;
     byte[] databaseKey = null;
     try (InputStream raw = new BufferedInputStream(new FileInputStream(archive))) {
@@ -1008,13 +1009,14 @@ final class PmsBackupService {
       Header header = readHeader(input);
       if (!expectedPropertyId.equals(header.propertyId)
           || (header.formatVersion == PORTABLE_FORMAT_VERSION
-              && !expectedTenantId.equals(header.tenantId))) {
+              && (!expectedTenantId.equals(header.tenantId)
+                  || !expectedKeyId.equals(header.keyId)))) {
         throw new SecurityException("Backup property/tenant identity changed during read-back.");
       }
       StreamingAead primitive;
       if (header.formatVersion == PORTABLE_FORMAT_VERSION) {
         portableKeys = PmsPortableBackupKeyManager.open(context, header.propertyId,
-            header.tenantId, header.backupId, header.ownerHash,
+            header.tenantId, header.keyId, header.backupId, header.ownerHash,
             header.wrappedDatabaseKey, header.wrappedKeyset);
         primitive = portableKeys.streamingAead;
         databaseKey = portableKeys.databaseKey;
@@ -1043,7 +1045,8 @@ final class PmsBackupService {
   private static void verifyArchive(Context context, File archive, String expectedPropertyId,
       File decrypted, File expectedSnapshot) throws Exception {
     LocalIdentity identity = localIdentity(context);
-    verifyArchive(context, archive, expectedPropertyId, identity.tenantId, decrypted, expectedSnapshot);
+    verifyArchive(context, archive, expectedPropertyId, identity.tenantId,
+        identity.installationId, decrypted, expectedSnapshot);
   }
 
   private static String queryDisplayName(Context context, Uri document) throws Exception {
@@ -1176,6 +1179,7 @@ final class PmsBackupService {
     LocalIdentity identity = localIdentity(context);
     String propertyId = identity.propertyId;
     String tenantId = identity.tenantId;
+    String keyId = identity.installationId;
     String backupId = UUID.randomUUID().toString();
     long createdAt = System.currentTimeMillis();
     BackupCryptoContext crypto = null;
@@ -1194,7 +1198,7 @@ final class PmsBackupService {
       }
       repository.exportEncryptedSnapshot(snapshot);
       if (snapshot.length() > MAX_DATABASE_BYTES) throw new SecurityException("PMS database exceeds the configured backup size limit.");
-      crypto = prepareBackupCrypto(context, propertyId, tenantId, backupId, createdAt, DATABASE_SCHEMA_VERSION);
+      crypto = prepareBackupCrypto(context, propertyId, tenantId, keyId, backupId, createdAt, DATABASE_SCHEMA_VERSION);
       StreamingAead primitive = crypto.primitive;
       try (InputStream input = new BufferedInputStream(new FileInputStream(snapshot));
            OutputStream output = new BufferedOutputStream(new FileOutputStream(archive))) {
@@ -1212,10 +1216,10 @@ final class PmsBackupService {
         output.flush();
         output.getFD().sync();
       }
-      verifyArchive(context, staging, propertyId, tenantId, verifyDb, snapshot);
+      verifyArchive(context, staging, propertyId, tenantId, keyId, verifyDb, snapshot);
       if (published.exists()) throw new IllegalStateException("A backup with the same identifier already exists.");
       if (!staging.renameTo(published)) throw new IllegalStateException("Could not publish the verified local backup.");
-      verifyArchive(context, published, propertyId, tenantId, verifyDb, snapshot);
+      verifyArchive(context, published, propertyId, tenantId, keyId, verifyDb, snapshot);
       boolean indexed = appendLocalIndex(context,published);
       JSONObject result = new JSONObject();
       result.put("fileName", finalName);
@@ -1309,11 +1313,13 @@ final class PmsBackupService {
     JSONObject identity = decryptIdentityEnvelope(context, sealed);
     String propertyId = identity.optString("propertyId", "");
     String tenantId = identity.optString("tenantId", "");
+    String installationId = identity.optString("installationId", "");
     if (!propertyId.matches("[A-Za-z0-9._:-]{1,128}")
-        || !tenantId.matches("[A-Za-z0-9._:-]{1,128}")) {
+        || !tenantId.matches("[A-Za-z0-9._:-]{1,128}")
+        || !installationId.matches("[A-Za-z0-9._:-]{1,128}")) {
       throw new SecurityException("The local PMS property/tenant identity is invalid.");
     }
-    return new LocalIdentity(propertyId, tenantId);
+    return new LocalIdentity(propertyId, tenantId, installationId);
   }
 
   private static PmsBackupRestoreManager.IdentityChange preparePortableIdentityChange(
@@ -1417,35 +1423,38 @@ final class PmsBackupService {
 
   private static byte[] encodeHeader(String propertyId, String backupId, long createdAt, int schemaVersion)
       throws Exception {
-    return encodeHeaderFields(LEGACY_FORMAT_VERSION, propertyId, null, backupId,
+    return encodeHeaderFields(LEGACY_FORMAT_VERSION, propertyId, null, null, backupId,
         createdAt, schemaVersion, null, null, null);
   }
 
-  private static byte[] encodePortableHeader(String propertyId, String tenantId, String backupId,
-      long createdAt, int schemaVersion, byte[] ownerHash, byte[] wrappedDatabaseKey,
-      String wrappedKeyset) throws Exception {
+  private static byte[] encodePortableHeader(String propertyId, String tenantId, String keyId,
+      String backupId, long createdAt, int schemaVersion, byte[] ownerHash,
+      byte[] wrappedDatabaseKey, String wrappedKeyset) throws Exception {
     if (ownerHash == null || ownerHash.length != 32
         || wrappedDatabaseKey == null || wrappedDatabaseKey.length < 28
         || wrappedDatabaseKey.length > 256
         || wrappedKeyset == null || wrappedKeyset.isEmpty() || wrappedKeyset.length() > 8192) {
       throw new SecurityException("Portable backup key envelope metadata is invalid.");
     }
-    return encodeHeaderFields(PORTABLE_FORMAT_VERSION, propertyId, tenantId, backupId,
+    return encodeHeaderFields(PORTABLE_FORMAT_VERSION, propertyId, tenantId, keyId, backupId,
         createdAt, schemaVersion, ownerHash, wrappedDatabaseKey, wrappedKeyset);
   }
 
   private static byte[] encodeHeaderFields(int formatVersion, String propertyId, String tenantId,
-      String backupId, long createdAt, int schemaVersion, byte[] ownerHash,
+      String keyId, String backupId, long createdAt, int schemaVersion, byte[] ownerHash,
       byte[] wrappedDatabaseKey, String wrappedKeyset) throws Exception {
     byte[] property = propertyId.getBytes(StandardCharsets.UTF_8);
     byte[] tenant = tenantId == null ? null : tenantId.getBytes(StandardCharsets.UTF_8);
+    byte[] keyIdBytes = keyId == null ? null : keyId.getBytes(StandardCharsets.UTF_8);
     byte[] id = backupId.getBytes(StandardCharsets.US_ASCII);
     byte[] keyset = wrappedKeyset == null ? null : wrappedKeyset.getBytes(StandardCharsets.UTF_8);
     if (property.length < 1 || property.length > 256 || id.length != 36
         || !propertyId.matches("[A-Za-z0-9._:-]{1,128}")
         || (formatVersion == PORTABLE_FORMAT_VERSION
             && (tenant == null || tenant.length < 1 || tenant.length > 256
-                || !tenantId.matches("[A-Za-z0-9._:-]{1,128}")))) {
+                || !tenantId.matches("[A-Za-z0-9._:-]{1,128}")
+                || keyIdBytes == null || keyIdBytes.length < 1 || keyIdBytes.length > 256
+                || !keyId.matches("[A-Za-z0-9._:-]{1,128}")))) {
       throw new IllegalArgumentException("PMS backup metadata is invalid.");
     }
     ByteArrayOutputStream bytes = new ByteArrayOutputStream(1024);
@@ -1459,6 +1468,8 @@ final class PmsBackupService {
       if (formatVersion == PORTABLE_FORMAT_VERSION) {
         output.writeShort(tenant.length);
         output.write(tenant);
+        output.writeShort(keyIdBytes.length);
+        output.write(keyIdBytes);
       }
       output.writeShort(id.length);
       output.write(id);
@@ -1474,6 +1485,7 @@ final class PmsBackupService {
     } finally {
       java.util.Arrays.fill(property, (byte) 0);
       if (tenant != null) java.util.Arrays.fill(tenant, (byte) 0);
+      if (keyIdBytes != null) java.util.Arrays.fill(keyIdBytes, (byte) 0);
       java.util.Arrays.fill(id, (byte) 0);
       if (keyset != null) java.util.Arrays.fill(keyset, (byte) 0);
     }
@@ -1497,7 +1509,7 @@ final class PmsBackupService {
       throw new SecurityException("Backup archive header is invalid.");
     }
     byte[] propertyBytes = new byte[propertyLength];
-    byte[] tenantBytes = null, idBytes = null, ownerHash = null;
+    byte[] tenantBytes = null, keyIdBytes = null, idBytes = null, ownerHash = null;
     byte[] wrappedDatabaseKey = null, keysetBytes = null;
     try {
       input.readFully(propertyBytes);
@@ -1508,6 +1520,7 @@ final class PmsBackupService {
       copy.write(propertyBytes);
 
       String tenantId = null;
+      String keyId = null;
       if (version == PORTABLE_FORMAT_VERSION) {
         int tenantLength = input.readUnsignedShort();
         if (tenantLength < 1 || tenantLength > 256) throw new SecurityException("Backup tenant ID length is invalid.");
@@ -1516,6 +1529,15 @@ final class PmsBackupService {
         copy.writeShort(tenantLength);
         copy.write(tenantBytes);
         tenantId = new String(tenantBytes, StandardCharsets.UTF_8);
+        int keyIdLength = input.readUnsignedShort();
+        if (keyIdLength < 1 || keyIdLength > 256) {
+          throw new SecurityException("Backup installation key ID length is invalid.");
+        }
+        keyIdBytes = new byte[keyIdLength];
+        input.readFully(keyIdBytes);
+        copy.writeShort(keyIdLength);
+        copy.write(keyIdBytes);
+        keyId = new String(keyIdBytes, StandardCharsets.UTF_8);
       }
 
       int idLength = input.readUnsignedShort();
@@ -1557,14 +1579,16 @@ final class PmsBackupService {
       String wrappedKeyset = keysetBytes == null ? null : new String(keysetBytes, StandardCharsets.UTF_8);
       if (!propertyId.matches("[A-Za-z0-9._:-]{1,128}")
           || (tenantId != null && !tenantId.matches("[A-Za-z0-9._:-]{1,128}"))
+          || (keyId != null && !keyId.matches("[A-Za-z0-9._:-]{1,128}"))
           || !backupId.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
         throw new SecurityException("Backup archive identity metadata is invalid.");
       }
-      return new Header(version, propertyId, tenantId, backupId, createdAt, schemaVersion,
+      return new Header(version, propertyId, tenantId, keyId, backupId, createdAt, schemaVersion,
           ownerHash, wrappedDatabaseKey, wrappedKeyset, bytes.toByteArray());
     } finally {
       java.util.Arrays.fill(propertyBytes, (byte) 0);
       if (tenantBytes != null) java.util.Arrays.fill(tenantBytes, (byte) 0);
+      if (keyIdBytes != null) java.util.Arrays.fill(keyIdBytes, (byte) 0);
       if (idBytes != null) java.util.Arrays.fill(idBytes, (byte) 0);
       if (ownerHash != null) java.util.Arrays.fill(ownerHash, (byte) 0);
       if (wrappedDatabaseKey != null) java.util.Arrays.fill(wrappedDatabaseKey, (byte) 0);
@@ -1598,13 +1622,13 @@ final class PmsBackupService {
   }
 
   private static BackupCryptoContext prepareBackupCrypto(Context context, String propertyId,
-      String tenantId, String backupId, long createdAt, int schemaVersion) throws Exception {
+      String tenantId, String keyId, String backupId, long createdAt, int schemaVersion) throws Exception {
     byte[] databaseKey = PmsDatabaseKeyManager.requireUnlockedDatabaseKey(context);
     PmsPortableBackupKeyManager.PortableBackupKeys portable = null;
     try {
-      portable = PmsPortableBackupKeyManager.create(context, propertyId, tenantId, backupId, databaseKey);
+      portable = PmsPortableBackupKeyManager.create(context, propertyId, tenantId, keyId, backupId, databaseKey);
       if (portable != null) {
-        byte[] header = encodePortableHeader(propertyId, tenantId, backupId, createdAt,
+        byte[] header = encodePortableHeader(propertyId, tenantId, keyId, backupId, createdAt,
             schemaVersion, portable.ownerHash, portable.wrappedDatabaseKey, portable.wrappedKeyset);
         return new BackupCryptoContext(header, portable.streamingAead, true, databaseKey, portable);
       }
@@ -1642,9 +1666,11 @@ final class PmsBackupService {
   private static final class LocalIdentity {
     final String propertyId;
     final String tenantId;
-    LocalIdentity(String propertyId, String tenantId) {
+    final String installationId;
+    LocalIdentity(String propertyId, String tenantId, String installationId) {
       this.propertyId = propertyId;
       this.tenantId = tenantId;
+      this.installationId = installationId;
     }
   }
 
@@ -1652,6 +1678,7 @@ final class PmsBackupService {
     final int formatVersion;
     final String propertyId;
     final String tenantId;
+    final String keyId;
     final String backupId;
     final long createdAt;
     final int schemaVersion;
@@ -1659,12 +1686,13 @@ final class PmsBackupService {
     final byte[] wrappedDatabaseKey;
     final String wrappedKeyset;
     final byte[] associatedData;
-    Header(int formatVersion, String propertyId, String tenantId, String backupId,
+    Header(int formatVersion, String propertyId, String tenantId, String keyId, String backupId,
         long createdAt, int schemaVersion, byte[] ownerHash, byte[] wrappedDatabaseKey,
         String wrappedKeyset, byte[] associatedData) {
       this.formatVersion = formatVersion;
       this.propertyId = propertyId;
       this.tenantId = tenantId;
+      this.keyId = keyId;
       this.backupId = backupId;
       this.createdAt = createdAt;
       this.schemaVersion = schemaVersion;

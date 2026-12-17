@@ -24,9 +24,11 @@ test("portable recovery stores only a random PRK in E2EE-enabled Google Block St
   assert.match(portableKeys, /provider\.getProviderId\(\)/);
   assert.match(portableKeys, /tenantId/);
   assert.match(portableKeys, /propertyId/);
-  assert.match(portableKeys, /blockStoreKey\(byte\[\] ownerHash\)/);
+  assert.match(portableKeys, /blockStoreKey\(byte\[\] ownerHash, String keyId\)/);
+  assert.match(portableKeys, /getOrCreatePrk\(client, ownerHash, keyId\)/);
+  assert.match(portableKeys, /getExistingPrk\(client, ownerHash, keyId\)/);
   assert.match(portableKeys, /derive\(byte\[\] prk, byte\[\] ownerHash/);
-  assert.equal((portableKeys.match(/derive\(prk, ownerHash,/g) || []).length, 4);
+  assert.equal((portableKeys.match(/derive\(prk, ownerHash, keyId,/g) || []).length, 4);
   assert.doesNotMatch(portableKeys, /derive\(prk, propertyId/);
   assert.match(portableKeys, /SecureRandom/);
   assert.doesNotMatch(portableKeys, /getIdToken\(/);
@@ -43,6 +45,9 @@ test("portable archive v2 wraps the per-archive Tink keyset and SQLCipher DEK wh
   assert.match(backup, /PmsPortableBackupKeyManager\.open/);
   assert.match(backup, /expectedTenantId/);
   assert.match(backup, /header\.ownerHash/);
+  assert.match(backup, /header\.keyId/);
+  assert.match(backup, /identity\.installationId/);
+  assert.match(backup, /keyIdBytes/);
   assert.match(backup, /PmsBackupKeyManager\.getExisting/);
   assert.match(backup, /formatVersion == PORTABLE_FORMAT_VERSION/);
 });

@@ -13,7 +13,7 @@ For v2:
 5. The archive header contains the Google-owner hash, tenant ID, property ID, wrapped Tink keyset and wrapped SQLCipher DEK. It never contains the PRK, Google UID, email, OAuth token or plaintext database key.
 6. Header and wrapping AAD bind the material to archive ID, owner, tenant, property and purpose.
 
-The Block Store lookup key is derived from the full Firebase Google-owner hash. Per-archive HKDF salt and authenticated data additionally bind the owner hash, tenant ID, property ID, archive ID and wrapping purpose. The record is versioned and read back after storage. Key/value size is checked against the Block Store entry limit. Block Store has a finite per-app entry allowance (currently 16), so one entry per owner leaves the limit available for up to 16 owner accounts; capacity errors fail the portable-key operation and never evict older recovery keys.
+The Block Store lookup key is derived from the full Firebase Google-owner hash plus a hash of the installation ID. Per-archive HKDF salt and authenticated data additionally bind the owner hash, installation ID, tenant ID, property ID, archive ID and wrapping purpose. The record is versioned and read back after storage. Key/value size is checked against the Block Store entry limit. Block Store has a finite per-app entry allowance (currently 16), so this design supports up to 16 installation recovery keys per Google account. Capacity errors fail the portable-key operation and never evict older recovery keys. This avoids concurrent devices overwriting a shared owner-level PRK.
 
 ## Replacement-device restore
 
@@ -46,3 +46,8 @@ Automated contract tests and Android Java compilation can verify wiring and comp
 - Verify pending, retry, in-flight and conflicted outbox events survive unchanged.
 
 No physical-device qualification is claimed until this test is performed.
+
+
+## Recovery dependency
+
+No independent recovery passphrase or manual key export is provided. If the original Firebase Google account or its Block Store backup data is lost, v2 recovery fails closed; existing v1 backups remain device-bound.
