@@ -2806,8 +2806,10 @@ module.exports = QRCode;
     } catch (error) {
       persistenceLoadBlocked = true;
       nativeStorageActive = false;
-      const failureTitle = error && error.code === "AURELIA_MODULE_LOAD_FAILED" ? "AURELIA PMS MODULE LOAD FAILED" : "NATIVE_SQLCIPHER RETRY FAILED";
-      setPersistenceState("unavailable", failureTitle + " — existing records were not modified. " + describeNativeError(error, "Secure storage remains locked"));
+      const failureTitle = error && error.code === "AURELIA_MODULE_LOAD_FAILED" ? "AURELIA PMS MODULE LOAD FAILED" : "NATIVE_SQLCIPHER";
+      const retryMessage = persistenceMessage || (failureTitle + " — " + startupFailureStage + " failed; existing records were not modified. " + describeNativeError(error, "Secure storage remains locked"));
+      const guidance = nativeAuthRecoveryGuidance(error?.code);
+      setPersistenceState("unavailable", retryMessage + (guidance && !retryMessage.includes(guidance) ? " " + guidance : ""));
       renderStorageBlocked();
       toast("Secure startup could not be verified. Existing records remain protected.");
     } finally {
@@ -2904,6 +2906,25 @@ module.exports = QRCode;
     const message = String(error?.message || fallback).slice(0, 160);
     const code = typeof error?.code === "string" && /^[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "";
     return code ? message + " [" + code + "]" : message;
+  }
+
+  function nativeAuthRecoveryGuidance(code) {
+    switch (code) {
+      case "PMS_DEVICE_AUTH_USER_CANCELLED":
+      case "PMS_DEVICE_AUTH_SYSTEM_CANCELLED":
+        return "Retry secure startup and finish the Android screen-lock prompt. Nothing was changed.";
+      case "PMS_DEVICE_AUTH_LOCKOUT":
+      case "PMS_DEVICE_AUTH_LOCKOUT_PERMANENT":
+        return "Android authentication is locked temporarily. Wait, then retry using your device credential. Do not clear app data.";
+      case "PMS_DEVICE_AUTH_UNAVAILABLE":
+        return "Android reports no usable screen-lock authentication for this existing database. Do not uninstall Aurelia or clear app data.";
+      case "PMS_DEVICE_AUTH_TIMEOUT":
+        return "Android authentication timed out. Retry and complete the prompt.";
+      case "PMS_DEVICE_AUTH_CRYPTO_FAILED":
+        return "Android authentication succeeded, but the existing encrypted key could not be unwrapped. Do not create a new database or clear app data.";
+      default:
+        return "";
+    }
   }
 
   function setPersistenceState(state, message) {
@@ -3225,11 +3246,14 @@ module.exports = QRCode;
         || typeof nativePmsPlugin.getWorkspaceState !== "function") {
       throw new Error("NATIVE_SQLCIPHER — the authenticated native PMS storage bridge is unavailable.");
     }
+    startupFailureStage = "android device authentication";
     await nativePmsPlugin.ensureDatabaseUnlocked();
+    startupFailureStage = "sqlcipher initialization";
     const initialized = await nativePmsPlugin.initializeStorage();
     const { assertNativeSqlCipherContract, verifyNativeWorkspaceSnapshot } =
       await withModuleLoadContext("./src/storage/native-workspace-attestation.mjs", import("./src/storage/native-workspace-attestation.mjs"));
     assertNativeSqlCipherContract(initialized);
+    startupFailureStage = "canonical workspace verification";
     const result = await nativePmsPlugin.getWorkspaceState();
     const workspace = result && result.workspace;
     if (workspace && typeof workspace.raw === "string") {
@@ -3281,10 +3305,12 @@ module.exports = QRCode;
     } catch (nativeError) {
       persistenceLoadBlocked = true;
       const moduleLoadFailure = nativeError && nativeError.code === "AURELIA_MODULE_LOAD_FAILED";
+      const errorCode = typeof nativeError?.code === "string" ? nativeError.code : "";
       const failureMessage = moduleLoadFailure
         ? "AURELIA PMS MODULE LOAD FAILED — required project files are missing; existing records were not modified. "
-        : "NATIVE_SQLCIPHER — encrypted PMS storage could not be unlocked or verified. Existing browser records were not modified. ";
-      setPersistenceState("unavailable", failureMessage + describeNativeError(nativeError, "Native storage unavailable"));
+        : "NATIVE_SQLCIPHER — " + startupFailureStage + " failed; existing browser records were not modified. ";
+      const guidance = nativeAuthRecoveryGuidance(errorCode);
+      setPersistenceState("unavailable", failureMessage + describeNativeError(nativeError, "Native storage unavailable") + (guidance ? " " + guidance : ""));
       return false;
     }
     const legacy = readLegacyStorage();
@@ -7149,10 +7175,8 @@ ${g.imgKey
     }
     if (act === "retry-storage-unlock") { await retryNativeSecureStartup(); return; }
     if (act === "choose-local-mode") {
-      S.deviceBackup = { ...(S.deviceBackup || {}), destination: "local" };
-      if (nativeActionsAvailable()) nativeAction({ type: "backupAllPhotosLocal", requestId: "aurelia-local-photo-sync-" + Date.now() });
       completeAccessGate("local");
-      toast("Local Mode selected. Aurelia will use encrypted device backups.");
+      toast("Local Mode selected. Android must still unlock encrypted storage before PMS records can open.");
       return;
     }
     if (act === "google-sign-in") {
@@ -9514,7 +9538,7 @@ ${g.imgKey
       }
       if (nativeStorageActive || persistenceDb) await persistMutation();
     }
-    if (ready !== false && !persistenceLoadBlocked && nativeActionsAvailable()) {
+    if (ready !== false && !persistenceLoadBlocked && nativeStorageActive && nativeActionsAvailable()) {
       if (appAccessMode === "google" && S.deviceBackup?.folder) {
         nativeAction({ type: "syncGuestPhotosToDrive", requestId: "aurelia-photo-sync-" + Date.now() });
       } else if (appAccessMode === "local") {
