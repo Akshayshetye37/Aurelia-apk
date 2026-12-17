@@ -237,7 +237,8 @@ final class PmsPortableBackupKeyManager {
   }
 
   private static byte[] derive(byte[] prk, byte[] ownerHash, String propertyId,
-      String tenantId, String backupId, String purpose) throws GeneralSecurityException {
+      String tenantId, String backupId, String purpose)
+      throws GeneralSecurityException, java.io.IOException {
     byte[] saltInput = null;
     byte[] salt = null;
     byte[] extracted = null, expanded = null;
