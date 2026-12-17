@@ -116,8 +116,8 @@ final class PmsPortableBackupKeyManager {
     JceAesGcmAead keysetAead = null, databaseAead = null;
     try {
       prk = getExistingPrk(client, ownerHash, keyId);
-      byte[] keysetAad = aad("tink-keyset", propertyId, tenantId, backupId, ownerHash);
-      byte[] databaseAad = aad("sqlcipher-dek", propertyId, tenantId, backupId, ownerHash);
+      byte[] keysetAad = aad("tink-keyset", propertyId, tenantId, keyId, backupId, ownerHash);
+      byte[] databaseAad = aad("sqlcipher-dek", propertyId, tenantId, keyId, backupId, ownerHash);
       keysetKek = derive(prk, ownerHash, keyId, propertyId, tenantId, backupId, "tink-keyset");
       databaseKek = derive(prk, ownerHash, keyId, propertyId, tenantId, backupId, "sqlcipher-dek");
       keysetAead = new JceAesGcmAead(keysetKek);

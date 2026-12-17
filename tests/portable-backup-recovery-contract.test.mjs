@@ -13,7 +13,7 @@ const repository = read("android/templates/LocalPmsRepository.java");
 const generator = read("scripts/patch-android.js");
 const plugin = read("android/templates/CapacitorPmsStoragePlugin.java");
 
-test("portable recovery stores only a random PRK in E2EE-enabled Google Block Store", () => {
+test("portable recovery stores an installation-scoped random PRK in E2EE-enabled Google Block Store", () => {
   assert.match(portableKeys, /Blockstore\.getClient/);
   assert.match(portableKeys, /isEndToEndEncryptionAvailable/);
   assert.match(portableKeys, /setShouldBackupToCloud\(true\)/);
@@ -29,6 +29,8 @@ test("portable recovery stores only a random PRK in E2EE-enabled Google Block St
   assert.match(portableKeys, /getExistingPrk\(client, ownerHash, keyId\)/);
   assert.match(portableKeys, /derive\(byte\[\] prk, byte\[\] ownerHash/);
   assert.equal((portableKeys.match(/derive\(prk, ownerHash, keyId,/g) || []).length, 4);
+  assert.equal((portableKeys.match(/aad\("tink-keyset", propertyId, tenantId, keyId,/g) || []).length, 2);
+  assert.equal((portableKeys.match(/aad\("sqlcipher-dek", propertyId, tenantId, keyId,/g) || []).length, 2);
   assert.doesNotMatch(portableKeys, /derive\(prk, propertyId/);
   assert.match(portableKeys, /SecureRandom/);
   assert.doesNotMatch(portableKeys, /getIdToken\(/);
