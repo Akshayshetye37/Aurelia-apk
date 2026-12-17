@@ -118,8 +118,8 @@ final class PmsPortableBackupKeyManager {
       prk = getExistingPrk(client, ownerHash);
       byte[] keysetAad = aad("tink-keyset", propertyId, tenantId, backupId, ownerHash);
       byte[] databaseAad = aad("sqlcipher-dek", propertyId, tenantId, backupId, ownerHash);
-      keysetKek = derive(prk, propertyId, tenantId, backupId, "tink-keyset");
-      databaseKek = derive(prk, propertyId, tenantId, backupId, "sqlcipher-dek");
+      keysetKek = derive(prk, ownerHash, propertyId, tenantId, backupId, "tink-keyset");
+      databaseKek = derive(prk, ownerHash, propertyId, tenantId, backupId, "sqlcipher-dek");
       keysetAead = new JceAesGcmAead(keysetKek);
       databaseAead = new JceAesGcmAead(databaseKek);
       KeysetHandle keyset = TinkJsonProtoKeysetFormat.parseEncryptedKeyset(
