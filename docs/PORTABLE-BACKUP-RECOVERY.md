@@ -34,6 +34,16 @@ A wrong Google owner, tenant, property, missing PRK, invalid key envelope, corru
 - Existing v1 backups are not migrated automatically and remain device-bound.
 - The installed database always uses the replacement device's local SQLCipher DEK. No schema-version bump is introduced.
 
+## Android restore-flow requirements
+
+Block Store is not an immediately available cloud vault. Setting `shouldBackupToCloud=true` requests periodic cloud backup; it does not prove that the record has reached Google's cloud. On the source device, keep the device screen lock enabled, ensure Android Backup is enabled, and wait for the backup to complete. The user can manually request a backup from **Settings → Google → Backup → Back up now** and verify the Block Store cloud-sync success in device logs.
+
+On the replacement device, the user must include Aurelia in a supported Android cloud-restore or device-to-device restore flow. Merely installing Aurelia and signing into Google on an already-configured device may not transfer the Block Store record. Samsung devices may support starting the transfer later through Smart Switch; other devices generally require the supported setup restore flow.
+
+Google Play services checks both the app package name and signing certificate. Both devices must run the same package and signing identity. Google's documented cloud-restore test flow requires the app to be available through Google Play; a sideloaded debug APK alone does not qualify as proof of cloud restore. The debug APK can be used for same-build installation checks, but production qualification must use the intended Play-distributed signing identity.
+
+End-to-end encryption requires Android 9 or later and a device screen lock. For cloud restore, Pixel targets support Android 9 or later; other manufacturers' targets require Android 12 or later. A restore key is transferred only when the user participates in a supported restore flow.
+
 ## Required qualification
 
 Automated contract tests and Android Java compilation can verify wiring and compile-time API use, but cannot prove Google Block Store cloud transfer or Android Keystore behavior across physical devices. Before calling this feature production-qualified, run a two-device test with the same app signing identity and Google account:

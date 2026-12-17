@@ -12,6 +12,7 @@ const restore = read("android/templates/PmsBackupRestoreManager.java");
 const repository = read("android/templates/LocalPmsRepository.java");
 const generator = read("scripts/patch-android.js");
 const plugin = read("android/templates/CapacitorPmsStoragePlugin.java");
+const docs = read("docs/PORTABLE-BACKUP-RECOVERY.md");
 
 test("portable recovery stores an installation-scoped random PRK in E2EE-enabled Google Block Store", () => {
   assert.match(portableKeys, /Blockstore\.getClient/);
@@ -83,6 +84,8 @@ test("Android generation includes Block Store runtime and keep rules", () => {
 });
 
 test("backup UI distinguishes portable recovery from device-bound v1 fallback", () => {
-  assert.match(plugin, /Portable recovery requested \(Google sync pending\)/);
+  assert.match(plugin, /Portable recovery requested \(Android restore required\)/);
+  assert.match(docs, /supported Android cloud-restore or device-to-device restore flow/);
+  assert.match(docs, /available through Google Play/);
   assert.match(plugin, /Device-bound recovery/);
 });

@@ -71,7 +71,7 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
             : PmsBackupService.createBackup(instance.getContext(), instance.repository(), Uri.parse(treeUri));
         String restoredBackupLabel = result.optString("fileName", "");
         restoredBackupLabel += result.optBoolean("portableRecovery", false)
-            ? " · Portable recovery requested (Google sync pending)" : " · Device-bound recovery";
+            ? " · Portable recovery requested (Android restore required)" : " · Device-bound recovery";
         boolean localDestination = treeUri == null || treeUri.isEmpty();
         boolean indexed = !localDestination || result.optBoolean("indexed", false);
         if (localDestination && !indexed) restoredBackupLabel = "NOT_INDEXED:" + restoredBackupLabel;
