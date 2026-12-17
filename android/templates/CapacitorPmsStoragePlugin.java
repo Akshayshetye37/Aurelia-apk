@@ -117,6 +117,10 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
         callback.onResult(true, restoredBackupLabel, "");
       } catch (Exception error) {
         if (restoredRepository != null) {
+          // Do not leave the plugin pointing at a repository that is about to be closed.
+          synchronized (instance) {
+            if (instance.repository == restoredRepository) instance.repository = null;
+          }
           try { restoredRepository.close(); } catch (Exception closeError) { android.util.Log.w("AureliaBackup", "Could not close the failed restore repository cleanly.", closeError); }
           restoredRepository = null;
         }

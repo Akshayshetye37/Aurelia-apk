@@ -134,13 +134,13 @@ test('build metadata injects only validated public DSN data and the upload workf
   assert.equal(typeof assertUploadableMaps, 'function');
   assert.equal(typeof writeSourceMap, 'function');
   assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /push:\s*branches:\s*- feat\/first-launch-property-onboarding-20261203/);
+  assert.match(workflow, /push:\s*branches:\s*- main/);
   assert.match(workflow, /github\.ref_protected/);
-  assert.match(workflow, /refs\/heads\/feat\/first-launch-property-onboarding-20261203/);
-  assert.match(workflow, /pull-requests: read/);
+  assert.match(workflow, /refs\/heads\/main/);
+  assert.match(workflow, /environment: aurelia-qualification/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.match(workflow, /gh api .*pulls\/\$\{EXPECTED_PR_NUMBER\}/);
-  assert.match(workflow, /EXPECTED_BASE_REF: main/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/main' && github\.ref_protected/);
+  assert.doesNotMatch(workflow, /EXPECTED_PR_NUMBER|EXPECTED_HEAD_REF|pulls\//);
   assert.match(workflow, /SENTRY_ORG: aurelia-9z/);
   assert.match(workflow, /SENTRY_PROJECT: aurelia-apk/);
   assert.match(workflow, /node_modules\/\.bin\/sentry-cli sourcemap upload/);
@@ -148,7 +148,8 @@ test('build metadata injects only validated public DSN data and the upload workf
   const beforeUploadSecret = workflow.split('- name: Upload source maps with the Sentry CLI')[0];
   assert.doesNotMatch(beforeUploadSecret, /SENTRY_AUTH_TOKEN/);
   const uploadSecretStep = workflow.split('- name: Upload source maps with the Sentry CLI')[1];
-  assert.ok(uploadSecretStep.includes('SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}'));
+  assert.ok(uploadSecretStep.includes('SENTRY_AUTH_TOKEN: ${{ secrets.AURELIA_SENTRY_AUTH_TOKEN }}'));
+  assert.doesNotMatch(workflow, /secrets\.SENTRY_AUTH_TOKEN/);
   assert.doesNotMatch(workflow, /pull_request:|gradle|assemble(?:Debug|Release)|keystore|signingConfigs|release-signing|build-apk|android-apk/i);
   assert.match(signingWorkflow, /workflow_dispatch:/);
   assert.match(signingWorkflow, /github\.ref == 'refs\/heads\/feat\/first-launch-property-onboarding-20261203'/);

@@ -1,7 +1,7 @@
 name: Sentry runtime verification APK
 
-# Manual, candidate-branch-only test build. The DSN is public client configuration;
-# the auth token is used only by the source-map upload step.
+# Candidate-branch-only test build. The DSN is public client configuration.
+# This workflow has no Sentry upload token; source-map uploads run from protected main only.
 on:
   push:
     branches:
@@ -89,20 +89,6 @@ jobs:
           if (problems.length) throw new Error(problems.join('; '));
           console.log('Sentry DSN, release, environment and exact-build source maps validated.');
           NODE
-
-      - name: Upload matching source maps to Sentry
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: aurelia-9z
-          SENTRY_PROJECT: aurelia-apk
-          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ github.sha }}
-        run: |
-          set -euo pipefail
-          test -n "$SENTRY_AUTH_TOKEN"
-          node_modules/.bin/sentry-cli sourcemap upload \
-            --release "$AURELIA_SENTRY_RELEASE" \
-            --url-prefix 'https://localhost/' \
-            build/sentry-sourcemaps
 
       - name: Generate Android project and restore Aurelia native templates
         shell: bash

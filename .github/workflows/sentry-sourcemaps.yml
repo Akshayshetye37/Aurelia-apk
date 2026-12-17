@@ -1,44 +1,29 @@
 name: Sentry source maps
 
-# Manual only. Runs only for the protected Aurelia candidate branch and its current PR head.
+# Upload credentials are environment-scoped and available only from protected main.
 on:
   push:
     branches:
-      - feat/first-launch-property-onboarding-20261203
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
-  pull-requests: read
 
 concurrency:
-  group: sentry-sourcemaps-${{ github.ref }}
+  group: sentry-sourcemaps-main
   cancel-in-progress: false
 
 jobs:
   upload-sourcemaps:
-    if: github.ref == 'refs/heads/feat/first-launch-property-onboarding-20261203' && github.ref_protected
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    environment: aurelia-qualification
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify protected candidate PR head
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_HEAD_REF: feat/first-launch-property-onboarding-20261203
-          EXPECTED_BASE_REF: main
-          EXPECTED_PR_NUMBER: "118"
-        run: |
-          set -euo pipefail
-          pr_json="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${EXPECTED_PR_NUMBER}")"
-          jq -e \
-            --arg sha "$GITHUB_SHA" \
-            --arg head "$EXPECTED_HEAD_REF" \
-            --arg base "$EXPECTED_BASE_REF" \
-            '(.state == "open") and (.head.ref == $head) and (.head.sha == $sha) and (.base.ref == $base)' \
-            <<<"$pr_json" >/dev/null
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -73,7 +58,7 @@ jobs:
           NODE
       - name: Upload source maps with the Sentry CLI
         env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.AURELIA_SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: aurelia-9z
           SENTRY_PROJECT: aurelia-apk
           AURELIA_SENTRY_RELEASE: aurelia-pms@${{ github.sha }}
