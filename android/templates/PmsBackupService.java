@@ -833,7 +833,7 @@ final class PmsBackupService {
            OutputStream output = new BufferedOutputStream(new FileOutputStream(archive))) {
         output.write(crypto.header);
         output.flush();
-        PmsBackupArchive.encrypt(input, output, primitive, header, MAX_DATABASE_BYTES);
+        PmsBackupArchive.encrypt(input, output, primitive, crypto.header, MAX_DATABASE_BYTES);
       }
       if (!archive.isFile() || archive.length() <= crypto.header.length || archive.length() > MAX_ARCHIVE_BYTES) {
         throw new SecurityException("Encrypted PMS backup archive size is invalid.");
@@ -1200,7 +1200,7 @@ final class PmsBackupService {
            OutputStream output = new BufferedOutputStream(new FileOutputStream(archive))) {
         output.write(crypto.header);
         output.flush();
-        PmsBackupArchive.encrypt(input, output, primitive, header, MAX_DATABASE_BYTES);
+        PmsBackupArchive.encrypt(input, output, primitive, crypto.header, MAX_DATABASE_BYTES);
         output.flush();
       }
       if (!archive.isFile() || archive.length() <= crypto.header.length || archive.length() > MAX_ARCHIVE_BYTES) {
@@ -1412,15 +1412,6 @@ final class PmsBackupService {
       java.util.Arrays.fill(iv, (byte) 0);
       java.util.Arrays.fill(ciphertext, (byte) 0);
       if (plaintext != null) java.util.Arrays.fill(plaintext, (byte) 0);
-    }
-  }
-
-  private static final class LocalIdentity {
-    final String propertyId;
-    final String tenantId;
-    LocalIdentity(String propertyId, String tenantId) {
-      this.propertyId = propertyId;
-      this.tenantId = tenantId;
     }
   }
 

@@ -84,11 +84,14 @@ jobs:
           test -f android/gradlew
           test -f android/app/build.gradle
 
-      - name: Apply Aurelia native templates
-        run: node scripts/patch-android.js
-
       - name: Sync Capacitor
         run: npx cap sync android
+
+      - name: Apply Aurelia native templates after Capacitor sync
+        run: |
+          node scripts/patch-android.js
+          test -f android/app/src/main/java/com/aurelia/pms/LocalPmsRepository.java
+          test -f android/app/src/main/java/com/aurelia/pms/PmsPortableBackupKeyManager.java
 
       - name: Compile Android Java sources only
         working-directory: android
