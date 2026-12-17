@@ -11,7 +11,7 @@ test('restore rollback clears the closed repository reference before attempting 
   const end = plugin.indexOf('private static String safeBackupError', start);
   const flow = plugin.slice(start, end);
   const clearReference = flow.indexOf('if (instance.repository == restoredRepository) instance.repository = null');
-  const closeRepository = flow.indexOf('restoredRepository.close()');
+  const closeRepository = flow.indexOf('restoredRepository.close()', clearReference);
   const reopenRepository = flow.indexOf('if (instance.repository == null) instance.repository = new LocalPmsRepository(context)');
   assert.ok(start >= 0 && end > start);
   assert.ok(clearReference >= 0 && clearReference < closeRepository);
