@@ -28,7 +28,7 @@ A wrong Google owner, tenant, property, missing PRK, invalid key envelope, corru
 
 ## Fallback and operational constraints
 
-- If the user is not signed in with Google, or Block Store cloud end-to-end encryption is unavailable, the app can still create a **v1 device-bound** backup. The native UI labels it as device-bound.
+- If the user is not signed in with Google, Google Play services/Block Store is unavailable, or Block Store cloud end-to-end encryption is unavailable, the app can still create a **v1 device-bound** backup. The native UI labels it as device-bound.
 - A v2 backup result means Block Store accepted and verified the local PRK record and cloud backup was requested. It does **not** prove Google cloud sync has completed. The UI therefore says **“Portable recovery requested (Google sync pending)”**. Do not wipe or retire the source device until the Google backup/restore cycle has completed.
 - A v2 restore requires the original Firebase Google owner and the matching Block Store record. If Google cloud sync has not delivered that record, restore fails closed; it does not generate a replacement PRK.
 - Existing v1 backups are not migrated automatically and remain device-bound.

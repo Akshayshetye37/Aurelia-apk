@@ -59,10 +59,17 @@ final class PmsPortableBackupKeyManager {
     }
     String subject = googleSubject();
     if (subject == null) return null;
-    BlockstoreClient client = Blockstore.getClient(requireContext(context));
-    Boolean e2ee = Tasks.await(client.isEndToEndEncryptionAvailable(),
-        TIMEOUT_SECONDS, TimeUnit.SECONDS);
-    if (!Boolean.TRUE.equals(e2ee)) return null;
+    Context appContext = requireContext(context);
+    BlockstoreClient client;
+    try {
+      client = Blockstore.getClient(appContext);
+      Boolean e2ee = Tasks.await(client.isEndToEndEncryptionAvailable(),
+          TIMEOUT_SECONDS, TimeUnit.SECONDS);
+      if (!Boolean.TRUE.equals(e2ee)) return null;
+    } catch (Exception blockStoreUnavailable) {
+      // Keep backup available as device-bound v1 when Block Store/E2EE is unsupported.
+      return null;
+    }
 
     byte[] ownerHash = sha256(subject.getBytes(StandardCharsets.UTF_8));
     byte[] prk = null, keysetKek = null, databaseKek = null;

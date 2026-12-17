@@ -16,6 +16,8 @@ const plugin = read("android/templates/CapacitorPmsStoragePlugin.java");
 test("portable recovery stores an installation-scoped random PRK in E2EE-enabled Google Block Store", () => {
   assert.match(portableKeys, /Blockstore\.getClient/);
   assert.match(portableKeys, /isEndToEndEncryptionAvailable/);
+  assert.match(portableKeys, /Block Store\/E2EE is unsupported/);
+  assert.match(portableKeys, /catch \(Exception blockStoreUnavailable\)/);
   assert.match(portableKeys, /setShouldBackupToCloud\(true\)/);
   assert.match(portableKeys, /BlockstoreClient\.MAX_SIZE/);
   assert.match(portableKeys, /getExistingPrk/);
