@@ -202,6 +202,10 @@ if (fs.existsSync(appGradleGroovy)) {
     gradle = gradle.replace(/dependencies\s*\{/, match =>
       match + "\n    implementation 'com.google.crypto.tink:tink-android:1.24.0'");
   }
+  if (!gradle.includes('com.google.android.gms:play-services-auth-blockstore:16.4.0')) {
+    gradle = gradle.replace(/dependencies\s*\{/, match =>
+      match + "\n    implementation 'com.google.android.gms:play-services-auth-blockstore:16.4.0'");
+  }
   if (!gradle.includes('androidx.biometric:biometric:')) {
     gradle = gradle.replace(/dependencies\s*\{/, match =>
       match + "\n    implementation 'androidx.biometric:biometric:1.1.0'");
@@ -222,6 +226,7 @@ if (fs.existsSync(appGradleGroovy)) {
       !gradle.includes('androidx.sqlite:sqlite:2.7.0') ||
       !gradle.includes('androidx.biometric:biometric:1.1.0') ||
       !gradle.includes('com.google.crypto.tink:tink-android:1.24.0') ||
+      !gradle.includes('com.google.android.gms:play-services-auth-blockstore:16.4.0') ||
       !gradle.includes("com.google.firebase:firebase-auth") ||
       !gradle.includes("androidx.credentials:credentials:1.5.0") ||
       !gradle.includes("com.google.android.libraries.identity.googleid:googleid:1.1.1") ||
@@ -315,6 +320,7 @@ const proguardRules = [
   '-keep class com.aurelia.pms.PmsDatabaseKeyManager { *; }',
   '-keep class com.aurelia.pms.PmsUnlockManager { *; }',
   '-keep class com.aurelia.pms.PmsBackupKeyManager { *; }',
+  '-keep class com.aurelia.pms.PmsPortableBackupKeyManager { *; }',
   '-keep class com.aurelia.pms.PmsBackupRestoreManager { *; }',
   '-keep class com.aurelia.pms.PmsBackupService { *; }',
   '-keep class com.aurelia.pms.AureliaNativeActionsPlugin { *; }',
@@ -332,6 +338,7 @@ fs.writeFileSync(path.join(appModuleDir, 'proguard-rules.pro'), proguardRules);
 const nativeTemplates = [
   'PmsBackupArchive.java',
   'PmsBackupKeyManager.java',
+  'PmsPortableBackupKeyManager.java',
   'PmsBackupRestoreManager.java',
   'PmsBackupService.java',
   'PmsDatabaseKeyManager.java',

@@ -1,0 +1,381 @@
+package com.aurelia.pms;
+
+import android.content.Context;
+import com.google.android.gms.auth.blockstore.Blockstore;
+import com.google.android.gms.auth.blockstore.BlockstoreClient;
+import com.google.android.gms.auth.blockstore.RetrieveBytesRequest;
+import com.google.android.gms.auth.blockstore.RetrieveBytesResponse;
+import com.google.android.gms.auth.blockstore.StoreBytesData;
+import com.google.android.gms.tasks.Tasks;
+import com.google.crypto.tink.Aead;
+import com.google.crypto.tink.KeysetHandle;
+import com.google.crypto.tink.StreamingAead;
+import com.google.crypto.tink.TinkJsonProtoKeysetFormat;
+import com.google.crypto.tink.streamingaead.StreamingAeadConfig;
+import com.google.crypto.tink.streamingaead.StreamingAeadKeyTemplates;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.auth.UserInfo;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import javax.crypto.Cipher;
+import javax.crypto.Mac;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+
+/**
+ * Portable v2 backup key wrapping.
+ *
+ * A random 256-bit PRK is stored only in Google Block Store with cloud backup
+ * enabled when device end-to-end encryption is available. Per-archive Tink
+ * keysets and the SQLCipher DEK are wrapped with independent HKDF-derived
+ * AES-256-GCM keys. All wrapping is bound to Google owner, tenant and property.
+ */
+final class PmsPortableBackupKeyManager {
+  private static final String BLOCKSTORE_KEY_PREFIX = "com.aurelia.pms.backup.prk.v1.";
+  private static final int PRK_VERSION = 1;
+  private static final int PRK_BYTES = 32;
+  private static final int NONCE_BYTES = 12;
+  private static final int TAG_BITS = 128;
+  private static final long TIMEOUT_SECONDS = 20L;
+  private static final SecureRandom RANDOM = new SecureRandom();
+
+  private PmsPortableBackupKeyManager() {}
+
+  /** Null means there is no Google owner session or Block Store E2EE is unavailable. */
+  static synchronized PortableBackupKeys create(Context context, String propertyId,
+      String tenantId, String backupId, byte[] databaseKey) throws Exception {
+    validateIdentity(propertyId, tenantId, backupId);
+    if (databaseKey == null || databaseKey.length != 32) {
+      throw new SecurityException("The unlocked SQLCipher database key is unavailable.");
+    }
+    String subject = googleSubject();
+    if (subject == null) return null;
+    BlockstoreClient client = Blockstore.getClient(requireContext(context));
+    Boolean e2ee = Tasks.await(client.isEndToEndEncryptionAvailable(),
+        TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    if (!Boolean.TRUE.equals(e2ee)) return null;
+
+    byte[] ownerHash = sha256(subject.getBytes(StandardCharsets.UTF_8));
+    byte[] prk = null, keysetKek = null, databaseKek = null;
+    JceAesGcmAead keysetAead = null, databaseAead = null;
+    try {
+      prk = getOrCreatePrk(client, propertyId, tenantId, ownerHash);
+      StreamingAeadConfig.register();
+      KeysetHandle keyset = KeysetHandle.generateNew(
+          StreamingAeadKeyTemplates.AES256_GCM_HKDF_1MB);
+      StreamingAead streamingAead = keyset.getPrimitive(StreamingAead.class);
+      byte[] keysetAad = aad("tink-keyset", propertyId, tenantId, backupId, ownerHash);
+      byte[] databaseAad = aad("sqlcipher-dek", propertyId, tenantId, backupId, ownerHash);
+      keysetKek = derive(prk, propertyId, tenantId, backupId, "tink-keyset");
+      databaseKek = derive(prk, propertyId, tenantId, backupId, "sqlcipher-dek");
+      keysetAead = new JceAesGcmAead(keysetKek);
+      databaseAead = new JceAesGcmAead(databaseKek);
+      String wrappedKeyset = TinkJsonProtoKeysetFormat.serializeEncryptedKeyset(
+          keyset, keysetAead, keysetAad);
+      byte[] wrappedDatabaseKey = databaseAead.encrypt(databaseKey, databaseAad);
+      return new PortableBackupKeys(streamingAead, ownerHash, wrappedDatabaseKey,
+          wrappedKeyset, null);
+    } finally {
+      if (keysetAead != null) keysetAead.destroy();
+      if (databaseAead != null) databaseAead.destroy();
+      wipe(ownerHash); wipe(prk); wipe(keysetKek); wipe(databaseKek);
+    }
+  }
+
+  /** Requires the original Google owner, tenant and property PRK. */
+  static synchronized PortableBackupKeys open(Context context, String propertyId,
+      String tenantId, String backupId, byte[] expectedOwnerHash, byte[] wrappedDatabaseKey,
+      String wrappedKeyset) throws Exception {
+    validateIdentity(propertyId, tenantId, backupId);
+    if (expectedOwnerHash == null || expectedOwnerHash.length != 32
+        || wrappedDatabaseKey == null || wrappedDatabaseKey.length < 28
+        || wrappedKeyset == null || wrappedKeyset.isEmpty() || wrappedKeyset.length() > 8192) {
+      throw new SecurityException("Portable backup key metadata is invalid.");
+    }
+    String subject = googleSubject();
+    if (subject == null) {
+      throw new SecurityException("Sign in with the original Google account to recover this backup.");
+    }
+    byte[] ownerHash = sha256(subject.getBytes(StandardCharsets.UTF_8));
+    if (!MessageDigest.isEqual(ownerHash, expectedOwnerHash)) {
+      wipe(ownerHash);
+      throw new SecurityException("This backup belongs to a different Google owner account.");
+    }
+
+    BlockstoreClient client = Blockstore.getClient(requireContext(context));
+    byte[] prk = null, keysetKek = null, databaseKek = null;
+    JceAesGcmAead keysetAead = null, databaseAead = null;
+    try {
+      prk = getExistingPrk(client, propertyId, tenantId, ownerHash);
+      byte[] keysetAad = aad("tink-keyset", propertyId, tenantId, backupId, ownerHash);
+      byte[] databaseAad = aad("sqlcipher-dek", propertyId, tenantId, backupId, ownerHash);
+      keysetKek = derive(prk, propertyId, tenantId, backupId, "tink-keyset");
+      databaseKek = derive(prk, propertyId, tenantId, backupId, "sqlcipher-dek");
+      keysetAead = new JceAesGcmAead(keysetKek);
+      databaseAead = new JceAesGcmAead(databaseKek);
+      KeysetHandle keyset = TinkJsonProtoKeysetFormat.parseEncryptedKeyset(
+          wrappedKeyset, keysetAead, keysetAad);
+      StreamingAeadConfig.register();
+      StreamingAead streamingAead = keyset.getPrimitive(StreamingAead.class);
+      byte[] databaseKey = databaseAead.decrypt(wrappedDatabaseKey, databaseAad);
+      if (databaseKey == null || databaseKey.length != 32) {
+        wipe(databaseKey);
+        throw new SecurityException("Portable SQLCipher key material is invalid.");
+      }
+      return new PortableBackupKeys(streamingAead, ownerHash, null, wrappedKeyset, databaseKey);
+    } catch (Exception error) {
+      wipe(ownerHash);
+      throw error;
+    } finally {
+      if (keysetAead != null) keysetAead.destroy();
+      if (databaseAead != null) databaseAead.destroy();
+      wipe(prk); wipe(keysetKek); wipe(databaseKek);
+    }
+  }
+
+  private static Context requireContext(Context context) {
+    if (context == null) throw new IllegalArgumentException("Android context is required.");
+    return context.getApplicationContext();
+  }
+
+  private static String googleSubject() {
+    try {
+      FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+      if (user == null) return null;
+      for (UserInfo provider : user.getProviderData()) {
+        if ("google.com".equals(provider.getProviderId())) {
+          String uid = provider.getUid();
+          if (uid != null && !uid.trim().isEmpty()) return uid;
+        }
+      }
+      return null;
+    } catch (IllegalStateException notInitialized) {
+      return null;
+    }
+  }
+
+  private static byte[] getOrCreatePrk(BlockstoreClient client, String propertyId,
+      String tenantId, byte[] ownerHash) throws Exception {
+    String key = blockStoreKey(propertyId, tenantId, ownerHash);
+    byte[] existing = retrieveRecord(client, key);
+    if (existing != null) {
+      try { return decodeRecord(existing); }
+      finally { wipe(existing); }
+    }
+    byte[] prk = new byte[PRK_BYTES];
+    RANDOM.nextBytes(prk);
+    byte[] record = new byte[1 + PRK_BYTES];
+    record[0] = (byte) PRK_VERSION;
+    System.arraycopy(prk, 0, record, 1, PRK_BYTES);
+    byte[] keyBytes = key.getBytes(StandardCharsets.UTF_8);
+    try {
+      if (keyBytes.length + record.length > BlockstoreClient.MAX_SIZE) {
+        throw new SecurityException("Portable recovery key exceeds the Google Block Store entry limit.");
+      }
+      StoreBytesData data = new StoreBytesData.Builder()
+          .setKey(key).setBytes(record).setShouldBackupToCloud(true).build();
+      Tasks.await(client.storeBytes(data), TIMEOUT_SECONDS, TimeUnit.SECONDS);
+      byte[] readBack = retrieveRecord(client, key);
+      if (readBack == null || !MessageDigest.isEqual(record, readBack)) {
+        wipe(readBack);
+        throw new SecurityException("Google Block Store did not verify the stored recovery key.");
+      }
+      wipe(readBack);
+      return prk;
+    } catch (Exception error) {
+      wipe(prk);
+      throw error;
+    } finally {
+      wipe(record); wipe(keyBytes);
+    }
+  }
+
+  private static byte[] getExistingPrk(BlockstoreClient client, String propertyId,
+      String tenantId, byte[] ownerHash) throws Exception {
+    String key = blockStoreKey(propertyId, tenantId, ownerHash);
+    byte[] record = retrieveRecord(client, key);
+    if (record == null) {
+      throw new SecurityException("Portable recovery key is not available on this device. Restore the original Google account's encrypted Block Store data before restoring this backup.");
+    }
+    try { return decodeRecord(record); }
+    finally { wipe(record); }
+  }
+
+  private static byte[] retrieveRecord(BlockstoreClient client, String key) throws Exception {
+    RetrieveBytesRequest request = new RetrieveBytesRequest.Builder()
+        .setKeys(Collections.singletonList(key)).build();
+    RetrieveBytesResponse response = Tasks.await(client.retrieveBytes(request),
+        TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    Map<String, RetrieveBytesResponse.BlockstoreData> map = response.getBlockstoreDataMap();
+    if (map == null || map.get(key) == null) return null;
+    return map.get(key).getBytes();
+  }
+
+  private static byte[] decodeRecord(byte[] record) throws GeneralSecurityException {
+    if (record == null || record.length != PRK_BYTES + 1
+        || (record[0] & 0xff) != PRK_VERSION) {
+      throw new GeneralSecurityException("Google Block Store recovery-key record is malformed.");
+    }
+    return Arrays.copyOfRange(record, 1, record.length);
+  }
+
+  private static String blockStoreKey(String propertyId, String tenantId, byte[] ownerHash)
+      throws GeneralSecurityException {
+    validatePropertyId(propertyId); validateTenantId(tenantId);
+    if (ownerHash == null || ownerHash.length != 32) {
+      throw new GeneralSecurityException("Portable backup owner identity is invalid.");
+    }
+    byte[] propertyHash = sha256(propertyId.getBytes(StandardCharsets.UTF_8));
+    byte[] tenantHash = sha256(tenantId.getBytes(StandardCharsets.UTF_8));
+    try {
+      return BLOCKSTORE_KEY_PREFIX + hex(ownerHash).substring(0, 24) + "."
+          + hex(propertyHash).substring(0, 24) + "." + hex(tenantHash).substring(0, 24);
+    } finally { wipe(propertyHash); wipe(tenantHash); }
+  }
+
+  private static byte[] derive(byte[] prk, String propertyId, String tenantId,
+      String backupId, String purpose) throws GeneralSecurityException {
+    byte[] salt = sha256(("com.aurelia.pms|portable-backup-prk|v1|" + propertyId + "|" + tenantId)
+        .getBytes(StandardCharsets.UTF_8));
+    byte[] extracted = null, expanded = null;
+    try {
+      Mac mac = Mac.getInstance("HmacSHA256");
+      mac.init(new SecretKeySpec(salt, "HmacSHA256"));
+      extracted = mac.doFinal(prk);
+      mac.init(new SecretKeySpec(extracted, "HmacSHA256"));
+      mac.update(("com.aurelia.pms|portable-backup-wrap|v2|" + backupId + "|" + purpose)
+          .getBytes(StandardCharsets.UTF_8));
+      mac.update((byte) 1);
+      expanded = mac.doFinal();
+      return Arrays.copyOf(expanded, 32);
+    } finally { wipe(salt); wipe(extracted); wipe(expanded); }
+  }
+
+  private static byte[] aad(String purpose, String propertyId, String tenantId,
+      String backupId, byte[] ownerHash) throws Exception {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream(256);
+    try (DataOutputStream output = new DataOutputStream(bytes)) {
+      output.writeInt(2);
+      output.writeUTF("AURELIA_PMS_PORTABLE_BACKUP");
+      output.writeUTF(purpose);
+      output.write(ownerHash);
+      output.writeUTF(propertyId);
+      output.writeUTF(tenantId);
+      output.writeUTF(backupId);
+      output.flush();
+    }
+    return bytes.toByteArray();
+  }
+
+  private static byte[] sha256(byte[] value) throws GeneralSecurityException {
+    return MessageDigest.getInstance("SHA-256").digest(value);
+  }
+
+  private static String hex(byte[] value) {
+    StringBuilder out = new StringBuilder(value.length * 2);
+    for (byte item : value) out.append(String.format(java.util.Locale.ROOT, "%02x", item & 0xff));
+    return out.toString();
+  }
+
+  private static void validateIdentity(String propertyId, String tenantId, String backupId)
+      throws GeneralSecurityException {
+    validatePropertyId(propertyId); validateTenantId(tenantId);
+    if (backupId == null || !backupId.matches(
+        "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
+      throw new GeneralSecurityException("Portable backup identifier is invalid.");
+    }
+  }
+
+  private static void validatePropertyId(String value) throws GeneralSecurityException {
+    if (value == null || !value.matches("[A-Za-z0-9._:-]{1,128}")) {
+      throw new GeneralSecurityException("Portable backup property identity is invalid.");
+    }
+  }
+
+  private static void validateTenantId(String value) throws GeneralSecurityException {
+    if (value == null || !value.matches("[A-Za-z0-9._:-]{1,128}")) {
+      throw new GeneralSecurityException("Portable backup tenant identity is invalid.");
+    }
+  }
+
+  private static void wipe(byte[] value) {
+    if (value != null) Arrays.fill(value, (byte) 0);
+  }
+
+  static final class PortableBackupKeys implements AutoCloseable {
+    final StreamingAead streamingAead;
+    final byte[] ownerHash;
+    final byte[] wrappedDatabaseKey;
+    final String wrappedKeyset;
+    final byte[] databaseKey;
+
+    PortableBackupKeys(StreamingAead streamingAead, byte[] ownerHash,
+        byte[] wrappedDatabaseKey, String wrappedKeyset, byte[] databaseKey) {
+      this.streamingAead = streamingAead;
+      this.ownerHash = ownerHash == null ? null : ownerHash.clone();
+      this.wrappedDatabaseKey = wrappedDatabaseKey == null ? null : wrappedDatabaseKey.clone();
+      this.wrappedKeyset = wrappedKeyset;
+      this.databaseKey = databaseKey == null ? null : databaseKey.clone();
+      wipe(ownerHash); wipe(wrappedDatabaseKey); wipe(databaseKey);
+    }
+
+    @Override public void close() {
+      wipe(ownerHash); wipe(wrappedDatabaseKey); wipe(databaseKey);
+    }
+  }
+
+  /** AES-GCM adapter used only for PRK-derived Tink-keyset/DEK wrapping. */
+  private static final class JceAesGcmAead implements Aead {
+    private byte[] key;
+    JceAesGcmAead(byte[] key) throws GeneralSecurityException {
+      if (key == null || key.length != 32) throw new GeneralSecurityException("AES-256 wrapping key is invalid.");
+      this.key = key.clone();
+    }
+
+    @Override public synchronized byte[] encrypt(byte[] plaintext, byte[] associatedData)
+        throws GeneralSecurityException {
+      if (key == null || plaintext == null) throw new GeneralSecurityException("Portable key wrapper is unavailable.");
+      byte[] nonce = new byte[NONCE_BYTES];
+      RANDOM.nextBytes(nonce);
+      byte[] body = null;
+      try {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"),
+            new GCMParameterSpec(TAG_BITS, nonce));
+        if (associatedData != null && associatedData.length > 0) cipher.updateAAD(associatedData);
+        body = cipher.doFinal(plaintext);
+        byte[] result = new byte[nonce.length + body.length];
+        System.arraycopy(nonce, 0, result, 0, nonce.length);
+        System.arraycopy(body, 0, result, nonce.length, body.length);
+        return result;
+      } finally { wipe(nonce); wipe(body); }
+    }
+
+    @Override public synchronized byte[] decrypt(byte[] ciphertext, byte[] associatedData)
+        throws GeneralSecurityException {
+      if (key == null || ciphertext == null || ciphertext.length < NONCE_BYTES + 16) {
+        throw new GeneralSecurityException("Portable key wrapper ciphertext is invalid.");
+      }
+      byte[] nonce = Arrays.copyOfRange(ciphertext, 0, NONCE_BYTES);
+      byte[] body = Arrays.copyOfRange(ciphertext, NONCE_BYTES, ciphertext.length);
+      try {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"),
+            new GCMParameterSpec(TAG_BITS, nonce));
+        if (associatedData != null && associatedData.length > 0) cipher.updateAAD(associatedData);
+        return cipher.doFinal(body);
+      } finally { wipe(nonce); wipe(body); }
+    }
+
+    synchronized void destroy() { wipe(key); key = null; }
+  }
+}

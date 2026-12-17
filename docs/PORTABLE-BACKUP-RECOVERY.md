@@ -1,0 +1,48 @@
+# Aurelia PMS portable encrypted backup recovery
+
+## Format and key hierarchy
+
+New portable backups use archive format **v2**. Legacy format v1 remains readable, but is still device-bound to its original Android Keystore keyset and SQLCipher DEK.
+
+For v2:
+
+1. The app requires an authenticated Firebase user with a linked `google.com` provider.
+2. It generates a random 256-bit per-owner/tenant/property recovery key (PRK).
+3. The PRK is stored as a small record in Google Play services **Block Store** with cloud backup enabled, only when `isEndToEndEncryptionAvailable()` reports true.
+4. A fresh Tink Streaming AEAD keyset is generated for each archive. The keyset and the source SQLCipher database DEK are wrapped independently with HKDF-SHA-256-derived AES-256-GCM keys.
+5. The archive header contains the Google-owner hash, tenant ID, property ID, wrapped Tink keyset and wrapped SQLCipher DEK. It never contains the PRK, Google UID, email, OAuth token or plaintext database key.
+6. Header and wrapping AAD bind the material to archive ID, owner, tenant, property and purpose.
+
+The Block Store lookup key is derived from the full owner hash plus tenant/property hashes. The record itself is versioned and read back after storage. Key/value size is checked against the Block Store entry limit. Block Store has a finite per-app entry allowance (currently 16); capacity errors fail the portable-key operation and never evict older recovery keys.
+
+## Replacement-device restore
+
+1. The user must sign in with the same Google account and the matching Block Store data must have arrived on the replacement device.
+2. The app validates the owner hash and retrieves the PRK for the exact tenant/property pair.
+3. It unwraps the Tink keyset and source SQLCipher DEK, then authenticates/decrypts the archive into an app-private staging file.
+4. SQLCipher exports that snapshot into a second app-private file encrypted with the replacement device's existing DEK. The source DEK is never installed on the replacement device.
+5. The restore journal couples the database swap with the encrypted local identity envelope. It preserves tenant/property IDs while retaining or creating device-local installation/device IDs. PREPARED and VALIDATED states roll both database and identity back; only COMMITTED keeps both new values.
+6. The normal SQLCipher integrity verification and restore-journal finalization still run.
+
+A wrong Google owner, tenant, property, missing PRK, invalid key envelope, corrupt archive or failed SQLCipher re-key is rejected before the database commit. Pending/retry/in-flight/conflicted outbox rows are not pruned to make restore fit.
+
+## Fallback and operational constraints
+
+- If the user is not signed in with Google, or Block Store cloud end-to-end encryption is unavailable, the app can still create a **v1 device-bound** backup. The native UI labels it as device-bound.
+- A v2 backup result means Block Store accepted and verified the local PRK record and cloud backup was requested. It does **not** prove Google cloud sync has completed. The UI therefore says **“Portable recovery requested (Google sync pending)”**. Do not wipe or retire the source device until the Google backup/restore cycle has completed.
+- A v2 restore requires the original Firebase Google owner and the matching Block Store record. If Google cloud sync has not delivered that record, restore fails closed; it does not generate a replacement PRK.
+- Existing v1 backups are not migrated automatically and remain device-bound.
+- The installed database always uses the replacement device's local SQLCipher DEK. No schema-version bump is introduced.
+
+## Required qualification
+
+Automated contract tests and Android Java compilation can verify wiring and compile-time API use, but cannot prove Google Block Store cloud transfer or Android Keystore behavior across physical devices. Before calling this feature production-qualified, run a two-device test with the same app signing identity and Google account:
+
+- Create a v2 backup on Device A and wait for Google Block Store cloud sync.
+- Install the same signed build on Device B, sign in to the same Google account and restore.
+- Verify tenant/property identity preservation, new device identity, SQLCipher integrity and restored business data.
+- Verify wrong-account, wrong-property, missing-PRK and corrupted-archive rejection.
+- Verify interrupted restore rolls back both database and identity.
+- Verify pending, retry, in-flight and conflicted outbox events survive unchanged.
+
+No physical-device qualification is claimed until this test is performed.

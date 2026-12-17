@@ -121,6 +121,82 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
   }
 
   /**
+   * Re-encrypts an authenticated portable SQLCipher snapshot with this device's
+   * DEK. The source DEK is used only in memory; the installed database remains
+   * protected by the destination device's Android Keystore envelope.
+   */
+  static void rekeyEncryptedSnapshot(Context context, File source, byte[] sourceKey,
+      byte[] destinationKey, File target) throws Exception {
+    if (context == null || source == null || target == null || !source.isFile()
+        || source.length() < 4096L || source.length() > MAX_DATABASE_BYTES
+        || sourceKey == null || sourceKey.length != 32
+        || destinationKey == null || destinationKey.length != 32) {
+      throw new SecurityException("Portable SQLCipher snapshot re-key inputs are invalid.");
+    }
+    File cache = context.getCacheDir().getCanonicalFile();
+    File sourceFile = source.getCanonicalFile();
+    File targetFile = target.getCanonicalFile();
+    if (!sourceFile.getPath().startsWith(cache.getPath() + File.separator)
+        || !targetFile.getPath().startsWith(cache.getPath() + File.separator)
+        || sourceFile.equals(targetFile)) {
+      throw new SecurityException("Portable SQLCipher re-key files must remain separate and app-private.");
+    }
+    File parent = targetFile.getParentFile();
+    if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) {
+      throw new IllegalStateException("Could not create the private SQLCipher re-key directory.");
+    }
+    if (targetFile.exists() && !targetFile.delete()) {
+      throw new IllegalStateException("Could not replace stale private SQLCipher re-key output.");
+    }
+
+    boolean verified = false;
+    SQLiteDatabase sourceDb = null;
+    boolean attached = false;
+    try {
+      System.loadLibrary("sqlcipher");
+      sourceDb = SQLiteDatabase.openDatabase(sourceFile.getAbsolutePath(), sourceKey,
+          null, SQLiteDatabase.OPEN_READWRITE, null);
+      int schemaVersion = sourceDb.getVersion();
+      if (schemaVersion != VERSION && schemaVersion != LEGACY_BACKUP_SCHEMA_VERSION) {
+        throw new SecurityException("Portable source SQLCipher schema version is unsupported.");
+      }
+      sourceDb.execSQL("ATTACH DATABASE ? AS aurelia_rekey KEY ?",
+          new Object[]{targetFile.getAbsolutePath(), sqlCipherHexKey(destinationKey)});
+      attached = true;
+      sourceDb.rawExecSQL("SELECT sqlcipher_export('aurelia_rekey')");
+      sourceDb.execSQL(String.format(java.util.Locale.ROOT,
+          "PRAGMA aurelia_rekey.user_version = %d", schemaVersion));
+      sourceDb.execSQL("DETACH DATABASE aurelia_rekey");
+      attached = false;
+      sourceDb.close();
+      sourceDb = null;
+
+      if (!targetFile.isFile() || targetFile.length() < 4096L
+          || targetFile.length() > MAX_DATABASE_BYTES) {
+        throw new SecurityException("SQLCipher did not produce a complete portable restore snapshot.");
+      }
+      try (FileOutputStream sync = new FileOutputStream(targetFile, true)) {
+        sync.getFD().sync();
+      }
+      verifyEncryptedSnapshot(targetFile, destinationKey);
+      verified = true;
+    } finally {
+      if (sourceDb != null) {
+        if (attached) {
+          try { sourceDb.execSQL("DETACH DATABASE aurelia_rekey"); }
+          catch (Exception detachError) {
+            android.util.Log.w("AureliaPms", "Could not detach the portable re-key database cleanly.", detachError);
+          }
+        }
+        sourceDb.close();
+      }
+      if (!verified && targetFile.exists() && !targetFile.delete()) {
+        android.util.Log.w("AureliaPms", "Could not remove an incomplete portable re-key snapshot.");
+      }
+    }
+  }
+
+  /**
    * Restores the schema marker omitted by older sqlcipher_export snapshots.
    * Header version 8 was emitted by builds whose live repository was already
    * version 9, so the authenticated evidence-table columns disambiguate it.

@@ -70,6 +70,8 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
             ? PmsBackupService.createLocalBackup(instance.getContext(), instance.repository())
             : PmsBackupService.createBackup(instance.getContext(), instance.repository(), Uri.parse(treeUri));
         String restoredBackupLabel = result.optString("fileName", "");
+        restoredBackupLabel += result.optBoolean("portableRecovery", false)
+            ? " · Portable recovery requested (Google sync pending)" : " · Device-bound recovery";
         boolean localDestination = treeUri == null || treeUri.isEmpty();
         boolean indexed = !localDestination || result.optBoolean("indexed", false);
         if (localDestination && !indexed) restoredBackupLabel = "NOT_INDEXED:" + restoredBackupLabel;
@@ -113,6 +115,8 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
         PmsBackupRestoreManager.finalizeRestore(context);
         PmsBackupService.clearLegacyBackupMigrationWarning(context);
         String restoredBackupLabel = result.optString("fileName", "");
+        restoredBackupLabel += result.optBoolean("portableRecovery", false)
+            ? " · Portable recovery" : " · Device-bound recovery";
         if (result.optBoolean("usedFallbackBackup")) restoredBackupLabel = "Previous verified backup: " + restoredBackupLabel;
         callback.onResult(true, restoredBackupLabel, "");
       } catch (Exception error) {

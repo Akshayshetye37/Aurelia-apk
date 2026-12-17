@@ -35,10 +35,10 @@ import com.google.crypto.tink.StreamingAead;
 import org.json.JSONObject;
 
 /**
- * Same-device encrypted SQLCipher backup over the owner-selected SAF tree.
+ * Encrypted SQLCipher backup over the owner-selected SAF tree.
  *
- * The archive keyset and SQLCipher DEK are device-bound. This implementation
- * deliberately rejects a restore when those original device keys are absent.
+ * New v2 archives are portable through Google Block Store when encrypted cloud
+ * recovery is available. Legacy v1 archives remain readable on their source device.
  */
 final class PmsBackupService {
   static final class DriveStorageFullException extends IOException {
@@ -79,7 +79,8 @@ final class PmsBackupService {
   }
 
   private static final byte[] MAGIC = "AURELIA1".getBytes(StandardCharsets.US_ASCII);
-  private static final int FORMAT_VERSION = 1;
+  private static final int LEGACY_FORMAT_VERSION = 1;
+  private static final int PORTABLE_FORMAT_VERSION = 2;
   private static final int DATABASE_SCHEMA_VERSION = LocalPmsRepository.schemaVersion();
   private static final int LEGACY_DATABASE_SCHEMA_VERSION = LocalPmsRepository.LEGACY_BACKUP_SCHEMA_VERSION;
   private static final long MAX_DATABASE_BYTES = 512L * 1024L * 1024L;
@@ -808,10 +809,12 @@ final class PmsBackupService {
       throws Exception {
     requireTree(context, tree);
     ensureBackupScratchCapacity(context, false);
-    String propertyId = localPropertyId(context);
+    LocalIdentity identity = localIdentity(context);
+    String propertyId = identity.propertyId;
+    String tenantId = identity.tenantId;
     String backupId = UUID.randomUUID().toString();
     long createdAt = System.currentTimeMillis();
-    byte[] header = encodeHeader(propertyId, backupId, createdAt, DATABASE_SCHEMA_VERSION);
+    BackupCryptoContext crypto = null;
     File snapshot = new File(context.getCacheDir(), "aurelia-pms-snapshot-" + backupId + ".db");
     File archive = new File(context.getCacheDir(), "aurelia-pms-archive-" + backupId + ".tmp");
     File verifyDb = new File(context.getCacheDir(), "aurelia-pms-verify-" + backupId + ".db");
@@ -824,14 +827,15 @@ final class PmsBackupService {
       if (snapshot.length() > MAX_DATABASE_BYTES) {
         throw new SecurityException("PMS database exceeds the configured backup size limit.");
       }
-      StreamingAead primitive = PmsBackupKeyManager.getOrCreate(context);
+      crypto = prepareBackupCrypto(context, propertyId, tenantId, backupId, createdAt, DATABASE_SCHEMA_VERSION);
+      StreamingAead primitive = crypto.primitive;
       try (InputStream input = new BufferedInputStream(new FileInputStream(snapshot));
            OutputStream output = new BufferedOutputStream(new FileOutputStream(archive))) {
-        output.write(header);
+        output.write(crypto.header);
         output.flush();
         PmsBackupArchive.encrypt(input, output, primitive, header, MAX_DATABASE_BYTES);
       }
-      if (!archive.isFile() || archive.length() <= header.length || archive.length() > MAX_ARCHIVE_BYTES) {
+      if (!archive.isFile() || archive.length() <= crypto.header.length || archive.length() > MAX_ARCHIVE_BYTES) {
         throw new SecurityException("Encrypted PMS backup archive size is invalid.");
       }
 
@@ -845,7 +849,7 @@ final class PmsBackupService {
       File stageReadback = new File(context.getCacheDir(), "aurelia-pms-readback-" + backupId + ".tmp");
       try {
         copyDocumentToFile(context, stageDocument, stageReadback, MAX_ARCHIVE_BYTES);
-        verifyArchive(context, stageReadback, propertyId, verifyDb, snapshot);
+        verifyArchive(context, stageReadback, propertyId, tenantId, verifyDb, snapshot);
       } finally {
         deletePrivate(stageReadback);
         deletePrivate(verifyDb);
@@ -866,7 +870,7 @@ final class PmsBackupService {
       File publishedDb = new File(context.getCacheDir(), "aurelia-pms-published-db-" + backupId + ".db");
       try {
         copyDocumentToFile(context, publishedDocument, publishedReadback, MAX_ARCHIVE_BYTES);
-        verifyArchive(context, publishedReadback, propertyId, publishedDb, snapshot);
+        verifyArchive(context, publishedReadback, propertyId, tenantId, publishedDb, snapshot);
       } finally {
         deletePrivate(publishedReadback);
         deletePrivate(publishedDb);
@@ -880,6 +884,7 @@ final class PmsBackupService {
       result.put("createdAt", createdAt);
       result.put("encrypted", true);
       result.put("verified", true);
+      result.put("portableRecovery", crypto.portableRecovery);
       result.put("databaseBytes", snapshot.length());
       JSONObject retention = pruneCloudBackupsAfterVerifiedPublish(context, tree, root, publishedDocument);
       result.put("retainedBackupCount", retention.optInt("retainedBackupCount", 0));
@@ -891,7 +896,7 @@ final class PmsBackupService {
       if (stageDocument != null) deleteDocumentQuiet(context, stageDocument);
       throw error;
     } finally {
-      java.util.Arrays.fill(header, (byte) 0);
+      if (crypto != null) crypto.close();
       deletePrivate(snapshot);
       deletePrivate(archive);
       deletePrivate(verifyDb);
@@ -931,18 +936,34 @@ final class PmsBackupService {
     if (fileName == null || !fileName.startsWith(BACKUP_PREFIX) || !fileName.endsWith(BACKUP_SUFFIX)) {
       throw new SecurityException("The selected file is not an Aurelia encrypted PMS backup.");
     }
-    String expectedPropertyId = localPropertyId(context);
     File stage = new File(context.getCacheDir(), "aurelia-pms-restore-" + UUID.randomUUID() + ".db");
+    File rekeyed = new File(context.getCacheDir(), "aurelia-pms-restore-rekeyed-" + UUID.randomUUID() + ".db");
+    PmsPortableBackupKeyManager.PortableBackupKeys portableKeys = null;
     try {
       DataInputStream input = new DataInputStream(new BufferedInputStream(raw));
       Header header = readHeader(input);
-      if (!expectedPropertyId.equals(header.propertyId)) {
-        throw new SecurityException("This backup belongs to a different local property identity.");
+      StreamingAead primitive;
+      byte[] sourceDatabaseKey;
+      PmsBackupRestoreManager.IdentityChange identityChange = null;
+      if (header.formatVersion == PORTABLE_FORMAT_VERSION) {
+        portableKeys = PmsPortableBackupKeyManager.open(context, header.propertyId,
+            header.tenantId, header.backupId, header.ownerHash,
+            header.wrappedDatabaseKey, header.wrappedKeyset);
+        identityChange = preparePortableIdentityChange(context, header.propertyId, header.tenantId);
+        primitive = portableKeys.streamingAead;
+        sourceDatabaseKey = portableKeys.databaseKey;
+      } else {
+        LocalIdentity currentIdentity = localIdentity(context);
+        if (!currentIdentity.propertyId.equals(header.propertyId)) {
+          throw new SecurityException("This legacy backup belongs to a different local property identity.");
+        }
+        primitive = PmsBackupKeyManager.getExisting(context);
+        sourceDatabaseKey = databaseKey;
       }
-      if (header.schemaVersion != DATABASE_SCHEMA_VERSION && header.schemaVersion != LEGACY_DATABASE_SCHEMA_VERSION) {
+      if (header.schemaVersion != DATABASE_SCHEMA_VERSION
+          && header.schemaVersion != LEGACY_DATABASE_SCHEMA_VERSION) {
         throw new SecurityException("This backup uses an unsupported SQLCipher database schema version.");
       }
-      StreamingAead primitive = PmsBackupKeyManager.getExisting(context);
       PmsBackupArchive.Verification verification;
       try (FileOutputStream output = new FileOutputStream(stage)) {
         verification = PmsBackupArchive.decryptAndVerify(input, output, primitive,
@@ -952,28 +973,55 @@ final class PmsBackupService {
       if (verification.plaintextBytes < 4096L || !stage.isFile()) {
         throw new SecurityException("Decrypted SQLCipher backup is incomplete.");
       }
-      LocalPmsRepository.normalizeSnapshotSchemaVersion(stage, databaseKey, header.schemaVersion);
-      LocalPmsRepository.verifyEncryptedSnapshot(stage, databaseKey);
-      PmsBackupRestoreManager.restoreDatabase(context, stage, databaseKey);
+
+      File restoreSnapshot = stage;
+      if (header.formatVersion == PORTABLE_FORMAT_VERSION) {
+        LocalPmsRepository.rekeyEncryptedSnapshot(context, stage, sourceDatabaseKey,
+            databaseKey, rekeyed);
+        restoreSnapshot = rekeyed;
+      }
+      LocalPmsRepository.normalizeSnapshotSchemaVersion(restoreSnapshot, databaseKey, header.schemaVersion);
+      LocalPmsRepository.verifyEncryptedSnapshot(restoreSnapshot, databaseKey);
+      PmsBackupRestoreManager.restoreDatabase(context, restoreSnapshot, databaseKey, identityChange);
+
       JSONObject result = new JSONObject();
       result.put("fileName", fileName);
       result.put("backupId", header.backupId);
       result.put("createdAt", header.createdAt);
       result.put("restored", true);
+      result.put("portableRecovery", header.formatVersion == PORTABLE_FORMAT_VERSION);
       result.put("databaseBytes", verification.plaintextBytes);
       return result;
     } finally {
+      if (portableKeys != null) portableKeys.close();
       deletePrivate(stage);
+      deletePrivate(rekeyed);
     }
   }
 
   private static void verifyArchive(Context context, File archive, String expectedPropertyId,
-      File decrypted, File expectedSnapshot) throws Exception {
+      String expectedTenantId, File decrypted, File expectedSnapshot) throws Exception {
+    PmsPortableBackupKeyManager.PortableBackupKeys portableKeys = null;
+    byte[] databaseKey = null;
     try (InputStream raw = new BufferedInputStream(new FileInputStream(archive))) {
       DataInputStream input = new DataInputStream(raw);
       Header header = readHeader(input);
-      if (!expectedPropertyId.equals(header.propertyId)) throw new SecurityException("Backup property identity changed during read-back.");
-      StreamingAead primitive = PmsBackupKeyManager.getExisting(context);
+      if (!expectedPropertyId.equals(header.propertyId)
+          || (header.formatVersion == PORTABLE_FORMAT_VERSION
+              && !expectedTenantId.equals(header.tenantId))) {
+        throw new SecurityException("Backup property/tenant identity changed during read-back.");
+      }
+      StreamingAead primitive;
+      if (header.formatVersion == PORTABLE_FORMAT_VERSION) {
+        portableKeys = PmsPortableBackupKeyManager.open(context, header.propertyId,
+            header.tenantId, header.backupId, header.ownerHash,
+            header.wrappedDatabaseKey, header.wrappedKeyset);
+        primitive = portableKeys.streamingAead;
+        databaseKey = portableKeys.databaseKey;
+      } else {
+        primitive = PmsBackupKeyManager.getExisting(context);
+        databaseKey = PmsDatabaseKeyManager.requireUnlockedDatabaseKey(context);
+      }
       PmsBackupArchive.Verification verification;
       try (FileOutputStream output = new FileOutputStream(decrypted)) {
         verification = PmsBackupArchive.decryptAndVerify(input, output, primitive,
@@ -985,7 +1033,17 @@ final class PmsBackupService {
           || !verification.sha256.equals(sha256(decrypted))) {
         throw new SecurityException("Encrypted backup read-back did not match the SQLCipher snapshot.");
       }
+      LocalPmsRepository.verifyEncryptedSnapshot(decrypted, databaseKey);
+    } finally {
+      if (portableKeys != null) portableKeys.close();
+      else if (databaseKey != null) java.util.Arrays.fill(databaseKey, (byte) 0);
     }
+  }
+
+  private static void verifyArchive(Context context, File archive, String expectedPropertyId,
+      File decrypted, File expectedSnapshot) throws Exception {
+    LocalIdentity identity = localIdentity(context);
+    verifyArchive(context, archive, expectedPropertyId, identity.tenantId, decrypted, expectedSnapshot);
   }
 
   private static String queryDisplayName(Context context, Uri document) throws Exception {
@@ -1115,10 +1173,12 @@ final class PmsBackupService {
   static JSONObject createLocalBackup(Context context, LocalPmsRepository repository) throws Exception {
     if (context == null || repository == null) throw new IllegalArgumentException("Local PMS storage is unavailable.");
     ensureBackupScratchCapacity(context, true);
-    String propertyId = localPropertyId(context);
+    LocalIdentity identity = localIdentity(context);
+    String propertyId = identity.propertyId;
+    String tenantId = identity.tenantId;
     String backupId = UUID.randomUUID().toString();
     long createdAt = System.currentTimeMillis();
-    byte[] header = encodeHeader(propertyId, backupId, createdAt, DATABASE_SCHEMA_VERSION);
+    BackupCryptoContext crypto = null;
     File snapshot = new File(context.getCacheDir(), "aurelia-pms-local-snapshot-" + backupId + ".db");
     File archive = new File(context.getCacheDir(), "aurelia-pms-local-archive-" + backupId + ".tmp");
     File verifyDb = new File(context.getCacheDir(), "aurelia-pms-local-verify-" + backupId + ".db");
@@ -1134,15 +1194,16 @@ final class PmsBackupService {
       }
       repository.exportEncryptedSnapshot(snapshot);
       if (snapshot.length() > MAX_DATABASE_BYTES) throw new SecurityException("PMS database exceeds the configured backup size limit.");
-      StreamingAead primitive = PmsBackupKeyManager.getOrCreate(context);
+      crypto = prepareBackupCrypto(context, propertyId, tenantId, backupId, createdAt, DATABASE_SCHEMA_VERSION);
+      StreamingAead primitive = crypto.primitive;
       try (InputStream input = new BufferedInputStream(new FileInputStream(snapshot));
            OutputStream output = new BufferedOutputStream(new FileOutputStream(archive))) {
-        output.write(header);
+        output.write(crypto.header);
         output.flush();
         PmsBackupArchive.encrypt(input, output, primitive, header, MAX_DATABASE_BYTES);
         output.flush();
       }
-      if (!archive.isFile() || archive.length() <= header.length || archive.length() > MAX_ARCHIVE_BYTES) {
+      if (!archive.isFile() || archive.length() <= crypto.header.length || archive.length() > MAX_ARCHIVE_BYTES) {
         throw new SecurityException("Encrypted local backup archive size is invalid.");
       }
       try (InputStream input = new FileInputStream(archive);
@@ -1151,10 +1212,10 @@ final class PmsBackupService {
         output.flush();
         output.getFD().sync();
       }
-      verifyArchive(context, staging, propertyId, verifyDb, snapshot);
+      verifyArchive(context, staging, propertyId, tenantId, verifyDb, snapshot);
       if (published.exists()) throw new IllegalStateException("A backup with the same identifier already exists.");
       if (!staging.renameTo(published)) throw new IllegalStateException("Could not publish the verified local backup.");
-      verifyArchive(context, published, propertyId, verifyDb, snapshot);
+      verifyArchive(context, published, propertyId, tenantId, verifyDb, snapshot);
       boolean indexed = appendLocalIndex(context,published);
       JSONObject result = new JSONObject();
       result.put("fileName", finalName);
@@ -1166,6 +1227,7 @@ final class PmsBackupService {
       result.put("indexed", indexed);
       result.put("databaseBytes", snapshot.length());
       result.put("destination", "local");
+      result.put("portableRecovery", crypto.portableRecovery);
       JSONObject retention = pruneLocalBackupsAfterVerifiedPublish(context, backupDirectory, published);
       result.put("retainedBackupCount", retention.optInt("retainedBackupCount", 0));
       result.put("retainedBackupBytes", retention.optLong("retainedBackupBytes", 0L));
@@ -1179,7 +1241,7 @@ final class PmsBackupService {
       }
       throw error;
     } finally {
-      java.util.Arrays.fill(header, (byte) 0);
+      if (crypto != null) crypto.close();
       deletePrivate(snapshot);
       deletePrivate(archive);
       deletePrivate(verifyDb);
@@ -1216,69 +1278,136 @@ final class PmsBackupService {
   }
 
   private static String localPropertyId(Context context) throws Exception {
-    android.content.SharedPreferences identityPrefs =
+    return localIdentity(context).propertyId;
+  }
+
+  private static LocalIdentity localIdentity(Context context) throws Exception {
+    android.content.SharedPreferences prefs =
         context.getSharedPreferences(IDENTITY_PREFS, Context.MODE_PRIVATE);
-    String sealed = identityPrefs.getString("identity", null);
+    String sealed = prefs.getString("identity", null);
     if (sealed == null) {
-      KeyStore existingStore = KeyStore.getInstance("AndroidKeyStore");
-      existingStore.load(null);
-      if (existingStore.containsAlias(IDENTITY_ALIAS) || PmsBackupKeyManager.hasAnyKeyMaterial(context)) {
+      KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+      store.load(null);
+      if (store.containsAlias(IDENTITY_ALIAS) || PmsBackupKeyManager.hasAnyKeyMaterial(context)) {
         throw new SecurityException("The existing local PMS identity is missing while device backup keys remain; refusing to generate a replacement identity.");
       }
-      // A pre-backup installation may already have a database but no backup
-      // identity. Initialize once only when neither identity nor backup keyset exists.
-      String installation = "ins_" + UUID.randomUUID().toString();
+      String installation = "ins_" + UUID.randomUUID();
       JSONObject identity = new JSONObject();
       identity.put("schemaVersion", 1);
       identity.put("installationId", installation);
       identity.put("tenantId", "local_" + installation);
-      identity.put("propertyId", "property_" + UUID.randomUUID().toString());
-      identity.put("deviceId", "device_" + UUID.randomUUID().toString());
+      identity.put("propertyId", "property_" + UUID.randomUUID());
+      identity.put("deviceId", "device_" + UUID.randomUUID());
       identity.put("createdAt", String.valueOf(System.currentTimeMillis()));
       identity.put("scope", "LOCAL_ONLY");
-      KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-      generator.init(new KeyGenParameterSpec.Builder(IDENTITY_ALIAS,
-          KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-          .setKeySize(256)
-          .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-          .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-          .setRandomizedEncryptionRequired(true)
-          .build());
-      SecretKey newKey = generator.generateKey();
-      Cipher identityCipher = Cipher.getInstance("AES/GCM/NoPadding");
-      identityCipher.init(Cipher.ENCRYPT_MODE, newKey);
-      byte[] iv = identityCipher.getIV();
-      byte[] encrypted = identityCipher.doFinal(identity.toString().getBytes(StandardCharsets.UTF_8));
-      try {
-        sealed = Base64.encodeToString(iv, Base64.NO_WRAP) + ":" +
-            Base64.encodeToString(encrypted, Base64.NO_WRAP);
-        if (!identityPrefs.edit().putString("identity", sealed).commit()) {
-          throw new IllegalStateException("Could not persist the local PMS identity.");
-        }
-      } finally {
-        java.util.Arrays.fill(iv, (byte) 0);
-        java.util.Arrays.fill(encrypted, (byte) 0);
+      generateIdentityKey();
+      sealed = encryptIdentityEnvelope(context, identity);
+      if (!prefs.edit().putString("identity", sealed).commit()) {
+        throw new IllegalStateException("Could not persist the local PMS identity.");
       }
     }
-    String[] parts = sealed.split(":", 2);
-    if (parts.length != 2) throw new SecurityException("The local PMS property identity envelope is invalid.");
+    JSONObject identity = decryptIdentityEnvelope(context, sealed);
+    String propertyId = identity.optString("propertyId", "");
+    String tenantId = identity.optString("tenantId", "");
+    if (!propertyId.matches("[A-Za-z0-9._:-]{1,128}")
+        || !tenantId.matches("[A-Za-z0-9._:-]{1,128}")) {
+      throw new SecurityException("The local PMS property/tenant identity is invalid.");
+    }
+    return new LocalIdentity(propertyId, tenantId);
+  }
+
+  private static PmsBackupRestoreManager.IdentityChange preparePortableIdentityChange(
+      Context context, String propertyId, String tenantId) throws Exception {
+    if (!propertyId.matches("[A-Za-z0-9._:-]{1,128}")
+        || !tenantId.matches("[A-Za-z0-9._:-]{1,128}")) {
+      throw new SecurityException("Portable backup property/tenant identity is invalid.");
+    }
+    android.content.SharedPreferences prefs =
+        context.getSharedPreferences(IDENTITY_PREFS, Context.MODE_PRIVATE);
+    String previous = prefs.getString("identity", null);
+    JSONObject identity;
+    boolean identityKeyCreated = false;
+    if (previous == null) {
+      KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+      store.load(null);
+      if (store.containsAlias(IDENTITY_ALIAS) || PmsBackupKeyManager.hasAnyKeyMaterial(context)) {
+        throw new SecurityException("The local PMS identity key or legacy backup material exists without its identity envelope.");
+      }
+      String installation = "ins_" + UUID.randomUUID();
+      identity = new JSONObject();
+      identity.put("schemaVersion", 1);
+      identity.put("installationId", installation);
+      identity.put("deviceId", "device_" + UUID.randomUUID());
+      identity.put("createdAt", String.valueOf(System.currentTimeMillis()));
+      identity.put("scope", "LOCAL_ONLY");
+      identityKeyCreated = true;
+    } else {
+      identity = decryptIdentityEnvelope(context, previous);
+      if (propertyId.equals(identity.optString("propertyId", ""))
+          && tenantId.equals(identity.optString("tenantId", ""))) {
+        return null;
+      }
+    }
+    identity.put("propertyId", propertyId);
+    identity.put("tenantId", tenantId);
+    return new PmsBackupRestoreManager.IdentityChange(
+        previous, identity.toString(), null, identityKeyCreated);
+  }
+
+  private static void generateIdentityKey() throws Exception {
+    KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+    generator.init(new KeyGenParameterSpec.Builder(IDENTITY_ALIAS,
+        KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+        .setKeySize(256)
+        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+        .setRandomizedEncryptionRequired(true)
+        .build());
+    generator.generateKey();
+  }
+
+  private static String encryptIdentityEnvelope(Context context, JSONObject identity) throws Exception {
     KeyStore store = KeyStore.getInstance("AndroidKeyStore");
     store.load(null);
     KeyStore.Entry entry = store.getEntry(IDENTITY_ALIAS, null);
-    if (!(entry instanceof KeyStore.SecretKeyEntry)) throw new SecurityException("The local PMS identity Keystore key is missing.");
+    if (!(entry instanceof KeyStore.SecretKeyEntry)) {
+      throw new SecurityException("The local PMS identity Keystore key is missing.");
+    }
+    SecretKey key = ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+    Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+    cipher.init(Cipher.ENCRYPT_MODE, key);
+    byte[] iv = cipher.getIV();
+    byte[] encrypted = cipher.doFinal(identity.toString().getBytes(StandardCharsets.UTF_8));
+    try {
+      return Base64.encodeToString(iv, Base64.NO_WRAP) + ":" +
+          Base64.encodeToString(encrypted, Base64.NO_WRAP);
+    } finally {
+      java.util.Arrays.fill(iv, (byte) 0);
+      java.util.Arrays.fill(encrypted, (byte) 0);
+    }
+  }
+
+  private static JSONObject decryptIdentityEnvelope(Context context, String sealed) throws Exception {
+    String[] parts = sealed.split(":", 2);
+    if (parts.length != 2) throw new SecurityException("The local PMS identity envelope is invalid.");
+    KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+    store.load(null);
+    KeyStore.Entry entry = store.getEntry(IDENTITY_ALIAS, null);
+    if (!(entry instanceof KeyStore.SecretKeyEntry)) {
+      throw new SecurityException("The local PMS identity Keystore key is missing.");
+    }
     SecretKey key = ((KeyStore.SecretKeyEntry) entry).getSecretKey();
     byte[] iv = Base64.decode(parts[0], Base64.NO_WRAP);
     byte[] ciphertext = Base64.decode(parts[1], Base64.NO_WRAP);
     byte[] plaintext = null;
     try {
-      if (iv.length != 12 || ciphertext.length < 17) throw new SecurityException("The local PMS identity envelope is malformed.");
+      if (iv.length != 12 || ciphertext.length < 17) {
+        throw new SecurityException("The local PMS identity envelope is malformed.");
+      }
       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
       cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));
       plaintext = cipher.doFinal(ciphertext);
-      JSONObject identity = new JSONObject(new String(plaintext, StandardCharsets.UTF_8));
-      String propertyId = identity.optString("propertyId", "");
-      if (!propertyId.matches("[A-Za-z0-9._:-]{1,128}")) throw new SecurityException("The local PMS property identity is invalid.");
-      return propertyId;
+      return new JSONObject(new String(plaintext, StandardCharsets.UTF_8));
     } finally {
       java.util.Arrays.fill(iv, (byte) 0);
       java.util.Arrays.fill(ciphertext, (byte) 0);
@@ -1286,30 +1415,83 @@ final class PmsBackupService {
     }
   }
 
+  private static final class LocalIdentity {
+    final String propertyId;
+    final String tenantId;
+    LocalIdentity(String propertyId, String tenantId) {
+      this.propertyId = propertyId;
+      this.tenantId = tenantId;
+    }
+  }
+
   private static byte[] encodeHeader(String propertyId, String backupId, long createdAt, int schemaVersion)
       throws Exception {
+    return encodeHeaderFields(LEGACY_FORMAT_VERSION, propertyId, null, backupId,
+        createdAt, schemaVersion, null, null, null);
+  }
+
+  private static byte[] encodePortableHeader(String propertyId, String tenantId, String backupId,
+      long createdAt, int schemaVersion, byte[] ownerHash, byte[] wrappedDatabaseKey,
+      String wrappedKeyset) throws Exception {
+    if (ownerHash == null || ownerHash.length != 32
+        || wrappedDatabaseKey == null || wrappedDatabaseKey.length < 28
+        || wrappedDatabaseKey.length > 256
+        || wrappedKeyset == null || wrappedKeyset.isEmpty() || wrappedKeyset.length() > 8192) {
+      throw new SecurityException("Portable backup key envelope metadata is invalid.");
+    }
+    return encodeHeaderFields(PORTABLE_FORMAT_VERSION, propertyId, tenantId, backupId,
+        createdAt, schemaVersion, ownerHash, wrappedDatabaseKey, wrappedKeyset);
+  }
+
+  private static byte[] encodeHeaderFields(int formatVersion, String propertyId, String tenantId,
+      String backupId, long createdAt, int schemaVersion, byte[] ownerHash,
+      byte[] wrappedDatabaseKey, String wrappedKeyset) throws Exception {
     byte[] property = propertyId.getBytes(StandardCharsets.UTF_8);
+    byte[] tenant = tenantId == null ? null : tenantId.getBytes(StandardCharsets.UTF_8);
     byte[] id = backupId.getBytes(StandardCharsets.US_ASCII);
-    if (property.length < 1 || property.length > 256 || id.length != 36) {
+    byte[] keyset = wrappedKeyset == null ? null : wrappedKeyset.getBytes(StandardCharsets.UTF_8);
+    if (property.length < 1 || property.length > 256 || id.length != 36
+        || !propertyId.matches("[A-Za-z0-9._:-]{1,128}")
+        || (formatVersion == PORTABLE_FORMAT_VERSION
+            && (tenant == null || tenant.length < 1 || tenant.length > 256
+                || !tenantId.matches("[A-Za-z0-9._:-]{1,128}")))) {
       throw new IllegalArgumentException("PMS backup metadata is invalid.");
     }
-    ByteArrayOutputStream bytes = new ByteArrayOutputStream(64 + property.length);
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream(1024);
     try (DataOutputStream output = new DataOutputStream(bytes)) {
       output.write(MAGIC);
-      output.writeInt(FORMAT_VERSION);
+      output.writeInt(formatVersion);
       output.writeLong(createdAt);
       output.writeInt(schemaVersion);
       output.writeShort(property.length);
       output.write(property);
+      if (formatVersion == PORTABLE_FORMAT_VERSION) {
+        output.writeShort(tenant.length);
+        output.write(tenant);
+      }
       output.writeShort(id.length);
       output.write(id);
+      if (formatVersion == PORTABLE_FORMAT_VERSION) {
+        output.writeByte(ownerHash.length);
+        output.write(ownerHash);
+        output.writeShort(wrappedDatabaseKey.length);
+        output.write(wrappedDatabaseKey);
+        output.writeShort(keyset.length);
+        output.write(keyset);
+      }
       output.flush();
+    } finally {
+      java.util.Arrays.fill(property, (byte) 0);
+      if (tenant != null) java.util.Arrays.fill(tenant, (byte) 0);
+      java.util.Arrays.fill(id, (byte) 0);
+      if (keyset != null) java.util.Arrays.fill(keyset, (byte) 0);
     }
+    if (bytes.size() > 12 * 1024) throw new SecurityException("PMS backup header exceeds its size limit.");
     return bytes.toByteArray();
   }
 
   private static Header readHeader(DataInputStream input) throws Exception {
-    ByteArrayOutputStream bytes = new ByteArrayOutputStream(320);
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream(1024);
     DataOutputStream copy = new DataOutputStream(bytes);
     byte[] magic = new byte[MAGIC.length];
     input.readFully(magic);
@@ -1319,37 +1501,83 @@ final class PmsBackupService {
     long createdAt = input.readLong();
     int schemaVersion = input.readInt();
     int propertyLength = input.readUnsignedShort();
-    if (version != FORMAT_VERSION || createdAt <= 0L || schemaVersion < 1
-        || propertyLength < 1 || propertyLength > 256) {
+    if ((version != LEGACY_FORMAT_VERSION && version != PORTABLE_FORMAT_VERSION)
+        || createdAt <= 0L || schemaVersion < 1 || propertyLength < 1 || propertyLength > 256) {
       throw new SecurityException("Backup archive header is invalid.");
     }
     byte[] propertyBytes = new byte[propertyLength];
-    input.readFully(propertyBytes);
-    int idLength;
-    byte[] idBytes = null;
+    byte[] tenantBytes = null, idBytes = null, ownerHash = null;
+    byte[] wrappedDatabaseKey = null, keysetBytes = null;
     try {
+      input.readFully(propertyBytes);
       copy.writeInt(version);
       copy.writeLong(createdAt);
       copy.writeInt(schemaVersion);
       copy.writeShort(propertyLength);
       copy.write(propertyBytes);
-      idLength = input.readUnsignedShort();
+
+      String tenantId = null;
+      if (version == PORTABLE_FORMAT_VERSION) {
+        int tenantLength = input.readUnsignedShort();
+        if (tenantLength < 1 || tenantLength > 256) throw new SecurityException("Backup tenant ID length is invalid.");
+        tenantBytes = new byte[tenantLength];
+        input.readFully(tenantBytes);
+        copy.writeShort(tenantLength);
+        copy.write(tenantBytes);
+        tenantId = new String(tenantBytes, StandardCharsets.UTF_8);
+      }
+
+      int idLength = input.readUnsignedShort();
       if (idLength != 36) throw new SecurityException("Backup ID length is invalid.");
       idBytes = new byte[idLength];
       input.readFully(idBytes);
       copy.writeShort(idLength);
       copy.write(idBytes);
+
+      if (version == PORTABLE_FORMAT_VERSION) {
+        int ownerLength = input.readUnsignedByte();
+        if (ownerLength != 32) throw new SecurityException("Backup owner identity length is invalid.");
+        ownerHash = new byte[ownerLength];
+        input.readFully(ownerHash);
+        copy.writeByte(ownerLength);
+        copy.write(ownerHash);
+
+        int databaseKeyLength = input.readUnsignedShort();
+        if (databaseKeyLength < 28 || databaseKeyLength > 256) {
+          throw new SecurityException("Wrapped SQLCipher DEK length is invalid.");
+        }
+        wrappedDatabaseKey = new byte[databaseKeyLength];
+        input.readFully(wrappedDatabaseKey);
+        copy.writeShort(databaseKeyLength);
+        copy.write(wrappedDatabaseKey);
+
+        int keysetLength = input.readUnsignedShort();
+        if (keysetLength < 1 || keysetLength > 8192) {
+          throw new SecurityException("Wrapped Tink keyset length is invalid.");
+        }
+        keysetBytes = new byte[keysetLength];
+        input.readFully(keysetBytes);
+        copy.writeShort(keysetLength);
+        copy.write(keysetBytes);
+      }
       copy.flush();
       String propertyId = new String(propertyBytes, StandardCharsets.UTF_8);
       String backupId = new String(idBytes, StandardCharsets.US_ASCII);
+      String wrappedKeyset = keysetBytes == null ? null : new String(keysetBytes, StandardCharsets.UTF_8);
       if (!propertyId.matches("[A-Za-z0-9._:-]{1,128}")
+          || (tenantId != null && !tenantId.matches("[A-Za-z0-9._:-]{1,128}"))
           || !backupId.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
         throw new SecurityException("Backup archive identity metadata is invalid.");
       }
-      return new Header(propertyId, backupId, createdAt, schemaVersion, bytes.toByteArray());
+      return new Header(version, propertyId, tenantId, backupId, createdAt, schemaVersion,
+          ownerHash, wrappedDatabaseKey, wrappedKeyset, bytes.toByteArray());
     } finally {
       java.util.Arrays.fill(propertyBytes, (byte) 0);
+      if (tenantBytes != null) java.util.Arrays.fill(tenantBytes, (byte) 0);
       if (idBytes != null) java.util.Arrays.fill(idBytes, (byte) 0);
+      if (ownerHash != null) java.util.Arrays.fill(ownerHash, (byte) 0);
+      if (wrappedDatabaseKey != null) java.util.Arrays.fill(wrappedDatabaseKey, (byte) 0);
+      if (keysetBytes != null) java.util.Arrays.fill(keysetBytes, (byte) 0);
     }
   }
 
@@ -1378,17 +1606,80 @@ final class PmsBackupService {
     catch (Exception error) { android.util.Log.w("AureliaBackup", "Could not remove an incomplete backup document."); }
   }
 
-  private static final class Header {
+  private static BackupCryptoContext prepareBackupCrypto(Context context, String propertyId,
+      String tenantId, String backupId, long createdAt, int schemaVersion) throws Exception {
+    byte[] databaseKey = PmsDatabaseKeyManager.requireUnlockedDatabaseKey(context);
+    PmsPortableBackupKeyManager.PortableBackupKeys portable = null;
+    try {
+      portable = PmsPortableBackupKeyManager.create(context, propertyId, tenantId, backupId, databaseKey);
+      if (portable != null) {
+        byte[] header = encodePortableHeader(propertyId, tenantId, backupId, createdAt,
+            schemaVersion, portable.ownerHash, portable.wrappedDatabaseKey, portable.wrappedKeyset);
+        return new BackupCryptoContext(header, portable.streamingAead, true, databaseKey, portable);
+      }
+      byte[] header = encodeHeader(propertyId, backupId, createdAt, schemaVersion);
+      StreamingAead primitive = PmsBackupKeyManager.getOrCreate(context);
+      return new BackupCryptoContext(header, primitive, false, databaseKey, null);
+    } catch (Exception error) {
+      if (portable != null) portable.close();
+      if (databaseKey != null) java.util.Arrays.fill(databaseKey, (byte) 0);
+      throw error;
+    }
+  }
+
+  private static final class BackupCryptoContext implements AutoCloseable {
+    final byte[] header;
+    final StreamingAead primitive;
+    final boolean portableRecovery;
+    final byte[] databaseKey;
+    final PmsPortableBackupKeyManager.PortableBackupKeys portableKeys;
+    BackupCryptoContext(byte[] header, StreamingAead primitive, boolean portableRecovery,
+        byte[] databaseKey, PmsPortableBackupKeyManager.PortableBackupKeys portableKeys) {
+      this.header = header;
+      this.primitive = primitive;
+      this.portableRecovery = portableRecovery;
+      this.databaseKey = databaseKey;
+      this.portableKeys = portableKeys;
+    }
+    @Override public void close() {
+      java.util.Arrays.fill(header, (byte) 0);
+      if (databaseKey != null) java.util.Arrays.fill(databaseKey, (byte) 0);
+      if (portableKeys != null) portableKeys.close();
+    }
+  }
+
+  private static final class LocalIdentity {
     final String propertyId;
+    final String tenantId;
+    LocalIdentity(String propertyId, String tenantId) {
+      this.propertyId = propertyId;
+      this.tenantId = tenantId;
+    }
+  }
+
+  private static final class Header {
+    final int formatVersion;
+    final String propertyId;
+    final String tenantId;
     final String backupId;
     final long createdAt;
     final int schemaVersion;
+    final byte[] ownerHash;
+    final byte[] wrappedDatabaseKey;
+    final String wrappedKeyset;
     final byte[] associatedData;
-    Header(String propertyId, String backupId, long createdAt, int schemaVersion, byte[] associatedData) {
+    Header(int formatVersion, String propertyId, String tenantId, String backupId,
+        long createdAt, int schemaVersion, byte[] ownerHash, byte[] wrappedDatabaseKey,
+        String wrappedKeyset, byte[] associatedData) {
+      this.formatVersion = formatVersion;
       this.propertyId = propertyId;
+      this.tenantId = tenantId;
       this.backupId = backupId;
       this.createdAt = createdAt;
       this.schemaVersion = schemaVersion;
+      this.ownerHash = ownerHash == null ? null : ownerHash.clone();
+      this.wrappedDatabaseKey = wrappedDatabaseKey == null ? null : wrappedDatabaseKey.clone();
+      this.wrappedKeyset = wrappedKeyset;
       this.associatedData = associatedData;
     }
   }
