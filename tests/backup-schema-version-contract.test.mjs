@@ -29,7 +29,7 @@ test("SQLCipher snapshot export preserves PRAGMA user_version and verification c
 test("restore accepts the legacy v8 archive header only with a recognized v8 or v9 database schema", () => {
   assert.match(backupService, /LEGACY_DATABASE_SCHEMA_VERSION/);
   assert.match(backupService, /header\.schemaVersion\s*!=\s*DATABASE_SCHEMA_VERSION\s*&&\s*header\.schemaVersion\s*!=\s*LEGACY_DATABASE_SCHEMA_VERSION/);
-  assert.match(backupService, /normalizeSnapshotSchemaVersion\(stage,\s*databaseKey,\s*header\.schemaVersion\)/);
+  assert.match(backupService, /normalizeSnapshotSchemaVersion\(restoreSnapshot,\s*databaseKey,\s*header\.schemaVersion\)/);
 });
 
 test("legacy SQLCipher exports with user_version zero are normalized from authenticated table shape", () => {
