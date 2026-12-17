@@ -26,6 +26,8 @@ test("portable recovery stores only a random PRK in E2EE-enabled Google Block St
   assert.match(portableKeys, /propertyId/);
   assert.match(portableKeys, /blockStoreKey\(byte\[\] ownerHash\)/);
   assert.match(portableKeys, /derive\(byte\[\] prk, byte\[\] ownerHash/);
+  assert.equal((portableKeys.match(/derive\(prk, ownerHash,/g) || []).length, 4);
+  assert.doesNotMatch(portableKeys, /derive\(prk, propertyId/);
   assert.match(portableKeys, /SecureRandom/);
   assert.doesNotMatch(portableKeys, /getIdToken\(/);
   assert.doesNotMatch(portableKeys, /getEmail\(/);
