@@ -7,10 +7,10 @@ New portable backups use archive format **v2**. Legacy format v1 remains readabl
 For v2:
 
 1. The app requires an authenticated Firebase user with a linked `google.com` provider.
-2. It generates a random 256-bit per-owner/tenant/property recovery key (PRK).
+2. It generates a random 256-bit recovery key (PRK) per app installation. The installation ID is carried in the authenticated archive header.
 3. The PRK is stored as a small record in Google Play services **Block Store** with cloud backup enabled, only when `isEndToEndEncryptionAvailable()` reports true.
 4. A fresh Tink Streaming AEAD keyset is generated for each archive. The keyset and the source SQLCipher database DEK are wrapped independently with HKDF-SHA-256-derived AES-256-GCM keys.
-5. The archive header contains the Google-owner hash, tenant ID, property ID, wrapped Tink keyset and wrapped SQLCipher DEK. It never contains the PRK, Google UID, email, OAuth token or plaintext database key.
+5. The archive header contains the Google-owner hash, installation key ID, tenant ID, property ID, wrapped Tink keyset and wrapped SQLCipher DEK. It never contains the PRK, Google UID, email, OAuth token or plaintext database key.
 6. Header and wrapping AAD bind the material to archive ID, owner, tenant, property and purpose.
 
 The Block Store lookup key is derived from the full Firebase Google-owner hash plus a hash of the installation ID. Per-archive HKDF salt and authenticated data additionally bind the owner hash, installation ID, tenant ID, property ID, archive ID and wrapping purpose. The record is versioned and read back after storage. Key/value size is checked against the Block Store entry limit. Block Store has a finite per-app entry allowance (currently 16), so this design supports up to 16 installation recovery keys per Google account. Capacity errors fail the portable-key operation and never evict older recovery keys. This avoids concurrent devices overwriting a shared owner-level PRK.
@@ -19,7 +19,7 @@ The Block Store lookup key is derived from the full Firebase Google-owner hash p
 
 1. The user must sign in with the same Firebase-linked Google account used when the backup was created, and the Google account used by Android's device/cloud backup must also be transferred so the matching Block Store data arrives on the replacement device. The app binds the Firebase Google provider UID into the archive and fails closed if either owner binding or Block Store retrieval does not match.
 2. The app validates the owner hash and retrieves the PRK for the exact tenant/property pair.
-3. It unwraps the Tink keyset and source SQLCipher DEK, then authenticates/decrypts the archive into an app-private staging file.
+3. It retrieves the PRK for the archive's installation key ID, then unwraps the Tink keyset and source SQLCipher DEK and authenticates/decrypts the archive into an app-private staging file.
 4. SQLCipher exports that snapshot into a second app-private file encrypted with the replacement device's existing DEK. The source DEK is never installed on the replacement device.
 5. The restore journal couples the database swap with the encrypted local identity envelope. It preserves tenant/property IDs while retaining or creating device-local installation/device IDs. PREPARED and VALIDATED states roll both database and identity back; only COMMITTED keeps both new values.
 6. The normal SQLCipher integrity verification and restore-journal finalization still run.
@@ -29,7 +29,7 @@ A wrong Google owner, tenant, property, missing PRK, invalid key envelope, corru
 ## Fallback and operational constraints
 
 - If the user is not signed in with Google, Google Play services/Block Store is unavailable, or Block Store cloud end-to-end encryption is unavailable, the app can still create a **v1 device-bound** backup. The native UI labels it as device-bound.
-- A v2 backup result means Block Store accepted and verified the local PRK record and cloud backup was requested. It does **not** prove Google cloud sync has completed. The UI therefore says **“Portable recovery requested (Google sync pending)”**. Do not wipe or retire the source device until the Google backup/restore cycle has completed.
+- A v2 backup result means Block Store accepted and verified the installation-scoped PRK record and cloud backup was requested. It does **not** prove Google cloud sync has completed. The UI therefore says **“Portable recovery requested (Android restore required)”**. Do not wipe or retire the source device until the Google backup/restore cycle has completed.
 - A v2 restore requires the original Firebase Google owner and the matching Block Store record. If Google cloud sync has not delivered that record, restore fails closed; it does not generate a replacement PRK.
 - Existing v1 backups are not migrated automatically and remain device-bound.
 - The installed database always uses the replacement device's local SQLCipher DEK. No schema-version bump is introduced.
