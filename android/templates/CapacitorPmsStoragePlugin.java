@@ -233,6 +233,22 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     }
   }
 
+  private static String[] authenticationFailure(int code) {
+    switch (code) {
+      case 10:
+      case 13: return new String[] {"user-cancelled", "PMS_DEVICE_AUTH_USER_CANCELLED"};
+      case 5: return new String[] {"system-cancelled", "PMS_DEVICE_AUTH_SYSTEM_CANCELLED"};
+      case 7: return new String[] {"temporary-lockout", "PMS_DEVICE_AUTH_LOCKOUT"};
+      case 9: return new String[] {"permanent-lockout", "PMS_DEVICE_AUTH_LOCKOUT_PERMANENT"};
+      case 1:
+      case 11:
+      case 12:
+      case 14: return new String[] {"unavailable", "PMS_DEVICE_AUTH_UNAVAILABLE"};
+      case 3: return new String[] {"timeout", "PMS_DEVICE_AUTH_TIMEOUT"};
+      default: return new String[] {"system-error", "PMS_DEVICE_AUTH_SYSTEM_ERROR"};
+    }
+  }
+
   private static String transactionPacketSummary(PluginCall call, Long expectedVersion, JSObject data, JSObject event) {
     JSONObject packet = call.getData();
     Object rawVersion = packet == null ? null : packet.opt("expectedVersion");
@@ -296,7 +312,8 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     if (!(getActivity() instanceof FragmentActivity)) {
       PmsUnlockManager.lock();
       synchronized (this) { databaseAuthInFlight = false; }
-      call.reject("Android authentication host is unavailable for legacy migration.", "PMS_LEGACY_AUTH_HOST_UNAVAILABLE"); return;
+      saveStorageDiagnostic("device-auth-host", "category=fragment-activity-unavailable;flow=legacy");
+      call.reject("Android authentication host is unavailable for legacy migration.", "PMS_DEVICE_AUTH_HOST_UNAVAILABLE"); return;
     }
     Executor executor = ContextCompat.getMainExecutor(getContext());
     BiometricPrompt prompt = new BiometricPrompt((FragmentActivity) getActivity(), executor,
@@ -322,7 +339,9 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
             super.onAuthenticationError(code, message);
             PmsUnlockManager.lock();
             synchronized (CapacitorPmsStoragePlugin.this) { databaseAuthInFlight = false; }
-            call.reject("Legacy biometric migration was cancelled or unavailable.", "PMS_LEGACY_BIOMETRIC_CANCELLED");
+            String[] failure = authenticationFailure(code);
+            saveStorageDiagnostic("legacy-biometric-prompt", "authErrorCode=" + code + ";category=" + failure[0]);
+            call.reject("Android device authentication did not complete.", failure[1]);
           }
           @Override public void onAuthenticationFailed() { super.onAuthenticationFailed(); }
         });
@@ -343,6 +362,7 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
       PmsUnlockManager.cancelPendingSetup();
       if (legacyMigration) PmsUnlockManager.lock();
       synchronized (this) { databaseAuthInFlight = false; }
+      saveStorageDiagnostic("device-auth-host", "category=fragment-activity-unavailable;flow=" + (legacyMigration ? "legacy" : "device"));
       call.reject("Android authentication host is unavailable.", "PMS_DEVICE_AUTH_HOST_UNAVAILABLE"); return;
     }
     Executor executor = ContextCompat.getMainExecutor(getContext());
@@ -375,7 +395,10 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
             if (enrolling) PmsUnlockManager.cancelPendingSetup();
             if (legacyMigration) PmsUnlockManager.lock();
             synchronized (CapacitorPmsStoragePlugin.this) { databaseAuthInFlight = false; }
-            call.reject("Android device authentication was cancelled or unavailable.", "PMS_DEVICE_AUTH_CANCELLED");
+            String[] failure = authenticationFailure(code);
+            String stage = legacyMigration ? "legacy-biometric-prompt" : "device-auth-prompt";
+            saveStorageDiagnostic(stage, "authErrorCode=" + code + ";category=" + failure[0]);
+            call.reject("Android device authentication did not complete.", failure[1]);
           }
           @Override public void onAuthenticationFailed() { super.onAuthenticationFailed(); }
         });
