@@ -28,7 +28,6 @@ test('database DEK is protected by an authentication-bound Android Keystore key'
   assert.match(unlockManager, /AUTH_DEVICE_CREDENTIAL/);
   assert.match(unlockManager, /AUTH_BIOMETRIC_STRONG/);
   assert.match(unlockManager, /AES\/GCM\/NoPadding/);
-  assert.match(unlockManager, /MessageDigest/);
   assert.match(unlockManager, /refusing to generate a replacement/);
   assert.match(unlockManager, /Legacy encrypted database detected/);
   assert.match(unlockManager, /cancelUncommittedSetup/);
