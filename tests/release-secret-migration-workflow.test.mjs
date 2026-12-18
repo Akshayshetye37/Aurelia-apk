@@ -20,12 +20,13 @@ test("migration requires protected environment reviewers and an exact main-only 
   assert.match(workflow, /GITHUB_REF_PROTECTED/);
 });
 
-test("all four signing secrets are copied to distinct environment-scoped names before repository copies are deleted", () => {
+test("four signing secrets and the Sentry auth token are copied before repository copies are deleted", () => {
   const pairs = [
     ["AURELIA_RELEASE_KEYSTORE_BASE64", "AURELIA_QUALIFICATION_RELEASE_KEYSTORE_BASE64"],
     ["AURELIA_RELEASE_KEYSTORE_PASSWORD", "AURELIA_QUALIFICATION_RELEASE_KEYSTORE_PASSWORD"],
     ["AURELIA_RELEASE_KEY_ALIAS", "AURELIA_QUALIFICATION_RELEASE_KEY_ALIAS"],
-    ["AURELIA_RELEASE_KEY_PASSWORD", "AURELIA_QUALIFICATION_RELEASE_KEY_PASSWORD"]
+    ["AURELIA_RELEASE_KEY_PASSWORD", "AURELIA_QUALIFICATION_RELEASE_KEY_PASSWORD"],
+    ["SENTRY_AUTH_TOKEN", "AURELIA_SENTRY_AUTH_TOKEN"]
   ];
   const copyStep = workflow.indexOf("Copy all four credentials");
   const verifyStep = workflow.indexOf("Verify destination secret names");
@@ -39,6 +40,8 @@ test("all four signing secrets are copied to distinct environment-scoped names b
   assert.match(workflow, /gh secret delete "\$name" --repo "\$GITHUB_REPOSITORY"/);
   assert.match(workflow, /AURELIA_SECRETS_ADMIN_TOKEN/);
   assert.match(workflow, /gh secret delete AURELIA_SECRETS_ADMIN_TOKEN --env aurelia-qualification/);
+  assert.ok(workflow.includes('SOURCE_SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}'));
+  assert.ok(workflow.includes('SENTRY_AUTH_TOKEN; do'));
 });
 
 test("other candidate workflows never receive production signing credentials", async () => {

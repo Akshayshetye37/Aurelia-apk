@@ -41,9 +41,10 @@ fails closed if either condition is absent.
 3. Open Actions → **Move Aurelia release credentials into protected
    environment**.
 4. Run it from `main` with `confirm_migration=true`.
-5. The workflow copies the four repository secrets to distinct environment
-   secret names, verifies that all four destination names exist, and only then
-   deletes the repository-scoped copies.
+5. The workflow copies the four signing secrets and the repository-scoped
+   Sentry auth token to distinct environment secret names, verifies that all
+   five destination names exist, and only then deletes the repository-scoped
+   copies.
 6. On success, the workflow deletes the one-time administrator token from the
    environment. Revoke the fine-grained token from GitHub Developer Settings
    after the run as an additional cleanup step.
@@ -54,6 +55,7 @@ The source secrets are:
 - `AURELIA_RELEASE_KEYSTORE_PASSWORD`
 - `AURELIA_RELEASE_KEY_ALIAS`
 - `AURELIA_RELEASE_KEY_PASSWORD`
+- `SENTRY_AUTH_TOKEN` (migrated to the environment-only name below)
 
 The destination environment secrets are:
 
@@ -61,6 +63,11 @@ The destination environment secrets are:
 - `AURELIA_QUALIFICATION_RELEASE_KEYSTORE_PASSWORD`
 - `AURELIA_QUALIFICATION_RELEASE_KEY_ALIAS`
 - `AURELIA_QUALIFICATION_RELEASE_KEY_PASSWORD`
+- `AURELIA_SENTRY_AUTH_TOKEN`
+
+The public DSN `AURELIA_SENTRY_DSN` remains repository-scoped because it is a
+public ingestion endpoint, not an authentication credential. The Sentry auth
+token is moved to the protected environment and removed from repository scope.
 
 If copying or destination verification fails, the workflow stops before
 deleting repository-level credentials. GitHub does not return secret values
