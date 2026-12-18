@@ -48,7 +48,7 @@ test("a missing previously provisioned Block Store PRK cannot be silently replac
   assert.match(portableKeys, /MessageDigest\.isEqual\(expected, actual\)/);
   assert.match(portableKeys, /prefs\.edit\(\)\.putString\(guardKey, encoded\)\.commit\(\)/);
   assert.match(portableKeys, /if \(prk == null\) return null/);
-  assert.match(portableKeys, /Device-bound v1 backup/);
+  assert.match(portableKeys, /device-bound v1 backup/i);
 });
 
 test("portable archive v2 wraps the per-archive Tink keyset and SQLCipher DEK while retaining v1", () => {
