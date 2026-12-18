@@ -20,7 +20,7 @@ test('restore rollback clears the closed repository reference before attempting 
 
 test('a configured menu prevents a property currency change even before bookings or sales exist', () => {
   const predicate = html.match(/const hasPropertyHistory = ([^;]+);/)?.[1] || '';
-  assert.match(predicate, /S\.menu\?\.length/);
+  assert.match(predicate, /propertySetup\.hasPropertyOperationalHistory\(S\)/);
   assert.match(html, /selectedCountry !== String\(S\.settings\.countryCode/);
 });
 
