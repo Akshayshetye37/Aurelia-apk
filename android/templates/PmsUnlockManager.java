@@ -200,7 +200,7 @@ final class PmsUnlockManager {
   private static boolean legacyStateExists(Context context) {
     SharedPreferences legacy = context.getApplicationContext().getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE);
     return legacy.contains("pin_envelope") || legacy.contains("recovery_envelope") ||
-        legacy.contains("biometric_envelope") || databaseArtifactsExist(context);
+        legacy.contains("biometric_envelope");
   }
 
   private static SharedPreferences prefs(Context context) {
