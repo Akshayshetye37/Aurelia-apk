@@ -1,0 +1,346 @@
+name: Trusted Aurelia qualification signing
+
+# This workflow is intentionally main-controlled. It never runs from the candidate ref.
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Exact 40-character candidate commit to qualify
+        required: true
+        type: string
+      authorize_release:
+        description: Authorize a protected qualification signing run
+        required: true
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: aurelia-qualification-signing
+  cancel-in-progress: false
+
+jobs:
+  build-unsigned:
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.authorize_release == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    env:
+      CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+    steps:
+      - name: Verify exact merged PR head and independent approval
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == "Akshayshetye37/Aurelia-apk" ]]
+          [[ "$GITHUB_REF" == "refs/heads/main" && "$GITHUB_REF_PROTECTED" == "true" ]]
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/118")"
+          jq -e --arg sha "$CANDIDATE_SHA" '
+            .state == "closed" and
+            .merged == true and
+            .draft == false and
+            .head.ref == "feat/first-launch-property-onboarding-20261203" and
+            .head.sha == $sha and
+            .base.ref == "main"
+          ' <<<"$pr_json" >/dev/null || {
+            echo "::error::PR #118 must be merged into main and point at the exact requested candidate SHA."
+            exit 1
+          }
+          author="$(jq -r '.user.login' <<<"$pr_json")"
+          reviews="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/118/reviews" | jq -c 'add')"
+          jq -e --arg sha "$CANDIDATE_SHA" --arg author "$author" '
+            group_by(.user.login) |
+            map(sort_by(.submitted_at) | last) as $latest |
+            any($latest[]; .state == "APPROVED" and .commit_id == $sha and .user.login != $author) and
+            all($latest[]; .state != "CHANGES_REQUESTED")
+          ' <<<"$reviews" >/dev/null || {
+            echo "::error::The exact candidate SHA has no current approval from someone other than the PR author."
+            exit 1
+          }
+
+          check_runs="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$CANDIDATE_SHA/check-runs" | jq -c '[.[].check_runs[]?]')"
+          jq -e '
+            [.[] | select(.name == "contract-tests" or .name == "compile-native" or .name == "npm-audit")] |
+            group_by(.name) |
+            map(sort_by(.started_at // .created_at) | last) as $latest |
+            (["contract-tests", "compile-native", "npm-audit"] - ($latest | map(.name)) | length == 0) and
+            all($latest[]; .status == "completed" and .conclusion == "success")
+          ' <<<"$check_runs" >/dev/null || {
+            echo "::error::The exact candidate SHA must pass contract-tests, compile-native and npm-audit before signing."
+            exit 1
+          }
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          persist-credentials: false
+
+      - name: Verify checkout is the approved candidate
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Verify public Sentry DSN is configured
+        env:
+          AURELIA_SENTRY_DSN: ${{ secrets.AURELIA_SENTRY_DSN }}
+        run: |
+          set -euo pipefail
+          test -n "$AURELIA_SENTRY_DSN"
+
+      - name: Install locked dependencies and build exact-candidate web assets
+        env:
+          AURELIA_SENTRY_DSN: ${{ secrets.AURELIA_SENTRY_DSN }}
+          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ inputs.candidate_sha }}
+          AURELIA_SENTRY_ENVIRONMENT: production
+          GITHUB_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Verify exact-candidate Sentry metadata and external source maps
+        env:
+          AURELIA_SENTRY_DSN: ${{ secrets.AURELIA_SENTRY_DSN }}
+          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ inputs.candidate_sha }}
+          AURELIA_SENTRY_ENVIRONMENT: production
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const html = fs.readFileSync('www/index.html', 'utf8');
+          const read = name => html.match(new RegExp('<meta name="' + name + '" content="([^"]*)">'))?.[1] || '';
+          if (read('aurelia-sentry-dsn') !== process.env.AURELIA_SENTRY_DSN) {
+            throw new Error('The exact candidate APK does not contain the configured Sentry DSN.');
+          }
+          if (read('aurelia-sentry-release') !== process.env.AURELIA_SENTRY_RELEASE) {
+            throw new Error('Sentry release metadata does not match the requested candidate SHA.');
+          }
+          if (read('aurelia-sentry-environment') !== 'production') {
+            throw new Error('Sentry environment metadata is not production.');
+          }
+          const { assertProductionHasNoSourceMaps, assertUploadableMaps } = require('./scripts/sentry-sourcemaps.cjs');
+          const problems = [
+            ...assertProductionHasNoSourceMaps(path.resolve('www')),
+            ...assertUploadableMaps(path.resolve('build/sentry-sourcemaps'), path.resolve('www'))
+          ];
+          if (problems.length) throw new Error(problems.join('; '));
+          console.log('Candidate Sentry metadata and external source maps match the exact candidate build.');
+          NODE
+
+      - name: Generate Android project and restore reviewed native templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          template_dir="$RUNNER_TEMP/aurelia-android-templates"
+          if [[ -d android/templates ]]; then mv android/templates "$template_dir"; fi
+          if [[ -d android ]]; then rmdir android; fi
+          npx cap add android
+          if [[ -d "$template_dir" ]]; then
+            mkdir -p android/templates
+            cp -a "$template_dir/." android/templates/
+          fi
+          test -f android/gradlew
+          test -f android/app/build.gradle
+
+      - name: Sync Capacitor and apply Aurelia native configuration
+        run: |
+          npx cap sync android
+          node scripts/patch-android.js
+
+      - name: Build unsigned release APK without signing credentials
+        working-directory: android
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleRelease
+          apk="app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.aurelia.pms'"
+          mkdir -p "$RUNNER_TEMP/aurelia-unsigned"
+          cp "$apk" "$RUNNER_TEMP/aurelia-unsigned/app-release-unsigned.apk"
+          (cd "$RUNNER_TEMP/aurelia-unsigned" && sha256sum app-release-unsigned.apk > app-release-unsigned.apk.sha256)
+          mkdir -p "$RUNNER_TEMP/aurelia-unsigned/sentry-sourcemaps"
+          cp -a build/sentry-sourcemaps/. "$RUNNER_TEMP/aurelia-unsigned/sentry-sourcemaps/"
+          (cd "$RUNNER_TEMP/aurelia-unsigned/sentry-sourcemaps" && find . -type f -print0 | sort -z | xargs -0 sha256sum > ../sentry-sourcemaps.sha256)
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: aurelia-unsigned-${{ inputs.candidate_sha }}
+          path: ${{ runner.temp }}/aurelia-unsigned/
+          if-no-files-found: error
+          retention-days: 1
+
+  sign-qualification:
+    needs: build-unsigned
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.authorize_release == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: aurelia-qualification
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      checks: read
+    env:
+      CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+    steps:
+      - name: Revalidate approved PR head before exposing signing credentials
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" && "$GITHUB_REF_PROTECTED" == "true" ]]
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/118")"
+          jq -e --arg sha "$CANDIDATE_SHA" '
+            .state == "closed" and .merged == true and .draft == false and
+            .head.ref == "feat/first-launch-property-onboarding-20261203" and
+            .head.sha == $sha and .base.ref == "main"
+          ' <<<"$pr_json" >/dev/null
+          author="$(jq -r '.user.login' <<<"$pr_json")"
+          reviews="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/118/reviews" | jq -c 'add')"
+          jq -e --arg sha "$CANDIDATE_SHA" --arg author "$author" '
+            group_by(.user.login) |
+            map(sort_by(.submitted_at) | last) as $latest |
+            any($latest[]; .state == "APPROVED" and .commit_id == $sha and .user.login != $author) and
+            all($latest[]; .state != "CHANGES_REQUESTED")
+          ' <<<"$reviews" >/dev/null
+
+          check_runs="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$CANDIDATE_SHA/check-runs" | jq -c '[.[].check_runs[]?]')"
+          jq -e '
+            [.[] | select(.name == "contract-tests" or .name == "compile-native" or .name == "npm-audit")] |
+            group_by(.name) |
+            map(sort_by(.started_at // .created_at) | last) as $latest |
+            (["contract-tests", "compile-native", "npm-audit"] - ($latest | map(.name)) | length == 0) and
+            all($latest[]; .status == "completed" and .conclusion == "success")
+          ' <<<"$check_runs" >/dev/null || {
+            echo "::error::The exact candidate SHA must pass contract-tests, compile-native and npm-audit before signing."
+            exit 1
+          }
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: aurelia-unsigned-${{ inputs.candidate_sha }}
+          path: unsigned
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install pinned Sentry CLI
+        run: npm install --global @sentry/cli@4.8.0 --no-audit --no-fund
+
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android signing tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "build-tools;36.0.0"
+
+      - name: Verify unsigned artifact digest and app identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd unsigned && sha256sum -c app-release-unsigned.apk.sha256)
+          (cd unsigned/sentry-sourcemaps && sha256sum -c ../sentry-sourcemaps.sha256)
+          test -n "$(find unsigned/sentry-sourcemaps -type f -name '*.map' -print -quit)"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging unsigned/app-release-unsigned.apk | grep -F "package: name='com.aurelia.pms'"
+
+      - name: Sign and verify qualification APK
+        shell: bash
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.AURELIA_QUALIFICATION_RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.AURELIA_QUALIFICATION_RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.AURELIA_QUALIFICATION_RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.AURELIA_QUALIFICATION_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for value in "$RELEASE_KEYSTORE_BASE64" "$RELEASE_KEYSTORE_PASSWORD" "$RELEASE_KEY_ALIAS" "$RELEASE_KEY_PASSWORD"; do
+            [[ -n "$value" ]] || { echo "::error::A qualification signing secret is missing."; exit 1; }
+          done
+          umask 077
+          work="$RUNNER_TEMP/aurelia-signing"
+          mkdir -p "$work"
+          trap 'rm -rf "$work"' EXIT
+          keystore="$work/release.p12"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          test -s "$keystore"
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          zipalign="$ANDROID_HOME/build-tools/36.0.0/zipalign"
+          "$apksigner" sign \
+            --ks "$keystore" \
+            --ks-type PKCS12 \
+            --ks-key-alias "$RELEASE_KEY_ALIAS" \
+            --ks-pass env:RELEASE_KEYSTORE_PASSWORD \
+            --key-pass env:RELEASE_KEY_PASSWORD \
+            --out unsigned/app-release.apk \
+            unsigned/app-release-unsigned.apk
+          "$apksigner" verify --verbose --print-certs unsigned/app-release.apk > unsigned/signature-verification.txt
+          signer_sha1="$(awk -F': ' '/Signer #1 certificate SHA-1 digest/ {print tolower($2)}' unsigned/signature-verification.txt | tr -d ':')"
+          [[ "$signer_sha1" == "8e334d04fbd77f312b742f00231f66a82324922a" ]] || {
+            echo "::error::Qualification APK signer does not match the registered Aurelia Android identity."
+            exit 1
+          }
+          "$zipalign" -c -P 16 4 unsigned/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging unsigned/app-release.apk | grep -F "package: name='com.aurelia.pms'"
+          (cd unsigned && sha256sum app-release.apk > app-release.apk.sha256)
+
+      - name: Upload exact-candidate Sentry source maps
+        shell: bash
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.AURELIA_SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: aurelia-9z
+          SENTRY_PROJECT: aurelia-apk
+          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ inputs.candidate_sha }}
+        run: |
+          set -euo pipefail
+          test -n "$SENTRY_AUTH_TOKEN"
+          sentry-cli sourcemap upload \
+            --release "$AURELIA_SENTRY_RELEASE" \
+            --url-prefix 'https://localhost/' \
+            unsigned/sentry-sourcemaps
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: aurelia-qualification-signed-${{ inputs.candidate_sha }}
+          path: |
+            unsigned/app-release.apk
+            unsigned/app-release.apk.sha256
+            unsigned/signature-verification.txt
+          if-no-files-found: error
+          retention-days: 14

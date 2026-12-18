@@ -5,8 +5,23 @@ on:
     branches:
       - main
       - feature/aurelia-upi-sovereign-redesign-2026-11-26
+      - fix/aurelia-pms-native-operational-integrity
+      - fix/play-protect-distribution-profile
+      - fix/aurelia-remove-upi-observer-auto-folio-announcement
+      - fix/aurelia-folio-housekeeping-room-export
+      - feat/first-launch-property-onboarding-20261203
+      - fix/aurelia-historical-rate-thermal-receipts
+      - feat/aurelia-mobile-folio-checkout-20261202
+      - fix/aurelia-single-release-keystore-signing-20261202
   pull_request:
-    branches: [main]
+    branches:
+      - feat/optional-provider-backup-onboarding-20261202
+      - feat/aurelia-mobile-folio-checkout-20261202
+      - main
+      - feat/aurelia-mobile-folio-checkout-20261202
+      - fix/aurelia-pms-native-operational-integrity
+      - fix/play-protect-distribution-profile
+      - fix/aurelia-folio-housekeeping-room-export
   workflow_dispatch:
 
 concurrency:
@@ -23,10 +38,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Audit production dependencies
+        run: npm audit
       - name: Run repository contract tests
         run: npm test
-      - name: Verify web bundle preparation
+      - name: Verify production web bundle preparation
         run: npm run build

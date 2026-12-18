@@ -1,99 +1,81 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-test('encrypted native evidence schema stores sender VPA and migrates existing PMS databases', async () => {
-  const source = await read('android/templates/LocalPmsRepository.java');
-  assert.match(source, /VERSION\s*=\s*8/);
-  assert.match(source, /aurelia_upi_evidence\([^"]*sender_vpa TEXT/);
-  assert.match(source, /ALTER TABLE aurelia_upi_evidence ADD COLUMN sender_vpa TEXT/);
-  assert.match(source, /enqueueUpiEvidence\([^)]*String senderVpa/);
-  assert.match(source, /fingerprint TEXT NOT NULL UNIQUE/);
-  assert.match(source, /DUPLICATE.*CONFLICT/s);
-});
-
-test('notification observer is opt-in, allowlisted, credit-filtered and has no SMS permission or network client', async () => {
-  const source = await read('android/templates/AureliaUPINotificationListener.java');
-  assert.match(source, /extends NotificationListenerService/);
-  assert.match(source, /ALLOWED_PACKAGES/);
-  assert.match(source, /new BigDecimal/);
-  assert.match(source, /Pattern BALANCE/);
-  assert.match(source, /BALANCE\.matcher\(text\)\.replaceAll/);
-  assert.match(source, /parsed\.senderVpa/);
-  assert.match(source, /PMS may be locked/);
-  assert.doesNotMatch(source, /READ_SMS|SmsManager|HttpURLConnection|OkHttpClient/);
-  assert.doesNotMatch(source, /Log\.[idv]\([^\n]*(?:text|rawText)/i);
-  assert.match(source, /"com\.google\.android\.gm"/);
-  assert.match(source, /"com\.google\.android\.apps\.messaging"/);
-  assert.match(source, /"com\.samsung\.android\.messaging"/);
-  assert.doesNotMatch(source, /com\.truecaller|com\.nextbillion\.groww|in\.amazon\.mshop\.android\.shopping/);
-  assert.match(source, /"paid to"/);
-  assert.doesNotMatch(source, /private static final String\[\] CREDIT = \{[^}]*payment successful/);
-});
-
-test('native plugin exposes evidence review and the notification settings bridge', async () => {
-  const plugin = await read('android/templates/CapacitorPmsStoragePlugin.java');
-  const actions = await read('android/templates/AureliaNativeActionsPlugin.java');
+test('Android notification observer and notification-access bridge are absent', async () => {
   const patcher = await read('scripts/patch-android.js');
-  const apkWorkflow = await read('.github/workflows/android-apk.yml');
-  const buildWorkflow = await read('.github/workflows/build-apk.yml');
-  const nativeCompileWorkflow = await read('.github/workflows/android-native-compile.yml');
-  assert.match(plugin, /listUpiEvidence/);
-  assert.match(plugin, /updateUpiEvidence/);
-  assert.match(plugin, /getUpiObserverStatus/);
-  assert.match(plugin, /manualVerified/);
+  const manifest = await read('scripts/android-manifest-security.cjs');
+  const actions = await read('android/templates/AureliaNativeActionsPlugin.java');
+  const storage = await read('android/templates/CapacitorPmsStoragePlugin.java');
   const repository = await read('android/templates/LocalPmsRepository.java');
-  assert.match(repository, /if\(status\.equals\(current\)\)/);
-  assert.match(actions, /openNotificationAccessSettings/);
-  assert.match(patcher, /AureliaUPINotificationListener/);
-  assert.match(patcher, /BIND_NOTIFICATION_LISTENER_SERVICE/);
-  assert.match(patcher, /androidx\.biometric:biometric:1\.1\.0/);
-  assert.doesNotMatch(patcher, /androidx\.biometric:biometric:1\.2\.0/);
-  assert.match(patcher, /ACTION_NOTIFICATION_LISTENER_SETTINGS/);
-  assert.match(patcher, /Invalid Aurelia UPI payment intent/);
-  assert.match(apkWorkflow, /workflow_dispatch:/);
-  assert.doesNotMatch(apkWorkflow, /pull_request:|push:/);
-  assert.match(buildWorkflow, /workflow_dispatch:/);
-  assert.doesNotMatch(buildWorkflow, /pull_request:|push:/);
-  assert.match(nativeCompileWorkflow, /compileDebugJavaWithJavac/);
-  assert.match(nativeCompileWorkflow, /platforms;android-36/);
-  assert.match(nativeCompileWorkflow, /build-tools;36\.0\.0/);
-  assert.match(apkWorkflow, /platforms;android-36/);
-  assert.match(buildWorkflow, /platforms;android-36/);
-  assert.doesNotMatch(nativeCompileWorkflow, /assembleDebug|upload-artifact/);
+  assert.doesNotMatch(patcher, /AURELIA_ENABLE_UPI_NOTIFICATION_OBSERVER|AureliaUPINotificationListener|NotificationListenerService|openNotificationAccessSettings/);
+  assert.doesNotMatch(manifest, /configureUpiNotificationObserver|AureliaUPINotificationListener|NotificationListenerService/);
+  assert.doesNotMatch(actions, /openNotificationAccessSettings|NotificationListenerService/);
+  assert.doesNotMatch(storage, /getUpiObserverStatus|listUpiEvidence|updateUpiEvidence|AureliaUPINotificationListener/);
+  assert.doesNotMatch(repository, /enqueueUpiEvidence|listUpiEvidence|updateUpiEvidence/);
 });
 
-test('web packaging includes the pinned local QR engine and all Aurelia UPI modules', async () => {
-  const pkg = JSON.parse(await read('package.json'));
-  const build = await read('scripts/prepare-web.js');
-  const qrEntry = await read('scripts/qr-browser-entry.cjs');
-  assert.equal(pkg.dependencies.qrcode, '1.5.4');
-  assert.equal(pkg.devDependencies.esbuild, '0.28.1');
-  assert.equal(pkg.engines.node, '>=22.0.0');
-  assert.match(build, /require\('esbuild'\)/);
-  assert.match(build, /entryPoints:\s*\[path\.join\(root, 'scripts', 'qr-browser-entry\.cjs'\)\]/);
-  assert.match(qrEntry, /QRCodeCore\.create/);
-  assert.match(qrEntry, /SvgRenderer\.render/);
-  assert.doesNotMatch(qrEntry, /require\(['"](pngjs|stream|util)['"]\)/);
-  assert.match(build, /platform:\s*'browser'/);
-  assert.match(build, /globalName:\s*'QRCode'/);
-  assert.match(build, /QRCode\.toString/);
-  assert.match(build, /smokeSvg/);
-  assert.match(build, /src.*aurelia-upi/);
-  assert.match(build, /qrcode\.min\.js/);
+test('payment announcements and TextToSpeech are removed without removing unrelated native actions', async () => {
+  const actions = await read('android/templates/AureliaNativeActionsPlugin.java');
+  assert.doesNotMatch(actions, /TextToSpeech|announcePayment|paymentAnnouncer/);
+  assert.match(actions, /postMessage/);
+  assert.match(actions, /printInvoice/);
+  assert.match(actions, /shareText/);
 });
 
-test('Aurelia UPI domain includes customer-claim and manual refund transitions', async () => {
-  const domain = await read('src/aurelia-upi/domain.mjs');
+test('manual bank evidence cannot match or post payments to guest folios', async () => {
   const app = await read('src/aurelia-upi/app.mjs');
-  assert.match(domain, /PROCESSING:\s*"PROCESSING"/);
-  assert.match(domain, /verificationWindowMs:\s*30\s*\*\s*1000/);
-  assert.match(domain, /markCustomerPaid/);
-  assert.match(domain, /completeRefundRecord/);
-  assert.match(app, /markCustomerReportedPaid/);
-  assert.match(app, /completeRefund/);
-  assert.match(app, /notificationAccessEnabled/);
-  assert.match(app, /manualVerified/);
+  const domain = await read('src/aurelia-upi/domain.mjs');
+  const html = await read('index.html');
+  assert.match(app, /matchEvidenceToSessions/);
+  assert.doesNotMatch(app, /matchEvidenceToFolios|applyNotificationFolioPayment|confirmFolioEvidence|announceMatchedPayment/);
+  assert.doesNotMatch(domain, /matchEvidenceToFolios/);
+  assert.doesNotMatch(html, /applyNotificationFolioPayment|hasNotificationFolioPayment|undoNotificationFolioPayment/);
+});
+
+test('legacy SQLCipher evidence rows are preserved without destructive migration', async () => {
+  const repository = await read('android/templates/LocalPmsRepository.java');
+  assert.match(repository, /CREATE TABLE(?: IF NOT EXISTS)? aurelia_upi_evidence/);
+  assert.doesNotMatch(repository, /DROP TABLE[^\n]*aurelia_upi_evidence/);
+});
+
+
+test('UPI native reads wait for the main SQLCipher migration and domain projection to finish', async () => {
+  const html = await read('index.html');
+  const app = await read('src/aurelia-upi/app.mjs');
+  assert.match(html, /const pmsStorageReady = propertySetupPromise\.then\(\(\) => prepareAccessMode\(\)\)\.then\(\(\) => loadState\(\)\)\.then/);
+  assert.match(html, /Object\.defineProperty\(window, "AureliaPmsStorageReady"/);
+  assert.match(html, /writable: false/);
+  assert.match(html, /configurable: false/);
+  assert.match(html, /nativeDomainPersistence = await bootstrapNativePmsDomains/);
+  assert.match(app, /globalThis\.AureliaPmsStorageReady/);
+  assert.match(app, /nativeStorageReady = \(await readiness\) === true/);
+  assert.match(app, /if \(repository\.isNative && \(!nativeStorageReady \|\| nativeStorageBlocked\)\) return/);
+  assert.match(app, /await refreshData\(\)/);
+});
+
+test('UPI does not query SQLCipher or start its expiry ticker when PMS migration is blocked', async () => {
+  const app = await read('src/aurelia-upi/app.mjs');
+  assert.match(app, /nativeStorageBlocked = true/);
+  assert.match(app, /Native PMS storage is not ready/);
+  assert.match(app, /if \(nativeStorageBlocked\)[\s\S]*?return;[\s\S]*?await refreshData\(\);[\s\S]*?startTicker\(\);/);
+});
+
+test('UPI storage errors preserve the Capacitor error code for diagnosis without exposing database contents', async () => {
+  const app = await read('src/aurelia-upi/app.mjs');
+  assert.match(app, /error\?\.code/);
+  assert.match(app, /\[" \+ code \+ "\]/);
+});
+
+
+test('native UPI amount allow-list accepts decimal amounts and rejects malformed QR payload amounts', async () => {
+  const patcher = await read('scripts/patch-android.js');
+  const match = patcher.match(/amount == null \|\| !amount\.matches\("([^"]+)"\)/);
+  assert.ok(match, 'native UPI amount allow-list must exist');
+  const javaRegex = match[1].replaceAll("\\\\", "\\");
+  const allowed = new RegExp("^(?:" + javaRegex + ")$");
+  assert.match("123.45", allowed);
+  assert.doesNotMatch("123x45", allowed);
+  assert.doesNotMatch("123.456", allowed);
 });

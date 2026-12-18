@@ -8,14 +8,14 @@ import {
   transitionSession,
   enqueueSession,
   promoteNextSession,
-  parseIncomingUpiNotification,
-  parseBankStatementCsv,
   matchEvidenceToSessions,
   createRefundRecord,
   completeRefundRecord,
   markCustomerPaid
 } from "./domain.mjs";
 import { createAureliaUPIRepository } from "./repository.mjs";
+import { persistSessionChanges as persistSessionChangesTransaction } from "./session-persistence.mjs";
+import { secureRandomId } from "./security.mjs";
 
 const repository = createAureliaUPIRepository();
 const state = {
@@ -29,7 +29,6 @@ const state = {
   loaded: false,
   loading: false,
   storageError: "",
-  observerStatus: null,
   mode: repository.isNative ? "NATIVE" : "PREVIEW",
   lastRefresh: null
 };
@@ -38,6 +37,8 @@ let ticker = null;
 let domObserver = null;
 const actionLocks = new Set();
 let collectionInFlight = false;
+let nativeStorageReady = !repository.isNative;
+let nativeStorageBlocked = false;
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -51,6 +52,23 @@ const dateMs = value => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 const settings = () => context?.getSettings?.() || {};
+const propertyCurrencyCode = () => {
+  const config = settings();
+  const explicit = String(config.currencyCode || "").trim().toUpperCase();
+  if (explicit) return explicit;
+  const country = String(config.countryCode || config.country || "").trim().toUpperCase();
+  return country && country !== "IN" ? "UNRESOLVED" : "INR";
+};
+function assertInrProperty() {
+  const code = propertyCurrencyCode();
+  if (code !== "INR") {
+    const error = new Error("Aurelia UPI is available only for INR properties. Current property currency: " +
+      (code === "UNRESOLVED" ? "unresolved" : code) + ".");
+    error.code = "UPI_CURRENCY_UNSUPPORTED";
+    throw error;
+  }
+  return code;
+}
 const vpa = () => {
   const config = settings();
   return String(config.upi || "").trim();
@@ -59,7 +77,7 @@ const payeeName = () => String(settings().name || "Aurelia").trim();
 const notify = message => context?.toast?.(message);
 const rerender = () => context?.render?.();
 const allSessions = () => [...state.sessions].sort((a, b) => dateMs(b.createdAt) - dateMs(a.createdAt));
-const activeSession = () => state.sessions.find(row => [SESSION_STATUS.ACTIVE, SESSION_STATUS.PROCESSING, SESSION_STATUS.OBSERVED, SESSION_STATUS.REVIEW_REQUIRED].includes(row.status)) || null;
+const activeSession = () => state.sessions.find(row => [SESSION_STATUS.ACTIVE, SESSION_STATUS.PROCESSING, SESSION_STATUS.REVIEW_REQUIRED].includes(row.status)) || null;
 const statusLabel = status => ({
   CREATED: "Created", QUEUED: "Queued", ACTIVE: "Awaiting payment",
   OBSERVED: "Alert observed", REVIEW_REQUIRED: "Needs verification",
@@ -67,33 +85,54 @@ const statusLabel = status => ({
 }[status] || status);
 const badge = status => '<span class="au-badge au-' + esc(String(status || "").toLowerCase()) + '">' + esc(statusLabel(status)) + '</span>';
 
-function audit(action, detail) {
+async function persistSessionChanges(previousSessions, nextSessions, eventType) {
+  try {
+    const changed = await persistSessionChangesTransaction(
+      previousSessions,
+      nextSessions,
+      (session, changeType) => repository.saveSession(session, changeType),
+      eventType
+    );
+    state.storageError = "";
+    return changed;
+  } catch (error) {
+    state.storageError = error?.message || "Aurelia UPI queue persistence failed.";
+    throw error;
+  }
+}
+
+async function audit(action, detail) {
   const entry = {
-    id: "audit_" + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)),
+    id: secureRandomId("audit"),
     action,
     detail: String(detail || "").slice(0, 300),
     at: new Date().toISOString(),
     rail: "AURELIA_UPI"
   };
+  try {
+    await repository.saveAudit(entry);
+  } catch (error) {
+    state.storageError = error?.message || "Financial audit storage unavailable.";
+    throw new Error("Aurelia UPI could not persist the required financial audit record.", { cause: error });
+  }
   state.audit.unshift(entry);
   state.audit = state.audit.slice(0, 500);
-  repository.saveAudit(entry).catch(error => { state.storageError = error.message || "Audit storage unavailable"; });
 }
 
 async function refreshData() {
   if (state.loading) return;
+  if (repository.isNative && (!nativeStorageReady || nativeStorageBlocked)) return;
+  const previousStorageError = state.storageError;
   state.loading = true;
   try {
-    const [sessions, evidence, payments, refunds, auditRows, nativeEvidence, observerStatus] = await Promise.all([
+    const [sessions, evidence, payments, refunds, auditRows] = await Promise.all([
       repository.listSessions(),
       repository.listEvidence(),
       repository.listPayments(),
       repository.listRefunds(),
-      repository.listAudit(),
-      repository.listNativeNotificationEvidence(),
-      repository.getUpiObserverStatus().catch(() => ({ available: false, notificationAccessEnabled: false, listenerConnected: false, lastConnectedAt: 0 }))
+      repository.listAudit()
     ]);
-    state.sessions = sessions.map(row => row.data || row);
+    state.sessions = sessions.map(row => { const session = row.data || row; return session.status === "OBSERVED" ? { ...session, status: SESSION_STATUS.REVIEW_REQUIRED } : session; });
     state.payments = payments.map(row => row.data || row);
     // A manually verified payment awaiting PMS posting keeps its VPA queue slot
     // reserved. Do not promote another request until the posting saga is complete.
@@ -115,41 +154,20 @@ async function refreshData() {
     state.evidence = evidence.map(row => row.data || row);
     state.refunds = refunds.map(row => row.data || row);
     state.audit = auditRows.map(row => row.data || row);
-    state.observerStatus = observerStatus;
-    for (const item of nativeEvidence) {
-      const normalized = {
-        id: item.evidenceId || item.id,
-        source: "ANDROID_NOTIFICATION",
-        sourcePackage: item.sourcePackage || "",
-        senderName: item.senderName || null,
-        amountPaise: Number(item.amountPaise),
-        currency: "INR",
-        utr: item.utr || null,
-        senderVpa: item.senderVpa || null,
-        receivedAt: typeof item.receivedAt === "number" ? new Date(item.receivedAt).toISOString() : (item.receivedAt || new Date().toISOString()),
-        rawText: item.rawText || "",
-        status: item.status || "UNMATCHED",
-        native: true
-      };
-      if (normalized.id && !state.evidence.some(row => row.id === normalized.id)) {
-        const match = matchEvidenceToSessions(normalized, state.sessions);
-        const terminalEvidenceStatus = ["DUPLICATE", "CONFLICT", "REJECTED", "CONFIRMED"].includes(normalized.status);
-        normalized.matchDecision = terminalEvidenceStatus ? normalized.status : match.decision;
-        normalized.matchReason = terminalEvidenceStatus ? "native_evidence_status_" + normalized.status.toLowerCase() : match.reason;
-        normalized.suggestedSessionId = normalized.matchDecision === "REVIEW_REQUIRED" ? (match.suggestedSessionId || null) : null;
-        state.evidence.unshift(normalized);
-      }
-    }
     state.lastRefresh = new Date().toISOString();
     state.storageError = "";
   } catch (error) {
-    state.storageError = error?.message || "Encrypted Aurelia UPI storage is locked or unavailable.";
+    const message = String(error?.message || "Encrypted Aurelia UPI storage is locked or unavailable.").slice(0, 180);
+    const code = typeof error?.code === "string" && /^[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "";
+    state.storageError = code ? message + " [" + code + "]" : message;
   } finally {
     state.loading = false;
     state.loaded = true;
     state.mode = repository.isNative ? "NATIVE" : "PREVIEW";
+    if (state.storageError !== previousStorageError) rerender();
   }
 }
+
 
 async function ensureLoaded() {
   if (!state.loaded && !state.loading) {
@@ -186,7 +204,7 @@ function statusSummary() {
 function renderTabs() {
   const tabs = [
     ["overview", "Overview"], ["collect", "Collect"], ["activity", "Activity"],
-    ["review", "Incoming UPI Alerts"], ["refunds", "Refunds"], ["controls", "Controls"]
+    ["review", "Bank evidence review"], ["refunds", "Refunds"], ["controls", "Controls"]
   ];
   return '<nav class="au-tabs" aria-label="Aurelia UPI workspace">' + tabs.map(([key, label]) =>
     '<button type="button" role="tab" aria-selected="' + (state.view === key) +
@@ -208,16 +226,6 @@ function renderOpenBalances() {
   const diningRows = dining.map(row => '<article class="au-row"><div class="au-row-main"><strong>Dining Table ' + esc(row.id) + ' · ' + esc(row.guestName || "Walk-in") + '</strong><div class="au-row-meta">Open dining ticket</div></div><div class="au-row-end"><strong>' + esc(formatPaise(row.amountPaise)) + '</strong><button class="au-link" type="button" data-upi-action="collect-dining" data-id="' + esc(row.id) + '">Collect with UPI</button><button class="au-link" type="button" data-upi-action="cash-dining" data-id="' + esc(row.id) + '">Collect cash</button></div></article>').join("");
   return '<section class="au-panel au-open-balances"><div class="au-panel-head"><div><span class="au-kicker">FRONT DESK</span><h3>Open balances ready to collect</h3><p class="au-hint">Each folio and dining ticket offers UPI or cash collection.</p></div></div>' +
     (folioRows.length || diningRows.length ? '<div class="au-list">' + folioRows + diningRows + '</div>' : '<div class="au-empty"><strong>All balances are settled</strong><p>No open folio or dining balance needs collection.</p></div>') + '</section>';
-}
-
-function renderIncomingAlerts() {
-  const rows = state.evidence.filter(row => row.matchDecision === "REVIEW_REQUIRED" && row.suggestedSessionId)
-    .sort((a, b) => dateMs(b.receivedAt) - dateMs(a.receivedAt)).slice(0, 5);
-  return '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">EXACT GUEST MATCHES ONLY</span><h3>Incoming UPI Alerts</h3></div><button class="au-link" type="button" data-upi-view="review">Review all</button></div>' +
-    (rows.length ? '<div class="au-list">' + rows.map(row => {
-      const session = state.sessions.find(item => item.id === row.suggestedSessionId);
-      return '<article class="au-row"><div class="au-row-main"><strong>' + esc(formatPaise(row.amountPaise)) + ' · Aurelia UPI Notification</strong><div class="au-row-meta">' + esc(row.senderName || session?.guestName || "Guest identity matched from alert") + (row.utr ? ' · UTR ' + esc(row.utr) : '') + '</div><div class="au-row-meta">Exact folio match: ' + esc(session?.guestName || "—") + (session?.room ? ' · Room ' + esc(session.room) : '') + '</div></div><div class="au-row-end"><button class="au-link" type="button" data-upi-view="review">Reconcile</button></div></article>';
-    }).join("") + '</div>' : '<div class="au-empty"><strong>No exact guest-folio alert matches</strong><p>Alerts appear here only when the guest identity, amount and time match a named open folio. Other alerts remain in manual review.</p></div>') + '</section>';
 }
 
 function renderVerifiedHistory() {
@@ -254,21 +262,21 @@ function renderOverview() {
   return '<section class="au-hero"><div><span class="au-kicker">DIRECT COLLECTION RAIL · INR</span>' +
     '<h2>Payments, under your control.</h2><p>Collect directly to your configured UPI ID. Review incoming evidence before posting any folio payment.</p>' +
     '<div class="au-hero-actions"><button class="au-primary" type="button" data-upi-view="collect">＋ New collection</button>' +
-    '<button class="au-secondary" type="button" data-upi-view="review">Review payment alerts</button></div></div>' +
+    '<button class="au-secondary" type="button" data-upi-view="review">Review bank evidence</button></div></div>' +
     '<div class="au-hero-mark"><span>AU</span><small>AURELIA<br>UPI</small></div></section>' +
     '<div class="au-metrics">' +
     renderMetric("Collected today", formatPaise(metrics.collected), "Manually verified payments") +
     renderMetric("Active requests", String(metrics.active), metrics.queued + " queued in FIFO order") +
     renderMetric("Needs review", String(metrics.review), "Alerts awaiting operator verification") +
     renderMetric("Unmatched alerts", String(metrics.unmatched), "No safe exact candidate") +
-    '</div>' + renderOpenBalances() + renderIncomingAlerts() + renderVerifiedHistory() +
+    '</div>' + renderOpenBalances() + renderVerifiedHistory() +
     '<div class="au-columns"><section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">LIVE SESSION</span><h3>Collection queue</h3></div><button class="au-link" type="button" data-upi-view="activity">View all</button></div>' +
     (active ? renderActiveSession(active) : '<div class="au-empty"><span class="au-empty-icon">↗</span><strong>No active collection</strong><p>Create a request to generate an amount-specific Aurelia UPI QR.</p><button class="au-primary" type="button" data-upi-view="collect">Create collection</button></div>') +
     '</section><section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">RECENT</span><h3>Payment activity</h3></div><button class="au-link" type="button" data-upi-view="activity">History</button></div>' +
     (latest.length ? '<div class="au-list">' + latest.map(row => renderSessionRow(row, true)).join("") + '</div>' : '<div class="au-empty"><strong>No payment activity yet</strong><p>Your Aurelia UPI requests and review decisions will appear here.</p></div>') +
     '</section></div>' +
     '<div class="au-footnote"><span class="au-dot"></span> ' + (repository.isNative ? "Encrypted on-device PMS storage" : "Preview mode · payment records are not persisted") +
-    ' · No external payment gateway · Notifications are evidence only.</div>';
+    ' · No external payment gateway · Bank receipts are verified by staff.</div>';
 }
 
 function renderActiveSession(session) {
@@ -320,7 +328,7 @@ function renderCollect() {
     '<p class="au-hint">The QR and UPI intent are generated on this device. No payment gateway or QR-generation website is called.</p>' +
     '</form><aside class="au-panel au-side-note"><span class="au-kicker">PAYMENT SAFETY</span><h3>Evidence is not settlement.</h3>' +
     '<ul><li>Customer scans the exact-amount QR.</li><li>Incoming alerts are stored as unverified evidence.</li><li>Staff checks the receiving bank account and UTR.</li><li>Only an explicit staff decision can post a folio payment.</li></ul>' +
-    '<div class="au-warning">Never mark a payment paid because a QR was scanned, an app opened, or a notification appeared.</div></aside></div>';
+    '<div class="au-warning">Never mark a payment paid because a QR was scanned, an app opened, or a customer claimed payment.</div></aside></div>';
 }
 
 function renderActivity() {
@@ -338,33 +346,28 @@ function renderReviewCard(evidence) {
   );
   const decision = terminalDecision || evidence.matchDecision || evidence.status || "UNMATCHED";
   const session = state.sessions.find(row => row.id === evidence.suggestedSessionId);
-  const isNative = !!evidence.native;
+  const candidateLabel = session ? (session.guestName || session.reference) + " · " + session.reference : "No collection-session match";
   const canReview = decision === "REVIEW_REQUIRED" || decision === "AMBIGUOUS" || decision === "UNMATCHED";
-  const candidateLabel = session ? (session.guestName || session.reference) + " · " + session.reference : "No unique session selected";
   return '<article class="au-evidence-card"><div class="au-row-title"><strong>' + esc(formatPaise(Number(evidence.amountPaise || 0))) + '</strong>' + badge(decision) + '</div>' +
-    '<div class="au-row-meta">' + esc(evidence.source || "MANUAL_IMPORT") + (evidence.sourcePackage ? " · " + esc(evidence.sourcePackage) : "") + ' · ' + esc(iso(evidence.receivedAt)) + '</div>' +
-    '<div class="au-evidence-grid"><div><small>UTR / RRN</small><strong>' + esc(evidence.utr || "Not detected") + '</strong></div><div><small>Sender name</small><strong>' + esc(evidence.senderName || "Not detected") + '</strong></div><div><small>Sender VPA</small><strong>' + esc(evidence.senderVpa || "Not detected") + '</strong></div><div><small>Suggested session</small><strong>' + esc(candidateLabel) + '</strong></div></div>' +
+    '<div class="au-row-meta">' + esc(evidence.source || "MANUAL_IMPORT") + ' · ' + esc(iso(evidence.receivedAt)) + '</div>' +
+    '<div class="au-evidence-grid"><div><small>UTR / RRN</small><strong>' + esc(evidence.utr || "Not entered") + '</strong></div><div><small>Suggested collection</small><strong>' + esc(candidateLabel) + '</strong></div></div>' +
     (evidence.matchReason ? '<p class="au-hint">Match result: ' + esc(evidence.matchReason) + '. Matching is a suggestion only.</p>' : '') +
     (canReview ? '<label class="au-review-check"><input type="checkbox" id="au-verify-' + esc(evidence.id) + '"><span>I checked the credit in the receiving bank account and verified this transaction.</span></label>' +
-      '<label class="au-review-utr"><span>Verified UTR / bank reference</span><input id="au-utr-' + esc(evidence.id) + '" value="' + esc(evidence.utr || "") + '" maxlength="30" placeholder="Enter UTR if available"></label>' +
+      '<label class="au-review-utr"><span>Verified UTR / bank reference</span><input id="au-utr-' + esc(evidence.id) + '" value="' + esc(evidence.utr || "") + '" maxlength="30" placeholder="Optional UTR / RRN"></label>' +
       (session ? '<button class="au-primary au-wide" type="button" data-upi-action="confirm" data-id="' + esc(evidence.id) + '">Verify and apply payment</button>' :
       '<label><span>Assign exact-amount collection</span><select id="au-assign-' + esc(evidence.id) + '"><option value="">Select request</option>' +
       matchEvidenceToSessions(evidence, state.sessions).candidates.filter(row => ["ACTIVE", "EXPIRED", "CANCELLED", "REVIEW_REQUIRED"].includes(row.status)).map(row => '<option value="' + esc(row.id) + '">' + esc(row.reference + " · " + row.guestName) + '</option>').join("") +
       '</select></label><button class="au-secondary au-wide" type="button" data-upi-action="assign" data-id="' + esc(evidence.id) + '">Assign for manual review</button>') +
-      '<button class="au-link au-danger" type="button" data-upi-action="reject" data-id="' + esc(evidence.id) + '">Reject / not a credit</button>'
-      : '<div class="au-hint">This evidence has already been reviewed. It cannot trigger a second settlement.</div>') +
-    (isNative ? '<small class="au-native-source">Captured by Aurelia Android notification observer · encrypted local queue</small>' : '') +
+      '<button class="au-link au-danger" type="button" data-upi-action="reject" data-id="' + esc(evidence.id) + '">Reject / not a credit</button>' :
+      '<div class="au-hint">This evidence has already been reviewed. It cannot trigger a second settlement.</div>') +
     '</article>';
 }
 
 function renderReview() {
   const rows = [...state.evidence].sort((a, b) => dateMs(b.receivedAt) - dateMs(a.receivedAt));
-  return '<section class="au-page-heading"><div><span class="au-kicker">EVIDENCE & RECONCILIATION</span><h3>Incoming UPI Alerts</h3><p>Import a bank alert or review an Android notification. An alert never marks a folio paid by itself.</p></div></section>' +
-    '<section class="au-panel au-import"><label><span>Paste incoming UPI credit alert</span><textarea id="au-alert-text" rows="4" maxlength="4000" placeholder="Paste the notification text exactly as received. Do not paste OTPs or unrelated messages."></textarea></label>' +
-    '<button class="au-primary" type="button" data-upi-action="import-evidence">Add evidence for review</button><p class="au-hint">Aurelia parses amount and UTR locally. Raw alert text is stored only in encrypted on-device storage when available.</p>' +
-    '<div class="au-statement-import"><label><span>Import bank statement CSV</span><input id="au-statement-file" type="file" accept=".csv,text/csv"></label><p class="au-hint">Only dated UPI credit rows with an exact amount and UTR/RRN are imported. The original file is not retained. CSV rows remain unverified evidence and never settle a payment automatically.</p></div></section>' +
-    '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">REVIEW QUEUE</span><h3>' + rows.length + ' evidence record(s)</h3></div><button class="au-link" type="button" data-upi-action="refresh">Refresh</button></div>' +
-    (rows.length ? '<div class="au-evidence-list">' + rows.map(renderReviewCard).join("") + '</div>' : '<div class="au-empty"><strong>No payment alerts yet</strong><p>Incoming credits will appear here after manual import or Android notification access is enabled.</p></div>') +
+  return '<section class="au-page-heading"><div><span class="au-kicker">PAYMENT EVIDENCE REVIEW</span><h3>Verify received payments</h3><p>Check the actual credit directly in your receiving bank or UPI app. Aurelia never asks you to upload a bank statement.</p><p class="au-hint">UTR / RRN is optional. Without it, duplicate-transfer detection across separate payments is limited. Verify the exact bank credit before posting; a guest claim or screenshot alone does not verify payment.</p></div></section>' +
+    '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">OPERATOR REVIEW</span><h3>' + rows.length + ' evidence record(s)</h3></div><button class="au-link" type="button" data-upi-action="refresh">Refresh</button></div>' +
+    (rows.length ? '<div class="au-evidence-list">' + rows.map(renderReviewCard).join("") + '</div>' : '<div class="au-empty"><strong>No payment claims awaiting review</strong><p>When a guest reports payment sent, open the request here, verify the credit in your account, and confirm it.</p></div>') +
     '</section>';
 }
 
@@ -372,35 +375,13 @@ function renderRefunds() {
   return '<section class="au-page-heading"><div><span class="au-kicker">REFUND REGISTER</span><h3>Refund requests</h3><p>Aurelia records refunds; complete the transfer in your bank or UPI app, then record its UTR here.</p></div></section>' +
     '<section class="au-panel"><div class="au-list">' +
     (state.refunds.length ? state.refunds.map(row => '<article class="au-evidence-card"><div class="au-row-title"><strong>' + esc(formatPaise(row.amountPaise)) + '</strong>' + badge(row.status) + '</div><div class="au-row-meta">' + esc(row.paymentId) + ' · ' + esc(row.reason || "Refund") + '</div>' +
-      (row.status === "MANUAL_TRANSFER_REQUIRED" ? '<label><span>Completed bank transfer UTR / reference</span><input id="au-refund-utr-' + esc(row.id) + '" maxlength="30" placeholder="Enter refund transfer UTR"></label><label class="au-review-check"><input type="checkbox" id="au-refund-verify-' + esc(row.id) + '"><span>I completed this refund transfer and verified it in the bank account.</span></label><button class="au-secondary au-wide" type="button" data-upi-action="complete-refund" data-id="' + esc(row.id) + '">Record completed refund</button>' : '<div class="au-row-meta">' + esc(row.transferReference || "Transfer reference not available") + '</div>') +
+      (row.status === "MANUAL_TRANSFER_REQUIRED" ? '<label><span>Refund UTR / RRN (optional)</span><input id="au-refund-utr-' + esc(row.id) + '" maxlength="30" placeholder="Enter only if available"><small>Optional. Record it when available with supporting transfer evidence.</small></label><label class="au-review-check"><input type="checkbox" id="au-refund-verify-' + esc(row.id) + '"><span>I completed this refund transfer and verified it in the bank account.</span></label><button class="au-secondary au-wide" type="button" data-upi-action="complete-refund" data-id="' + esc(row.id) + '">Record completed refund</button>' : '<div class="au-row-meta">' + esc(row.transferReference || "Transfer reference not available") + '</div>') +
       '</article>').join("") : '<div class="au-empty"><strong>No refund records</strong><p>Refund requests can be created from confirmed Aurelia UPI payments.</p></div>') +
     '</div></section>';
 }
 
-function renderControls() {
-  const config = settings();
-  const observer = state.observerStatus || {};
-  const observerState = !observer.available ? "Available in the installed Android app" :
-    observer.notificationAccessEnabled ? (observer.listenerConnected ? "Access enabled · listener connected" : "Access enabled · listener status unavailable") :
-    "Notification Access is not enabled";
-  const observerTime = observer.lastConnectedAt ? "Last connected: " + new Date(observer.lastConnectedAt).toLocaleString() : "Optional; the workspace works without notification access.";
-  return '<section class="au-page-heading"><div><span class="au-kicker">AURELIA UPI CONFIGURATION</span><h3>Controls and device status</h3><p>One receiving VPA. No gateway accounts, provider keys or external payment adapters.</p></div></section>' +
-    '<div class="au-columns"><section class="au-panel"><span class="au-kicker">RECEIVING ACCOUNT</span><h3>' + esc(config.name || "Aurelia") + '</h3>' +
-    '<div class="au-config-preview"><span>Configured Aurelia UPI ID</span><strong>' + esc(vpa() || "Not configured") + '</strong><small>Change this in Vault → Settings → Hotel identity.</small></div>' +
-    '<button class="au-secondary au-wide" type="button" data-upi-action="copy-vpa">Copy UPI ID</button>' +
-    '<div class="au-footnote">Currency is fixed to INR. The VPA is used to create direct UPI intents and amount-specific QR codes.</div></section>' +
-    '<section class="au-panel"><span class="au-kicker">ANDROID OBSERVER</span><h3>Incoming notification evidence</h3>' +
-    '<p class="au-copy">' + esc(observerState) + '</p><p class="au-muted">' + esc(observerTime) + '</p>' +
-    '<button class="au-secondary au-wide" type="button" data-upi-action="notification-settings">Enable / manage notification access</button>' +
-    '<div class="au-warning">Observer access is optional and sensitive. It may inspect allowlisted payment and message-notification previews. No SMS-read permission is requested. Evidence is persisted only while the encrypted PMS store is unlocked.</div>' +
-    '</section></div>' +
-    '<section class="au-panel"><div class="au-panel-head"><div><span class="au-kicker">STORAGE</span><h3>' + (repository.isNative ? "Encrypted local repository" : "Preview storage") + '</h3></div>' +
-    badge(repository.isNative ? "NATIVE" : "PREVIEW") + '</div>' +
-    '<p class="au-copy">' + (state.storageError ? esc(state.storageError) : repository.isNative ? "Sessions, payment events, refunds and audit entries use the SQLCipher-backed Aurelia PMS repository and transactional outbox." : "This browser preview uses volatile memory only. Install the Android app and unlock PMS storage before recording or confirming payments.") + '</p>' +
-    '<div class="au-footnote">A QR scan, UPI app launch, customer claim, notification, UTR text or email cannot independently settle a payment.</div></section>';
-}
-
 async function createCollection(form) {
+  assertInrProperty();
   const config = settings();
   const data = new FormData(form);
   const kind = String(data.get("kind") || "general");
@@ -430,6 +411,7 @@ async function createCollection(form) {
   const now = Date.now();
   const session = createPaymentSession({
     kind, bookingId, tableId, guestName, guestPhone, room, amountPaise, vpa: vpaValue,
+    currencyCode: propertyCurrencyCode(),
     payeeName: config.name || "Aurelia",
     note: String(data.get("note") || "Aurelia UPI payment").trim()
   }, now);
@@ -438,58 +420,10 @@ async function createCollection(form) {
   await persistSessionChanges(before, after, "AURELIA_UPI_SESSION_QUEUED");
   state.sessions = after;
   const committedSession = after.find(row => row.id === session.id) || session;
-  audit("Collection created", session.reference + " · " + formatPaise(amountPaise) + " · " + committedSession.status);
+  await audit("Collection created", session.reference + " · " + formatPaise(amountPaise) + " · " + committedSession.status);
   state.draft = null;
   state.view = "overview";
   notify(committedSession.status === "ACTIVE" ? "Aurelia UPI request is active." : "Request added to the Aurelia UPI FIFO queue.");
-  rerender();
-}
-
-async function importEvidence() {
-  const text = document.getElementById("au-alert-text")?.value || "";
-  const parsed = parseIncomingUpiNotification({ text, source: "MANUAL_IMPORT" });
-  if (!parsed.ok) throw new Error("Alert not accepted: " + parsed.reason.replaceAll("_", " ") + ".");
-  const evidence = parsed.evidence;
-  const normalizedText = evidence.rawText.toLowerCase().replace(/\s+/g, " ").trim();
-  evidence.fingerprint = [evidence.amountPaise, evidence.utr || "", normalizedText].join("|").slice(0, 4200);
-  const duplicate = state.evidence.find(row => evidence.utr && row.utr &&
-    String(row.utr).toUpperCase() === String(evidence.utr).toUpperCase());
-  const sameFingerprint = state.evidence.find(row => row.fingerprint && row.fingerprint === evidence.fingerprint);
-  const match = matchEvidenceToSessions(evidence, state.sessions);
-  if (sameFingerprint || (duplicate && Number(duplicate.amountPaise) === evidence.amountPaise)) {
-    evidence.matchDecision = "DUPLICATE";
-    evidence.matchReason = "duplicate_evidence";
-    evidence.suggestedSessionId = null;
-    evidence.candidateSessionIds = [];
-    evidence.status = "DUPLICATE";
-  } else if (duplicate && Number(duplicate.amountPaise) !== evidence.amountPaise) {
-    evidence.matchDecision = "CONFLICT";
-    evidence.matchReason = "same_utr_different_amount";
-    evidence.suggestedSessionId = null;
-    evidence.candidateSessionIds = [];
-    evidence.status = "CONFLICT";
-  } else {
-    evidence.matchDecision = match.decision;
-    evidence.matchReason = match.reason;
-    evidence.suggestedSessionId = match.suggestedSessionId || null;
-    evidence.candidateSessionIds = match.candidates.map(row => row.id);
-    evidence.status = match.decision;
-  }
-  await repository.saveEvidence(evidence);
-  state.evidence.unshift(evidence);
-  if (evidence.suggestedSessionId) {
-    const session = state.sessions.find(row => row.id === evidence.suggestedSessionId);
-    if (session && [SESSION_STATUS.ACTIVE, SESSION_STATUS.PROCESSING, SESSION_STATUS.EXPIRED, SESSION_STATUS.CANCELLED, SESSION_STATUS.OBSERVED].includes(session.status)) {
-      const updated = transitionSession(session, SESSION_STATUS.REVIEW_REQUIRED, {
-        observedEvidenceId: evidence.id
-      });
-      await repository.saveSession(updated, "AURELIA_UPI_EVIDENCE_MATCHED");
-      state.sessions = state.sessions.map(row => row.id === updated.id ? updated : row);
-    }
-  }
-  audit("Incoming evidence imported", (evidence.utr || "No UTR") + " · " + formatPaise(evidence.amountPaise));
-  notify("Payment alert added for manual review. No settlement was made.");
-  state.view = "review";
   rerender();
 }
 
@@ -511,126 +445,17 @@ async function assignEvidence(id) {
     state.sessions = state.sessions.map(row => row.id === updated.id ? updated : row);
   }
   await repository.saveEvidence(evidence, "AURELIA_UPI_EVIDENCE_MANUALLY_ASSIGNED");
-  audit("Evidence assigned for review", evidence.id + " → " + session.reference);
+  await audit("Evidence assigned for review", evidence.id + " → " + session.reference);
   rerender();
-}
-
-async function importStatementFile(file) {
-  if (!file || !/\.csv$/i.test(file.name || "") && !/text\/csv/i.test(file.type || "")) {
-    throw new Error("Select a bank statement CSV file.");
-  }
-  if (Number(file.size || 0) > 5 * 1024 * 1024) throw new Error("Bank statement CSV must be 5 MB or smaller.");
-  const csvText = typeof file.text === "function" ? await file.text() : await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("Could not read the selected CSV file."));
-    reader.readAsText(file);
-  });
-  const parsed = parseBankStatementCsv(csvText);
-  if (!parsed.rows.length) throw new Error("No dated UPI credit rows with a valid amount and UTR were found.");
-  let duplicates = 0, conflicts = 0, matched = 0;
-  for (let index = 0; index < parsed.rows.length; index++) {
-    const row = parsed.rows[index];
-    const evidence = {
-      ...row,
-      id: "statement_" + (globalThis.crypto?.randomUUID?.() || (Date.now() + "_" + index)),
-      sourcePackage: "LOCAL_BANK_STATEMENT_CSV",
-      fingerprint: [row.amountPaise, row.utr || "", row.receivedAt, row.rawText].join("|").slice(0, 1200),
-      status: "UNMATCHED",
-      matchDecision: "UNMATCHED",
-      candidateSessionIds: [],
-      suggestedSessionId: null,
-      createdAt: new Date().toISOString()
-    };
-    const duplicate = state.evidence.find(existing => existing.utr &&
-      String(existing.utr).toUpperCase() === String(evidence.utr).toUpperCase());
-    const sameFingerprint = state.evidence.find(existing => existing.fingerprint === evidence.fingerprint);
-    const match = matchEvidenceToSessions(evidence, state.sessions);
-    if (sameFingerprint || (duplicate && Number(duplicate.amountPaise) === evidence.amountPaise)) {
-      evidence.status = evidence.matchDecision = "DUPLICATE";
-      evidence.matchReason = "duplicate_evidence";
-      duplicates++;
-    } else if (duplicate && Number(duplicate.amountPaise) !== evidence.amountPaise) {
-      evidence.status = evidence.matchDecision = "CONFLICT";
-      evidence.matchReason = "same_utr_different_amount";
-      conflicts++;
-    } else {
-      evidence.matchDecision = match.decision;
-      evidence.matchReason = match.reason;
-      evidence.suggestedSessionId = match.suggestedSessionId || null;
-      evidence.candidateSessionIds = match.candidates.map(candidate => candidate.id);
-      evidence.status = match.decision;
-    }
-    // Persist the evidence before blocking its collection session for review.
-    await repository.saveEvidence(evidence, "AURELIA_UPI_BANK_STATEMENT_IMPORTED");
-    state.evidence.unshift(evidence);
-    if (evidence.suggestedSessionId) {
-      matched++;
-      const session = state.sessions.find(candidate => candidate.id === evidence.suggestedSessionId);
-      if (session && [SESSION_STATUS.ACTIVE, SESSION_STATUS.PROCESSING, SESSION_STATUS.EXPIRED, SESSION_STATUS.CANCELLED, SESSION_STATUS.OBSERVED].includes(session.status)) {
-        const updated = transitionSession(session, SESSION_STATUS.REVIEW_REQUIRED, { observedEvidenceId: evidence.id });
-        await repository.saveSession(updated, "AURELIA_UPI_STATEMENT_MATCHED");
-        state.sessions = state.sessions.map(candidate => candidate.id === updated.id ? updated : candidate);
-      }
-    }
-  }
-  audit("Bank statement CSV imported", parsed.rows.length + " UPI row(s) · " + duplicates + " duplicate(s) · " + conflicts + " conflict(s)");
-  notify("Imported " + parsed.rows.length + " UPI statement row(s). " + matched + " matched for review; none were settled automatically.");
-  state.view = "review";
-  rerender();
-}
-
-async function importSignal(signal = {}) {
-  const amountPaise = Number(signal.amountPaise);
-  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw new Error("Legacy UPI signal has an invalid amount.");
-  const evidence = {
-    id: "legacy_" + String(signal.id || globalThis.crypto?.randomUUID?.() || Date.now()).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100),
-    source: "LEGACY_NOTIFICATION",
-    sourcePackage: String(signal.source || "AURELIA_LEGACY_SIGNAL").slice(0, 160),
-    amountPaise,
-    currency: "INR",
-    utr: String(signal.utr || "").trim().toUpperCase().slice(0, 30) || null,
-    receivedAt: Number.isFinite(Date.parse(signal.receivedAt || "")) ? new Date(signal.receivedAt).toISOString() : new Date().toISOString(),
-    rawText: String(signal.rawText || ("UPI payment received INR " + (amountPaise / 100).toFixed(2))).slice(0, 4000),
-    status: "UNMATCHED"
-  };
-  const normalizedText = evidence.rawText.toLowerCase().replace(/\s+/g, " ").trim();
-  evidence.fingerprint = [evidence.amountPaise, evidence.utr || "", normalizedText].join("|").slice(0, 4200);
-  const duplicate = state.evidence.find(row => evidence.utr && row.utr && String(row.utr).toUpperCase() === evidence.utr);
-  const sameFingerprint = state.evidence.find(row => row.fingerprint && row.fingerprint === evidence.fingerprint);
-  const match = matchEvidenceToSessions(evidence, state.sessions);
-  if (sameFingerprint || (duplicate && Number(duplicate.amountPaise) === amountPaise)) {
-    evidence.matchDecision = "DUPLICATE"; evidence.matchReason = "duplicate_evidence"; evidence.status = "DUPLICATE";
-  } else if (duplicate && Number(duplicate.amountPaise) !== amountPaise) {
-    evidence.matchDecision = "CONFLICT"; evidence.matchReason = "same_utr_different_amount"; evidence.status = "CONFLICT";
-  } else {
-    evidence.matchDecision = match.decision; evidence.matchReason = match.reason;
-    evidence.suggestedSessionId = match.suggestedSessionId || null;
-    evidence.candidateSessionIds = match.candidates.map(row => row.id);
-    evidence.status = match.decision;
-  }
-  await repository.saveEvidence(evidence, "AURELIA_UPI_LEGACY_SIGNAL_IMPORTED");
-  state.evidence.unshift(evidence);
-  if (evidence.suggestedSessionId) {
-    const session = state.sessions.find(row => row.id === evidence.suggestedSessionId);
-    if (session && [SESSION_STATUS.ACTIVE, SESSION_STATUS.PROCESSING, SESSION_STATUS.EXPIRED, SESSION_STATUS.CANCELLED].includes(session.status)) {
-      const updated = transitionSession(session, SESSION_STATUS.REVIEW_REQUIRED, { observedEvidenceId: evidence.id });
-      await repository.saveSession(updated, "AURELIA_UPI_LEGACY_SIGNAL_MATCHED");
-      state.sessions = state.sessions.map(row => row.id === updated.id ? updated : row);
-    }
-  }
-  audit("Legacy payment signal imported for review", evidence.utr || evidence.id);
-  state.view = "review";
-  context?.go?.("upi");
-  rerender();
-  return evidence;
 }
 
 async function confirmEvidence(id) {
+  assertInrProperty();
   const evidence = state.evidence.find(row => row.id === id);
   if (!evidence) throw new Error("Payment evidence was not found.");
   const session = state.sessions.find(row => row.id === evidence.suggestedSessionId);
   if (!session) throw new Error("This alert has no unique collection session. Manual folio allocation is required.");
+  if (String(session.currency || "INR").toUpperCase() !== "INR") throw new Error("Only INR Aurelia UPI sessions can be settled.");
   const terminalEvidenceStates = ["DUPLICATE", "CONFLICT", "REJECTED", "CONFIRMED"];
   if ([evidence.status, evidence.matchDecision].some(value => terminalEvidenceStates.includes(value))) {
     throw new Error("This evidence has already been reviewed and cannot settle another collection.");
@@ -643,22 +468,28 @@ async function confirmEvidence(id) {
   if (!verified) throw new Error("Confirm that you checked the credit in the receiving bank account.");
   if (!repository.isNative) throw new Error("Preview mode cannot confirm or post payments. Unlock the Android PMS storage first.");
   const utr = String(document.getElementById("au-utr-" + id)?.value || evidence.utr || "").trim().toUpperCase();
-  if (utr && !/^[A-Z0-9]{8,30}$/.test(utr)) throw new Error("Enter a valid 8–30 character bank UTR / reference.");
-  if (utr && state.payments.some(row => row.sessionId !== session.id &&
-      String(row.transactionReference || "").toUpperCase() === utr &&
-      ["CONFIRMED_PENDING_PMS", "CONFIRMED", "APPLIED_TO_PMS"].includes(row.status))) {
-    throw new Error("This UTR is already linked to another Aurelia UPI payment.");
+  if (utr && !/^[A-Z0-9]{8,30}$/.test(utr)) throw new Error("Enter a valid UTR / RRN (8–30 letters or digits), or leave it blank.");
+  if (utr && state.payments.some(row => row.sessionId !== session.id && String(row.transactionReference || "").toUpperCase() === utr)) {
+    throw new Error("This UTR is already linked to another Aurelia UPI payment, including pending or reversed records.");
   }
-  if (utr && state.evidence.some(row => row.id !== evidence.id &&
-      String(row.utr || "").toUpperCase() === utr &&
-      [row.status, row.matchDecision].some(value => ["CONFIRMED", "DUPLICATE", "CONFLICT"].includes(value)))) {
-    throw new Error("This UTR is already present in reviewed payment evidence.");
+  if (utr && state.evidence.some(row => row.id !== evidence.id && String(row.utr || "").toUpperCase() === utr &&
+      ![row.status, row.matchDecision].includes("DUPLICATE"))) {
+    throw new Error("This UTR is already linked to another non-duplicate evidence record.");
   }
   if (!["ACTIVE", "PROCESSING", "OBSERVED", "REVIEW_REQUIRED", "EXPIRED", "CANCELLED", "CONFIRMED"].includes(session.status)) {
     throw new Error("This collection is not eligible for payment reconciliation.");
   }
 
   const existingPayment = state.payments.find(row => row.sessionId === session.id);
+  if (existingPayment && (String(existingPayment.bookingId || "") !== String(session.bookingId || "") ||
+      String(existingPayment.tableId || "") !== String(session.tableId || "") ||
+      Number(existingPayment.amountPaise) !== Number(session.amountPaise))) {
+    throw new Error("The existing payment record conflicts with this collection's immutable folio, table or amount.");
+  }
+  if (utr && existingPayment?.transactionReference && String(existingPayment.transactionReference).toUpperCase() !== utr) {
+    throw new Error("This collection already has a different bank UTR. Reconcile the existing payment; do not replace its reference.");
+  }
+  if (existingPayment?.status === "REVERSED") throw new Error("This collection payment was reversed and cannot be posted again.");
   const alreadyApplied = ["CONFIRMED", "APPLIED_TO_PMS"].includes(existingPayment?.status);
   const now = new Date().toISOString();
   const alreadyConfirmed = session.status === SESSION_STATUS.CONFIRMED;
@@ -699,7 +530,7 @@ async function confirmEvidence(id) {
     manualVerified: true,
     confirmedBy: "LOCAL_OPERATOR",
     confirmedAt: now,
-    transactionReference: utr || null
+    transactionReference: utr || existingPayment?.transactionReference || session.transactionReference || null
   });
 
   try {
@@ -738,20 +569,18 @@ async function confirmEvidence(id) {
   evidence.reviewedAt = now;
   evidence.reviewedBy = "LOCAL_OPERATOR";
   evidence.transactionReference = utr || null;
-  if (evidence.native) await repository.updateNativeNotificationEvidence(evidence.id, "CONFIRMED", "Verified by local operator");
   await repository.saveEvidence(evidence, "AURELIA_UPI_EVIDENCE_REVIEWED");
   for (const sibling of state.evidence.filter(row => row.id !== evidence.id && row.suggestedSessionId === session.id &&
     !["CONFIRMED", "REJECTED", "DUPLICATE", "CONFLICT"].includes(row.status))) {
     sibling.status = "DUPLICATE";
     sibling.matchDecision = "DUPLICATE";
     sibling.matchReason = "collection_already_settled";
-    if (sibling.native) await repository.updateNativeNotificationEvidence(sibling.id, "DUPLICATE", "Aurelia UPI collection already settled");
     await repository.saveEvidence(sibling, "AURELIA_UPI_DUPLICATE_EVIDENCE_LINKED");
   }
   state.sessions = state.sessions.map(row => row.id === confirmedSession.id ? confirmedSession : row);
   state.evidence = state.evidence.map(row => row.id === evidence.id ? evidence : row);
   state.payments = state.payments.map(row => row.id === payment.id ? payment : row);
-  audit("Payment verified", session.reference + " · " + formatPaise(session.amountPaise));
+  await audit("Payment verified", session.reference + " · " + formatPaise(session.amountPaise));
   const promoted = promoteNextSession(state.sessions, session.vpa);
   if (promoted.promoted) {
     await persistSessionChanges(state.sessions, promoted.sessions, "AURELIA_UPI_QUEUE_PROMOTED");
@@ -763,10 +592,15 @@ async function confirmEvidence(id) {
 }
 
 async function retryPendingPosting(sessionId) {
+  assertInrProperty();
   const session = state.sessions.find(row => row.id === sessionId);
   const payment = state.payments.find(row => row.sessionId === sessionId && row.status === "CONFIRMED_PENDING_PMS");
   if (!session || !payment || payment.manualVerified !== true) {
     throw new Error("No manually verified Aurelia UPI payment is waiting for PMS posting.");
+  }
+  if (String(session.currency || "INR").toUpperCase() !== "INR" ||
+      String(payment.currency || "INR").toUpperCase() !== "INR") {
+    throw new Error("Only INR Aurelia UPI payments can be posted to the PMS ledger.");
   }
   if (!repository.isNative) throw new Error("Unlock encrypted Android PMS storage before retrying posting.");
 
@@ -803,7 +637,7 @@ async function retryPendingPosting(sessionId) {
   await repository.savePayment(payment, "AURELIA_UPI_PMS_POSTING_RETRIED");
   state.payments = state.payments.map(row => row.id === payment.id ? payment : row);
 
-  audit("PMS posting recovered", session.reference);
+  await audit("PMS posting recovered", session.reference);
   const promoted = promoteNextSession(state.sessions, session.vpa);
   if (promoted.promoted) {
     await persistSessionChanges(state.sessions, promoted.sessions, "AURELIA_UPI_QUEUE_PROMOTED");
@@ -816,9 +650,21 @@ async function retryPendingPosting(sessionId) {
 async function rejectEvidence(id) {
   const evidence = state.evidence.find(row => row.id === id);
   if (!evidence) return;
+  const linkedPayment = state.payments.find(row => row.evidenceId === id);
+  if (linkedPayment && ["PENDING_VERIFICATION", "CONFIRMED_PENDING_PMS", "APPLIED_TO_PMS"].includes(linkedPayment.status)) {
+    if (linkedPayment.status !== "PENDING_VERIFICATION" || linkedPayment.manualVerified === true) {
+      throw new Error("This evidence has a verified or applied payment posting. Reconcile or reverse that ledger entry before rejecting the evidence.");
+    }
+    const rejectedPayment = {
+      ...linkedPayment, status: "REJECTED", rejectedAt: new Date().toISOString(),
+      rejectionReason: "Operator rejected unmatched or incorrectly matched bank-statement evidence",
+      rejectedBy: "LOCAL_OPERATOR"
+    };
+    await repository.savePayment(rejectedPayment, "AURELIA_UPI_BANK_EVIDENCE_REJECTED");
+    state.payments = state.payments.map(row => row.id === linkedPayment.id ? rejectedPayment : row);
+  }
   evidence.status = "REJECTED";
   evidence.matchDecision = "REJECTED";
-  if (evidence.native) await repository.updateNativeNotificationEvidence(id, "REJECTED", "Rejected by local operator");
   await repository.saveEvidence(evidence, "AURELIA_UPI_EVIDENCE_REJECTED");
   const session = state.sessions.find(row => row.id === evidence.suggestedSessionId);
   if (session && [SESSION_STATUS.REVIEW_REQUIRED, SESSION_STATUS.PROCESSING].includes(session.status)) {
@@ -834,7 +680,7 @@ async function rejectEvidence(id) {
       state.sessions = promoted.sessions;
     }
   }
-  audit("Evidence rejected", evidence.utr || evidence.id);
+  await audit("Evidence rejected", evidence.utr || evidence.id);
   await refreshData();
   state.view = "review";
   rerender();
@@ -864,7 +710,7 @@ async function markCustomerReportedPaid(id) {
   if (!existingClaim) await repository.saveEvidence(claim, "AURELIA_UPI_CUSTOMER_CLAIM_RECORDED");
   state.sessions = state.sessions.map(row => row.id === updated.id ? updated : row);
   if (!existingClaim) state.evidence.unshift(claim);
-  audit("Customer reported payment sent", session.reference + " · awaiting bank verification");
+  await audit("Customer reported payment sent", session.reference + " · awaiting bank verification");
   notify("Customer claim recorded. Check the receiving bank account; no payment has been settled.");
   rerender();
 }
@@ -882,7 +728,7 @@ async function cancelSession(id) {
       state.sessions = promoted.sessions;
     }
   }
-  audit("Collection cancelled", session.reference);
+  await audit("Collection cancelled", session.reference);
   rerender();
 }
 
@@ -898,7 +744,7 @@ async function completeRefund(id) {
   const completed = completeRefundRecord(refund, { transferReference, manualVerified: verified });
   await repository.saveRefund(completed, "AURELIA_UPI_REFUND_TRANSFER_RECORDED");
   state.refunds = state.refunds.map(row => row.id === id ? completed : row);
-  audit("Refund transfer recorded", refund.paymentId + " · " + transferReference);
+  await audit("Refund transfer recorded", refund.paymentId + " · " + transferReference);
   notify("Refund transfer recorded with its bank reference. Aurelia did not initiate the transfer.");
   rerender();
 }
@@ -920,7 +766,7 @@ async function createRefund(id) {
   });
   await repository.saveRefund(refund);
   state.refunds.unshift(refund);
-  audit("Refund requested", refund.id + " · " + formatPaise(amount) + " · manual bank transfer required");
+  await audit("Refund requested", refund.id + " · " + formatPaise(amount) + " · manual bank transfer required");
   notify("Refund request recorded. Complete the transfer in your bank app and record its reference.");
   state.view = "refunds";
   rerender();
@@ -941,24 +787,72 @@ function renderRefundsWithForm() {
 }
 
 function renderQrNodes(root = document) {
-  const QRCode = globalThis.QRCode;
-  if (!QRCode?.toDataURL) return;
-  root.querySelectorAll("[data-aurelia-upi-qr]").forEach(node => {
-    if (node.dataset.qrRendered === "1") return;
-    const payload = node.dataset.upiPayload || "";
-    if (!payload) return;
-    node.dataset.qrRendered = "1";
-    QRCode.toString(payload, {
-      type: "svg", width: 256, margin: 1, errorCorrectionLevel: "M",
-      color: { dark: "#0d2a1d", light: "#ffffff" }
-    })
-      .then(svg => { if (node.isConnected) node.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); })
-      .catch(() => { node.dataset.qrRendered = "0"; node.alt = "QR generation failed. Use the UPI app link."; });
-  });
+  const Encoder = globalThis.AureliaQRCode;
+  const level = globalThis.AureliaQRErrorCorrectLevel?.M ?? 0;
+  if (typeof Encoder !== "function") return;
+  const nodes = [];
+  if (root?.matches?.("canvas[data-aurelia-upi-qr]")) nodes.push(root);
+  root?.querySelectorAll?.("canvas[data-aurelia-upi-qr]").forEach(node => nodes.push(node));
+  for (const canvas of nodes) {
+    if (canvas.dataset.qrRendered === "1") continue;
+    const payload = canvas.dataset.upiPayload || "";
+    if (!payload) continue;
+    try {
+      const qr = new Encoder(-1, level);
+      qr.addData(payload);
+      qr.make();
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Canvas rendering is unavailable.");
+      const size = canvas.width || 256;
+      const quiet = 4;
+      const count = qr.getModuleCount();
+      const cell = Math.floor(size / (count + quiet * 2));
+      if (cell < 1) throw new Error("UPI QR payload exceeds the supported size.");
+      const drawn = cell * (count + quiet * 2);
+      const offset = Math.floor((size - drawn) / 2);
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, size, size);
+      context.fillStyle = "#071610";
+      for (let row = 0; row < count; row++) {
+        for (let col = 0; col < count; col++) {
+          if (qr.isDark(row, col)) {
+            context.fillRect(offset + (col + quiet) * cell, offset + (row + quiet) * cell, cell, cell);
+          }
+        }
+      }
+      canvas.dataset.qrRendered = "1";
+    } catch (error) {
+      canvas.dataset.qrRendered = "0";
+      canvas.setAttribute("aria-label", "UPI QR could not be generated. Use the payment link.");
+      const context = canvas.getContext("2d");
+      if (context) {
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.fillStyle = "#a00";
+        context.font = "12px sans-serif";
+        context.fillText("QR unavailable", 12, 24);
+      }
+    }
+  }
+}
+
+function renderControls() {
+  const config = settings();
+  return '<section class="au-page-heading"><div><span class="au-kicker">AURELIA UPI CONFIGURATION</span><h3>Receiving account</h3><p>Direct UPI requests only. No notification access, automatic folio matching or spoken payment announcements.</p></div></section>' +
+    '<section class="au-panel"><span class="au-kicker">RECEIVING ACCOUNT</span><h3>' + esc(config.name || "Aurelia") + '</h3>' +
+    '<div class="au-config-preview"><span>Configured Aurelia UPI ID</span><strong>' + esc(vpa() || "Not configured") + '</strong><small>Change this in Vault → Settings → Hotel identity.</small></div>' +
+    '<button class="au-secondary au-wide" type="button" data-upi-action="copy-vpa">Copy UPI ID</button>' +
+    '<div class="au-footnote">Currency is INR. QR codes and payment links are generated locally. Bank evidence is reviewed manually; folio receipts remain operator-controlled.</div></section>';
 }
 
 function render(ctx) {
   context = ctx || context || globalThis.AureliaPmsContext;
+  const currencyCode = propertyCurrencyCode();
+  if (currencyCode !== "INR") {
+    const displayCurrency = currencyCode === "UNRESOLVED" ? "an unresolved currency" : currencyCode;
+    return '<section class="au-panel"><span class="au-kicker">AURELIA UPI</span><h3>UPI is available for INR properties</h3><p class="au-hint">This property uses ' +
+      esc(displayCurrency) + ' based on its country. Aurelia UPI is an Indian payment rail and cannot create or settle a payment request in another currency. Use the property folio and supported cash or bank-transfer workflows instead.</p></section>';
+  }
   ensureLoaded();
   return renderView();
 }
@@ -966,13 +860,17 @@ function render(ctx) {
 function renderView() {
   const mode = repository.isNative ? "Encrypted device" : "Preview only";
   let body;
-  switch (state.view) {
-    case "collect": body = renderCollect(); break;
-    case "activity": body = renderActivity(); break;
-    case "review": body = renderReview(); break;
-    case "refunds": body = renderRefundsWithForm(); break;
-    case "controls": body = renderControls(); break;
-    default: body = renderOverview();
+  if (repository.isNative && (nativeStorageBlocked || state.storageError)) {
+    body = '<section class="au-panel"><div class="au-empty"><strong>Encrypted payment storage is unavailable</strong><p>Collection, reconciliation, refunds and payment writes are disabled until native PMS storage passes its SQLCipher checks. Existing payment records have not been replaced with preview data.</p></div></section>';
+  } else {
+    switch (state.view) {
+      case "collect": body = renderCollect(); break;
+      case "activity": body = renderActivity(); break;
+      case "review": body = renderReview(); break;
+      case "refunds": body = renderRefundsWithForm(); break;
+      case "controls": body = renderControls(); break;
+      default: body = renderOverview();
+    }
   }
   return '<div class="au-shell"><header class="au-header"><div class="au-brand"><span class="au-monogram">A</span><div><span class="au-kicker">AURELIA PAYMENT DESK</span><h2>Aurelia UPI</h2></div></div><div class="au-header-right"><span class="au-mode">' + esc(mode) + '</span><span class="au-rail">DIRECT · INR</span></div></header>' + renderTabs() +
     (state.storageError ? '<div class="au-storage-warning" role="status">' + esc(state.storageError) + '</div>' : "") + body + '</div>';
@@ -984,6 +882,7 @@ function normalizeWhatsAppNumber(value) {
 }
 
 async function shareSessionOnWhatsApp(sessionId) {
+  assertInrProperty();
   const session = state.sessions.find(row => row.id === sessionId);
   if (!session || session.status !== SESSION_STATUS.ACTIVE || !session.upiUri) {
     throw new Error("Only an active Aurelia UPI request can be shared with the guest.");
@@ -1016,6 +915,7 @@ async function shareSessionOnWhatsApp(sessionId) {
 }
 
 async function copySessionPaymentLink(sessionId) {
+  assertInrProperty();
   const session = state.sessions.find(row => row.id === sessionId);
   if (!session || session.status !== SESSION_STATUS.ACTIVE || !session.upiUri) {
     throw new Error("Only an active Aurelia UPI request can be copied.");
@@ -1058,11 +958,6 @@ function onActionClick(event) {
       notify("Aurelia UPI ID copied.");
       return;
     }
-    if (action === "notification-settings") {
-      const ok = await context?.openNotificationSettings?.();
-      if (!ok) notify("Open Android Settings → Special app access → Notification access → Aurelia PMS.");
-      return;
-    }
     if (action === "collect-folio") {
       const row = (context?.getBookings?.() || []).find(item => String(item.id) === String(id));
       if (!row) throw new Error("The guest folio is no longer open.");
@@ -1089,7 +984,6 @@ function onActionClick(event) {
     if (action === "whatsapp") { await shareSessionOnWhatsApp(id); return; }
     if (action === "customer-paid") { await markCustomerReportedPaid(id); return; }
     if (action === "cancel") { await cancelSession(id); return; }
-    if (action === "import-evidence") { await importEvidence(); return; }
     if (action === "assign") { await assignEvidence(id); return; }
     if (action === "confirm") { await confirmEvidence(id); return; }
     if (action === "reject") { await rejectEvidence(id); return; }
@@ -1151,16 +1045,6 @@ function onBookingChange(event) {
   }
 }
 
-function onStatementFileChange(event) {
-  if (event.target?.id !== "au-statement-file") return;
-  const input = event.target;
-  const file = input.files?.[0];
-  if (!file) return;
-  importStatementFile(file)
-    .catch(error => notify(error?.message || "Could not import bank statement CSV."))
-    .finally(() => { input.value = ""; });
-}
-
 function onTableChange(event) {
   if (event.target?.id !== "au-table") return;
   const table = (context?.getTables?.() || []).find(row => String(row.id) === String(event.target.value));
@@ -1175,6 +1059,7 @@ function onTableChange(event) {
 function startTicker() {
   if (ticker) return;
   ticker = globalThis.setInterval(async () => {
+    if (!document.hidden && Date.now() - dateMs(state.lastRefresh) >= 15000) await refreshData();
     const active = activeSession();
     const countdown = document.getElementById("au-countdown");
     if (!active) return;
@@ -1191,7 +1076,7 @@ function startTicker() {
           await persistSessionChanges(state.sessions, promoted.sessions, "AURELIA_UPI_QUEUE_PROMOTED");
           state.sessions = promoted.sessions;
         }
-        audit("Collection expired", active.reference);
+        await audit("Collection expired", active.reference);
         rerender();
       } catch (error) { state.storageError = error?.message || "Could not update the Aurelia UPI queue."; }
       return;
@@ -1206,7 +1091,7 @@ function startTicker() {
         });
         await repository.saveSession(review, "AURELIA_UPI_VERIFICATION_WINDOW_ELAPSED");
         state.sessions = state.sessions.map(row => row.id === review.id ? review : row);
-        audit("Verification window elapsed", active.reference + " · manual bank review required");
+        await audit("Verification window elapsed", active.reference + " · manual bank review required");
         rerender();
       } catch (error) { state.storageError = error?.message || "Could not move the payment into manual review."; }
     }
@@ -1214,6 +1099,7 @@ function startTicker() {
 }
 
 function openCollection(options = {}) {
+  assertInrProperty();
   state.draft = {
     kind: options.kind || "general",
     bookingId: options.bookingId ?? "",
@@ -1231,19 +1117,18 @@ function openCollection(options = {}) {
 
 function renderSessionQr(session) {
   if (!session) return "";
-  return '<div class="au-qr-card"><img alt="Aurelia UPI amount-specific QR" data-aurelia-upi-qr="1" data-upi-payload="' + esc(session.upiUri) + '">' +
+  return '<div class="au-qr-card"><canvas width="256" height="256" role="img" aria-label="Aurelia UPI amount-specific QR" data-aurelia-upi-qr="1" data-upi-payload="' + esc(session.upiUri) + '"></canvas>' +
     '<strong>' + esc(formatPaise(session.amountPaise)) + '</strong><small>' + esc(session.vpa) + '</small>' +
     '<button class="au-secondary" type="button" data-upi-action="copy-link" data-id="' + esc(session.id) + '">Copy payment link</button></div>';
 }
 
-function initialize() {
+async function initialize() {
   if (typeof document === "undefined") return;
   document.addEventListener("click", onActionClick);
   document.addEventListener("submit", onSubmit);
   document.addEventListener("change", onKindChange);
   document.addEventListener("change", onBookingChange);
   document.addEventListener("change", onTableChange);
-  document.addEventListener("change", onStatementFileChange);
   globalThis.addEventListener?.("focus", () => refreshData());
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshData(); });
   domObserver = new MutationObserver(records => {
@@ -1254,6 +1139,24 @@ function initialize() {
     }
   });
   domObserver.observe(document.documentElement, { childList: true, subtree: true });
+  if (repository.isNative) {
+    const readiness = globalThis.AureliaPmsStorageReady;
+    if (!readiness || typeof readiness.then !== "function") {
+      nativeStorageBlocked = true;
+    } else {
+      try { nativeStorageReady = (await readiness) === true; }
+      catch (_) { nativeStorageReady = false; }
+      nativeStorageBlocked = !nativeStorageReady;
+    }
+    if (nativeStorageBlocked) {
+      state.mode = "NATIVE";
+      state.loaded = true;
+      state.storageError = "Native PMS storage is not ready. Complete SQLCipher unlock, migration and domain verification before using Aurelia UPI.";
+      rerender();
+      return;
+    }
+  }
+  await refreshData();
   startTicker();
 }
 
@@ -1262,10 +1165,9 @@ if (typeof document !== "undefined") initialize();
 globalThis.AureliaUPI = Object.freeze({
   render,
   openCollection,
-  importSignal,
   refresh: refreshData,
   renderQrNodes,
   getPolicy: () => AURELIA_UPI_POLICY,
-  getState: () => ({ ...state, sessions: [...state.sessions], evidence: [...state.evidence] }),
+  getState: () => ({ ...state, sessions: [...state.sessions], evidence: [...state.evidence], payments: [...state.payments] }),
   isNativeStorageAvailable: () => repository.isNative
 });

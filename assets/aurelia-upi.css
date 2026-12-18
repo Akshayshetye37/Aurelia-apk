@@ -48,7 +48,7 @@
 .au-active-bottom small,.au-evidence-grid small{display:block;color:var(--au-muted);font-size:9px}
 .au-active-bottom strong,.au-evidence-grid strong{display:block;margin-top:4px;color:var(--au-ivory);font-size:11px;overflow-wrap:anywhere}
 .au-active-qr{display:flex;justify-content:center;margin:12px auto}
-.au-active-qr img{width:min(190px,75%);aspect-ratio:1;object-fit:contain;padding:8px;border-radius:13px;background:#fff}
+.au-active-qr img,.au-active-qr canvas{display:block;width:min(190px,75%);height:auto;aspect-ratio:1;object-fit:contain;padding:8px;border-radius:13px;background:#fff;image-rendering:pixelated}
 .au-badge{flex:0 0 auto;display:inline-flex;align-items:center;border:1px solid var(--au-line);border-radius:999px;padding:4px 7px;color:var(--au-muted);font:700 8px var(--sans,Arial,sans-serif);letter-spacing:.08em;text-transform:uppercase}
 .au-active .au-badge,.au-badge.au-active{border-color:rgba(223,189,114,.38);color:var(--au-gold);background:rgba(223,189,114,.08)}
 .au-badge.au-confirmed{border-color:rgba(107,157,125,.45);color:#9bd1a9;background:rgba(71,131,91,.12)}

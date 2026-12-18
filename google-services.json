@@ -1,0 +1,41 @@
+{
+  "project_info": {
+    "project_number": "342850411221",
+    "project_id": "aurelia-production-763b7",
+    "storage_bucket": "aurelia-production-763b7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:342850411221:android:c5382e8159b77a4091205c",
+        "android_client_info": { "package_name": "com.aurelia.pms" }
+      },
+      "oauth_client": [
+        {
+          "client_id": "342850411221-rrvgcq7bu2hcllj68uhi5tkccfd67r8e.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aurelia.pms",
+            "certificate_hash": "8e334d04fbd77f312b742f00231f66a82324922a"
+          }
+        },
+        {
+          "client_id": "342850411221-h9bq8c48f1m2tp6jtr288jmgcmigqb12.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [{ "current_key": "AIzaSyBQ8YN3bMiY_meRK8JukHZ9ZlU4tFcg-iI" }],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "342850411221-h9bq8c48f1m2tp6jtr288jmgcmigqb12.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

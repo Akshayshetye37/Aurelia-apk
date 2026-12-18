@@ -1,3 +1,5 @@
+import { secureRandomId } from "./security.mjs";
+
 const ENTITY_TYPES = Object.freeze({
   SESSION: "upi_session",
   EVIDENCE: "upi_evidence",
@@ -7,8 +9,7 @@ const ENTITY_TYPES = Object.freeze({
 });
 
 function randomId(prefix) {
-  const uuid = globalThis.crypto?.randomUUID?.();
-  return prefix + "_" + (uuid || Date.now().toString(36) + Math.random().toString(36).slice(2));
+  return secureRandomId(prefix);
 }
 
 function nativePlugin() {
@@ -22,6 +23,19 @@ export function createAureliaUPIRepository({ plugin = nativePlugin() } = {}) {
   const isNative = !!(plugin && typeof plugin.getEntity === "function" &&
     typeof plugin.listEntities === "function" &&
     typeof plugin.transactBusinessChange === "function");
+
+  async function requireNativeStorageReady() {
+    if (!isNative) return;
+    const readiness = globalThis.AureliaPmsStorageReady;
+    if (!readiness || typeof readiness.then !== "function") {
+      throw new Error("Native PMS storage is not ready. Complete SQLCipher unlock, migration and domain verification first.");
+    }
+    let ready = false;
+    try { ready = (await readiness) === true; } catch (_) { ready = false; }
+    if (!ready) {
+      throw new Error("Native PMS storage is not ready. Complete SQLCipher unlock, migration and domain verification first.");
+    }
+  }
 
   async function identity() {
     if (!isNative) return null;
@@ -39,14 +53,17 @@ export function createAureliaUPIRepository({ plugin = nativePlugin() } = {}) {
 
   async function get(type, id) {
     if (!isNative) return memory.get(type).get(id) || null;
+    await requireNativeStorageReady();
     const result = await plugin.getEntity({ entityType: type, entityId: id });
     return result?.entity || null;
   }
 
   async function list(type) {
     if (!isNative) return [...memory.get(type).values()];
+    await requireNativeStorageReady();
     const result = await plugin.listEntities({ entityType: type });
-    return (Array.isArray(result?.entities) ? result.entities : []).map(row => ({
+    if (!Array.isArray(result?.entities)) throw new Error("Native SQLite returned an invalid entity list.");
+    return result.entities.map(row => ({
       id: row.id,
       version: row.version,
       data: row.data,
@@ -61,6 +78,7 @@ export function createAureliaUPIRepository({ plugin = nativePlugin() } = {}) {
       memory.get(type).set(id, record);
       return record;
     }
+    await requireNativeStorageReady();
     const device = await identity();
     let lastError;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -131,22 +149,5 @@ export function createAureliaUPIRepository({ plugin = nativePlugin() } = {}) {
         action: entry.action || "UNKNOWN"
       }),
     listAudit: () => list(ENTITY_TYPES.AUDIT),
-    getUpiObserverStatus: async () => {
-      if (!isNative || typeof plugin.getUpiObserverStatus !== "function") {
-        return { available: false, notificationAccessEnabled: false, listenerConnected: false, lastConnectedAt: 0 };
-      }
-      return plugin.getUpiObserverStatus();
-    },
-    listNativeNotificationEvidence: async () => {
-      if (!isNative || typeof plugin.listUpiEvidence !== "function") return [];
-      const result = await plugin.listUpiEvidence();
-      return Array.isArray(result?.evidence) ? result.evidence : [];
-    },
-    updateNativeNotificationEvidence: async (id, status, note = "") => {
-      if (!isNative || typeof plugin.updateUpiEvidence !== "function") {
-        throw new Error("Native Aurelia UPI notification evidence is unavailable.");
-      }
-      return plugin.updateUpiEvidence({ evidenceId: id, status, reviewNote: note, manualVerified: status === "CONFIRMED" });
-    }
   });
 }
