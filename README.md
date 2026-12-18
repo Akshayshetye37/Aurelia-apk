@@ -288,7 +288,7 @@ This section is the authoritative product decision and supersedes earlier README
 - Use an authentication-bound Android Keystore key to protect access to the random 256-bit SQLCipher DEK. The screen-lock credential is an authorization factor handled by Android; it is not the DEK and must never be copied into Aurelia storage.
 - After successful authentication, make the database available only for the lifetime of the authenticated app process/session. Lock and clear in-memory key material on process termination and explicit lock. Do not re-prompt for ordinary navigation or temporary app switching while the same authorized process remains alive.
 - If device authentication is unavailable, cancelled, fails, or the Keystore key is invalidated, keep the database locked and preserve the encrypted database. Never generate a replacement DEK for an existing database.
-- Google Sign-In proves account control; it does not prove that a device belongs exclusively to that owner and does not, by itself, unlock a device-bound key.
+- Google Sign-In proves control of the Google account used to bind v2 backup archives; it does not prove that a phone belongs exclusively to that owner, does not establish global property ownership, and does not unlock the local SQLCipher key. No Firestore owner registry or one-active-property-per-Google-account guarantee is implemented.
 
 ### Storage and secret boundaries
 

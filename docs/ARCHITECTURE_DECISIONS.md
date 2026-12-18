@@ -122,7 +122,7 @@ This section supersedes any conflicting authentication or key-recovery wording a
 - Protect the random 256-bit SQLCipher DEK using an authentication-bound Android Keystore key. The user's device credential is an Android-managed authorization factor, not the DEK.
 - Keep the database unlocked only for the lifetime of the authenticated process/session. Do not prompt on ordinary navigation, temporary backgrounding or activity recreation while the process remains alive. Clear in-memory key material on explicit lock and process termination.
 - Handle missing secure lock screen, user cancellation, authentication errors, credential changes and Keystore invalidation without deleting or replacing existing data.
-- Google account authentication is not proof of device ownership and cannot independently unlock a device-bound Keystore key.
+- Google account authentication is not proof of device ownership and cannot independently unlock a device-bound Keystore key. V2 backup restore separately checks the authenticated Google provider subject against the archive owner binding; no Firestore owner registry is used.
 
 ### Storage, backup and error disclosure
 

@@ -6,7 +6,7 @@
 
 - Android Credential Manager presents the Google account picker.
 - The native identity plugin exchanges the Google credential with Firebase Authentication and returns the verified Google provider subject plus display metadata.
-- ID, access and refresh tokens are not returned to WebView state or used as key material.
+- ID, access and refresh tokens are not returned to WebView state or used as key material. Google Restore Credentials restores WebAuthn sign-in credentials; it does not expose a private key or arbitrary backup database-encryption key.
 - The portable backup manager hashes the authenticated Google provider subject and binds that owner hash into the authenticated v2 archive header and key derivation.
 - Restore requires the same authenticated Google owner. A different Google account, wrong tenant/property, altered header or missing PRK fails closed.
 - Google Sign-In does not unlock the local SQLCipher database. Android device authentication remains the local database gate.
