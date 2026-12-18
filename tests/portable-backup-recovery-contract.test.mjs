@@ -40,6 +40,17 @@ test("portable recovery stores an installation-scoped random PRK in E2EE-enabled
   assert.doesNotMatch(portableKeys, /getEmail\(/);
 });
 
+test("a missing previously provisioned Block Store PRK cannot be silently replaced under the same installation ID", () => {
+  assert.match(portableKeys, /PRK_GUARD_PREFS/);
+  assert.match(portableKeys, /prkGuardKey\(byte\[\] ownerHash, String keyId\)/);
+  assert.match(portableKeys, /hasPrkGuard\(context, guardKey\)\) return null/);
+  assert.match(portableKeys, /rememberOrVerifyPrk\(context, guardKey, prk\)/);
+  assert.match(portableKeys, /MessageDigest\.isEqual\(expected, actual\)/);
+  assert.match(portableKeys, /prefs\.edit\(\)\.putString\(guardKey, encoded\)\.commit\(\)/);
+  assert.match(portableKeys, /if \(prk == null\) return null/);
+  assert.match(portableKeys, /Device-bound v1 backup/);
+});
+
 test("portable archive v2 wraps the per-archive Tink keyset and SQLCipher DEK while retaining v1", () => {
   assert.match(backup, /LEGACY_FORMAT_VERSION = 1/);
   assert.match(backup, /PORTABLE_FORMAT_VERSION = 2/);

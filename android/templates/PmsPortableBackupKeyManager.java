@@ -1,6 +1,7 @@
 package com.aurelia.pms;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import com.google.android.gms.auth.blockstore.Blockstore;
 import com.google.android.gms.auth.blockstore.BlockstoreClient;
 import com.google.android.gms.auth.blockstore.RetrieveBytesRequest;
@@ -41,6 +42,7 @@ import javax.crypto.spec.SecretKeySpec;
  */
 final class PmsPortableBackupKeyManager {
   private static final String BLOCKSTORE_KEY_PREFIX = "com.aurelia.pms.backup.prk.v1.";
+  private static final String PRK_GUARD_PREFS = "aurelia_portable_backup_prk_guard_v1";
   private static final int PRK_VERSION = 1;
   private static final int PRK_BYTES = 32;
   private static final int NONCE_BYTES = 12;
@@ -75,7 +77,8 @@ final class PmsPortableBackupKeyManager {
     byte[] prk = null, keysetKek = null, databaseKek = null;
     JceAesGcmAead keysetAead = null, databaseAead = null;
     try {
-      prk = getOrCreatePrk(client, ownerHash, keyId);
+      prk = getOrCreatePrk(appContext, client, ownerHash, keyId);
+      if (prk == null) return null;
       StreamingAeadConfig.register();
       KeysetHandle keyset = KeysetHandle.generateNew(
           StreamingAeadKeyTemplates.AES256_GCM_HKDF_1MB);
@@ -118,11 +121,12 @@ final class PmsPortableBackupKeyManager {
       throw new SecurityException("This backup belongs to a different Google owner account.");
     }
 
-    BlockstoreClient client = Blockstore.getClient(requireContext(context));
+    Context appContext = requireContext(context);
+    BlockstoreClient client = Blockstore.getClient(appContext);
     byte[] prk = null, keysetKek = null, databaseKek = null;
     JceAesGcmAead keysetAead = null, databaseAead = null;
     try {
-      prk = getExistingPrk(client, ownerHash, keyId);
+      prk = getExistingPrk(appContext, client, ownerHash, keyId);
       byte[] keysetAad = aad("tink-keyset", propertyId, tenantId, keyId, backupId, ownerHash);
       byte[] databaseAad = aad("sqlcipher-dek", propertyId, tenantId, keyId, backupId, ownerHash);
       keysetKek = derive(prk, ownerHash, keyId, propertyId, tenantId, backupId, "tink-keyset");
@@ -170,14 +174,30 @@ final class PmsPortableBackupKeyManager {
     }
   }
 
-  private static byte[] getOrCreatePrk(BlockstoreClient client, byte[] ownerHash,
-      String keyId) throws Exception {
+  private static byte[] getOrCreatePrk(Context context, BlockstoreClient client,
+      byte[] ownerHash, String keyId) throws Exception {
     String key = blockStoreKey(ownerHash, keyId);
+    String guardKey = prkGuardKey(ownerHash, keyId);
     byte[] existing = retrieveRecord(client, key);
     if (existing != null) {
-      try { return decodeRecord(existing); }
-      finally { wipe(existing); }
+      byte[] prk = null;
+      try {
+        prk = decodeRecord(existing);
+        rememberOrVerifyPrk(context, guardKey, prk);
+        return prk;
+      } catch (Exception error) {
+        wipe(prk);
+        throw error;
+      } finally {
+        wipe(existing);
+      }
     }
+
+    // Once this installation has used a PRK, a missing Block Store record is
+    // an unavailable recovery key, not permission to mint a replacement.
+    // Returning null lets the caller publish a clearly device-bound v1 backup.
+    if (hasPrkGuard(context, guardKey)) return null;
+
     byte[] prk = new byte[PRK_BYTES];
     RANDOM.nextBytes(prk);
     byte[] record = new byte[1 + PRK_BYTES];
@@ -197,24 +217,98 @@ final class PmsPortableBackupKeyManager {
         throw new SecurityException("Google Block Store did not verify the stored recovery key.");
       }
       wipe(readBack);
+      // Persist only a one-way fingerprint locally. It detects accidental or
+      // restored-state PRK replacement without storing recoverable key bytes.
+      rememberOrVerifyPrk(context, guardKey, prk);
       return prk;
     } catch (Exception error) {
       wipe(prk);
       throw error;
     } finally {
-      wipe(record); wipe(keyBytes);
+      wipe(record);
+      wipe(keyBytes);
     }
   }
 
-  private static byte[] getExistingPrk(BlockstoreClient client, byte[] ownerHash,
-      String keyId) throws Exception {
+  private static byte[] getExistingPrk(Context context, BlockstoreClient client,
+      byte[] ownerHash, String keyId) throws Exception {
     String key = blockStoreKey(ownerHash, keyId);
+    String guardKey = prkGuardKey(ownerHash, keyId);
     byte[] record = retrieveRecord(client, key);
     if (record == null) {
       throw new SecurityException("Portable recovery key is not available on this device. Restore the original Google account's encrypted Block Store data before restoring this backup.");
     }
-    try { return decodeRecord(record); }
-    finally { wipe(record); }
+    byte[] prk = null;
+    try {
+      prk = decodeRecord(record);
+      rememberOrVerifyPrk(context, guardKey, prk);
+      return prk;
+    } catch (Exception error) {
+      wipe(prk);
+      throw error;
+    } finally {
+      wipe(record);
+    }
+  }
+
+  private static String prkGuardKey(byte[] ownerHash, String keyId)
+      throws GeneralSecurityException {
+    if (ownerHash == null || ownerHash.length != 32) {
+      throw new GeneralSecurityException("Portable backup owner identity is invalid.");
+    }
+    validateKeyId(keyId);
+    byte[] keyIdHash = sha256(keyId.getBytes(StandardCharsets.UTF_8));
+    try {
+      return "prk." + hex(ownerHash) + "." + hex(keyIdHash);
+    } finally {
+      wipe(keyIdHash);
+    }
+  }
+
+  private static boolean hasPrkGuard(Context context, String guardKey) {
+    return requireContext(context).getSharedPreferences(PRK_GUARD_PREFS, Context.MODE_PRIVATE)
+        .contains(guardKey);
+  }
+
+  private static void rememberOrVerifyPrk(Context context, String guardKey, byte[] prk)
+      throws Exception {
+    if (prk == null || prk.length != PRK_BYTES) {
+      throw new GeneralSecurityException("Portable recovery key material is invalid.");
+    }
+    byte[] fingerprint = sha256(prk);
+    byte[] expected = hex(fingerprint).getBytes(StandardCharsets.US_ASCII);
+    try {
+      SharedPreferences prefs = requireContext(context)
+          .getSharedPreferences(PRK_GUARD_PREFS, Context.MODE_PRIVATE);
+      String stored = prefs.getString(guardKey, null);
+      if (stored != null) {
+        byte[] actual = stored.getBytes(StandardCharsets.US_ASCII);
+        try {
+          if (!MessageDigest.isEqual(expected, actual)) {
+            throw new SecurityException("Portable recovery key changed for an existing installation; refusing key replacement.");
+          }
+        } finally {
+          wipe(actual);
+        }
+        return;
+      }
+      String encoded = new String(expected, StandardCharsets.US_ASCII);
+      if (!prefs.edit().putString(guardKey, encoded).commit()) {
+        throw new GeneralSecurityException("Portable recovery key fingerprint could not be saved locally.");
+      }
+      String verified = prefs.getString(guardKey, null);
+      byte[] actual = verified == null ? new byte[0] : verified.getBytes(StandardCharsets.US_ASCII);
+      try {
+        if (!MessageDigest.isEqual(expected, actual)) {
+          throw new GeneralSecurityException("Portable recovery key fingerprint read-back failed.");
+        }
+      } finally {
+        wipe(actual);
+      }
+    } finally {
+      wipe(fingerprint);
+      wipe(expected);
+    }
   }
 
   private static byte[] retrieveRecord(BlockstoreClient client, String key) throws Exception {

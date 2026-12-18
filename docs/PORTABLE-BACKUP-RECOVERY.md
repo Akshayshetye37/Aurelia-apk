@@ -15,6 +15,10 @@ For v2:
 
 The Block Store lookup key is derived from the full Firebase Google-owner hash plus a hash of the installation ID. Per-archive HKDF salt and authenticated data additionally bind the owner hash, installation ID, tenant ID, property ID, archive ID and wrapping purpose. The record is versioned and read back after storage. Key/value size is checked against the Block Store entry limit. Block Store has a finite per-app entry allowance (currently 16), so this design supports up to 16 installation recovery keys per Google account. Capacity errors fail the portable-key operation and never evict older recovery keys. This avoids concurrent devices overwriting a shared owner-level PRK.
 
+## PRK loss and replacement protection
+
+The app stores only a SHA-256 fingerprint of each provisioned installation PRK in private local preferences. If the matching Block Store record later disappears while that fingerprint remains, Aurelia does not mint a new PRK under the same installation ID. A new backup can continue as device-bound format v1; existing portable archives remain marked unrecoverable until the original PRK is returned by the supported Android restore flow. A mismatched PRK is rejected before it can be used to wrap another archive.
+
 ## Replacement-device restore
 
 1. The user must sign in with the same Firebase-linked Google account used when the backup was created, and the Google account used by Android's device/cloud backup must also be transferred so the matching Block Store data arrives on the replacement device. The app binds the Firebase Google provider UID into the archive and fails closed if either owner binding or Block Store retrieval does not match.
