@@ -1,3 +1,5 @@
+import { secureRandomId } from "./security.mjs";
+
 const ENTITY_TYPES = Object.freeze({
   SESSION: "upi_session",
   EVIDENCE: "upi_evidence",
@@ -7,8 +9,7 @@ const ENTITY_TYPES = Object.freeze({
 });
 
 function randomId(prefix) {
-  const uuid = globalThis.crypto?.randomUUID?.();
-  return prefix + "_" + (uuid || Date.now().toString(36) + Math.random().toString(36).slice(2));
+  return secureRandomId(prefix);
 }
 
 function nativePlugin() {
