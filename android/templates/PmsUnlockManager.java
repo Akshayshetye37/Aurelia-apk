@@ -140,6 +140,17 @@ final class PmsUnlockManager {
     unlockedDek = null;
   }
 
+  static synchronized void cancelUncommittedSetup(Context context) {
+    if (prefs(context).contains(ENVELOPE) || databaseArtifactsExist(context) || legacyStateExists(context)) return;
+    try {
+      KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+      store.load(null);
+      if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS);
+    } catch (Exception ignored) {
+      // Preserve the original failure; an orphan key is safer than replacing an unknown key.
+    }
+  }
+
   static int allowedAuthenticators() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       return androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG |
