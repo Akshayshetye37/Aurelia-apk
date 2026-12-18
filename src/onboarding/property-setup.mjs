@@ -86,6 +86,17 @@ export function validatePropertyProfile(profile = {}) {
   return errors;
 }
 
+export function hasPropertyOperationalHistory(state = {}) {
+  if (!state || typeof state !== "object" || Array.isArray(state)) return false;
+  const recordCollections = [
+    "rooms", "guests", "bookings", "cancelled", "financialLedger", "tables",
+    "sales", "inventory", "stockLedger", "expenses", "upiSessions", "audit"
+  ];
+  if (recordCollections.some(key => Array.isArray(state[key]) && state[key].length > 0)) return true;
+  const menu = state.menu;
+  return !!menu && typeof menu === "object" && !Array.isArray(menu) && Object.keys(menu).length > 0;
+}
+
 export function createFreshWorkspaceState(defaultState) {
   if (!defaultState || typeof defaultState !== "object") throw new TypeError("A default PMS state is required.");
   const state = JSON.parse(JSON.stringify(defaultState));

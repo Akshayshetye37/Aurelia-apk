@@ -6,7 +6,8 @@ import {
   validatePropertyProfile,
   currencyForCountry,
   currencySymbolForCountry,
-  getCountryOptions
+  getCountryOptions,
+  hasPropertyOperationalHistory
 } from '../src/onboarding/property-setup.mjs';
 
 const sample = {
@@ -83,6 +84,21 @@ test('country selection determines the standard ISO 4217 currency without a manu
   assert.ok(supportedCountries.length >= 190, 'country selector must cover supported international currencies');
   assert.ok(!supportedCountries.some(country => ['JP', 'KW', 'CL'].includes(country.code)), 'zero- and three-decimal currencies must not be offered while folio/accounting ledgers remain two-decimal');
   assert.ok(validatePropertyProfile({ propertyName: 'Property', propertyType: 'Hotel', ownerName: 'Owner', phone: '1234567890', address: 'Road', city: 'City', state: 'State', postalCode: '12345', countryCode: 'JP' }).includes('countryCode'));
+});
+
+
+
+test('property currency cannot change after any operational or menu data exists', () => {
+  const empty = {
+    rooms: [], guests: [], bookings: [], cancelled: [], financialLedger: [], tables: [],
+    sales: [], inventory: [], stockLedger: [], expenses: [], upiSessions: [], audit: [], menu: {}
+  };
+  assert.equal(hasPropertyOperationalHistory(empty), false);
+  assert.equal(hasPropertyOperationalHistory({ ...empty, menu: { Mains: [] } }), true);
+  assert.equal(hasPropertyOperationalHistory({ ...empty, menu: { Mains: [{ name: 'Thali', price: 120 }] } }), true);
+  assert.equal(hasPropertyOperationalHistory({ ...empty, bookings: [{ id: 1 }] }), true);
+  assert.equal(hasPropertyOperationalHistory({ ...empty, financialLedger: [{ id: 1 }] }), true);
+  assert.equal(hasPropertyOperationalHistory(null), false);
 });
 
 test('first-run UI offers SAF immediately after Google sign-in while keeping cloud backup optional', () => {
