@@ -68,7 +68,7 @@ test('native boot authenticates and checks SQLCipher before opening browser sour
   const boot = html.slice(html.indexOf('async function loadState'), html.indexOf('function saveState'));
   assert.ok(boot.indexOf('prepareNativeWorkspace()') < boot.indexOf('openDeviceDatabase()'));
   assert.match(html, /nativeStorageRequired = true/);
-  assert.match(boot, /Existing browser records were not modified/);
+  assert.match(boot, /existing browser records were not modified/i);
   assert.match(boot, /IndexedDB did not provide a complete, readable source snapshot/);
   assert.match(boot, /deviceDbReadCompleted \|\| deviceRecordPresent/);
 });

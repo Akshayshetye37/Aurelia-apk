@@ -33,7 +33,7 @@ test('Android authentication failures persist only closed-set codes and categori
     const callback = java.slice(callbackStart, callbackEnd);
     assert.match(callback, /authenticationFailure\(code\)/);
     assert.match(callback, /authErrorCode=" \+ code \+ ";category=" \+ failure\[0\]/);
-    assert.doesNotMatch(callback, /saveStorageDiagnostic\\([^;]*message|append\\([^)]*message|Log\\.[^(]+\\([^)]*message/);
+    assert.doesNotMatch(callback, /saveStorageDiagnostic\([^;]*message|append\([^)]*message|Log\\.[^(]+\([^)]*message/);
   }
   assert.match(java, /saveStorageDiagnostic\("device-auth-host", "category=fragment-activity-unavailable/);
 });
