@@ -28,8 +28,8 @@ test("portable recovery stores an installation-scoped random PRK in E2EE-enabled
   assert.match(portableKeys, /tenantId/);
   assert.match(portableKeys, /propertyId/);
   assert.match(portableKeys, /blockStoreKey\(byte\[\] ownerHash, String keyId\)/);
-  assert.match(portableKeys, /getOrCreatePrk\(client, ownerHash, keyId\)/);
-  assert.match(portableKeys, /getExistingPrk\(client, ownerHash, keyId\)/);
+  assert.match(portableKeys, /getOrCreatePrk\(appContext, client, ownerHash, keyId\)/);
+  assert.match(portableKeys, /getExistingPrk\(appContext, client, ownerHash, keyId\)/);
   assert.match(portableKeys, /derive\(byte\[\] prk, byte\[\] ownerHash/);
   assert.equal((portableKeys.match(/derive\(prk, ownerHash, keyId,/g) || []).length, 4);
   assert.equal((portableKeys.match(/aad\("tink-keyset", propertyId, tenantId, keyId,/g) || []).length, 2);
