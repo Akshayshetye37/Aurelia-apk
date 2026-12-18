@@ -9,16 +9,11 @@ import androidx.biometric.BiometricPrompt;
 import androidx.biometric.BiometricManager;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentActivity;
-import java.util.concurrent.Executor;
 import android.database.sqlite.SQLiteFullException;
 import android.provider.Settings;
-import android.app.AlertDialog;
-import android.text.InputType;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.UUID;
@@ -45,7 +40,14 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     if (repository == null) repository = new LocalPmsRepository(getContext());
     return repository;
   }
-  @Override protected void handleOnDestroy() { io.shutdown(); super.handleOnDestroy(); }
+  @Override protected void handleOnDestroy() {
+    synchronized(this) {
+      if(repository!=null) { try { repository.close(); } catch(Exception ignored) { } repository=null; }
+    }
+    PmsUnlockManager.lock();
+    io.shutdown();
+    super.handleOnDestroy();
+  }
 
   @PluginMethod public void getOrCreateLocalIdentity(PluginCall call) {
     io.execute(() -> { try {
@@ -84,133 +86,103 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     return new String(c.doFinal(Base64.decode(p[1],Base64.NO_WRAP)),StandardCharsets.UTF_8);
   }
 
+  @PluginMethod public void getDatabaseUnlockStatus(PluginCall call) {
+    io.execute(() -> { try { call.resolve(new JSObject(PmsUnlockManager.getStatus(getContext()).toString())); }
+      catch(Exception e) { call.reject("Database unlock status is unavailable", "PMS_DEVICE_AUTH_STATUS_FAILED", e); } });
+  }
+
   @PluginMethod public void setupDatabaseUnlock(PluginCall call) {
-    getActivity().runOnUiThread(() -> {
-      LinearLayout layout=new LinearLayout(getContext()); layout.setOrientation(LinearLayout.VERTICAL);
-      int pad=(int)(20*getContext().getResources().getDisplayMetrics().density);
-      layout.setPadding(pad,pad,pad,0);
-      EditText pin=new EditText(getContext()); pin.setHint("New 8-12 digit PIN");
-      pin.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-      EditText confirm=new EditText(getContext()); confirm.setHint("Confirm PIN");
-      confirm.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-      layout.addView(pin); layout.addView(confirm);
-      AlertDialog dialog=new AlertDialog.Builder(getActivity()).setTitle("Secure Aurelia PMS")
-        .setMessage("Create a database PIN. Your recovery key will be shown once.")
-        .setView(layout).setNegativeButton("Cancel",(d,w)->call.reject("Unlock setup cancelled","PMS_UNLOCK_CANCELLED"))
-        .setPositiveButton("Create secure key",null).create();
-      dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-        String first=pin.getText().toString(),second=confirm.getText().toString();
-        if(!first.equals(second)){confirm.setError("PIN entries do not match");return;}
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-        io.execute(()->{try{
-          String recovery=PmsUnlockManager.setup(getContext(),first);
-          getActivity().runOnUiThread(()->{
-            TextView code=new TextView(getContext()); code.setText(recovery); code.setTextIsSelectable(true);
-            code.setTextSize(16); code.setPadding(pad,pad,pad,pad);
-            new AlertDialog.Builder(getActivity()).setTitle("Save your recovery key")
-              .setMessage("This key is shown once. Store it offline. Anyone with this key can unlock the encrypted PMS database.")
-              .setView(code).setCancelable(false).setPositiveButton("I saved it",(d,w)->{
-                JSObject result=new JSObject();result.put("configured",true);result.put("recoveryKeyDisplayed",true);
-                result.put("pinPolicy","8-12 digits");result.put("kdf","PBKDF2-HMAC-SHA256-600000");call.resolve(result);
-              }).show();
-          });
-        }catch(Exception e){getActivity().runOnUiThread(()->{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);confirm.setError(e.getMessage());});}
-        });
-      }));
-      dialog.show();
+    beginDatabaseAuthentication(call, true);
+  }
+
+  @PluginMethod public void unlockDatabase(PluginCall call) {
+    beginDatabaseAuthentication(call, false);
+  }
+
+  private void beginDatabaseAuthentication(PluginCall call, boolean enrolling) {
+    io.execute(() -> {
+      try {
+        if (enrolling) PmsUnlockManager.prepareSetup(getContext());
+        else PmsUnlockManager.prepareUnlock(getContext());
+        getActivity().runOnUiThread(() -> authenticateDeviceCredential(call, enrolling));
+      } catch (Exception e) {
+        if (enrolling) PmsUnlockManager.cancelUncommittedSetup(getContext());
+        call.reject(enrolling ? "Secure device authentication setup failed" : "Database authentication could not be prepared",
+            enrolling ? "PMS_DEVICE_AUTH_SETUP_FAILED" : "PMS_DEVICE_AUTH_PREPARE_FAILED", e);
+      }
     });
   }
 
-  @PluginMethod public void unlockDatabaseWithPin(PluginCall call) {
-    promptUnlockSecret(call,true);
-  }
-
-  @PluginMethod public void unlockDatabaseWithRecovery(PluginCall call) {
-    promptUnlockSecret(call,false);
-  }
-
-  private void promptUnlockSecret(PluginCall call,boolean pinMode) {
-    getActivity().runOnUiThread(()->{
-      EditText input=new EditText(getContext());
-      input.setHint(pinMode?"Enter database PIN":"Enter recovery key");
-      input.setInputType(pinMode?InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD:
-          InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-      AlertDialog dialog=new AlertDialog.Builder(getActivity())
-        .setTitle(pinMode?"Unlock Aurelia PMS":"Recover Aurelia PMS")
-        .setView(input).setNegativeButton("Cancel",(d,w)->call.reject("Unlock cancelled","PMS_UNLOCK_CANCELLED"))
-        .setPositiveButton("Unlock",null).create();
-      dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-        String secret=input.getText().toString();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-        io.execute(()->{try{
-          if(pinMode)PmsUnlockManager.unlockWithPin(getContext(),secret);
-          else PmsUnlockManager.unlockWithRecovery(getContext(),secret);
-          JSObject result=new JSObject();result.put("unlocked",true);result.put("factor",pinMode?"pin":"recovery");call.resolve(result);
-          getActivity().runOnUiThread(dialog::dismiss);
-        }catch(Exception e){getActivity().runOnUiThread(()->{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);input.setError("Unlock failed or temporarily rate-limited");});}});
-      }));
-      dialog.show();
-    });
-  }
-
-  @PluginMethod public void enableBiometricUnlock(PluginCall call) {
-    io.execute(() -> { try {
-      javax.crypto.Cipher cipher=PmsUnlockManager.prepareBiometricEnrollmentCipher(getContext());
-      getActivity().runOnUiThread(() -> authenticateBiometric(call,cipher,true));
-    } catch(Exception e) { call.reject("Biometric enrollment could not be prepared", "PMS_BIOMETRIC_SETUP_FAILED", e); } });
-  }
-
-  @PluginMethod public void unlockDatabaseWithBiometric(PluginCall call) {
-    io.execute(() -> { try {
-      javax.crypto.Cipher cipher=PmsUnlockManager.prepareBiometricUnlockCipher(getContext());
-      getActivity().runOnUiThread(() -> authenticateBiometric(call,cipher,false));
-    } catch(Exception e) { call.reject("Biometric unlock could not be prepared", "PMS_BIOMETRIC_UNLOCK_FAILED", e); } });
-  }
-
-  private void authenticateBiometric(PluginCall call, javax.crypto.Cipher cipher, boolean enrolling) {
+  private void authenticateDeviceCredential(PluginCall call, boolean enrolling) {
     if (!(getActivity() instanceof FragmentActivity)) {
-      call.reject("Biometric authentication host is unavailable", "PMS_BIOMETRIC_HOST_UNAVAILABLE"); return;
+      if (enrolling) PmsUnlockManager.cancelUncommittedSetup(getContext());
+      call.reject("Android authentication host is unavailable", "PMS_DEVICE_AUTH_HOST_UNAVAILABLE");
+      return;
     }
-    Executor executor=ContextCompat.getMainExecutor(getContext());
-    BiometricPrompt prompt=new BiometricPrompt((FragmentActivity)getActivity(),executor,
-      new BiometricPrompt.AuthenticationCallback() {
-        @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
-          super.onAuthenticationSucceeded(result);
-          io.execute(() -> { try {
-            javax.crypto.Cipher authenticated=result.getCryptoObject()==null?null:result.getCryptoObject().getCipher();
-            if(authenticated==null) throw new SecurityException("Authenticated cipher was not returned.");
-            if(enrolling) PmsUnlockManager.saveBiometricEnvelope(authenticated);
-            else PmsUnlockManager.finishBiometricUnlock(authenticated);
-            JSObject out=new JSObject(); out.put(enrolling?"configured":"unlocked",true);
-            out.put("factor","biometric"); call.resolve(out);
-          } catch(Exception e) { call.reject("Biometric DEK operation failed", "PMS_BIOMETRIC_CRYPTO_FAILED", e); } });
-        }
-        @Override public void onAuthenticationError(int code, CharSequence message) {
-          super.onAuthenticationError(code,message);
-          call.reject("Biometric authentication cancelled or unavailable", "PMS_BIOMETRIC_AUTH_ERROR");
-        }
-        @Override public void onAuthenticationFailed() { super.onAuthenticationFailed(); }
-      });
-    BiometricPrompt.PromptInfo info=new BiometricPrompt.PromptInfo.Builder()
-      .setTitle(enrolling?"Enable Aurelia biometric unlock":"Unlock Aurelia PMS")
-      .setSubtitle("Authenticate to protect the same encrypted PMS database key")
-      .setNegativeButtonText("Cancel")
-      .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-      .build();
-    prompt.authenticate(info,new BiometricPrompt.CryptoObject(cipher));
+    BiometricManager manager = BiometricManager.from(getContext());
+    int authenticators = PmsUnlockManager.allowedAuthenticators();
+    if (manager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+      if (enrolling) PmsUnlockManager.cancelUncommittedSetup(getContext());
+      call.reject("Configure a secure Android screen lock or supported strong biometric",
+          "PMS_DEVICE_AUTH_NOT_AVAILABLE");
+      return;
+    }
+    Executor executor = ContextCompat.getMainExecutor(getContext());
+    BiometricPrompt prompt = new BiometricPrompt((FragmentActivity) getActivity(), executor,
+        new BiometricPrompt.AuthenticationCallback() {
+          @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+            super.onAuthenticationSucceeded(result);
+            io.execute(() -> {
+              try {
+                if (enrolling) PmsUnlockManager.finishSetupAfterAuthentication(getContext());
+                else PmsUnlockManager.finishUnlockAfterAuthentication(getContext());
+                JSObject out = new JSObject();
+                out.put(enrolling ? "configured" : "unlocked", true);
+                out.put("factor", "android-device-authentication");
+                call.resolve(out);
+              } catch (Exception e) {
+                if (enrolling) PmsUnlockManager.cancelUncommittedSetup(getContext());
+                call.reject("Authenticated database key operation failed",
+                    "PMS_DEVICE_AUTH_KEY_OPERATION_FAILED", e);
+              }
+            });
+          }
+
+          @Override public void onAuthenticationError(int code, CharSequence message) {
+            super.onAuthenticationError(code, message);
+            if (enrolling) PmsUnlockManager.cancelUncommittedSetup(getContext());
+            call.reject("Android device authentication was cancelled or unavailable",
+                "PMS_DEVICE_AUTH_ERROR");
+          }
+        });
+    BiometricPrompt.PromptInfo.Builder info = new BiometricPrompt.PromptInfo.Builder()
+        .setTitle(enrolling ? "Protect Aurelia PMS" : "Unlock Aurelia PMS")
+        .setSubtitle("Use your Android screen lock or supported strong biometric")
+        .setAllowedAuthenticators(authenticators);
+    if (!PmsUnlockManager.supportsDeviceCredentialFallback()) info.setNegativeButtonText("Cancel");
+    prompt.authenticate(info.build());
   }
 
   @PluginMethod public void lockDatabase(PluginCall call) {
-    io.execute(() -> { try {
-      synchronized(this) {
-        if(repository!=null) { repository.close(); repository=null; }
+    io.execute(() -> {
+      try {
+        synchronized(this) {
+          if(repository!=null) {
+            try { repository.close(); }
+            finally { repository=null; }
+          }
+        }
+        PmsUnlockManager.lock();
+        JSObject result=new JSObject(); result.put("locked",true); call.resolve(result);
+      } catch(Exception e) {
+        PmsUnlockManager.lock();
+        call.reject("PMS database lock failed", "PMS_LOCK_FAILED", e);
       }
-      PmsUnlockManager.lock();
-      JSObject result=new JSObject(); result.put("locked",true); call.resolve(result);
-    } catch(Exception e) { call.reject("PMS database lock failed", "PMS_LOCK_FAILED", e); } });
+    });
   }
 
   @PluginMethod public void initializeStorage(PluginCall call) {
-    io.execute(() -> { try { repository().getWritableDatabase(); JSONObject integrity=repository().storageIntegrityCheck();if(!integrity.optBoolean("ok",false))throw new IllegalStateException("SQLite integrity_check failed at startup");JSONObject authority=repository().storageAuthority();if(!"legacy".equals(authority.optString("state"))&&!"migrating".equals(authority.optString("state"))&&!"canonical".equals(authority.optString("state")))throw new IllegalStateException("Invalid SQLite authority state");JSObject r=new JSObject();r.put("success",true);r.put("engine","android-sqlcipher");r.put("contractVersion",2);r.put("keyProtection","user-unlock-envelopes");r.put("integrity",integrity);r.put("authority",authority);call.resolve(r); }
+    io.execute(() -> { try { repository().getWritableDatabase(); JSONObject integrity=repository().storageIntegrityCheck();if(!integrity.optBoolean("ok",false))throw new IllegalStateException("SQLite integrity_check failed at startup");JSONObject authority=repository().storageAuthority();if(!"legacy".equals(authority.optString("state"))&&!"migrating".equals(authority.optString("state"))&&!"canonical".equals(authority.optString("state")))throw new IllegalStateException("Invalid SQLite authority state");JSObject r=new JSObject();r.put("success",true);r.put("engine","android-sqlcipher");r.put("contractVersion",2);r.put("keyProtection","android-keystore-device-auth-v2");r.put("integrity",integrity);r.put("authority",authority);call.resolve(r); }
       catch(Exception e){call.reject("Native SQLite initialization failed",storageErrorCode(e,"PMS_SQLITE_INIT_FAILED"),e);} });
   }
   @PluginMethod public void getEntity(PluginCall call) {
@@ -296,6 +268,18 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     if(empty(id)||!("CONFIRMED".equals(status)||"REJECTED".equals(status)||"DUPLICATE".equals(status)||"CONFLICT".equals(status))){call.reject("Invalid Aurelia UPI evidence review packet","AURELIA_UPI_INVALID_REVIEW");return;}
     io.execute(() -> {try{JSONObject result=repository().updateUpiEvidence(id,status,note,Boolean.TRUE.equals(manual));call.resolve(new JSObject(result.toString()));}
       catch(Exception e){call.reject("Aurelia UPI evidence review rejected",storageErrorCode(e,"AURELIA_UPI_EVIDENCE_REVIEW_FAILED"),e);}});
+  }
+
+  @PluginMethod public void getCanonicalPmsState(PluginCall call) {
+    io.execute(() -> { try { call.resolve(new JSObject(repository().getCanonicalPmsState().toString())); }
+      catch(Exception e) { call.reject("Canonical PMS state read failed", storageErrorCode(e,"PMS_CANONICAL_STATE_READ_FAILED"), e); } });
+  }
+
+  @PluginMethod public void writeCanonicalPmsState(PluginCall call) {
+    String payload=call.getString("payload"),sourceKey=call.getString("sourceKey"),migrationId=call.getString("migrationId");
+    if(payload==null||payload.isEmpty()||payload.length()>12000000||empty(sourceKey)||empty(migrationId)) { call.reject("Canonical PMS payload and migration identity are required", "PMS_CANONICAL_STATE_INVALID"); return; }
+    io.execute(() -> { try { call.resolve(new JSObject(repository().writeCanonicalPmsState(payload,sourceKey,migrationId).toString())); }
+      catch(Exception e) { call.reject("Canonical PMS state write failed", storageErrorCode(e,"PMS_CANONICAL_STATE_WRITE_FAILED"), e); } });
   }
 
   @PluginMethod public void storageGet(PluginCall call) { String store=call.getString("store"),key=call.getString("key");if(empty(store)||empty(key)){call.reject("Storage store and key are required","PMS_STORAGE_INVALID_KEY");return;}io.execute(()->{try{JSONObject value=repository().storageGet(store,key);JSObject out=new JSObject();out.put("value",value==null?JSONObject.NULL:value);call.resolve(out);}catch(Exception e){call.reject("Storage read failed",storageErrorCode(e,"PMS_STORAGE_READ_FAILED"),e);}}); }

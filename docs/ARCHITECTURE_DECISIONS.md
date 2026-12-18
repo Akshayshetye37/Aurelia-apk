@@ -33,9 +33,9 @@ The native SQLite implementation must not be promoted to canonical until all of 
 - Failed initialization, migration or integrity checks fail closed without silently falling back to weaker storage.
 - Backup/restore verifies authentication, integrity, record counts and financial ledger continuity.
 
-### Native foundation and approved unlock direction (not a production cutover)
+### Native canonical store and approved unlock direction
 
-The generated Android project includes SQLCipher for Android 4.20.0, AndroidX SQLite 2.7.0 and AndroidX Biometric 1.1.0. The native repository verifies SQLCipher status and database integrity and enables SQLCipher memory sanitization. This is a source foundation only: it is not yet wired to live UI/domain reads and writes, and no canonical storage cutover has occurred.
+The generated Android project includes SQLCipher for Android 4.20.0, AndroidX SQLite 2.7.0 and AndroidX Biometric 1.1.0. Android startup now authenticates before opening the repository, verifies SQLCipher status and database integrity, and loads the canonical versioned PMS state record from SQLCipher metadata. Android live writes use a native transaction with SHA-256/read-back verification and no browser-storage fallback. The original IndexedDB/localStorage state remains intact as migration/rollback material.
 
 The previous source implementation that wrapped the DEK with an Aurelia PIN, a user-held recovery key and an optional biometric envelope is **rejected by the product owner**. Do not expose or extend that design. The approved direction is:
 - Google Mode: Android Credential Manager Google Sign-In, Firebase Authentication token validation, then independent Aurelia owner/property authorization.
@@ -47,7 +47,7 @@ The previous source implementation that wrapped the DEK with an Aurelia PIN, a u
 
 A device-bound Keystore key cannot be used on a replacement phone. Google Sign-In and the new phone's screen lock do not recover the original device's DEK. SAF transfers encrypted backup files, not the original Keystore key. Cross-device restore is therefore a release blocker until a secure key-transfer design is approved that does not introduce a user-held recovery PIN, passphrase or key. Do not weaken encryption or store the DEK alongside the backup.
 
-Until SQLCipher is connected to live business reads/writes and the complete unlock, migration, rollback and device test gates pass, browser storage remains the live compatibility store. Do not claim native SQLCipher is canonical or migrate live user data.
+The Android source cutover is implemented, but physical-device authentication, process/background lifecycle, representative-data migration, backup/restore and error-recovery qualification remain open. Existing legacy encrypted SQLCipher databases and legacy PIN/recovery envelopes are deliberately blocked from automatic re-keying. Cross-device recovery remains blocked until a secure key-transfer design is approved that does not introduce a user-held recovery PIN, passphrase or key. Do not claim production readiness or cross-device restore.
 
 ## 3. Financial and booking invariants
 

@@ -2802,7 +2802,123 @@ module.exports = QRCode;
     };
   }
 
+  let nativePmsInitialized = false;
+  let nativePmsLocked = false;
+  let nativePmsLifecycle = Promise.resolve();
+  const NATIVE_PMS_MIGRATION_ID = "aurelia-main-state-v1";
+
+  function getNativePmsStorage() {
+    const capacitor = window.Capacitor;
+    if (!capacitor || typeof capacitor.getPlatform !== "function" || capacitor.getPlatform() !== "android") return null;
+    const plugin = capacitor.Plugins && capacitor.Plugins.CapacitorPmsStorage;
+    if (!plugin || typeof plugin.getDatabaseUnlockStatus !== "function" ||
+        typeof plugin.initializeStorage !== "function" || typeof plugin.getCanonicalPmsState !== "function" ||
+        typeof plugin.writeCanonicalPmsState !== "function") {
+      throw new Error("The Android encrypted PMS storage bridge is incomplete. Browser fallback is disabled on Android.");
+    }
+    return plugin;
+  }
+
+  function markNativePmsSaved() {
+    setPersistenceState("verified", "PMS records are saved in the authenticated SQLCipher database on this device.");
+  }
+
+  async function readLegacyPmsSource() {
+    const legacy = readLegacyStorage();
+    let projectLegacy = { raw: null, error: null };
+    try { projectLegacy.raw = (window.__aureliaStorage || window.localStorage).getItem("aurelia_lodge_v2"); }
+    catch (error) { projectLegacy.error = error; }
+
+    let sourceKey = "fresh-install";
+    let sourceRaw = null;
+    let indexedDbReadError = null;
+    try {
+      persistenceDb = await openDeviceDatabase();
+      const stored = await readDeviceRecord(persistenceDb);
+      if (stored != null) {
+        sourceKey = "indexeddb-current-state";
+        sourceRaw = typeof stored === "string" ? stored : JSON.stringify(stored);
+      }
+    } catch (error) { indexedDbReadError = error; }
+
+    if (sourceRaw != null) normalizeLoadedState(JSON.parse(sourceRaw));
+    else if (legacy.raw != null) {
+      sourceKey = "legacy-browser-state";
+      normalizeLoadedState(JSON.parse(legacy.raw));
+    } else if (projectLegacy.raw != null) {
+      sourceKey = "legacy-project-state";
+      normalizeLoadedState(migrateLegacyProjectState(JSON.parse(projectLegacy.raw)));
+    } else if (indexedDbReadError || legacy.error || projectLegacy.error) {
+      throw new Error("Existing PMS storage could not be inspected completely; migration is blocked to protect any unread records.");
+    } else normalizeLoadedState(S);
+    return { sourceKey, sourceRaw };
+  }
+
+  async function loadNativePmsState(plugin) {
+    const status = await plugin.getDatabaseUnlockStatus();
+    if (status.legacyStatePresent || status.orphanKeyPresent ||
+        (status.databaseArtifactsPresent && !status.envelopePresent) ||
+        (status.envelopePresent && !status.configured)) {
+      throw new Error("Existing encrypted database or legacy unlock material was detected. It has been preserved; automatic re-keying and browser fallback are blocked pending a data-preserving recovery.");
+    }
+    if (status.firstRun) await plugin.setupDatabaseUnlock();
+    else if (status.configured) await plugin.unlockDatabase();
+    else throw new Error("Android database authentication state is inconsistent. Existing data and keys were not changed.");
+
+    const initialized = await plugin.initializeStorage();
+    if (!initialized || initialized.engine !== "android-sqlcipher" || !initialized.integrity?.ok) {
+      throw new Error("Authenticated SQLCipher initialization or integrity verification failed.");
+    }
+    if (initialized.authority?.state === "migrating") {
+      throw new Error("An earlier native data migration is incomplete. Existing records were preserved; automatic promotion is blocked.");
+    }
+    if (initialized.authority?.state === "canonical") {
+      const record = await plugin.getCanonicalPmsState();
+      if (!record || typeof record.payload !== "string" || !record.sha256) throw new Error("Canonical SQLCipher PMS state is missing or invalid.");
+      const parsed = JSON.parse(record.payload);
+      if (!validatePersistedState(parsed)) throw new Error("Canonical SQLCipher PMS state failed schema validation.");
+      normalizeLoadedState(parsed);
+      if (JSON.stringify(S) !== record.payload) {
+        const updated = await plugin.writeCanonicalPmsState({ payload: JSON.stringify(S), sourceKey: "canonical-schema-normalization", migrationId: NATIVE_PMS_MIGRATION_ID });
+        if (!updated?.success) throw new Error("Normalized PMS state could not be committed to SQLCipher.");
+      }
+    } else if (initialized.authority?.state === "legacy") {
+      const { sourceKey } = await readLegacyPmsSource();
+      const payload = JSON.stringify(S);
+      const committed = await plugin.writeCanonicalPmsState({ payload, sourceKey, migrationId: NATIVE_PMS_MIGRATION_ID });
+      if (!committed?.success || committed.authority !== "canonical") throw new Error("SQLCipher migration did not commit canonical authority.");
+      const verified = await plugin.getCanonicalPmsState();
+      if (!verified || verified.payload !== payload || verified.sha256 !== committed.sha256) {
+        throw new Error("SQLCipher migration read-back verification failed. The original browser records remain untouched.");
+      }
+    } else {
+      throw new Error("Native PMS storage authority is invalid; browser fallback is disabled on Android.");
+    }
+    nativePmsInitialized = true;
+    nativePmsLocked = false;
+    persistenceLoadBlocked = false;
+    markNativePmsSaved();
+    return true;
+  }
+
   async function loadState() {
+    let nativePlugin;
+    try { nativePlugin = getNativePmsStorage(); }
+    catch (error) {
+      persistenceLoadBlocked = true;
+      setPersistenceState("unavailable", "ANDROID ENCRYPTED STORAGE UNAVAILABLE — " + String(error.message || error).slice(0, 180));
+      return false;
+    }
+    if (nativePlugin) {
+      try { return await loadNativePmsState(nativePlugin); }
+      catch (error) {
+        nativePmsInitialized = false;
+        persistenceLoadBlocked = true;
+        const reason = String(error && error.message || "Authentication or encrypted storage failed").slice(0, 200);
+        setPersistenceState("unavailable", "ANDROID PMS LOCKED — " + reason + " No browser fallback or automatic key replacement was attempted.");
+        return false;
+      }
+    }
     const legacy = readLegacyStorage();
     let projectLegacy = { raw: null, error: null };
     try { projectLegacy.raw = (window.__aureliaStorage || window.localStorage).getItem("aurelia_lodge_v2"); }
@@ -2913,6 +3029,36 @@ module.exports = QRCode;
   }
 
   function saveState(forceAfterValidatedRestore = false) {
+    let nativePlugin = null;
+    try { nativePlugin = getNativePmsStorage(); }
+    catch (error) {
+      persistenceLoadBlocked = true;
+      setPersistenceState("unavailable", "ANDROID ENCRYPTED STORAGE UNAVAILABLE — " + String(error.message || error).slice(0, 180));
+      return Promise.resolve(false);
+    }
+    if (nativePlugin) {
+      if (!nativePmsInitialized || nativePmsLocked || (persistenceLoadBlocked && !forceAfterValidatedRestore)) {
+        if (!persistenceMessage) setPersistenceState("unavailable", "SAVE BLOCKED — authenticate and verify the encrypted PMS database before changing records.");
+        return Promise.resolve(false);
+      }
+      const serialized = JSON.stringify(S);
+      pendingWrite = pendingWrite.catch(() => false).then(async () => {
+        try {
+          const result = await nativePlugin.writeCanonicalPmsState({ payload: serialized, sourceKey: "canonical-live-write", migrationId: NATIVE_PMS_MIGRATION_ID });
+          if (!result?.success || result.authority !== "canonical") throw new Error("SQLCipher did not confirm canonical PMS commit.");
+          const verified = await nativePlugin.getCanonicalPmsState();
+          if (!verified || verified.payload !== serialized || verified.sha256 !== result.sha256) throw new Error("SQLCipher PMS write read-back did not match.");
+          persistenceLoadBlocked = false;
+          markNativePmsSaved();
+          return true;
+        } catch (error) {
+          persistenceLoadBlocked = true;
+          setPersistenceState("unavailable", "NOT SAVED — SQLCipher rejected or could not verify this PMS change. " + String(error.message || error).slice(0, 160));
+          return false;
+        }
+      });
+      return pendingWrite;
+    }
     if (persistenceLoadBlocked && !forceAfterValidatedRestore) {
       // Preserve the original load/migration failure so render() cannot hide the
       // actionable storage diagnostic behind a generic save-blocked message.
@@ -6629,6 +6775,74 @@ module.exports = QRCode;
     } catch (error) { console.warn("Legacy UPI alert import deferred:", error); }
     finally { S.legacyAlertsImporting = false; }
   }
+
+  async function handleNativePmsVisibilityChange() {
+    let plugin;
+    try { plugin = getNativePmsStorage(); } catch (_) { return; }
+    if (!plugin || !nativePmsInitialized) return;
+    if (document.hidden) {
+      document.documentElement.style.filter = "blur(18px)";
+      nativePmsLifecycle = nativePmsLifecycle.catch(() => false).then(async () => {
+        if (!nativePmsInitialized || nativePmsLocked) return true;
+        const saved = await saveState();
+        if (!saved) throw new Error("Pending PMS changes could not be committed before locking.");
+        try { await plugin.lockDatabase(); }
+        finally {
+          nativePmsLocked = true;
+          nativePmsInitialized = false;
+          S = createDefaultState();
+        }
+        setPersistenceState("warning", "Aurelia PMS is locked while the app is in the background. Authenticate to reopen encrypted records.");
+        return true;
+      }).catch(error => {
+        persistenceLoadBlocked = true;
+        if (nativePmsLocked || !nativePmsInitialized) {
+          nativePmsLocked = true;
+          nativePmsInitialized = false;
+          S = createDefaultState();
+        }
+        setPersistenceState("unavailable", "PMS background lock failed safely: " + String(error.message || error).slice(0, 160));
+        return false;
+      });
+      return nativePmsLifecycle;
+    }
+    if (!nativePmsLocked) {
+      document.documentElement.style.filter = "";
+      return;
+    }
+    if (nativePmsLocked) {
+      nativePmsLifecycle = nativePmsLifecycle.catch(() => false).then(async () => {
+        try {
+          await plugin.unlockDatabase();
+          const initialized = await plugin.initializeStorage();
+          if (!initialized?.integrity?.ok || initialized.authority?.state !== "canonical") throw new Error("Encrypted PMS authority or integrity check failed after unlock.");
+          const record = await plugin.getCanonicalPmsState();
+          const parsed = JSON.parse(record.payload);
+          if (!validatePersistedState(parsed)) throw new Error("Unlocked PMS state failed schema validation.");
+          normalizeLoadedState(parsed);
+          nativePmsLocked = false;
+          nativePmsInitialized = true;
+          persistenceLoadBlocked = false;
+          document.documentElement.style.filter = "";
+          markNativePmsSaved();
+          render();
+          if (globalThis.AureliaUPI && typeof globalThis.AureliaUPI.refresh === "function") {
+            await globalThis.AureliaUPI.refresh();
+          }
+          return true;
+        } catch (error) {
+          nativePmsLocked = true;
+          nativePmsInitialized = false;
+          persistenceLoadBlocked = true;
+          document.documentElement.style.filter = "";
+          setPersistenceState("unavailable", "PMS remains locked — " + String(error.message || error).slice(0, 180));
+          return false;
+        }
+      });
+      return nativePmsLifecycle;
+    }
+  }
+  document.addEventListener("visibilitychange", handleNativePmsVisibilityChange);
 
   /* Boot only after the durable store has been checked and any legacy data migrated. */
   loadState().finally(() => {
