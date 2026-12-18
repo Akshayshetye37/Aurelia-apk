@@ -68,10 +68,19 @@ from its secret-list APIs; successful `gh secret set` responses plus the
 destination metadata check are the verification available without exposing
 secret contents.
 
-This workflow does not itself sign an APK. Production signing remains blocked
-until a separate main-controlled signing workflow is reviewed, installed on
-`main`, and verified against the exact reviewed commit and successful
-independent security checks.
+This workflow does not itself sign an APK. Qualification signing is handled by
+`.github/workflows/trusted-release-signing.yml`, which is main-controlled and
+must reach protected `main` before it can be dispatched. The signer builds the
+exact approved candidate SHA with the public Sentry DSN, carries that build's
+source maps alongside the unsigned APK, verifies their checksums, and uploads
+those exact maps to the matching Sentry release only after APK signature
+verification. The Sentry auth token is exposed only to the upload step and is
+never passed as a command-line argument.
+
+The `aurelia-qualification` environment is used for this qualification flow.
+The separate `aurelia-production-release` environment is not used by this
+workflow and must not be treated as production-release approval until its own
+reviewer and deployment restrictions are configured.
 
 ## Trusted qualification signing workflow
 

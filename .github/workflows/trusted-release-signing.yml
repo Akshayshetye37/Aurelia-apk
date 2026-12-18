@@ -103,10 +103,53 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Install locked dependencies and build web assets
+      - name: Verify public Sentry DSN is configured
+        env:
+          AURELIA_SENTRY_DSN: ${{ secrets.AURELIA_SENTRY_DSN }}
         run: |
+          set -euo pipefail
+          test -n "$AURELIA_SENTRY_DSN"
+
+      - name: Install locked dependencies and build exact-candidate web assets
+        env:
+          AURELIA_SENTRY_DSN: ${{ secrets.AURELIA_SENTRY_DSN }}
+          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ inputs.candidate_sha }}
+          AURELIA_SENTRY_ENVIRONMENT: production
+          GITHUB_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          set -euo pipefail
           npm ci --no-audit --no-fund
           npm run build
+
+      - name: Verify exact-candidate Sentry metadata and external source maps
+        env:
+          AURELIA_SENTRY_DSN: ${{ secrets.AURELIA_SENTRY_DSN }}
+          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ inputs.candidate_sha }}
+          AURELIA_SENTRY_ENVIRONMENT: production
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const html = fs.readFileSync('www/index.html', 'utf8');
+          const read = name => html.match(new RegExp('<meta name="' + name + '" content="([^"]*)">'))?.[1] || '';
+          if (read('aurelia-sentry-dsn') !== process.env.AURELIA_SENTRY_DSN) {
+            throw new Error('The exact candidate APK does not contain the configured Sentry DSN.');
+          }
+          if (read('aurelia-sentry-release') !== process.env.AURELIA_SENTRY_RELEASE) {
+            throw new Error('Sentry release metadata does not match the requested candidate SHA.');
+          }
+          if (read('aurelia-sentry-environment') !== 'production') {
+            throw new Error('Sentry environment metadata is not production.');
+          }
+          const { assertProductionHasNoSourceMaps, assertUploadableMaps } = require('./scripts/sentry-sourcemaps.cjs');
+          const problems = [
+            ...assertProductionHasNoSourceMaps(path.resolve('www')),
+            ...assertUploadableMaps(path.resolve('build/sentry-sourcemaps'), path.resolve('www'))
+          ];
+          if (problems.length) throw new Error(problems.join('; '));
+          console.log('Candidate Sentry metadata and external source maps match the exact candidate build.');
+          NODE
 
       - name: Generate Android project and restore reviewed native templates
         shell: bash
@@ -123,10 +166,10 @@ jobs:
           test -f android/gradlew
           test -f android/app/build.gradle
 
-      - name: Apply native configuration and sync
+      - name: Sync Capacitor and apply Aurelia native configuration
         run: |
-          node scripts/patch-android.js
           npx cap sync android
+          node scripts/patch-android.js
 
       - name: Build unsigned release APK without signing credentials
         working-directory: android
@@ -141,6 +184,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/aurelia-unsigned"
           cp "$apk" "$RUNNER_TEMP/aurelia-unsigned/app-release-unsigned.apk"
           (cd "$RUNNER_TEMP/aurelia-unsigned" && sha256sum app-release-unsigned.apk > app-release-unsigned.apk.sha256)
+          mkdir -p "$RUNNER_TEMP/aurelia-unsigned/sentry-sourcemaps"
+          cp -a build/sentry-sourcemaps/. "$RUNNER_TEMP/aurelia-unsigned/sentry-sourcemaps/"
+          (cd "$RUNNER_TEMP/aurelia-unsigned/sentry-sourcemaps" && find . -type f -print0 | sort -z | xargs -0 sha256sum > ../sentry-sourcemaps.sha256)
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -204,6 +250,13 @@ jobs:
           name: aurelia-unsigned-${{ inputs.candidate_sha }}
           path: unsigned
 
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+
+      - name: Install pinned Sentry CLI
+        run: npm install --global @sentry/cli@4.8.0 --no-audit --no-fund
+
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
         with:
           distribution: temurin
@@ -223,6 +276,8 @@ jobs:
         run: |
           set -euo pipefail
           (cd unsigned && sha256sum -c app-release-unsigned.apk.sha256)
+          (cd unsigned/sentry-sourcemaps && sha256sum -c ../sentry-sourcemaps.sha256)
+          test -n "$(find unsigned/sentry-sourcemaps -type f -name '*.map' -print -quit)"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging unsigned/app-release-unsigned.apk | grep -F "package: name='com.aurelia.pms'"
 
       - name: Sign and verify qualification APK
@@ -263,6 +318,21 @@ jobs:
           "$zipalign" -c -P 16 4 unsigned/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging unsigned/app-release.apk | grep -F "package: name='com.aurelia.pms'"
           (cd unsigned && sha256sum app-release.apk > app-release.apk.sha256)
+
+      - name: Upload exact-candidate Sentry source maps
+        shell: bash
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.AURELIA_SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: aurelia-9z
+          SENTRY_PROJECT: aurelia-apk
+          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ inputs.candidate_sha }}
+        run: |
+          set -euo pipefail
+          test -n "$SENTRY_AUTH_TOKEN"
+          sentry-cli sourcemap upload \
+            --release "$AURELIA_SENTRY_RELEASE" \
+            --url-prefix 'https://localhost/' \
+            unsigned/sentry-sourcemaps
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

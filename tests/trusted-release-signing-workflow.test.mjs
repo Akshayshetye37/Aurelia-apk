@@ -75,3 +75,29 @@ test("the signer uses only pinned GitHub actions and never uploads the keystore"
   assert.match(workflow, /actions\/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093/);
   assert.doesNotMatch(signedUpload, /release[.]p12|RELEASE_KEYSTORE/);
 });
+
+test("the trusted release build uses the exact candidate SHA for Sentry and uploads only matching maps after signing", () => {
+  assert.match(build, /AURELIA_SENTRY_DSN: \\?\$\\?\{\\?\{ secrets\\.AURELIA_SENTRY_DSN \\?\}\\?\}/);
+  assert.match(build, /AURELIA_SENTRY_RELEASE: aurelia-pms@\\?\$\\?\{\\?\{ inputs\\.candidate_sha \\?\}\\?\}/);
+  assert.match(build, /GITHUB_SHA: \\?\$\\?\{\\?\{ inputs\\.candidate_sha \\?\}\\?\}/);
+  assert.match(build, /Verify exact-candidate Sentry metadata and external source maps/);
+  assert.match(build, /assertUploadableMaps/);
+  assert.match(build, /cp -a build\\/sentry-sourcemaps\\/\\./);
+  assert.match(build, /sentry-sourcemaps\\.sha256/);
+  assert.doesNotMatch(build, /SENTRY_AUTH_TOKEN|AURELIA_SENTRY_AUTH_TOKEN/);
+  const syncIndex = build.indexOf("npx cap sync android");
+  const patchIndex = build.indexOf("node scripts/patch-android.js");
+  assert.ok(syncIndex >= 0 && patchIndex > syncIndex, "Capacitor sync must run before Aurelia native template patching");
+  const mapVerify = sign.indexOf("sha256sum -c ../sentry-sourcemaps.sha256");
+  const signing = sign.indexOf("Sign and verify qualification APK");
+  const mapUpload = sign.indexOf("Upload exact-candidate Sentry source maps");
+  assert.ok(mapVerify >= 0 && signing > mapVerify && mapUpload > signing);
+  assert.match(sign, /npm install --global @sentry\\/cli@4\\.8\\.0/);
+  const upload = sign.slice(mapUpload, sign.indexOf("actions/upload-artifact@", mapUpload));
+  assert.match(upload, /SENTRY_AUTH_TOKEN: \\?\$\\?\{\\?\{ secrets\\.AURELIA_SENTRY_AUTH_TOKEN \\?\}\\?\}/);
+  assert.match(upload, /SENTRY_ORG: aurelia-9z/);
+  assert.match(upload, /SENTRY_PROJECT: aurelia-apk/);
+  assert.match(upload, /AURELIA_SENTRY_RELEASE: aurelia-pms@\\?\$\\?\{\\?\{ inputs\\.candidate_sha \\?\}\\?\}/);
+  assert.match(upload, /sentry-cli sourcemap upload/);
+  assert.doesNotMatch(upload, /--auth-token|SENTRY_AUTH_TOKEN.*args/);
+});
