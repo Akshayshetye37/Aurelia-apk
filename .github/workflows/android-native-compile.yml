@@ -2,6 +2,9 @@ name: Aurelia Android native compile check
 
 # Compiles the generated Android Java sources only. This workflow never assembles or uploads an APK.
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
