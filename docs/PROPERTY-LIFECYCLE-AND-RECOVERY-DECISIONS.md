@@ -1,129 +1,75 @@
 # Aurelia PMS — property lifecycle and encrypted recovery decisions
 
-**Status:** Architecture resolution based on the current repository and official Android platform guarantees. This document does not claim the described capabilities are implemented or device-qualified.
+**Status:** The candidate branch implements the version-2 portable backup envelope and Google Block Store PRK path. Automated source contracts and Android compilation verify the implementation wiring; live Google cloud/device restore is not claimed as qualified.
 
 ## 1. Product constraints
 
-The intended product requirements are:
-
 - Local Mode remains a complete PMS and works without Google Sign-In, internet or cloud access.
-- Google Mode uses Google Sign-In; Google identity is not an encryption key.
-- The owner uses their own SAF-selected storage provider for backup files. Aurelia does not host PMS backup data.
+- Google Mode is optional. Google identity authenticates the owner for backup recovery; it is not an encryption key and does not unlock the local SQLCipher database.
+- The owner selects the SAF backup destination. Aurelia does not host PMS backup bytes.
 - No Aurelia PIN, OTP, password, recovery passphrase or manually stored recovery code is introduced.
-- No Aurelia-operated central backup-key escrow service is part of the approved design.
-- Each property has a permanent Property ID. The previous property is archived, not destroyed, when a replacement property is created.
+- No Aurelia-operated central backup-key escrow service or Firestore owner registry is part of the approved design.
+- Property ID, tenant ID and installation ID are distinct. Property replacement remains disabled until its own crash-safe workflow is qualified.
 
-These constraints are individually understandable, but they do not make every desired cross-device or account-wide guarantee technically possible.
+## 2. Local property identity and authentication
 
-## 2. What the current native backup code actually does
+- Android local PMS access is governed by the device-authenticated Android Keystore key protecting the SQLCipher DEK.
+- Google Sign-In uses Android Credential Manager and Firebase Authentication. The native plugin returns the verified Google provider subject as identity metadata; ID/access/refresh tokens are not exposed to WebView state.
+- Local Mode does not require Firebase, Google, internet, a SAF folder or a cloud registry.
+- Google authentication does not unlock another device's live database. It authorizes access to a v2 backup only when the verified Google provider subject matches the archive's authenticated owner binding.
+- No Firestore owner registry is implemented or required. The product does not claim one active property per Google account across multiple installations.
 
-The candidate branch's native backup path:
+## 3. Backup formats
 
-- Exports a SQLCipher database snapshot and encrypts it using Tink Streaming AEAD.
-- Protects the Tink keyset with Android Keystore.
-- Writes the encrypted archive through the owner-selected SAF tree and verifies the stored data.
-- Uses device-bound key material. The archive file can be copied to another phone, but the other phone does not possess the original Keystore keyset.
+### Format v1 — device-bound compatibility
 
-Therefore this is an **encrypted same-device backup copy**, not a portable cross-device backup. SAF grants file access; it does not transfer Android Keystore keys. If the app is uninstalled, the phone is replaced, or the Keystore key is invalidated, the copied archive may be impossible to decrypt.
+- Uses Tink Streaming AEAD with a keyset protected by the current device's Android Keystore.
+- Remains recoverable only while the original installation's Keystore material is available.
+- Local Mode defaults to v1 because no Google owner session or portable-recovery consent is required.
 
-Do not advertise the current path as replacement-phone restore, post-uninstall recovery or portable cloud backup. Do not write a plaintext key beside the archive or silently create a replacement key.
+### Format v2 — optional portable recovery
 
-## 3. Google Restore Credentials: evaluated, not a DEK recovery mechanism
+- Portable recovery is enabled only when the owner explicitly chooses the Google backup destination and a persisted SAF folder URI is present. Google Sign-In by itself is insufficient.
+- The native backup API defaults allowPortableRecovery to false. The UI's explicit Google destination choice is passed through the native bridge before Block Store can be used.
+- The app generates a random 256-bit installation-scoped PRK. It is never derived from Google UID, email or OAuth tokens.
+- The PRK is stored in Google Play services Block Store only when isEndToEndEncryptionAvailable() returns true. The entry requests cloud backup, is bounded by the Block Store size limit and is retrieved immediately for constant-time read-back verification.
+- The PRK wraps the SQLCipher DEK and per-backup Tink keyset using derived encryption keys. Authenticated data binds owner hash, tenant ID, Property ID, installation/key ID, backup ID, format and purpose.
+- Both local and SAF backup writers use the same format selection. Local Mode writes v1; Google Mode can write v2 only after explicit backup consent and successful Block Store setup.
+- If Block Store E2EE is unavailable, the backup falls back to the device-bound v1 format. If Block Store reports an operational error after v2 was requested, the backup fails rather than silently downgrading.
 
-Android Credential Manager Restore Credentials is a real platform feature, but its purpose is restoring app authentication:
+## 4. Restore and recovery behavior
 
-- It creates a WebAuthn restore credential after the app has authenticated the owner.
-- Google Play services can transfer the credential using end-to-end encrypted Android cloud backup or device-to-device setup.
-- Cloud restoration requires the owner to be signed in to a Google account, Android data backup to be enabled, and device end-to-end encryption such as a screen lock. If cloud E2EE is unavailable, the documented fallback with cloud backup disabled supports device-to-device transfer only; it does not provide cloud restore.
-- The feature requires a WebAuthn relying-party server. The app obtains creation options from that server and sends the registration response back for verification/storage. On a new device it obtains a challenge, retrieves the RestoreCredential and sends the authentication assertion to the server for verification.
-- The client receives WebAuthn registration/authentication JSON. It does **not** receive an exportable private key or a general-purpose Google account encryption key.
+- A v1 archive is device-bound and cannot be decrypted on a replacement phone.
+- A v2 archive requires the same authenticated Google owner and the original PRK record to be present through a supported Android restore flow.
+- Restore unwraps the source SQLCipher DEK and Tink keyset, re-encrypts the database snapshot under the destination phone's Android Keystore-protected DEK, validates SQLCipher integrity and domain/financial consistency, and promotes the staged database through the durable restore journal.
+- Property/tenant identity changes are committed with the database swap. Failure before the durable COMMITTED marker rolls back and reopens the previous repository.
+- Missing or mismatched owner/PRK/property material fails closed. The app never generates a replacement key and implies that an old archive remains recoverable.
+- “Portable recovery requested” means Block Store accepted and returned the key entry. It does not prove that Google cloud synchronization has completed or that a replacement device has received the entry.
 
-Consequently Restore Credentials may be evaluated for restoring the user's sign-in session, but it cannot be used as the key-encryption key for an arbitrary SQLCipher or SAF backup DEK. It does not remove the need for a separately approved data-key recovery mechanism.
+## 5. Platform and account-wide limits
 
-Official platform references:
-- [About Restore Credentials](https://developer.android.com/identity/sign-in/restore-credentials)
-- [Implement Restore Credentials](https://developer.android.com/identity/sign-in/restore-credentials-implementation)
-- [Android Keystore system](https://developer.android.com/privacy-and-security/keystore)
-- [Sign in with Google using Credential Manager](https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation)
+- Block Store is a recovery carrier, not a live account registry. It cannot enforce one active property across devices or prevent concurrent account-level replacement.
+- Cross-device restore depends on the owner's Google account, Android backup/device-transfer settings, platform E2EE availability and Google-supported restore behavior. The key may be absent or cleared; absence is a hard restore failure.
+- No Firestore owner registry, server-side membership lookup, Cloud KMS, central key escrow, plaintext DEK or token-derived key is part of the approved design.
+- Email address is display metadata, not an ownership key. The authenticated Google provider subject is used for archive owner binding.
+- Guest-photo archives are separately encrypted and are not yet part of one atomic database-plus-photo restore transaction.
 
-## 4. Cross-device recovery decision
+## 6. Property replacement
 
-Google identity authenticates the account; the replacement phone's Keystore is a different device key; SAF moves ciphertext, not the original key. Credential Manager Restore Credentials is for WebAuthn sign-in and does not expose an arbitrary app data key. Google Block Store is a separate app-data carrier and can carry an app-generated PRK without an Aurelia server.
+Property replacement is not part of the current operational flow. Do not expose a destructive create-new/replace-active-property action until a local crash-safe archive/swap workflow is implemented and qualified. A new Property ID must never overwrite or silently inherit the previous property's records.
 
-The selected implementation target is a random 256-bit PRK stored in Block Store only when `isEndToEndEncryptionAvailable()` is true. Set cloud backup enabled, keep key+payload within 1,024 bytes, verify the stored bytes, and bind wrapped SQLCipher DEKs and per-backup Tink keysets to owner subject, Property ID, backup ID, format and algorithm with AAD. Missing/cleared Block Store data fails closed. Block Store transfer is dependent on Google's supported restore flow and is not guaranteed on every device. This path is selected but not implemented or physically qualified yet.
+## 7. Current implementation and qualification status
 
-The safe supported paths are:
+Implemented in the candidate source:
+- Credential Manager + Firebase Google identity.
+- Device-authenticated SQLCipher access.
+- Versioned v1/v2 backup envelope.
+- Explicit-consent gate for portable recovery.
+- Block Store E2EE check, PRK storage and read-back verification.
+- Owner/property/tenant/installation/backup binding.
+- Replacement-device DEK rewrap and transactional database/identity restore.
+- Fail-closed handling for missing keys, wrong owner, mismatched property and corrupt archives.
 
-### A. Same-device restore
+Automated verification covers the source contracts and Android Java compilation. Live Google authentication, actual Block Store cloud/device transfer and replacement-device restore are not claimed as verified. Physical-device testing is intentionally outside the current work scope.
 
-Allow restore while the original installation and its Keystore key material remain intact. Treat this as same-device recovery only.
-
-### B. Trusted-device transfer
-
-A no-central-key-service transfer can be designed when the original phone is present, unlocked and explicitly approves the new device. The implementation must use authenticated device pairing, ephemeral key agreement, transcript/property/backup binding, replay protection, user confirmation and atomic staging. This path does not cover a lost, destroyed, wiped or unavailable original phone.
-
-### C. Lost-original-device recovery
-
-If the product must recover after loss of the original phone, one constraint must change:
-
-- The owner accepts and securely retains a high-entropy recovery secret; or
-- The owner explicitly authorizes a recovery service that can release/unwrap the backup key after strong owner authentication (this is a key-recovery service even if the backup bytes remain in the owner's Drive); or
-- Aurelia operates such a service, which is not the current approved product direction.
-
-If Block Store E2EE is unavailable or the recovery entry is missing, lost-device cross-device restore is unavailable for that archive. The app must say so before backup is relied upon and must fail closed. Do not derive keys from Google UID, email, ID tokens, OAuth tokens, phone numbers or device credentials.
-
-## 5. Local property identity and optional cloud linking
-
-Aurelia's core property identity is installation-local. Each installation owns an immutable Property ID and a device-bound SQLCipher workspace. Google Sign-In is optional identity linking for the user's selected backup provider; it is not a global property registry and does not authorize access to another device's local database.
-
-- Local Mode must remain fully operational without Firebase, internet access, Google or any other cloud provider.
-- Firebase Authentication may validate a Google identity when the user chooses Google sign-in. Do not require Firestore, an online owner registry or a service-account deployment for ordinary PMS access.
-- Google Drive and other installed document providers are optional backup destinations exposed through Android SAF. The app accesses only the folder selected by the user.
-- Linking or unlinking a provider, changing a folder, or cancelling folder selection must preserve the existing Property ID and all local business records.
-- Do not claim one-active-property-per-Google-account enforcement. Cross-device property identity/merge and replacement are separate product capabilities and remain disabled until a secure, provider-independent protocol is implemented and qualified.
-
-## 6. Property replacement — not currently enabled
-
-Property replacement is not part of the current operational flow. Do not expose a destructive Create New Property / replace-active-property action until a local, crash-safe archive/swap workflow is implemented and physically qualified. Cloud registry availability must not gate ordinary property creation or PMS access.
-
-Any future implementation must:
-1. Require explicit user intent and Android native device authentication.
-2. Archive the existing SQLCipher workspace and verify its identity, integrity and archive metadata.
-3. Create a new immutable Property ID and a separate staged SQLCipher database without copying previous business records.
-4. Verify the new database, schema and required invariants.
-5. Atomically switch the local active-database pointer using a durable journal.
-6. Resume or roll back safely after process death; never delete the prior verified archive on failure.
-7. Require a separate optional SAF backup destination for the new property, without assuming that the provider is Google Drive.
-8. Reject backup archives whose authenticated Property ID does not match the explicitly selected property.
-
-No cross-system ACID transaction or account-wide uniqueness guarantee is claimed.
-
-## 7. Identity and key separation
-
-- Google subject/UID authenticates the optional linked account; email is display metadata, not proof of property ownership.
-- Firebase Authentication validates the Google identity; it is not an authorization service for another installation's local database.
-- Local property access is governed by the device-bound SQLCipher key and local property identity. A Google sign-in does not authorize access to another device's database.
-- Property ID is immutable and unique within the installation; it is not a secret.
-- Device/installation identity, Android Keystore key, SQLCipher DEK and per-backup DEK are distinct.
-- No Google token, email, UID, device credential or SAF URI is a key-derivation input.
-- Local Mode must never depend on Firebase, network connectivity or a cloud registry.
-
-## 8. Release gates
-
-Do not mark the following complete until verified:
-
-- Native same-device backup/restore on supported physical devices, including Keystore invalidation and app reinstall behavior.
-- A reviewed and tested trusted-device transfer protocol, if selected.
-- A user-approved recovery design for lost-original-device recovery, or an explicit product limitation that lost-device restore is unavailable.
-- Per-installation Property ID uniqueness is the current product rule; global Google-account uniqueness is not claimed.
-- Replacement interruption/process-death recovery at every journal phase, if property replacement is implemented.
-- Old/new Property ID isolation and rejection of mismatched SAF manifests, if property replacement is implemented.
-- Cross-property, tampered archive, replay, rollback and corrupt-ciphertext negative tests.
-- Restore staging, SQLCipher integrity, financial ledger reconciliation and atomic local promotion.
-- Physical Android tests; Java compilation and Node contract tests are not substitutes.
-
-## 9. Current branch status
-
-The feature branch contains native backup/key-management templates. The native template path is device-bound. Google Credential Manager/Firebase Authentication are optional provider-linking components; no account-wide property registry is required or implemented. A portable key-transfer/recovery protocol and physical-device qualification are not complete. Property replacement remains disabled until the local-only archive/swap workflow is implemented and tested.
-
-The historical KMS prototype is retained only for audit context. See the BACKUP-KEY-RECOVERY-CONTRACT document; it is not approved for release.
+Legacy SQLCipher databases with old PIN/recovery-only envelopes or old database keys remain protected and blocked pending a separately reviewed data-preserving migration. They are never deleted or silently re-keyed.
