@@ -40,10 +40,19 @@ test('native database unlock uses Android system authentication and no Aurelia s
   assert.match(plugin, /setupDatabaseUnlock/);
   assert.match(plugin, /unlockDatabase\(PluginCall call\)/);
   assert.match(plugin, /authenticateDeviceCredential/);
-  assert.match(plugin, /PmsUnlockManager\\.allowedAuthenticators/);
+  assert.ok(plugin.includes("PmsUnlockManager.allowedAuthenticators()"));
   assert.match(plugin, /prompt\.authenticate\(info\.build\(\)\)/);
   assert.doesNotMatch(plugin, /unlockDatabaseWithPin|unlockDatabaseWithRecovery|promptUnlockSecret|recoveryKeyDisplayed|New 8-12 digit PIN|Create a database PIN/);
   assert.doesNotMatch(plugin, /EditText|AlertDialog|TYPE_NUMBER_VARIATION_PASSWORD/);
+});
+
+test('legacy unlock metadata is preserved and cannot trigger silent database re-keying', () => {
+  assert.match(unlockManager, /LEGACY_PREFS = "aurelia_user_unlock_v1"/);
+  assert.match(unlockManager, /legacy\.contains\("pin_envelope"\)/);
+  assert.match(unlockManager, /legacy\.contains\("recovery_envelope"\)/);
+  assert.match(unlockManager, /refusing to replace the database key/);
+  assert.match(unlockManager, /refusing to generate a replacement/);
+  assert.doesNotMatch(unlockManager, /store\.deleteEntry\(.*KEY_ALIAS/);
 });
 
 test('database initialization checks SQLCipher encryption state and page authentication', () => {
