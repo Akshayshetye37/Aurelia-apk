@@ -6,6 +6,8 @@ const read = path => fs.readFileSync(path, "utf8");
 const identity = read("android/templates/AureliaGoogleIdentityPlugin.java");
 const html = read("index.html");
 const patch = read("scripts/patch-android.js");
+const backupService = read("android/templates/PmsBackupService.java");
+const storage = read("android/templates/CapacitorPmsStoragePlugin.java");
 
 test("Google authentication returns identity without requiring Firestore owner registry", () => {
   assert.ok(identity.includes('"google.com"'));
@@ -31,6 +33,20 @@ test("successful Google sign-in asks before opening optional encrypted Drive fol
   assert.ok(html.includes('data-action="backup-consent-skip"'));
   assert.ok(html.includes('stored === "google" && googleIdentityState.signedIn'));
   assert.ok(!html.includes("Google owner/property verification failed"));
+});
+
+
+
+test("portable recovery requires explicit Google backup destination consent", () => {
+  assert.ok(patch.includes('final boolean allowPortableRecovery = "google".equals(destination) && !folderUri.isEmpty();'));
+  assert.ok(patch.includes("createNativeBackup(folderUri, allowPortableRecovery,"));
+  assert.ok(storage.includes("createNativeBackup(String treeUri, boolean allowPortableRecovery"));
+  assert.ok(storage.includes("PmsBackupService.createLocalBackup(instance.getContext(), instance.repository(), allowPortableRecovery)"));
+  assert.ok(storage.includes("PmsBackupService.createBackup(instance.getContext(), instance.repository(), Uri.parse(treeUri), allowPortableRecovery)"));
+  assert.ok(backupService.includes("portable = allowPortableRecovery"));
+  assert.ok(backupService.includes(": null;"));
+  assert.ok(backupService.includes("return createLocalBackup(context, repository, false);"));
+  assert.ok(backupService.includes("return createBackup(context, repository, tree, false);"));
 });
 
 test("Drive folder cancellation or absence never blocks local PMS access", () => {

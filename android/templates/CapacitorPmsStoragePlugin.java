@@ -61,14 +61,19 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
   }
 
   static void createNativeBackup(String treeUri, NativeBackupCallback callback) {
+    createNativeBackup(treeUri, false, callback);
+  }
+
+  static void createNativeBackup(String treeUri, boolean allowPortableRecovery,
+      NativeBackupCallback callback) {
     CapacitorPmsStoragePlugin instance = activeInstance;
     if (instance == null) { callback.onResult(false, "", "Native PMS storage is not ready."); return; }
     instance.io.execute(() -> {
       try {
         if (!PmsUnlockManager.isUnlocked()) throw new SecurityException("Unlock Aurelia PMS with the Android screen lock before creating a backup.");
         JSONObject result = treeUri == null || treeUri.isEmpty()
-            ? PmsBackupService.createLocalBackup(instance.getContext(), instance.repository())
-            : PmsBackupService.createBackup(instance.getContext(), instance.repository(), Uri.parse(treeUri));
+            ? PmsBackupService.createLocalBackup(instance.getContext(), instance.repository(), allowPortableRecovery)
+            : PmsBackupService.createBackup(instance.getContext(), instance.repository(), Uri.parse(treeUri), allowPortableRecovery);
         String restoredBackupLabel = result.optString("fileName", "");
         restoredBackupLabel += result.optBoolean("portableRecovery", false)
             ? " · Portable recovery requested (Android restore required)" : " · Device-bound recovery";

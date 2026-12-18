@@ -797,16 +797,21 @@ final class PmsBackupService {
 
   static JSONObject createBackup(Context context, LocalPmsRepository repository, Uri tree)
       throws Exception {
+    return createBackup(context, repository, tree, false);
+  }
+
+  static JSONObject createBackup(Context context, LocalPmsRepository repository, Uri tree,
+      boolean allowPortableRecovery) throws Exception {
     long startedAt = android.os.SystemClock.elapsedRealtime();
-    try { return createBackupInternal(context, repository, tree); }
+    try { return createBackupInternal(context, repository, tree, allowPortableRecovery); }
     finally {
       PmsPerformanceMonitor.record(context, "backup", android.os.SystemClock.elapsedRealtime() - startedAt);
       PmsPerformanceMonitor.persist(context);
     }
   }
 
-  private static JSONObject createBackupInternal(Context context, LocalPmsRepository repository, Uri tree)
-      throws Exception {
+  private static JSONObject createBackupInternal(Context context, LocalPmsRepository repository, Uri tree,
+      boolean allowPortableRecovery) throws Exception {
     requireTree(context, tree);
     ensureBackupScratchCapacity(context, false);
     LocalIdentity identity = localIdentity(context);
@@ -828,7 +833,7 @@ final class PmsBackupService {
       if (snapshot.length() > MAX_DATABASE_BYTES) {
         throw new SecurityException("PMS database exceeds the configured backup size limit.");
       }
-      crypto = prepareBackupCrypto(context, propertyId, tenantId, keyId, backupId, createdAt, DATABASE_SCHEMA_VERSION);
+      crypto = prepareBackupCrypto(context, propertyId, tenantId, keyId, backupId, createdAt, DATABASE_SCHEMA_VERSION, allowPortableRecovery);
       StreamingAead primitive = crypto.primitive;
       try (InputStream input = new BufferedInputStream(new FileInputStream(snapshot));
            OutputStream output = new BufferedOutputStream(new FileOutputStream(archive))) {
@@ -1174,6 +1179,11 @@ final class PmsBackupService {
   }
 
   static JSONObject createLocalBackup(Context context, LocalPmsRepository repository) throws Exception {
+    return createLocalBackup(context, repository, false);
+  }
+
+  static JSONObject createLocalBackup(Context context, LocalPmsRepository repository,
+      boolean allowPortableRecovery) throws Exception {
     if (context == null || repository == null) throw new IllegalArgumentException("Local PMS storage is unavailable.");
     ensureBackupScratchCapacity(context, true);
     LocalIdentity identity = localIdentity(context);
@@ -1198,7 +1208,7 @@ final class PmsBackupService {
       }
       repository.exportEncryptedSnapshot(snapshot);
       if (snapshot.length() > MAX_DATABASE_BYTES) throw new SecurityException("PMS database exceeds the configured backup size limit.");
-      crypto = prepareBackupCrypto(context, propertyId, tenantId, keyId, backupId, createdAt, DATABASE_SCHEMA_VERSION);
+      crypto = prepareBackupCrypto(context, propertyId, tenantId, keyId, backupId, createdAt, DATABASE_SCHEMA_VERSION, allowPortableRecovery);
       StreamingAead primitive = crypto.primitive;
       try (InputStream input = new BufferedInputStream(new FileInputStream(snapshot));
            OutputStream output = new BufferedOutputStream(new FileOutputStream(archive))) {
@@ -1622,11 +1632,14 @@ final class PmsBackupService {
   }
 
   private static BackupCryptoContext prepareBackupCrypto(Context context, String propertyId,
-      String tenantId, String keyId, String backupId, long createdAt, int schemaVersion) throws Exception {
+      String tenantId, String keyId, String backupId, long createdAt, int schemaVersion,
+      boolean allowPortableRecovery) throws Exception {
     byte[] databaseKey = PmsDatabaseKeyManager.requireUnlockedDatabaseKey(context);
     PmsPortableBackupKeyManager.PortableBackupKeys portable = null;
     try {
-      portable = PmsPortableBackupKeyManager.create(context, propertyId, tenantId, keyId, backupId, databaseKey);
+      portable = allowPortableRecovery
+          ? PmsPortableBackupKeyManager.create(context, propertyId, tenantId, keyId, backupId, databaseKey)
+          : null;
       if (portable != null) {
         byte[] header = encodePortableHeader(propertyId, tenantId, keyId, backupId, createdAt,
             schemaVersion, portable.ownerHash, portable.wrappedDatabaseKey, portable.wrappedKeyset);

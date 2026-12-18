@@ -1535,7 +1535,8 @@ public class MainActivity extends BridgeActivity {
         } else if ("backupDeviceNow".equals(type)) {
           final String destination = obj.optString("destination", "local");
           final String folderUri = "google".equals(destination) ? prefs.getString("backup_tree_uri", "") : "";
-          CapacitorPmsStoragePlugin.createNativeBackup(folderUri,
+          final boolean allowPortableRecovery = "google".equals(destination) && !folderUri.isEmpty();
+          CapacitorPmsStoragePlugin.createNativeBackup(folderUri, allowPortableRecovery,
               (ok, fileName, error) -> backupResult(requestId, ok, error, fileName));
         } else if ("openUrl".equals(type)) {
           String url = obj.optString("url", "");
