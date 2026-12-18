@@ -28,9 +28,9 @@ test("four signing secrets and the Sentry auth token are copied before repositor
     ["AURELIA_RELEASE_KEY_PASSWORD", "AURELIA_QUALIFICATION_RELEASE_KEY_PASSWORD"],
     ["SENTRY_AUTH_TOKEN", "AURELIA_SENTRY_AUTH_TOKEN"]
   ];
-  const copyStep = workflow.indexOf("Copy all four credentials");
+  const copyStep = workflow.indexOf("Copy signing and Sentry credentials");
   const verifyStep = workflow.indexOf("Verify destination secret names");
-  const deleteStep = workflow.indexOf("Delete repository-scoped signing credentials");
+  const deleteStep = workflow.indexOf("Delete repository-scoped signing and Sentry credentials");
   assert.ok(copyStep >= 0 && verifyStep > copyStep && deleteStep > verifyStep);
   for (const [source, destination] of pairs) {
     assert.match(workflow, new RegExp("secrets\\." + source));

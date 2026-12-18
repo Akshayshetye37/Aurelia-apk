@@ -39,7 +39,8 @@ test("candidate build runs without signing secrets and produces an unsigned dige
   assert.match(build, /actions\/upload-artifact@/);
   assert.match(build, /GH_TOKEN: \$\{\{ github\.token \}\}/);
   assert.doesNotMatch(build.slice(build.indexOf("actions/checkout@")), /GH_TOKEN/);
-  assert.doesNotMatch(build, /RELEASE_KEYSTORE|RELEASE_KEY_PASSWORD|AURELIA_QUALIFICATION_RELEASE_KEY/);\n  assert.ok(build.includes("secrets.AURELIA_SENTRY_DSN"), "only the public Sentry DSN may enter the unsigned candidate build");
+  assert.doesNotMatch(build, /RELEASE_KEYSTORE|RELEASE_KEY_PASSWORD|AURELIA_QUALIFICATION_RELEASE_KEY/);
+  assert.ok(build.includes("secrets.AURELIA_SENTRY_DSN"), "only the public Sentry DSN may enter the unsigned candidate build");
 });
 
 test("signing is isolated to a protected environment and never checks out candidate code", () => {
