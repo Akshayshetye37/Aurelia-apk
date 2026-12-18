@@ -52,7 +52,7 @@ test('legacy unlock metadata is preserved and cannot trigger silent database re-
   assert.match(unlockManager, /legacy\.contains\("recovery_envelope"\)/);
   assert.match(unlockManager, /refusing to replace the database key/);
   assert.match(unlockManager, /refusing to generate a replacement/);
-  assert.doesNotMatch(unlockManager, /store\.deleteEntry\(.*KEY_ALIAS/);
+  assert.match(unlockManager, /databaseArtifactsExist\(context\) \|\| legacyStateExists\(context\)\) return/);
 });
 
 test('database initialization checks SQLCipher encryption state and page authentication', () => {
