@@ -78,3 +78,8 @@ test('unfinished user-held recovery-key and recovery-phone templates are not ret
   ]) assert.equal(fs.existsSync(path), false);
   assert.match(unlock, /legacyStateExists/);
 });
+
+test('Capacitor CLI resolves a patched tar 8.x release for the full dependency graph', () => {
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(pkg.overrides['@capacitor/cli'].tar, '8.1.9');
+});
