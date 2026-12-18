@@ -19,35 +19,32 @@ test('native repository uses SQLCipher classes, not platform SQLite classes', ()
   assert.match(repository, /super\(context\.getApplicationContext\(\), NAME, key, null, VERSION, 0, null, null, true\)/);
 });
 
-test('PIN, biometric and recovery envelopes independently unlock the same random 256-bit DEK', () => {
+test('database DEK is protected by an authentication-bound Android Keystore key', () => {
   assert.match(unlockManager, /DEK_BYTES = 32/);
   assert.match(unlockManager, /SecureRandom/);
-  assert.match(unlockManager, /PBKDF2WithHmacSHA256/);
-  assert.match(unlockManager, /ITERATIONS = 600000/);
-  assert.match(unlockManager, /PIN_ENVELOPE/);
-  assert.match(unlockManager, /RECOVERY_ENVELOPE/);
-  assert.match(unlockManager, /BIO_ENVELOPE/);
+  assert.match(unlockManager, /AndroidKeyStore/);
   assert.match(unlockManager, /setUserAuthenticationRequired\(true\)/);
-  assert.match(unlockManager, /setUserAuthenticationValidityDurationSeconds\(-1\)/);
-  assert.match(unlockManager, /KeyPermanentlyInvalidatedException/);
-  assert.match(unlockManager, /MessageDigest\.isEqual/);
-  assert.match(unlockManager, /databaseArtifactsExist\(context\)/);
-  assert.match(unlockManager, /refusing to replace the DEK/);
-  assert.match(unlockManager, /PMS database is locked/);
-  assert.match(unlockManager, /lockout_until_ms/);
+  assert.match(unlockManager, /setUserAuthenticationParameters\(AUTH_WINDOW_SECONDS/);
+  assert.match(unlockManager, /AUTH_DEVICE_CREDENTIAL/);
+  assert.match(unlockManager, /AUTH_BIOMETRIC_STRONG/);
+  assert.match(unlockManager, /AES\/GCM\/NoPadding/);
+  assert.match(unlockManager, /MessageDigest/);
+  assert.match(unlockManager, /refusing to generate a replacement/);
+  assert.match(unlockManager, /Legacy encrypted database detected/);
+  assert.match(unlockManager, /cancelUncommittedSetup/);
+  assert.doesNotMatch(unlockManager, /validatePin|unlockWithPin|unlockWithRecovery|PBKDF2WithHmacSHA256|PIN_ENVELOPE|RECOVERY_ENVELOPE/);
   assert.match(keyManager, /PmsUnlockManager\.getUnlockedDatabaseKey/);
   assert.doesNotMatch(keyManager, /requireUnlockedDatabaseKey.*SecureRandom/s);
-  assert.doesNotMatch(unlockManager, /database\.dek\.wrap/);
 });
 
-test('unlock secrets are entered in native dialogs and never passed through WebView arguments', () => {
+test('native database unlock uses Android system authentication and no Aurelia secret-entry dialog', () => {
   assert.match(plugin, /setupDatabaseUnlock/);
-  assert.match(plugin, /promptUnlockSecret/);
-  assert.match(plugin, /new AlertDialog\.Builder/);
-  assert.match(plugin, /recoveryKeyDisplayed/);
-  assert.doesNotMatch(plugin, /call\.getString\("(?:pin|recoveryKey)"/);
-  assert.doesNotMatch(plugin, /sms|otp|one.time.password/i);
-  assert.doesNotMatch(unlockManager, /unlockWithOtp|deriveOtp|otpToDek/i);
+  assert.match(plugin, /unlockDatabase\(PluginCall call\)/);
+  assert.match(plugin, /authenticateDeviceCredential/);
+  assert.match(plugin, /BiometricManager\.Authenticators/);
+  assert.match(plugin, /prompt\.authenticate\(info\.build\(\)\)/);
+  assert.doesNotMatch(plugin, /unlockDatabaseWithPin|unlockDatabaseWithRecovery|promptUnlockSecret|recoveryKeyDisplayed|New 8-12 digit PIN|Create a database PIN/);
+  assert.doesNotMatch(plugin, /EditText|AlertDialog|TYPE_NUMBER_VARIATION_PASSWORD/);
 });
 
 test('database initialization checks SQLCipher encryption state and page authentication', () => {
@@ -109,7 +106,7 @@ test('outbox retry scheduling uses integer epoch milliseconds and migrates legac
 test('plugin reports encrypted storage contract and never advertises plain SQLite', () => {
   assert.match(plugin, /android-sqlcipher/);
   assert.match(plugin, /contractVersion",2/);
-  assert.match(plugin, /user-unlock-envelopes/);
+  assert.match(plugin, /android-keystore-device-auth-v2/);
   assert.doesNotMatch(plugin, /android-sqlite/);
 });
 
