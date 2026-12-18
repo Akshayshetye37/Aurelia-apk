@@ -17,7 +17,10 @@ test("qualification signing is dispatched only from protected main with explicit
   assert.doesNotMatch(workflow, /\n  push:|\n  pull_request:/);
 });
 
-test("the exact ready PR head must have an independent approval for the exact SHA", () => {
+test("the exact merged PR head must have an independent approval for the exact SHA", () => {
+  assert.match(workflow, /\.state == "closed" and/);
+  assert.match(workflow, /\.merged == true and/);
+  assert.doesNotMatch(workflow, /\.state == "open"/);
   assert.match(workflow, /\.draft == false/);
   assert.match(workflow, /\.head\.ref == "feat\/first-launch-property-onboarding-20261203"/);
   assert.match(workflow, /\.head\.sha == \$sha/);

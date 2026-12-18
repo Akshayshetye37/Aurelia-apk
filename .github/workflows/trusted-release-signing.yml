@@ -32,7 +32,7 @@ jobs:
     env:
       CANDIDATE_SHA: ${{ inputs.candidate_sha }}
     steps:
-      - name: Verify exact open, ready-for-review PR head and independent approval
+      - name: Verify exact merged PR head and independent approval
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -43,13 +43,14 @@ jobs:
           [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
           pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/118")"
           jq -e --arg sha "$CANDIDATE_SHA" '
-            .state == "open" and
+            .state == "closed" and
+            .merged == true and
             .draft == false and
             .head.ref == "feat/first-launch-property-onboarding-20261203" and
             .head.sha == $sha and
             .base.ref == "main"
           ' <<<"$pr_json" >/dev/null || {
-            echo "::error::PR #118 must be open, ready for review, and point at the exact requested candidate SHA."
+            echo "::error::PR #118 must be merged into main and point at the exact requested candidate SHA."
             exit 1
           }
           author="$(jq -r '.user.login' <<<"$pr_json")"
@@ -220,7 +221,7 @@ jobs:
           [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
           pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/118")"
           jq -e --arg sha "$CANDIDATE_SHA" '
-            .state == "open" and .draft == false and
+            .state == "closed" and .merged == true and .draft == false and
             .head.ref == "feat/first-launch-property-onboarding-20261203" and
             .head.sha == $sha and .base.ref == "main"
           ' <<<"$pr_json" >/dev/null

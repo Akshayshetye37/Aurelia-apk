@@ -96,9 +96,10 @@ The candidate branch also contains
 main-controlled and is not dispatchable for a usable signing run until the
 workflow has been merged into protected `main`.
 
-Before building, it requires PR #118 to be open and marked ready for review,
-the requested 40-character SHA to equal the current PR head, and a current
-approval from someone other than the PR author for that exact SHA. It also
+Because the workflow is installed on `main` before dispatch, it requires PR
+#118 to be closed as merged into `main` (not merely open), the requested
+40-character SHA to equal the exact merged PR head, and a current approval
+from someone other than the PR author for that exact SHA. It also
 requires the repository-owned `contract-tests`, `compile-native`, and
 `npm-audit` check runs for that SHA to have completed successfully.
 
@@ -113,7 +114,7 @@ qualification APK artifact. The keystore is never uploaded, and the signing
 job does not check out or execute candidate code.
 
 This is a qualification artifact workflow, not a Play Store publishing
-workflow. It does not bypass required environment reviewers. The PR is
-currently draft and has no independent approving review, so signing remains
-fail-closed until the PR is reviewed, approved, merged, the environment
-secrets are migrated, and the protected environment settings are verified.
+workflow. It does not bypass required environment reviewers. The PR must receive its required independent approval before merge. Signing
+remains fail-closed until that approval is recorded, the PR is merged, the
+environment secrets are migrated, and the protected environment settings are
+verified.
