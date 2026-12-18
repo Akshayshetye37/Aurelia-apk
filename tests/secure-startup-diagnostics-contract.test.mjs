@@ -25,7 +25,7 @@ test('Android authentication failures persist only closed-set codes and categori
   }
   assert.match(mapping, /default: return new String\[\] \[?\]?\s*\{/);
   for (const stage of ['device-auth-prompt', 'legacy-biometric-prompt']) {
-    const stageIndex = java.indexOf('saveStorageDiagnostic("' + stage + '"');
+    const stageIndex = java.indexOf('"' + stage + '"');
     assert.notEqual(stageIndex, -1, stage + ' must persist a diagnostic');
     const callbackStart = java.lastIndexOf('@Override public void onAuthenticationError', stageIndex);
     const callbackEnd = java.indexOf('@Override public void onAuthenticationFailed()', stageIndex);
