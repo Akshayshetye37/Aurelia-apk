@@ -126,6 +126,7 @@ test('first-run UI offers SAF immediately after Google sign-in while keeping clo
   assert.match(html, /currencyCode/);
   assert.match(html, /new Intl\.NumberFormat\("en-" \+ country/);
   assert.match(html, /propertySetup\.currencyForCountry/);
+  assert.match(html, /propertySetup\.hasPropertyOperationalHistory\(S\)/);
   assert.doesNotMatch(html, /id="(?:set|ob)-currency"/);
   assert.match(html, /await saveOnboardingStep/);
   assert.match(upiModule, /currencyCode !== "INR"/);
