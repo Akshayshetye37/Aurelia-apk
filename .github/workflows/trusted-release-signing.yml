@@ -87,7 +87,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
 
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
@@ -253,7 +253,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 22
+          node-version-file: .nvmrc
 
       - name: Install pinned Sentry CLI
         run: npm install --global @sentry/cli@4.8.0 --no-audit --no-fund
