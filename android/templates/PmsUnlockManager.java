@@ -16,6 +16,7 @@ import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
+import org.json.JSONObject;
 
 /**
  * Protects one random SQLCipher DEK with an authentication-bound Android Keystore key.
@@ -34,6 +35,21 @@ final class PmsUnlockManager {
   private static byte[] unlockedDek;
 
   private PmsUnlockManager() {}
+
+  static synchronized JSONObject getStatus(Context context) throws Exception {
+    boolean envelope = prefs(context).contains(ENVELOPE);
+    boolean database = databaseArtifactsExist(context);
+    boolean legacy = legacyStateExists(context);
+    boolean key = keyExists();
+    JSONObject status = new JSONObject();
+    status.put("envelopePresent", envelope);
+    status.put("databaseArtifactsPresent", database);
+    status.put("legacyStatePresent", legacy);
+    status.put("orphanKeyPresent", key && !envelope);
+    status.put("configured", envelope && key && !legacy);
+    status.put("firstRun", !envelope && !database && !legacy && !key);
+    return status;
+  }
 
   static synchronized void prepareSetup(Context context) throws Exception {
     if (legacyStateExists(context)) {

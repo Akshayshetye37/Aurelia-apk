@@ -403,6 +403,61 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
     row.put("createdAt",c.getLong(12));row.put("updatedAt",c.getLong(13));return row;
   }
 
+  synchronized JSONObject writeCanonicalPmsState(String payload,String sourceKey,String migrationId) {
+    if(payload==null||payload.isEmpty()||payload.length()>12000000)throw new IllegalArgumentException("invalid_canonical_pms_payload");
+    validateIdentity(sourceKey,"PMS source key");validateIdentity(migrationId,"PMS migration ID");
+    final JSONObject parsed;
+    try {
+      parsed=new JSONObject(payload);
+      if(!(parsed.opt("rooms") instanceof JSONArray)||!(parsed.opt("bookings") instanceof JSONArray)||!(parsed.opt("settings") instanceof JSONObject))
+        throw new IllegalArgumentException("canonical_pms_state_schema_invalid");
+    } catch(RuntimeException e){throw e;} catch(Exception e){throw failure("canonical_pms_state_invalid",e);}
+    String digest=sha256Hex(payload);SQLiteDatabase db=getWritableDatabase();db.beginTransactionNonExclusive();
+    try {
+      JSONObject current=storageAuthority();String authority=current.optString("state");
+      if("migrating".equals(authority)&&!migrationId.equals(current.optString("migrationId")))
+        throw new IllegalStateException("different_canonical_migration_in_progress");
+      long now=System.currentTimeMillis();JSONObject record=new JSONObject();
+      record.put("schemaVersion",1);record.put("payload",payload);record.put("sha256",digest);
+      record.put("sourceKey",sourceKey);record.put("migrationId",migrationId);record.put("updatedAt",now);
+      ContentValues state=new ContentValues();state.put("meta_key","main_pms_state_v1");state.put("value_json",record.toString());state.put("updated_at",now);
+      db.insertWithOnConflict("pms_meta",null,state,SQLiteDatabase.CONFLICT_REPLACE);
+      try(Cursor verify=db.rawQuery("SELECT value_json FROM pms_meta WHERE meta_key='main_pms_state_v1'",null)) {
+        if(!verify.moveToFirst())throw new IllegalStateException("canonical_pms_state_readback_missing");
+        JSONObject saved=new JSONObject(verify.getString(0));String savedPayload=saved.getString("payload");
+        if(!payload.equals(savedPayload)||!digest.equals(sha256Hex(savedPayload))||!digest.equals(saved.getString("sha256")))
+          throw new IllegalStateException("canonical_pms_state_readback_mismatch");
+      }
+      JSONObject verified=new JSONObject();verified.put("value",true);verified.put("sha256",digest);verified.put("migrationId",migrationId);
+      ContentValues verification=new ContentValues();verification.put("meta_key","migration_verified");verification.put("value_json",verified.toString());verification.put("updated_at",now);
+      db.insertWithOnConflict("pms_meta",null,verification,SQLiteDatabase.CONFLICT_REPLACE);
+      ContentValues authorityRow=new ContentValues();authorityRow.put("singleton",1);authorityRow.put("state","canonical");authorityRow.put("migration_id",migrationId);authorityRow.put("updated_at",now);
+      db.insertWithOnConflict("pms_authority",null,authorityRow,SQLiteDatabase.CONFLICT_REPLACE);
+      db.setTransactionSuccessful();JSONObject result=new JSONObject();result.put("success",true);result.put("sha256",digest);result.put("updatedAt",now);result.put("authority","canonical");return result;
+    } catch(Exception e){throw e instanceof RuntimeException?(RuntimeException)e:failure("canonical_pms_state_write_failed",e);}
+    finally{db.endTransaction();}
+  }
+
+  synchronized JSONObject getCanonicalPmsState() {
+    SQLiteDatabase db=getReadableDatabase();
+    try {
+      JSONObject authority=storageAuthority();if(!"canonical".equals(authority.optString("state")))throw new IllegalStateException("canonical_pms_state_not_promoted");
+      try(Cursor c=db.rawQuery("SELECT value_json FROM pms_meta WHERE meta_key='main_pms_state_v1'",null)) {
+        if(!c.moveToFirst())throw new IllegalStateException("canonical_pms_state_missing");
+        JSONObject record=new JSONObject(c.getString(0));String payload=record.getString("payload"),digest=record.getString("sha256");
+        if(!digest.equals(sha256Hex(payload)))throw new SecurityException("canonical_pms_state_integrity_mismatch");
+        try(Cursor marker=db.rawQuery("SELECT value_json FROM pms_meta WHERE meta_key='migration_verified'",null)) {
+          if(!marker.moveToFirst())throw new SecurityException("canonical_pms_state_verification_marker_missing");
+          JSONObject verified=new JSONObject(marker.getString(0));
+          if(!verified.optBoolean("value",false)||!digest.equals(verified.optString("sha256"))||
+              !authority.optString("migrationId").equals(verified.optString("migrationId")))
+            throw new SecurityException("canonical_pms_state_verification_marker_mismatch");
+        }
+        new JSONObject(payload);record.put("authority","canonical");return record;
+      }
+    } catch(RuntimeException e){throw e;}catch(Exception e){throw failure("canonical_pms_state_read_failed",e);}
+  }
+
   synchronized JSONObject storageGet(String store,String key) {
     validateIdentity(key,"storage key");
     try {
@@ -439,7 +494,7 @@ final class LocalPmsRepository extends SQLiteOpenHelper {
         JSONObject value=op.getJSONObject("value");
         long now=System.currentTimeMillis();
         if("meta".equals(store)){
-          if("migration_verified".equals(key)||"storage_authority".equals(key)||"canonical_authority".equals(key))
+          if("migration_verified".equals(key)||"storage_authority".equals(key)||"canonical_authority".equals(key)||"main_pms_state_v1".equals(key))
             throw new SecurityException("reserved_storage_metadata_key");
           ContentValues row=new ContentValues();row.put("meta_key",key);row.put("value_json",value.toString());row.put("updated_at",now);
           db.insertWithOnConflict("pms_meta",null,row,SQLiteDatabase.CONFLICT_REPLACE);

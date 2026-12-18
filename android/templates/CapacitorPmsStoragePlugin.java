@@ -10,6 +10,7 @@ import androidx.biometric.BiometricManager;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentActivity;
 import android.database.sqlite.SQLiteFullException;
+import android.provider.Settings;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.concurrent.Executor;
@@ -39,7 +40,14 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     if (repository == null) repository = new LocalPmsRepository(getContext());
     return repository;
   }
-  @Override protected void handleOnDestroy() { io.shutdown(); super.handleOnDestroy(); }
+  @Override protected void handleOnDestroy() {
+    synchronized(this) {
+      if(repository!=null) { try { repository.close(); } catch(Exception ignored) { } repository=null; }
+    }
+    PmsUnlockManager.lock();
+    io.shutdown();
+    super.handleOnDestroy();
+  }
 
   @PluginMethod public void getOrCreateLocalIdentity(PluginCall call) {
     io.execute(() -> { try {
@@ -76,6 +84,11 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     if(p.length!=2)throw new IllegalStateException("Encrypted identity format is invalid");
     Cipher c=Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE,identityKey(),new GCMParameterSpec(128,Base64.decode(p[0],Base64.NO_WRAP)));
     return new String(c.doFinal(Base64.decode(p[1],Base64.NO_WRAP)),StandardCharsets.UTF_8);
+  }
+
+  @PluginMethod public void getDatabaseUnlockStatus(PluginCall call) {
+    io.execute(() -> { try { call.resolve(new JSObject(PmsUnlockManager.getStatus(getContext()).toString())); }
+      catch(Exception e) { call.reject("Database unlock status is unavailable", "PMS_DEVICE_AUTH_STATUS_FAILED", e); } });
   }
 
   @PluginMethod public void setupDatabaseUnlock(PluginCall call) {
@@ -151,13 +164,21 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
   }
 
   @PluginMethod public void lockDatabase(PluginCall call) {
-    io.execute(() -> { try {
-      synchronized(this) {
-        if(repository!=null) { repository.close(); repository=null; }
+    io.execute(() -> {
+      try {
+        synchronized(this) {
+          if(repository!=null) {
+            try { repository.close(); }
+            finally { repository=null; }
+          }
+        }
+        PmsUnlockManager.lock();
+        JSObject result=new JSObject(); result.put("locked",true); call.resolve(result);
+      } catch(Exception e) {
+        PmsUnlockManager.lock();
+        call.reject("PMS database lock failed", "PMS_LOCK_FAILED", e);
       }
-      PmsUnlockManager.lock();
-      JSObject result=new JSObject(); result.put("locked",true); call.resolve(result);
-    } catch(Exception e) { call.reject("PMS database lock failed", "PMS_LOCK_FAILED", e); } });
+    });
   }
 
   @PluginMethod public void initializeStorage(PluginCall call) {
@@ -247,6 +268,18 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
     if(empty(id)||!("CONFIRMED".equals(status)||"REJECTED".equals(status)||"DUPLICATE".equals(status)||"CONFLICT".equals(status))){call.reject("Invalid Aurelia UPI evidence review packet","AURELIA_UPI_INVALID_REVIEW");return;}
     io.execute(() -> {try{JSONObject result=repository().updateUpiEvidence(id,status,note,Boolean.TRUE.equals(manual));call.resolve(new JSObject(result.toString()));}
       catch(Exception e){call.reject("Aurelia UPI evidence review rejected",storageErrorCode(e,"AURELIA_UPI_EVIDENCE_REVIEW_FAILED"),e);}});
+  }
+
+  @PluginMethod public void getCanonicalPmsState(PluginCall call) {
+    io.execute(() -> { try { call.resolve(new JSObject(repository().getCanonicalPmsState().toString())); }
+      catch(Exception e) { call.reject("Canonical PMS state read failed", storageErrorCode(e,"PMS_CANONICAL_STATE_READ_FAILED"), e); } });
+  }
+
+  @PluginMethod public void writeCanonicalPmsState(PluginCall call) {
+    String payload=call.getString("payload"),sourceKey=call.getString("sourceKey"),migrationId=call.getString("migrationId");
+    if(payload==null||payload.isEmpty()||payload.length()>12000000||empty(sourceKey)||empty(migrationId)) { call.reject("Canonical PMS payload and migration identity are required", "PMS_CANONICAL_STATE_INVALID"); return; }
+    io.execute(() -> { try { call.resolve(new JSObject(repository().writeCanonicalPmsState(payload,sourceKey,migrationId).toString())); }
+      catch(Exception e) { call.reject("Canonical PMS state write failed", storageErrorCode(e,"PMS_CANONICAL_STATE_WRITE_FAILED"), e); } });
   }
 
   @PluginMethod public void storageGet(PluginCall call) { String store=call.getString("store"),key=call.getString("key");if(empty(store)||empty(key)){call.reject("Storage store and key are required","PMS_STORAGE_INVALID_KEY");return;}io.execute(()->{try{JSONObject value=repository().storageGet(store,key);JSObject out=new JSObject();out.put("value",value==null?JSONObject.NULL:value);call.resolve(out);}catch(Exception e){call.reject("Storage read failed",storageErrorCode(e,"PMS_STORAGE_READ_FAILED"),e);}}); }
