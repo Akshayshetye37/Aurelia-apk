@@ -16,7 +16,7 @@
 - Android local PMS access is governed by the device-authenticated Android Keystore key protecting the SQLCipher DEK.
 - Google Sign-In uses Android Credential Manager and Firebase Authentication. The native plugin returns the verified Google provider subject as identity metadata; ID/access/refresh tokens are not exposed to WebView state.
 - Local Mode does not require Firebase, Google, internet, a SAF folder or a cloud registry.
-- Google authentication does not unlock another device's live database. It authorizes access to a v2 backup only when the verified Google provider subject matches the archive's authenticated owner binding.
+- Google authentication does not unlock another device's live database. It authorizes access to a v2 backup only when the verified Google provider subject matches the archive's authenticated owner binding. Google Restore Credentials restores WebAuthn sign-in credentials; it does not expose a private key or arbitrary backup database-encryption key.
 - No Firestore owner registry is implemented or required. The product does not claim one active property per Google account across multiple installations.
 
 ## 3. Backup formats
