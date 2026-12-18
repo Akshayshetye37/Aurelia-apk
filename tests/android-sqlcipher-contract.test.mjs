@@ -40,7 +40,7 @@ test('native database unlock uses Android system authentication and no Aurelia s
   assert.match(plugin, /setupDatabaseUnlock/);
   assert.match(plugin, /unlockDatabase\(PluginCall call\)/);
   assert.match(plugin, /authenticateDeviceCredential/);
-  assert.match(plugin, /BiometricManager\.Authenticators/);
+  assert.match(plugin, /PmsUnlockManager\\.allowedAuthenticators/);
   assert.match(plugin, /prompt\.authenticate\(info\.build\(\)\)/);
   assert.doesNotMatch(plugin, /unlockDatabaseWithPin|unlockDatabaseWithRecovery|promptUnlockSecret|recoveryKeyDisplayed|New 8-12 digit PIN|Create a database PIN/);
   assert.doesNotMatch(plugin, /EditText|AlertDialog|TYPE_NUMBER_VARIATION_PASSWORD/);
