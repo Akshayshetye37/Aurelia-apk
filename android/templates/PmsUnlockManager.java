@@ -28,10 +28,7 @@ final class PmsUnlockManager {
   private static final String KEY_ALIAS = "com.aurelia.pms.database.dek.device-auth.v2";
   private static final String LEGACY_PREFS = "aurelia_user_unlock_v1";
   private static final String AAD = "com.aurelia.pms|sqlcipher-dek|device-auth|v2";
-  private static final int VERSION = 2;
-  private static final int DEK_BYTES = 32;
-  private static final int IV_BYTES = 12;
-  private static final int TAG_BITS = 128;
+  private static final int VERSION = 2, DEK_BYTES = 32, IV_BYTES = 12, TAG_BITS = 128;
   private static final int AUTH_WINDOW_SECONDS = 30;
   private static final SecureRandom RANDOM = new SecureRandom();
   private static byte[] unlockedDek;
@@ -42,13 +39,10 @@ final class PmsUnlockManager {
     if (legacyStateExists(context)) {
       throw new SecurityException("Legacy encrypted database or unlock material detected. Existing data and keys were preserved; automatic replacement is blocked.");
     }
-    SharedPreferences prefs = prefs(context);
-    if (prefs.contains(ENVELOPE) || databaseArtifactsExist(context)) {
+    if (prefs(context).contains(ENVELOPE) || databaseArtifactsExist(context)) {
       throw new SecurityException("An encrypted database or device-auth envelope already exists; refusing to replace its key.");
     }
-    if (keyExists()) {
-      throw new SecurityException("An incomplete device-auth Keystore setup exists; refusing to replace its key.");
-    }
+    if (keyExists()) throw new SecurityException("An incomplete device-auth Keystore setup exists; refusing to replace its key.");
     requireSupportedAuthenticator(context);
     createKey();
   }
@@ -57,15 +51,11 @@ final class PmsUnlockManager {
     if (legacyStateExists(context) || prefs(context).contains(ENVELOPE) || databaseArtifactsExist(context)) {
       throw new SecurityException("Existing database state detected; refusing to replace the database key.");
     }
-    SecretKey key = requireKey();
-    byte[] dek = new byte[DEK_BYTES];
-    byte[] iv = null;
-    byte[] encrypted = null;
-    byte[] packed = null;
+    byte[] dek = new byte[DEK_BYTES], iv = null, encrypted = null, packed = null;
     RANDOM.nextBytes(dek);
     try {
       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-      cipher.init(Cipher.ENCRYPT_MODE, key);
+      cipher.init(Cipher.ENCRYPT_MODE, requireKey());
       cipher.updateAAD(AAD.getBytes(StandardCharsets.UTF_8));
       iv = cipher.getIV();
       encrypted = cipher.doFinal(dek);
@@ -93,18 +83,13 @@ final class PmsUnlockManager {
       throw new SecurityException("Legacy encrypted database detected. It was not modified; a reviewed data-preserving migration is required.");
     }
     String encoded = prefs(context).getString(ENVELOPE, null);
-    if (encoded == null || encoded.length() > 256) {
-      throw new SecurityException("Authenticated database key envelope is missing or invalid.");
-    }
+    if (encoded == null || encoded.length() > 256) throw new SecurityException("Authenticated database key envelope is missing or invalid.");
     requireKey();
     requireSupportedAuthenticator(context);
   }
 
   static synchronized void finishUnlockAfterAuthentication(Context context) throws Exception {
-    byte[] packed = null;
-    byte[] iv = null;
-    byte[] encrypted = null;
-    byte[] dek = null;
+    byte[] packed = null, iv = null, encrypted = null, dek = null;
     try {
       String encoded = prefs(context).getString(ENVELOPE, null);
       if (encoded == null || encoded.length() > 256) throw new SecurityException("Database key envelope is missing or oversized.");
@@ -128,6 +113,17 @@ final class PmsUnlockManager {
     }
   }
 
+  static synchronized void cancelUncommittedSetup(Context context) {
+    if (prefs(context).contains(ENVELOPE) || databaseArtifactsExist(context) || legacyStateExists(context)) return;
+    try {
+      KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+      store.load(null);
+      if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS);
+    } catch (Exception ignored) {
+      // An orphan key is safer than replacing an unknown key after a cleanup failure.
+    }
+  }
+
   static synchronized byte[] getUnlockedDatabaseKey(Context context) {
     if (unlockedDek == null || unlockedDek.length != DEK_BYTES) {
       throw new SecurityException("PMS database is locked; authenticate with the Android device credential or supported strong biometric.");
@@ -138,17 +134,6 @@ final class PmsUnlockManager {
   static synchronized void lock() {
     if (unlockedDek != null) Arrays.fill(unlockedDek, (byte) 0);
     unlockedDek = null;
-  }
-
-  static synchronized void cancelUncommittedSetup(Context context) {
-    if (prefs(context).contains(ENVELOPE) || databaseArtifactsExist(context) || legacyStateExists(context)) return;
-    try {
-      KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-      store.load(null);
-      if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS);
-    } catch (Exception ignored) {
-      // Preserve the original failure; an orphan key is safer than replacing an unknown key.
-    }
   }
 
   static int allowedAuthenticators() {
@@ -208,15 +193,12 @@ final class PmsUnlockManager {
       throw new SecurityException("Authenticated database Keystore key is missing; refusing to generate a replacement.");
     }
     KeyStore.Entry entry = store.getEntry(KEY_ALIAS, null);
-    if (!(entry instanceof KeyStore.SecretKeyEntry)) {
-      throw new SecurityException("Authenticated database Keystore key has an invalid type.");
-    }
+    if (!(entry instanceof KeyStore.SecretKeyEntry)) throw new SecurityException("Authenticated database Keystore key has an invalid type.");
     return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
   }
 
   private static boolean legacyStateExists(Context context) {
-    SharedPreferences legacy = context.getApplicationContext()
-        .getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE);
+    SharedPreferences legacy = context.getApplicationContext().getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE);
     return legacy.contains("pin_envelope") || legacy.contains("recovery_envelope") ||
         legacy.contains("biometric_envelope") || databaseArtifactsExist(context);
   }
