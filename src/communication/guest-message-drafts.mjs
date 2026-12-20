@@ -62,7 +62,7 @@ export function createGuestMessageDraft(input = {}) {
     },
     hi: {
       booking_confirmed: "नमस्कार " + guestName + ", " + propertyName + " में आपकी बुकिंग पक्की हो गई है। कमरा: " + rooms + "। आगमन: " + arrival + " (चेक-इन " + checkInTime + ")। प्रस्थान: " + departure + " (चेक-आउट " + checkOutTime + ")। आपके स्वागत के लिए हम उत्सुक हैं।",
-      payment_due: "नमस्कार " + guestName + ", " + propertyName + की ओर से कमरा " + rooms + " के लिए " + balance + " शेष होने की याद दिला रहे हैं। यदि आपने पहले ही भुगतान कर दिया है, तो कृपया हमें बताएं। भुगतान की पुष्टि मिलने के बाद ही उसे दर्ज किया जाता है।",
+      payment_due: "नमस्कार " + guestName + ", " + propertyName + " की ओर से कमरा " + rooms + " के लिए " + balance + " शेष होने की याद दिला रहे हैं। यदि आपने पहले ही भुगतान कर दिया है, तो कृपया हमें बताएं। भुगतान की पुष्टि मिलने के बाद ही उसे दर्ज किया जाता है।",
       checkout_completed: "नमस्कार " + guestName + ", " + propertyName + " में ठहरने के लिए धन्यवाद। कमरा " + rooms + " का चेक-आउट पूरा हो गया है। हमें आशा है कि आप फिर आएंगे। आपकी यात्रा मंगलमय हो।"
     }
   };
