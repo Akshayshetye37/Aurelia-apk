@@ -94,6 +94,8 @@ test("booking, payment-due and checkout drafts are persisted on their booking an
 test("manual communication only records a handoff request or an operator's sent confirmation", () => {
   assert.match(html, /Handoff requested/);
   assert.match(html, /Staff marked sent/);
+  assert.match(html, /draft\.status !== "handoff_requested"/);
+  assert.match(html, /Open WhatsApp or SMS first/);
   assert.doesNotMatch(html, /Delivered to guest|Read by guest|Delivery confirmed/);
   assert.match(html, /Open WhatsApp/);
   assert.match(html, /Open SMS/);

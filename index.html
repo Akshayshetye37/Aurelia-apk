@@ -4109,7 +4109,9 @@ module.exports = QRCode;
         '<div class="row-wrap" style="margin-top:10px">' +
           '<button class="btn xs ghost" type="button" data-action="message-handoff" data-channel="whatsapp" data-id="' + esc(booking.id) + '" data-draft-id="' + esc(draft.id) + '"' + (phone ? "" : " disabled") + '>Open WhatsApp</button>' +
           '<button class="btn xs ghost" type="button" data-action="message-handoff" data-channel="sms" data-id="' + esc(booking.id) + '" data-draft-id="' + esc(draft.id) + '"' + (phone ? "" : " disabled") + '>Open SMS</button>' +
-          '<button class="btn xs emerald" type="button" data-action="message-mark-sent" data-id="' + esc(booking.id) + '" data-draft-id="' + esc(draft.id) + '">Mark sent</button>' +
+          (draft.status === "handoff_requested"
+            ? '<button class="btn xs emerald" type="button" data-action="message-mark-sent" data-id="' + esc(booking.id) + '" data-draft-id="' + esc(draft.id) + '">Mark sent</button>'
+            : '<span class="dim">Open WhatsApp or SMS first. Return here after tapping Send.</span>') +
         '</div>';
       return '<div class="card card-tight" style="margin-top:10px">' +
         '<div class="row" style="align-items:flex-start"><strong>' + esc(typeLabels[draft.type] || "Guest message") + '</strong><span class="tag">' + esc(statusLabels[draft.status] || "Draft ready") + '</span></div>' +
@@ -4211,6 +4213,10 @@ module.exports = QRCode;
     const draft = booking && (booking.communicationDrafts || []).find(row => String(row.id) === String(draftId));
     if (!draft) { toast("The saved message draft could not be found."); return; }
     if (draft.status === "marked_sent") { toast("This message is already marked as sent."); return; }
+    if (draft.status !== "handoff_requested" || !["whatsapp", "sms"].includes(draft.handoffChannel)) {
+      toast("Open WhatsApp or SMS and tap Send before marking this message as sent.");
+      return;
+    }
     const previousState = JSON.stringify(S);
     draft.status = "marked_sent";
     draft.markedSentAt = new Date().toISOString();
