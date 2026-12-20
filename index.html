@@ -1163,6 +1163,8 @@ body.access-gate .topbar,body.access-gate .mobile-dock,body.access-gate #mobile-
   }
 
   const folioDocumentModelPromise = withModuleLoadContext("./src/folios/folio-document-model.mjs", import("./src/folios/folio-document-model.mjs"));
+  const guestMessageDraftModulePromise = withModuleLoadContext("./src/communication/guest-message-drafts.mjs", import("./src/communication/guest-message-drafts.mjs"));
+  void guestMessageDraftModulePromise.catch(() => {});
   // A later consumer still receives the rejection, but the early import cannot become an unhandled rejection.
   void folioDocumentModelPromise.catch(() => {});
   let propertySetup = null;
@@ -4028,34 +4030,35 @@ module.exports = QRCode;
   }
 
   async function addGuestCommunicationDraft(bookingId, type, language) {
-    const booking = getBooking(bookingId);
-    if (!booking) throw new Error("The linked booking no longer exists.");
-    const linked = booking.groupId
-      ? S.bookings.filter(row => row.groupId === booking.groupId)
-      : [booking];
+    const requestedBooking = getBooking(bookingId);
+    if (!requestedBooking) throw new Error("The linked booking no longer exists.");
+    const linked = linkedCommunicationBookings(requestedBooking);
+    const booking = requestedBooking.groupId
+      ? (linked.find(row => row.groupLead === true) || requestedBooking)
+      : requestedBooking;
     const guest = getGuest(booking.g) || {};
     const due = linked.reduce((sum, row) => sum + bookingDue(row), 0);
     if (type === "payment_due" && !(due > 0)) throw new Error("There is no outstanding balance to remind this guest about.");
-    if (type === "checkout_completed" && booking.st !== "done") throw new Error("Checkout must be completed before preparing the checkout message.");
-    const module = await withModuleLoadContext(
-      "./src/communication/guest-message-drafts.mjs",
-      import("./src/communication/guest-message-drafts.mjs")
-    );
+    if (type === "checkout_completed" && requestedBooking.st !== "done") throw new Error("Checkout must be completed before preparing the checkout message.");
+    const module = await guestMessageDraftModulePromise;
+    const messageBookings = type === "checkout_completed" ? [requestedBooking] : linked;
     const generated = module.createGuestMessageDraft({
       type,
       language: language || guest.msgLang || "en",
       guestName: guest.n || booking.g || "Guest",
       propertyName: S.settings.name || "Aurelia PMS",
-      rooms: linked.map(row => String(row.room)).join(", "),
-      arrivalLabel: fmtDate(booking.in),
-      departureLabel: fmtDate(booking.out),
-      checkInTime: booking.checkInTime || S.settings.checkInTime || "14:00",
-      checkOutTime: booking.checkOutTime || S.settings.checkOutTime || "11:00",
+      rooms: messageBookings.map(row => String(row.room)).join(", "),
+      arrivalLabel: fmtDate(requestedBooking.in),
+      departureLabel: fmtDate(requestedBooking.out),
+      checkInTime: requestedBooking.checkInTime || S.settings.checkInTime || "14:00",
+      checkOutTime: requestedBooking.checkOutTime || S.settings.checkOutTime || "11:00",
       balanceText: due > 0 ? fmtMoney(due) : ""
     });
     const id = "msg-" + (globalThis.crypto?.randomUUID?.() || (Date.now().toString(36) + "-" + Math.random().toString(36).slice(2)));
     const draft = {
       id,
+      bookingId: booking.id,
+      sourceBookingId: requestedBooking.id,
       type: generated.type,
       language: generated.language,
       text: generated.text,
@@ -4079,9 +4082,12 @@ module.exports = QRCode;
   }
 
   function openGuestCommunicationModal(bookingId) {
-    const booking = getBooking(bookingId);
-    if (!booking) { toast("The linked booking no longer exists."); return; }
-    const linked = linkedCommunicationBookings(booking);
+    const requestedBooking = getBooking(bookingId);
+    if (!requestedBooking) { toast("The linked booking no longer exists."); return; }
+    const linked = linkedCommunicationBookings(requestedBooking);
+    const booking = requestedBooking.groupId
+      ? (linked.find(row => row.groupLead === true) || requestedBooking)
+      : requestedBooking;
     const guest = getGuest(booking.g) || {};
     const phone = guest.ph || booking.ph || booking.phone || "";
     const due = linked.reduce((sum, row) => sum + bookingDue(row), 0);
@@ -4932,7 +4938,10 @@ module.exports = QRCode;
         <div class="grid g2">
           ${S.guests.map((g, idx) => {
             const stayCount = stayCounts.get(g.n) || 0;
-            const latestBooking = sortBookingsNewestFirst(S.bookings.filter(booking => booking.g === g.n))[0] || null;
+            const latestBookingRow = sortBookingsNewestFirst(S.bookings.filter(booking => booking.g === g.n))[0] || null;
+            const latestBooking = latestBookingRow?.groupId
+              ? (S.bookings.find(row => row.groupId === latestBookingRow.groupId && row.groupLead === true) || latestBookingRow)
+              : latestBookingRow;
             const occupantNames = (g.occ || []).map(x => x.n).filter(Boolean).join(", ");
             const vehicleNames = (g.veh || []).map(x => [x.ty, x.reg].filter(Boolean).join(" ")).filter(Boolean).join(", ");
             return `

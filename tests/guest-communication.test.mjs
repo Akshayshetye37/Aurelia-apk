@@ -86,6 +86,9 @@ test("booking, payment-due and checkout drafts are persisted on their booking an
   assert.match(html, /message-create-draft/);
   assert.match(html, /payment_due/);
   assert.match(html, /Message text is kept as a snapshot/);
+  assert.match(html, /sourceBookingId: requestedBooking\.id/);
+  assert.match(html, /messageBookings = type === "checkout_completed" \? \[requestedBooking\] : linked/);
+  assert.match(html, /guestMessageDraftModulePromise/);
 });
 
 test("manual communication only records a handoff request or an operator's sent confirmation", () => {
@@ -104,6 +107,9 @@ test("SMS composer uses the Android ACTION_SENDTO native intent and a strict Cap
   assert.match(androidPatch, /putExtra\("sms_body"/);
   assert.match(androidPatch, /\[0-9\]\{10,15\}/);
   assert.match(androidPatch, /body\.length\(\) > 1600/);
+  assert.match(androidPatch, /aureliaSmsComposerResult/);
+  assert.match(androidPatch, /q\(operationRequestId\),false/);
+  assert.doesNotMatch(androidPatch, /aureliaSmsComposerResult\([\s\S]{0,80},true,""\)/);
 });
 
 test("production web preparation packages the local communication module without a runtime vendor dependency", () => {

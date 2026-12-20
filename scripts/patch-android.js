@@ -1566,7 +1566,7 @@ public class MainActivity extends BridgeActivity {
               Intent intent = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", phone, null));
               intent.putExtra("sms_body", body);
               startActivity(intent);
-              js("window.aureliaSmsComposerResult && window.aureliaSmsComposerResult(" + q(requestId) + ",true,"")");
+              js("window.aureliaSmsComposerResult && window.aureliaSmsComposerResult(" + q(requestId) + ",true," + q("") + ")");
             } catch (Exception error) {
               js("window.aureliaSmsComposerResult && window.aureliaSmsComposerResult(" + q(requestId) + ",false," + q("Android SMS composer could not be opened.") + ")");
             }
@@ -1602,6 +1602,7 @@ public class MainActivity extends BridgeActivity {
         else if ("selectBackupToRestore".equals(operationType)) js("window.aureliaNativeBackupFileSelected && window.aureliaNativeBackupFileSelected(" + q(operationRequestId) + ",false," + q(message) + ")");
         else if ("restoreSelectedBackup".equals(operationType)) recoveryResult(operationRequestId, false, message, "");
         else if ("deviceBackupStatus".equals(operationType)) js("window.aureliaNativeDeviceBackupStatusResult && window.aureliaNativeDeviceBackupStatusResult(" + q(operationRequestId) + ",false)");
+        else if ("openSmsComposer".equals(operationType)) js("window.aureliaSmsComposerResult && window.aureliaSmsComposerResult(" + q(operationRequestId) + ",false," + q(message) + ")");
       }
     }
 
