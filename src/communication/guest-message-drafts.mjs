@@ -58,7 +58,7 @@ export function createGuestMessageDraft(input = {}) {
     mr: {
       booking_confirmed: "नमस्कार " + guestName + ", " + propertyName + " येथील आपले बुकिंग निश्चित झाले आहे. खोली: " + rooms + ". आगमन: " + arrival + " (चेक-इन " + checkInTime + "). प्रस्थान: " + departure + " (चेक-आउट " + checkOutTime + "). आपले स्वागत करण्यास आम्ही उत्सुक आहोत.",
       payment_due: "नमस्कार " + guestName + ", " + propertyName + " कडून खोली " + rooms + " साठी " + balance + " बाकी असल्याची आठवण करून देत आहोत. आपण आधीच पैसे भरले असल्यास कृपया आम्हाला कळवा. रक्कम मिळाल्याची खात्री केल्यानंतरच पेमेंट नोंदवले जाते.",
-      checkout_completed: "नमस्कार " + guestName + ", " + propertyName + येथे राहिल्याबद्दल धन्यवाद. खोली " + rooms + " साठी चेक-आउट पूर्ण झाले आहे. पुन्हा आपले स्वागत करण्याची आम्हाला संधी मिळो. आपला प्रवास सुखकर होवो."
+      checkout_completed: "नमस्कार " + guestName + ", " + propertyName + " येथे राहिल्याबद्दल धन्यवाद. खोली " + rooms + " साठी चेक-आउट पूर्ण झाले आहे. पुन्हा आपले स्वागत करण्याची आम्हाला संधी मिळो. आपला प्रवास सुखकर होवो."
     },
     hi: {
       booking_confirmed: "नमस्कार " + guestName + ", " + propertyName + " में आपकी बुकिंग पक्की हो गई है। कमरा: " + rooms + "। आगमन: " + arrival + " (चेक-इन " + checkInTime + ")। प्रस्थान: " + departure + " (चेक-आउट " + checkOutTime + ")। आपके स्वागत के लिए हम उत्सुक हैं।",
