@@ -108,7 +108,7 @@ test("SMS composer uses the Android ACTION_SENDTO native intent and a strict Cap
   assert.match(androidPatch, /\[0-9\]\{10,15\}/);
   assert.match(androidPatch, /body\.length\(\) > 1600/);
   assert.match(androidPatch, /aureliaSmsComposerResult/);
-  assert.match(androidPatch, /q\(operationRequestId\),false/);
+  assert.match(androidPatch, /q\(operationRequestId\) \\+ ",false,"/);
   assert.doesNotMatch(androidPatch, /aureliaSmsComposerResult\([\s\S]{0,80},true,""\)/);
 });
 
