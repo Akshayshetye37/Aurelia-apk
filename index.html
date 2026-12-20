@@ -4027,6 +4027,194 @@ module.exports = QRCode;
     return digits.length >= 11 && digits.length <= 15 ? digits : "";
   }
 
+  async function addGuestCommunicationDraft(bookingId, type, language) {
+    const booking = getBooking(bookingId);
+    if (!booking) throw new Error("The linked booking no longer exists.");
+    const linked = booking.groupId
+      ? S.bookings.filter(row => row.groupId === booking.groupId)
+      : [booking];
+    const guest = getGuest(booking.g) || {};
+    const due = linked.reduce((sum, row) => sum + bookingDue(row), 0);
+    if (type === "payment_due" && !(due > 0)) throw new Error("There is no outstanding balance to remind this guest about.");
+    if (type === "checkout_completed" && booking.st !== "done") throw new Error("Checkout must be completed before preparing the checkout message.");
+    const module = await withModuleLoadContext(
+      "./src/communication/guest-message-drafts.mjs",
+      import("./src/communication/guest-message-drafts.mjs")
+    );
+    const generated = module.createGuestMessageDraft({
+      type,
+      language: language || guest.msgLang || "en",
+      guestName: guest.n || booking.g || "Guest",
+      propertyName: S.settings.name || "Aurelia PMS",
+      rooms: linked.map(row => String(row.room)).join(", "),
+      arrivalLabel: fmtDate(booking.in),
+      departureLabel: fmtDate(booking.out),
+      checkInTime: booking.checkInTime || S.settings.checkInTime || "14:00",
+      checkOutTime: booking.checkOutTime || S.settings.checkOutTime || "11:00",
+      balanceText: due > 0 ? fmtMoney(due) : ""
+    });
+    const id = "msg-" + (globalThis.crypto?.randomUUID?.() || (Date.now().toString(36) + "-" + Math.random().toString(36).slice(2)));
+    const draft = {
+      id,
+      type: generated.type,
+      language: generated.language,
+      text: generated.text,
+      status: "draft_ready",
+      createdAt: new Date().toISOString(),
+      handoffAt: null,
+      handoffChannel: "",
+      markedSentAt: null,
+      markedSentChannel: ""
+    };
+    booking.communicationDrafts = Array.isArray(booking.communicationDrafts) ? booking.communicationDrafts : [];
+    booking.communicationDrafts.unshift(draft);
+    return draft;
+  }
+
+  function linkedCommunicationBookings(booking) {
+    if (!booking) return [];
+    return booking.groupId
+      ? S.bookings.filter(row => row.groupId === booking.groupId)
+      : [booking];
+  }
+
+  function openGuestCommunicationModal(bookingId) {
+    const booking = getBooking(bookingId);
+    if (!booking) { toast("The linked booking no longer exists."); return; }
+    const linked = linkedCommunicationBookings(booking);
+    const guest = getGuest(booking.g) || {};
+    const phone = guest.ph || booking.ph || booking.phone || "";
+    const due = linked.reduce((sum, row) => sum + bookingDue(row), 0);
+    const drafts = Array.isArray(booking.communicationDrafts) ? booking.communicationDrafts.slice() : [];
+    drafts.sort((a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
+    const typeLabels = {
+      booking_confirmed: "Booking confirmation",
+      payment_due: "Payment reminder",
+      checkout_completed: "Checkout thank-you"
+    };
+    const statusLabels = {
+      draft_ready: "Draft ready",
+      handoff_requested: "Handoff requested · staff must tap Send",
+      marked_sent: "Staff marked sent"
+    };
+    const cards = drafts.map(draft => {
+      const sent = draft.status === "marked_sent";
+      const buttons = sent ? '<div class="tag ready">Staff marked sent</div>' :
+        '<div class="row-wrap" style="margin-top:10px">' +
+          '<button class="btn xs ghost" type="button" data-action="message-handoff" data-channel="whatsapp" data-id="' + esc(booking.id) + '" data-draft-id="' + esc(draft.id) + '"' + (phone ? "" : " disabled") + '>Open WhatsApp</button>' +
+          '<button class="btn xs ghost" type="button" data-action="message-handoff" data-channel="sms" data-id="' + esc(booking.id) + '" data-draft-id="' + esc(draft.id) + '"' + (phone ? "" : " disabled") + '>Open SMS</button>' +
+          '<button class="btn xs emerald" type="button" data-action="message-mark-sent" data-id="' + esc(booking.id) + '" data-draft-id="' + esc(draft.id) + '">Mark sent</button>' +
+        '</div>';
+      return '<div class="card card-tight" style="margin-top:10px">' +
+        '<div class="row" style="align-items:flex-start"><strong>' + esc(typeLabels[draft.type] || "Guest message") + '</strong><span class="tag">' + esc(statusLabels[draft.status] || "Draft ready") + '</span></div>' +
+        '<div class="dim" style="margin:4px 0 8px">' + esc(String(draft.language || "en").toUpperCase()) + ' · ' + esc(fmtDateTime(draft.createdAt)) +
+          (draft.handoffChannel ? ' · Handoff requested via ' + esc(draft.handoffChannel) : "") +
+          (draft.markedSentAt ? ' · Marked sent ' + esc(fmtDateTime(draft.markedSentAt)) : "") + '</div>' +
+        '<div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55">' + esc(String(draft.text || "")) + '</div>' +
+        '<div class="dim" style="margin-top:7px">Message text is kept as a snapshot. Later booking or guest edits do not change this draft.</div>' +
+        buttons +
+      '</div>';
+    }).join("");
+    const html = '<div class="card card-tight">' +
+      '<div><strong>' + esc(guest.n || booking.g) + '</strong><div class="dim">Room(s) ' + esc(linked.map(row => String(row.room)).join(", ")) +
+      ' · ' + esc(fmtDate(booking.in)) + ' – ' + esc(fmtDate(booking.out)) + '</div></div>' +
+      '<div class="dim" style="margin-top:8px">' + (phone ? 'Guest phone: ' + esc(phone) : "Add a guest phone number to enable WhatsApp and SMS handoff.") + '</div>' +
+      '</div>' +
+      '<section class="card card-tight" style="margin-top:12px">' +
+      '<strong>Prepare a message draft</strong>' +
+      '<label class="fld" style="margin-top:10px"><span>Message language</span><select id="communication-language">' +
+      '<option value="en"' + ((guest.msgLang || "en") === "en" ? " selected" : "") + '>English</option>' +
+      '<option value="mr"' + (guest.msgLang === "mr" ? " selected" : "") + '>मराठी</option>' +
+      '<option value="hi"' + (guest.msgLang === "hi" ? " selected" : "") + '>हिन्दी</option>' +
+      '</select></label>' +
+      '<label class="fld"><span>Draft type</span><select id="communication-type">' +
+      '<option value="booking_confirmed">Booking confirmation</option>' +
+      '<option value="payment_due"' + (due > 0 ? "" : " disabled") + '>Payment reminder' + (due > 0 ? " · " + esc(fmtMoney(due)) + " due" : " · no balance due") + '</option>' +
+      '<option value="checkout_completed"' + (booking.st === "done" ? "" : " disabled") + '>Checkout thank-you' + (booking.st === "done" ? "" : " · available after checkout") + '</option>' +
+      '</select></label>' +
+      '<button class="btn full" type="button" data-action="message-create-draft" data-id="' + esc(booking.id) + '">Create draft</button>' +
+      '<p class="dim" style="margin:8px 0 0">Messages are prepared on this device. Staff opens WhatsApp or SMS and taps Send. No message is sent automatically.</p>' +
+      '</section>' +
+      '<section style="margin-top:14px"><div class="row"><strong>Booking message history</strong><span class="dim">' + drafts.length + ' draft(s)</span></div>' +
+      (cards || '<div class="empty-state">No message drafts for this booking yet.</div>') +
+      '</section>';
+    openModal("Guest Messages", (guest.n || booking.g) + " · Booking #" + booking.id, html);
+  }
+
+  async function handoffGuestCommunication(bookingId, draftId, channel) {
+    const booking = getBooking(bookingId);
+    const draft = booking && (booking.communicationDrafts || []).find(row => String(row.id) === String(draftId));
+    const guest = booking ? (getGuest(booking.g) || {}) : {};
+    const phone = guest.ph || booking?.ph || booking?.phone || "";
+    if (!booking || !draft) { toast("The saved message draft could not be found."); return; }
+    if (draft.status === "marked_sent") { toast("This message is already marked as sent. Create a new draft before sending again."); return; }
+    if (!["whatsapp", "sms"].includes(channel)) { toast("Unsupported message channel."); return; }
+    const module = await withModuleLoadContext(
+      "./src/communication/guest-message-drafts.mjs",
+      import("./src/communication/guest-message-drafts.mjs")
+    );
+    let target;
+    try {
+      target = channel === "whatsapp"
+        ? module.createWhatsAppMessageUrl(phone, draft.text)
+        : module.createSmsComposerUri(phone, draft.text);
+    } catch (error) { toast(error.message || "A valid guest phone number is required."); return; }
+
+    const previousState = JSON.stringify(S);
+    draft.status = "handoff_requested";
+    draft.handoffChannel = channel;
+    draft.handoffAt = new Date().toISOString();
+    if (!(await persistOrRollback(previousState, "Message handoff status was not saved. The draft remains unchanged."))) { render(); return; }
+
+    let accepted = false;
+    try {
+      if (channel === "whatsapp") {
+        if (typeof window.AureliaPmsContext?.launchExternalUrl === "function") {
+          accepted = !!(await window.AureliaPmsContext.launchExternalUrl(target));
+        } else {
+          const opened = window.open(target, "_blank", "noopener,noreferrer");
+          if (!opened) window.location.assign(target);
+          accepted = true;
+        }
+      } else if (nativeActionsAvailable()) {
+        accepted = await requestNativeSmsComposer(module.normalizeGuestMessagePhone(phone), draft.text);
+      } else {
+        window.location.assign(target);
+        accepted = true;
+      }
+    } catch (_) { accepted = false; }
+
+    if (!accepted) {
+      const failedState = JSON.stringify(S);
+      draft.status = "draft_ready";
+      draft.handoffAt = null;
+      draft.handoffChannel = "";
+      await persistOrRollback(failedState, "The handoff could not be started; the draft was restored.");
+      openGuestCommunicationModal(bookingId);
+      toast("The messaging app could not be opened. The saved draft is still available.");
+      return;
+    }
+    openGuestCommunicationModal(bookingId);
+    toast(channel === "whatsapp"
+      ? "WhatsApp handoff requested. Review the message and tap Send in WhatsApp."
+      : "SMS composer requested. Review the message and tap Send in your SMS app.");
+  }
+
+  async function markGuestCommunicationSent(bookingId, draftId) {
+    const booking = getBooking(bookingId);
+    const draft = booking && (booking.communicationDrafts || []).find(row => String(row.id) === String(draftId));
+    if (!draft) { toast("The saved message draft could not be found."); return; }
+    if (draft.status === "marked_sent") { toast("This message is already marked as sent."); return; }
+    const previousState = JSON.stringify(S);
+    draft.status = "marked_sent";
+    draft.markedSentAt = new Date().toISOString();
+    draft.markedSentChannel = draft.handoffChannel || "manual";
+    addAudit("Guest message marked sent", booking.g + " · " + draft.type + " · " + draft.markedSentChannel);
+    if (!(await persistOrRollback(previousState, "Sent confirmation was not saved. The previous message state was restored."))) { render(); return; }
+    openGuestCommunicationModal(bookingId);
+    toast("Staff marked the guest message as sent. Delivery and read status are not known.");
+  }
+
   function buildUpiShareMessage(sess, uri) {
     return [
       "Aurelia PMS · Aurelia UPI payment request",
@@ -4289,6 +4477,7 @@ module.exports = QRCode;
                     <small>Room ${esc(b.room)} · ${fmtDate(b.in)} – ${fmtDate(b.out)} · Planned ${esc(b.checkInTime || "14:00")}</small>
                   </div>
                   <div class="row-wrap" style="justify-content:flex-end;gap:6px">
+                    <button class="btn sm ghost" type="button" data-action="guest-communication" data-id="${esc(b.id)}">Messages</button>
                     ${guestPhone ? `<button class="wa-link" type="button" data-action="guest-whatsapp" data-phone="${esc(guestPhone)}" data-name="${esc(b.g)}">${esc(guestPhone)}</button>` : ""}
                     <button class="btn sm" type="button" data-action="checkin" data-id="${esc(b.id)}">Check In</button>
                   </div>
@@ -4314,6 +4503,7 @@ module.exports = QRCode;
                     <small>Room ${esc(b.room)} · Balance ${fmtMoney(bookingDue(b))}</small>
                   </div>
                   <div class="row-wrap" style="justify-content:flex-end;gap:6px">
+                    <button class="btn sm ghost" type="button" data-action="guest-communication" data-id="${esc(b.id)}">Messages</button>
                     ${guestPhone ? `<button class="wa-link" type="button" data-action="guest-whatsapp" data-phone="${esc(guestPhone)}" data-name="${esc(b.g)}">${esc(guestPhone)}</button>` : ""}
                     <button class="btn sm ghost" type="button" data-action="folio" data-id="${esc(b.id)}">Open Folio</button>
                   </div>
@@ -4506,6 +4696,7 @@ module.exports = QRCode;
                   ${guestPhone ? `<div class="row-wrap"><button class="wa-link" type="button" data-action="guest-whatsapp" data-phone="${esc(guestPhone)}" data-name="${esc(b.g)}" aria-label="Open WhatsApp chat with ${esc(b.g)}">${esc(guestPhone)}</button><a class="btn xs subtle" href="tel:${esc(guestPhone.replace(/[^\d+]/g, ""))}">Call</a></div>` : ""}
                 </div>
                 <div class="row-wrap">
+                  <button class="btn xs" type="button" data-action="guest-communication" data-id="${esc(b.id)}">Messages</button>
                   <button class="btn xs ghost" type="button" data-action="invoice" data-id="${esc(b.id)}">Group Invoice</button>
                   <button class="btn xs ghost" type="button" data-action="folio" data-id="${esc(b.id)}">Open Folio</button>
                   <button class="btn xs ghost" type="button" data-action="thermal-folio" data-id="${esc(b.id)}">Thermal receipt</button>
@@ -4741,6 +4932,7 @@ module.exports = QRCode;
         <div class="grid g2">
           ${S.guests.map((g, idx) => {
             const stayCount = stayCounts.get(g.n) || 0;
+            const latestBooking = sortBookingsNewestFirst(S.bookings.filter(booking => booking.g === g.n))[0] || null;
             const occupantNames = (g.occ || []).map(x => x.n).filter(Boolean).join(", ");
             const vehicleNames = (g.veh || []).map(x => [x.ty, x.reg].filter(Boolean).join(" ")).filter(Boolean).join(", ");
             return `
@@ -4762,6 +4954,7 @@ ${g.imgKey
                 ${vehicleNames ? `<div class="dim">Vehicles: ${esc(vehicleNames)}</div>` : ""}
                 <div class="row">
                   <div class="row-wrap">
+                    ${latestBooking ? '<button class="btn xs" type="button" data-action="guest-communication" data-id="' + esc(latestBooking.id) + '">Messages</button>' : ""}
                     <button class="btn xs ghost" type="button" data-action="guest-whatsapp" data-phone="${esc(g.ph || "")}" data-name="${esc(g.n || "")}">WhatsApp</button>
                     <button class="btn xs ghost" type="button" data-action="guest-edit" data-idx="${idx}">Edit</button>
                     <button class="btn xs" type="button" data-action="new-booking" data-guest="${esc(g.n)}">Book</button>
@@ -5713,8 +5906,13 @@ ${g.imgKey
       <label class="fld"><span>Guest Full Name</span><input id="nb-name" value="${esc(gObj ? gObj.n : (prefGuest || ""))}" placeholder="e.g. Siddharth Sharma"></label>
       <div class="grid g2">
         <label class="fld"><span>Phone</span><input id="nb-phone" type="tel" value="${esc(gObj ? gObj.ph : "")}" placeholder="+91 ..."></label>
-        <label class="fld"><span>ID Type</span><select id="nb-idt">${ID_TYPES.map(t => `<option ${gObj && gObj.idt === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
+        <label class="fld"><span>Preferred Message Language</span><select id="nb-msglang">
+          <option value="en" ${(gObj?.msgLang || "en") === "en" ? "selected" : ""}>English</option>
+          <option value="mr" ${gObj?.msgLang === "mr" ? "selected" : ""}>मराठी</option>
+          <option value="hi" ${gObj?.msgLang === "hi" ? "selected" : ""}>हिन्दी</option>
+        </select></label>
       </div>
+      <label class="fld"><span>ID Type</span><select id="nb-idt">${ID_TYPES.map(t => `<option ${gObj && gObj.idt === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
       <label class="fld"><span>Primary Guest Government ID Number</span><input id="nb-idn" value="${esc(gObj ? gObj.idn : "")}" placeholder="Government ID number"></label>
       <section class="nb-repeat-section">
         <div class="nb-repeat-section-head"><div><strong>Advance Paid at Booking</strong><div class="dim">Record only money actually received. The advance will be allocated across selected room folios.</div></div></div>
@@ -5806,6 +6004,7 @@ ${g.imgKey
       ` : ""}
 
       <div class="row-wrap">
+        <button class="btn sm" type="button" data-action="guest-communication" data-id="${esc(b.id)}">Guest Messages</button>
         <button class="btn sm ghost" type="button" data-action="invoice" data-id="${esc(b.id)}">A4 Invoice</button>
         <button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="${esc(b.id)}">Thermal Receipt</button>
         ${b.st === "in" ? `<button class="btn sm ghost" type="button" data-action="extend-stay" data-id="${esc(b.id)}">Extend Stay</button>` : ""}
@@ -5978,10 +6177,14 @@ ${g.imgKey
     b.st = "done";
     b.actualCheckOutAt = new Date().toISOString();
     const room = getRoom(b.room); if (room) room.s = "clean";
+    let communicationDraftFailed = false;
+    try { await addGuestCommunicationDraft(b.id, "checkout_completed"); }
+    catch (error) { communicationDraftFailed = true; console.error("Checkout saved without a communication draft", error); }
     addAudit("Check-out", `${b.g} · Room ${b.room} marked for cleaning`);
     if (!(await persistOrRollback(previousState, "Checkout was not saved. Booking and room status were restored."))) { render(); return; }
     closeModal(); render();
     toast(`${b.g} checked out. Room ${b.room} sent to Housekeeping.`);
+    if (communicationDraftFailed) toast("Checkout completed, but the guest message draft could not be prepared. Open Messages from the booking to retry.");
   }
 
   let checkoutBookingId = null;
@@ -7299,6 +7502,7 @@ ${g.imgKey
       const selectedRooms = [...document.querySelectorAll(".nb-room-choice:checked")].map(input => input.value);
       const name = document.getElementById("nb-name").value.trim();
       const phone = document.getElementById("nb-phone").value.trim();
+      const messageLanguage = document.getElementById("nb-msglang")?.value || "en";
       const idt = document.getElementById("nb-idt").value;
       const idn = document.getElementById("nb-idn").value.trim();
       const occupants = [...document.querySelectorAll(".nb-occupant-row")].map(row => ({
@@ -7317,6 +7521,7 @@ ${g.imgKey
       const advanceReference = document.getElementById("nb-advance-reference").value.trim();
       const advanceConfirmed = document.getElementById("nb-advance-confirm").checked;
       if (!name || !selectedRooms.length || z <= a) { toast("Enter guest name, select at least one room, and choose valid dates."); return; }
+      if (!["en", "mr", "hi"].includes(messageLanguage)) { toast("Choose English, Marathi or Hindi for guest messages."); return; }
       const unavailable = selectedRooms.find(roomNum => !isRoomFree(roomNum, a, z));
       if (unavailable) { toast(`Room ${unavailable} is already booked during those dates.`); return; }
       const reservationValue = selectedRooms.reduce((sum, roomNum) => sum + (Number(getRoom(roomNum)?.r) || 0) * (z - a), 0);
@@ -7331,12 +7536,13 @@ ${g.imgKey
       if (vehicles.some(x => !x.ty || !x.reg)) { toast("Each vehicle needs a type and registration number."); return; }
       const previousState = JSON.stringify(S);
       let g = getGuest(name);
-      if (!g) { S.guests.push({ n: name, ph: phone, em: "", idt, idn, occ: occupants, veh: vehicles }); }
+      if (!g) { S.guests.push({ n: name, ph: phone, em: "", idt, idn, occ: occupants, veh: vehicles, msgLang: messageLanguage }); }
       else {
         if (phone) g.ph = phone;
         if (idn) { g.idt = idt; g.idn = idn; }
         g.occ = occupants;
         g.veh = vehicles;
+        g.msgLang = messageLanguage;
       }
       const groupId = "GRP-" + String(Date.now()).slice(-8) + "-" + String(S.nextId + 1);
       const roomWeights = selectedRooms.map(roomNum => Math.max(0, (Number(getRoom(roomNum)?.r) || 0) * (z - a)));
@@ -7352,6 +7558,12 @@ ${g.imgKey
         const nb = { id: ++S.nextId, groupId, groupLead: index === 0, createdAt, g: name, room: roomNum, roomRate: Math.max(0, Number(getRoom(roomNum)?.r) || 0), in: a, out: z, st: "res", checkInTime: tin, checkOutTime: tout, dc: 0, ch: [], pays, oc: occupants, veh: vehicles, extensionHistory: [] };
         S.bookings.unshift(nb);
       });
+      const leadBooking = S.bookings.find(row => row.groupId === groupId && row.groupLead === true) || null;
+      let communicationDraftFailed = false;
+      if (leadBooking) {
+        try { await addGuestCommunicationDraft(leadBooking.id, "booking_confirmed", messageLanguage); }
+        catch (error) { communicationDraftFailed = true; console.error("Booking saved without a communication draft", error); }
+      }
       if (advance > 0) S.todayRevenue += advance;
       addAudit("Reservation group confirmed", `${name} · ${selectedRooms.length} room(s): ${selectedRooms.join(", ")} · Advance ${fmtMoney(advance)} · ${fmtDate(a)} – ${fmtDate(z)}`);
       if (!(await persistOrRollback(previousState, "Reservation was not saved. The previous PMS records were restored."))) { render(); return; }
@@ -7360,6 +7572,8 @@ ${g.imgKey
       S.stayFilter = "res";
       render();
       toast(`${selectedRooms.length} room(s) reserved under ${name}${advance > 0 ? ` · Advance ${fmtMoney(advance)} recorded` : ""}`);
+      if (leadBooking && !communicationDraftFailed) openGuestCommunicationModal(leadBooking.id);
+      else if (communicationDraftFailed) toast("Reservation saved, but the guest message draft could not be prepared. Open Messages from the booking to retry.");
       return;
     }
 
@@ -8152,13 +8366,18 @@ ${g.imgKey
     /* Guests CRUD */
     if (act === "guest-new" || act === "guest-edit") {
       const idx = act === "guest-edit" ? Number(actEl.dataset.idx) : -1;
-      const g = idx >= 0 ? S.guests[idx] : { n: "", ph: "", em: "", idt: ID_TYPES[0], idn: "", occ: [], veh: [] };
+      const g = idx >= 0 ? S.guests[idx] : { n: "", ph: "", em: "", msgLang: "en", idt: ID_TYPES[0], idn: "", occ: [], veh: [] };
       openModal(idx >= 0 ? "Edit Guest Profile" : "Add Guest Profile", "", `
         <label class="fld"><span>Full Name</span><input id="gp-n" value="${esc(g.n)}"></label>
         <div class="grid g2">
           <label class="fld"><span>Phone</span><input id="gp-ph" type="tel" value="${esc(g.ph)}"></label>
           <label class="fld"><span>Email</span><input id="gp-em" type="email" value="${esc(g.em)}"></label>
         </div>
+        <label class="fld"><span>Preferred Message Language</span><select id="gp-msglang">
+          <option value="en" ${(g.msgLang || "en") === "en" ? "selected" : ""}>English</option>
+          <option value="mr" ${g.msgLang === "mr" ? "selected" : ""}>मराठी</option>
+          <option value="hi" ${g.msgLang === "hi" ? "selected" : ""}>हिन्दी</option>
+        </select></label>
         <div class="grid g2">
           <label class="fld"><span>ID Type</span><select id="gp-idt">${ID_TYPES.map(t => `<option ${g.idt === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
           <label class="fld"><span>ID Number</span><input id="gp-idn" value="${esc(g.idn)}"></label>
@@ -8188,6 +8407,30 @@ ${g.imgKey
     if (act === "cloud-backup-allow") { closeModal(); chooseNativeBackupFolder(); return; }
     if (act === "backup-retry") { createNativeDeviceBackup(); return; }
     if (act === "guest-whatsapp") { guestWhatsAppAction(actEl.dataset.phone, actEl.dataset.name); return; }
+    if (act === "guest-communication") { openGuestCommunicationModal(actEl.dataset.id); return; }
+    if (act === "message-create-draft") {
+      const booking = getBooking(actEl.dataset.id);
+      const language = document.getElementById("communication-language")?.value || "en";
+      const type = document.getElementById("communication-type")?.value || "booking_confirmed";
+      if (!booking || !["en", "mr", "hi"].includes(language)) { toast("Choose a supported message language."); return; }
+      const previousState = JSON.stringify(S);
+      try { await addGuestCommunicationDraft(booking.id, type, language); }
+      catch (error) { toast(error.message || "The message draft could not be prepared."); return; }
+      const guest = getGuest(booking.g);
+      if (guest) guest.msgLang = language;
+      if (!(await persistOrRollback(previousState, "Message draft was not saved. The previous PMS records were restored."))) { render(); return; }
+      openGuestCommunicationModal(booking.id);
+      toast("Guest message draft saved.");
+      return;
+    }
+    if (act === "message-handoff") {
+      await handoffGuestCommunication(actEl.dataset.id, actEl.dataset.draftId, actEl.dataset.channel);
+      return;
+    }
+    if (act === "message-mark-sent") {
+      await markGuestCommunicationSent(actEl.dataset.id, actEl.dataset.draftId);
+      return;
+    }
     if (act === "guest-save") {
       const idx = Number(actEl.dataset.idx);
       const n = document.getElementById("gp-n").value.trim();
@@ -8198,6 +8441,7 @@ ${g.imgKey
         n,
         ph: document.getElementById("gp-ph").value.trim(),
         em: document.getElementById("gp-em").value.trim(),
+        msgLang: document.getElementById("gp-msglang")?.value || "en",
         idt: document.getElementById("gp-idt").value,
         idn: document.getElementById("gp-idn").value.trim(),
         occ: idx >= 0 ? (S.guests[idx].occ || []) : [],
@@ -8913,6 +9157,34 @@ ${g.imgKey
       return true;
     } catch (_) { return false; }
   };
+  const pendingSmsComposerRequests = new Map();
+  let smsComposerRequestSequence = 0;
+  window.aureliaSmsComposerResult = (requestId, ok, error) => {
+    const pending = pendingSmsComposerRequests.get(String(requestId));
+    if (!pending) return;
+    pendingSmsComposerRequests.delete(String(requestId));
+    if (ok) pending.resolve(true);
+    else pending.reject(new Error(error || "Android SMS composer could not be opened."));
+  };
+  function requestNativeSmsComposer(phone, body) {
+    return new Promise((resolve, reject) => {
+      const api = window.Capacitor?.Plugins?.AureliaNativeActions;
+      if (!api || typeof api.postMessage !== "function") { resolve(false); return; }
+      const requestId = "aurelia-sms-" + Date.now() + "-" + (++smsComposerRequestSequence);
+      pendingSmsComposerRequests.set(requestId, { resolve, reject });
+      api.postMessage({ message: JSON.stringify({ type: "openSmsComposer", requestId, phone, body }) }).catch(error => {
+        pendingSmsComposerRequests.delete(requestId);
+        reject(error);
+      });
+      setTimeout(() => {
+        const pending = pendingSmsComposerRequests.get(requestId);
+        if (pending) {
+          pendingSmsComposerRequests.delete(requestId);
+          pending.reject(new Error("Android SMS composer timed out."));
+        }
+      }, 10000);
+    });
+  }
   const pendingPerformanceRequests = new Map();
   let performanceRequestSequence = 0;
   window.aureliaNativePerformanceResult = (id, ok, payload) => {

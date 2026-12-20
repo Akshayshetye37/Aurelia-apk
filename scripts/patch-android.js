@@ -1556,6 +1556,21 @@ public class MainActivity extends BridgeActivity {
               throw new SecurityException("External URL is not on the Aurelia allowlist");
           } else throw new SecurityException("Unsupported URL scheme");
           runOnUiThread(() -> { try { Intent intent = new Intent(Intent.ACTION_VIEW, target); startActivity(intent); } catch (Exception e) { js("window.aureliaNativeActionResult && window.aureliaNativeActionResult(" + q(requestId) + ",false," + q("Could not open link") + ")"); } });
+        } else if ("openSmsComposer".equals(type)) {
+          String phone = obj.optString("phone", "");
+          String body = obj.optString("body", "");
+          if (!phone.matches("[0-9]{10,15}") || body.trim().isEmpty() || body.length() > 1600)
+            throw new SecurityException("Invalid SMS compose request");
+          runOnUiThread(() -> {
+            try {
+              Intent intent = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", phone, null));
+              intent.putExtra("sms_body", body);
+              startActivity(intent);
+              js("window.aureliaSmsComposerResult && window.aureliaSmsComposerResult(" + q(requestId) + ",true,"")");
+            } catch (Exception error) {
+              js("window.aureliaSmsComposerResult && window.aureliaSmsComposerResult(" + q(requestId) + ",false," + q("Android SMS composer could not be opened.") + ")");
+            }
+          });
         } else if ("shareText".equals(type)) {
           String title = obj.optString("title", "Share");
           String text = obj.optString("text", "");
