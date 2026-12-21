@@ -209,7 +209,8 @@ test('restaurant invoice snapshot is derived without changing canonical sale fie
   assert.match(body, /const invoice = sale\.invoiceSnapshot \|\|/);
   assert.match(body, /sourceItems/);
   assert.doesNotMatch(body, /sale\.invoiceSnapshot\s*=|sale\.invoiceNumber\s*=|persistOrRollback\(/);
-  assert.match(html, /className === "dining-brand-logo"[\s\S]{0,180}width:64px;height:64px/);
+  const css = await read("assets/aurelia-horizon.css");
+  assert.match(css, /\.dining-brand-logo\s*\{[^}]*width:64px; height:64px/s);
 });
 
 
