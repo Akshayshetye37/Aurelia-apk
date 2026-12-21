@@ -455,7 +455,8 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .
 .today-board-head { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:4px 0 18px; }
 .today-board-head h1 { margin:3px 0 4px; font-size:clamp(27px,4vw,36px); }
 .today-board-head .hero-eyebrow { color:var(--text-muted); font-size:12px; }
-.today-board-head .hero-tagline { margin:0; color:var(--text-muted); font-size:13px; }
+.today-board-head .hero-tagline { display:block; margin:0; color:var(--text-muted); font-size:13px; }
+.availability-panel .avail-field label { font-size:13px; }
 .availability-panel { margin:0 0 16px; padding:16px; }
 .availability-panel h3 { margin:0; font-size:17px; }
 .availability-panel .avail-bar { margin-top:12px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(150px,.8fr); gap:12px; }
