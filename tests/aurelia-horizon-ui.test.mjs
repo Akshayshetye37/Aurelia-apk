@@ -9,9 +9,9 @@ const [html, css] = await Promise.all([
 
 test("Aurelia Horizon is the active final presentation layer without replacing PMS workflows", () => {
   assert.match(html, /href="\.\/assets\/aurelia-horizon\.css"/);
-  assert.ok(html.indexOf("aurelia-horizon.css") > html.indexOf("aurelia-prism-atelier.css"));
+  assert.doesNotMatch(html, /aurelia-prism-atelier\.css/);
   for (const selector of ['id="main-view"', 'id="mobile-dock"', 'id="modal-root"']) assert.ok(html.includes(selector));
-  for (const destination of ['"home", "Overview"', '"rooms", "Rooms"', '"stays", "Bookings"', '"upi", "Folios"', '"dining", "Dining"', '"set", "Settings"']) {
+  for (const destination of ['["home", "Today", "home"]', '["rooms", "Rooms", "rooms"]', '["stays", "Bookings", "stays"]', '["upi", "Folio", "upi"]', '["more", "More", "more"]']) {
     assert.ok(html.includes(destination), "missing operational destination " + destination);
   }
 });
@@ -31,12 +31,12 @@ test("Horizon uses responsive desktop navigation and mobile navigation without d
   assert.match(css, /\.shell\s*\{[^}]*padding-left:\s*92px/s);
   assert.match(css, /\.mobile-dock\s*\{[^}]*grid-template-columns:\s*minmax\(0,1fr\)/s);
   assert.match(css, /@media\s*\(max-width:\s*899px\)/);
-  assert.match(css, /grid-template-columns:\s*repeat\(6,minmax\(0,1fr\)\)/);
+  assert.match(css, /grid-template-columns:\s*repeat\(5,minmax\(0,1fr\)\)/);
 });
 
 test("Horizon reduces paint/compositing overhead and respects accessibility preferences", () => {
   assert.match(css, /backdrop-filter:\s*none/);
-  assert.match(css, /contain:\s*layout paint/);
+  assert.match(css, /contain:\s*layout style/);
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
   assert.match(css, /forced-colors:\s*active/);
   assert.match(css, /:focus-visible/);
@@ -105,13 +105,14 @@ test("sample reset is hidden for live properties and requires typed confirmation
   assert.match(html, /propertyProfileComplete/);
   assert.match(html, /confirm-reset-demo/);
   assert.match(html, /persistOrRollback\(previousState/);
-  assert.match(html, /Type the property name to reset/);
-  assert.doesNotMatch(html, /data-action="reset-demo"/);
+  assert.match(html, /Type <strong>\$\{esc\(propertyName\)\}<\/strong> to confirm/);
+  assert.match(html, /propertyProfileComplete !== true && S\.onboarding\?\.completed !== true/);
 });
 
 test("render and theme changes do not persist an unchanged PMS workspace", () => {
   const renderer = html.slice(html.indexOf("function render()"), html.indexOf("function collectPmsIntegrityFindings"));
-  assert.doesNotMatch(renderer, /saveState\(\)/);
+  assert.match(renderer, /if \(stateMutationRevision > lastSavedStateMutationRevision \|\| nativeDomainSyncPending\) saveState\(\)/);
+  assert.doesNotMatch(renderer, /\n\s*saveState\(\);/);
   const theme = html.slice(html.indexOf('document.getElementById("btn-theme-toggle").addEventListener'), html.indexOf('document.addEventListener("keydown"', html.indexOf('document.getElementById("btn-theme-toggle").addEventListener')));
   assert.doesNotMatch(theme, /saveState\(\)|persistMutation/);
 });
