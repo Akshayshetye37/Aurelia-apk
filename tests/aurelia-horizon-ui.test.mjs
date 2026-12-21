@@ -68,6 +68,10 @@ test("Today keeps the property tagline visible on narrow phones and availability
   assert.match(css, /\.availability-panel \.avail-field label\s*\{[^}]*font-size:13px/s);
 });
 
+test("Dining keeps the More dock destination active", () => {
+  assert.match(html, /const settingsChildren = \["dining", "guests", "hk", "inv", "exp", "rep", "aud", "set"\]/);
+});
+
 test("Horizon has five stable destinations and a separate More workspace", () => {
   for (const destination of ['["home", "Today", "home"]','["rooms", "Rooms", "rooms"]','["stays", "Bookings", "stays"]','["upi", "Folio", "upi"]','["more", "More", "more"]']) {
     assert.ok(html.includes(destination), "missing destination " + destination);
