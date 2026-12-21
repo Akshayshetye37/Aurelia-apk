@@ -3793,6 +3793,14 @@ module.exports = QRCode;
     toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
   }
 
+  const CONFIRM_ACTIONS = Object.freeze({});
+  function openSafeConfirmation(t, m, l, actionKey) {
+    if (!Object.prototype.hasOwnProperty.call(CONFIRM_ACTIONS, actionKey)) {
+      toast("Confirmation action is invalid");
+      return;
+    }
+    openModal(t, "", `<h2 class="foil">${esc(t)}</h2><p class="lab">${esc(m)}</p><div class="row"><button class="btn ghost sm" type="button" data-action="close-modal">Keep it</button><button class="btn sm danger" type="button" data-action="confirm-safe-action" data-confirm="${esc(actionKey)}">${esc(l)}</button></div>`);
+  }
   let pendingPropertyLogoPreview = "";
   let pendingRestaurantLogoPreview = "";
   function propertyLogoMarkup(className = "", overrideValue = null) {
@@ -8937,6 +8945,13 @@ ${g.imgKey
       openModal("Reset sample workspace", "This action is available only before property setup.", `<p class="dim">Type <strong>${esc(propertyName)}</strong> to confirm. The current workspace will be restored only after the save is verified.</p><label class="fld"><span>Property name</span><input id="reset-property-name" autocomplete="off" spellcheck="false"></label><div class="row-wrap"><button class="btn ghost" type="button" data-action="close-modal">Cancel</button><button class="btn danger" type="button" data-action="confirm-reset-demo">Reset sample data</button></div>`);
       return;
     }
+    if (act === "confirm-safe-action") {
+      const action = CONFIRM_ACTIONS[actEl.dataset.confirm];
+      if (typeof action !== "function") { toast("Confirmation action is invalid"); return; }
+      action();
+      return;
+    }
+
     if (act === "confirm-reset-demo") {
       if (S.settings?.propertyProfileComplete === true || S.onboarding?.completed === true) { closeModal(); toast("Reset is unavailable for a configured property."); return; }
       const typedName = String(document.getElementById("reset-property-name")?.value || "").trim();
