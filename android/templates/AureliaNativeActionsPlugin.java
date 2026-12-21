@@ -11,7 +11,6 @@ import org.json.JSONObject;
 @CapacitorPlugin(name = "AureliaNativeActions")
 public final class AureliaNativeActionsPlugin extends Plugin {
   private static final int MAX_MESSAGE_CHARS = 32 * 1024 * 1024;
-
   @PluginMethod public void postMessage(PluginCall call) {
     String raw = call.getString("message");
     if (raw == null || raw.isEmpty() || raw.length() > MAX_MESSAGE_CHARS) {
@@ -25,7 +24,7 @@ public final class AureliaNativeActionsPlugin extends Plugin {
     try {
       JSONObject request = new JSONObject(raw);
       String type = request.optString("type", "");
-      if (!type.matches("photoStore|photoLoad|photoArchive|photoRestore|chooseDeviceBackupFolder|recognizeId|deviceBackupStatus|recoverLatestBackup|backupDeviceNow|openUrl|openNotificationAccessSettings|shareText|printInvoice|shareInvoicePng|shareImage|saveFile")) {
+      if (!type.matches("photoPickAndStore|photoBackupLocal|photoStore|photoUploadToDrive|photoDelete|photoLoad|photoArchive|photoRestore|photoViewThumbnail|photoViewOriginal|performanceRecord|performanceSnapshot|performanceClear|chooseDeviceBackupFolder|backupAllPhotosLocal|syncGuestPhotosToDrive|selectBackupToRestore|restoreSelectedBackup|restoreLatestLocalBackup|recognizeId|deviceBackupStatus|recoverLatestBackup|backupDeviceNow|openUrl|openSmsComposer|shareText|printInvoice|shareInvoicePng|shareImage|saveFile")) {
         call.reject("Unsupported native action.", "AURELIA_NATIVE_UNSUPPORTED_ACTION");
         return;
       }

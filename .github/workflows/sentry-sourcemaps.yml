@@ -1,0 +1,71 @@
+name: Sentry source maps
+
+# Upload credentials are environment-scoped and available only from protected main.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sentry-sourcemaps-main
+  cancel-in-progress: false
+
+jobs:
+  upload-sourcemaps:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    environment: aurelia-qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Prepare web bundle and external source maps
+        run: npm run build
+        env:
+          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ github.sha }}
+          AURELIA_SENTRY_DSN: ${{ secrets.AURELIA_SENTRY_DSN }}
+          AURELIA_SENTRY_ENVIRONMENT: production
+      - name: Verify source maps are external and uploadable
+        run: |
+          node <<'NODE'
+          const path = require('node:path');
+          const {
+            assertProductionHasNoSourceMaps,
+            assertUploadableMaps
+          } = require('./scripts/sentry-sourcemaps.cjs');
+          const sourceMapDir = path.resolve('build/sentry-sourcemaps');
+          const wwwDir = path.resolve('www');
+          const problems = [
+            ...assertProductionHasNoSourceMaps(wwwDir),
+            ...assertUploadableMaps(sourceMapDir, wwwDir)
+          ];
+          if (problems.length) {
+            console.error('Sentry source-map preflight failed:', problems.join(', '));
+            process.exit(1);
+          }
+          console.log('Sentry source maps are complete and none are packaged in www.');
+          NODE
+      - name: Upload source maps with the Sentry CLI
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.AURELIA_SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: aurelia-9z
+          SENTRY_PROJECT: aurelia-apk
+          AURELIA_SENTRY_RELEASE: aurelia-pms@${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test -n "$SENTRY_AUTH_TOKEN"
+          node_modules/.bin/sentry-cli sourcemap upload \
+            --release "$AURELIA_SENTRY_RELEASE" \
+            --url-prefix 'https://localhost/' \
+            build/sentry-sourcemaps

@@ -4,13 +4,16 @@ import { readFile } from 'node:fs/promises';
 
 const readIndex = () => readFile(new URL('../index.html', import.meta.url), 'utf8');
 
-test('guest checkout shows the folio balance and routes UPI collection into the Aurelia session desk', async () => {
+test('mobile guest checkout shows the folio balance and routes UPI collection into the Aurelia session desk', async () => {
   const html = await readIndex();
   assert.match(html, /Guest Check-Out/);
-  assert.match(html, /Folio total/);
-  assert.match(html, /Payments received/);
+  assert.match(html, /Invoice total/);
+  assert.match(html, /Paid so far/);
   assert.match(html, /Balance due/);
-  assert.match(html, /checkout-method/);
+  assert.match(html, /name="co-method"/);
+  assert.match(html, /name="co-method" value="upi"/);
+  assert.match(html, /name="co-method" value="cash"/);
+  assert.match(html, /name="co-method" value="bank"/);
   assert.match(html, /Create Aurelia UPI Request/);
   assert.match(html, /openAureliaUpiForFolio/);
 });
@@ -37,14 +40,16 @@ test('cash and bank payments require explicit receipt confirmation and are bound
   assert.match(html, /Confirm that the cash or bank payment was actually received/);
   assert.match(html, /amount > due \+ 0\.009/);
   assert.match(html, /I confirm the payment was actually received/);
-  assert.match(html, /Bank reference <small>\(Optional\)<\/small>/);
+  assert.match(html, /UTR \/ RRN is optional/);
+  assert.match(html, /reference\.required = false/);
+  assert.match(html, /paymentReferenceExists\(reference\)/);
 });
 
-test('UPI reconciliation retains optional UTR and mandatory bank-credit verification', async () => {
+test('UPI reconciliation keeps bank-credit verification mandatory while UTR/RRN is optional', async () => {
   const app = await readFile(new URL('../src/aurelia-upi/app.mjs', import.meta.url), 'utf8');
-  assert.match(app, /Enter UTR if available/);
+  assert.match(app, /Optional UTR \/ RRN/);
   assert.match(app, /Confirm that you checked the credit in the receiving bank account/);
-  assert.match(app, /if \(utr && !\//);
+  assert.match(app, /if \(utr && !\/\^\[A-Z0-9\]/);
 });
 
 test('WhatsApp sharing is provided by Aurelia UPI for both WhatsApp Personal and Business handlers', async () => {
@@ -58,6 +63,29 @@ test('WhatsApp sharing is provided by Aurelia UPI for both WhatsApp Personal and
 test('payment rails exclude card/POS and external gateways', async () => {
   const html = await readIndex();
   assert.match(html, /providerGatewaysEnabled: false/);
-  assert.match(html, /enabledMethods: Object\.freeze\(\["AURELIA_UPI", "CASH", "BANK_TRANSFER"\]\)/);
+  assert.match(html, /enabledMethods: Object\.freeze\(String\(S\.settings\?\.currencyCode \|\| "INR"\)/);
   assert.doesNotMatch(html, /value="card"|data-method="CARD"|POS terminal integration/);
+});
+
+
+test('folio and dining UPI entry points wait for the Aurelia UPI module instead of failing on a startup race', async () => {
+  const html = await readIndex();
+  assert.match(html, /async function requireAureliaUpi\(\)/);
+  assert.match(html, /import\("\.\/src\/aurelia-upi\/app\.mjs"\)/);
+  assert.match(html, /window\.openAureliaUpiForFolio = async function/);
+  assert.match(html, /window\.openAureliaUpiForDining = async function/);
+  assert.match(html, /Aurelia UPI could not start/);
+  assert.match(html, /if \(S\.tab === "upi"\) render\(\)/);
+  assert.doesNotMatch(html, /Aurelia UPI payment desk is still loading/);
+});
+
+test('invoice printing uses a bounded A4 layout with stable column widths and thermal receipt sizing', async () => {
+  const html = await readIndex();
+  assert.match(html, /@page \{ size: auto; margin: 10mm; \}/);
+  assert.match(html, /\.invoice-paper\.print-target/);
+  assert.match(html, /max-width: 190mm !important/);
+  assert.match(html, /grid-template-columns: minmax\(0, 1fr\) minmax\(32mm, auto\)/);
+  assert.match(html, /\.invoice-table \{[\s\S]*?table-layout: fixed !important/);
+  assert.match(html, /width: 80mm !important/);
+  assert.match(html, /\.thermal-paper\.print-target\.w58/);
 });

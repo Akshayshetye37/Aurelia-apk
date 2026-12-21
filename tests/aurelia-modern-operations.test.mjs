@@ -9,7 +9,9 @@ const domain = await readFile(new URL('../src/aurelia-upi/domain.mjs', import.me
 test('uploaded PMS Folios destination mounts the project Aurelia UPI payment desk', () => {
   assert.match(html, /MOBILE_TABS/);
   assert.match(html, /\["upi", "Folios"/);
-  assert.match(html, /window\.AureliaUPI\s*\?\s*window\.AureliaUPI\.render\(window\.AureliaPmsContext\)/);
+  assert.match(html, /requireAureliaUpi\(\)/);
+  assert.match(html, /window\.AureliaUPI\.render\(window\.AureliaPmsContext\)/);
+  assert.match(html, /if \(S\.tab === "upi"\) render\(\)/);
   assert.match(html, /id="aurelia-upi-root"/);
 });
 
@@ -24,19 +26,18 @@ test('checkout and invoice collection use an exact-amount UPI session rather tha
 test('UPI payment posting requires explicit receiving-bank verification and cannot auto-settle from alerts', () => {
   assert.match(upi, /Confirm that you checked the credit in the receiving bank account/);
   assert.match(upi, /manualVerified: true/);
-  assert.match(domain, /notificationEvidenceCanSettle: false/);
-  assert.match(domain, /session\.kind !== "folio"/);
+  assert.match(domain, /automaticSettlement: false/);
   assert.match(domain, /session\.amountPaise !== evidence\.amountPaise/);
 });
 
 test('all PMS collection methods remain available without POS or card acquiring', () => {
-  assert.match(html, /<option value="upi">Aurelia UPI/);
-  assert.match(html, /<option value="cash">Cash/);
-  assert.match(html, /<option value="bank">Bank Transfer/);
-  assert.match(html, /Cash \/ Bank/);
-  assert.match(html, /upi-cash-table/);
+  assert.match(html, /name="co-method" value="upi"/);
+  assert.match(html, /name="co-method" value="cash"/);
+  assert.match(html, /name="co-method" value="bank"/);
+  assert.match(html, /data-action="upi-create-folio"/);
+  assert.match(html, /data-action="folio-manual-payment"/);
   assert.match(html, /providerGatewaysEnabled: false/);
-  assert.doesNotMatch(html, /data-method="CARD"|value="card"|value=\\"card\\"/);
+  assert.doesNotMatch(html, /data-method="CARD"|value="card"|POS terminal integration/);
 });
 
 test('thermal receipts and A4 invoices remain separate document workflows', () => {
@@ -46,11 +47,11 @@ test('thermal receipts and A4 invoices remain separate document workflows', () =
   assert.match(html, /data-action="print-now"/);
 });
 
-test('incoming alerts are routed into review evidence and never posted automatically', () => {
-  assert.match(upi, /async function importSignal/);
-  assert.match(upi, /async function confirmEvidence/);
-  assert.match(domain, /notificationEvidenceCanSettle: false/);
-  assert.match(html, /importLegacyUpiAlerts/);
+test('bank statement upload is removed and notification parsing remains disabled', () => {
+  assert.doesNotMatch(upi, /async function importStatementFile/);
+  assert.doesNotMatch(upi, /Import bank statement CSV|au-statement-file/);
+  assert.doesNotMatch(upi, /importEvidence|parseIncomingUpiNotification|importSignal|nativeEvidence|observerStatus|announceMatchedPayment|matchEvidenceToFolios/);
+  assert.doesNotMatch(html, /au-alert-text|import-evidence|importLegacyUpiAlerts|openNotificationAccessSettings/);
 });
 
 test('VPA changes fail closed until encrypted payment history is loaded and open sessions are resolved', () => {
@@ -124,4 +125,32 @@ test('property logo is validated, persisted in property settings and rendered in
   assert.match(html, /propertyLogoMarkup\(/);
   assert.match(html, /image\/png.*image\/jpeg.*image\/webp/);
 });
+
+
+test('notification capture, message parsing, automatic folio matching and spoken announcements are removed', () => {
+  assert.doesNotMatch(upi, /parseIncomingUpiNotification|importSignal|nativeEvidence|observerStatus|matchEvidenceToFolios|confirmFolioEvidence|undoFolioSettlement|announceMatchedPayment/);
+  assert.doesNotMatch(html, /AureliaUPINotificationListener|NotificationListenerService|openNotificationAccessSettings|applyNotificationFolioPayment|hasNotificationFolioPayment|undoNotificationFolioPayment|upiAlerts|au-alert-text/);
+  assert.doesNotMatch(domain, /parseIncomingUpiNotification|matchEvidenceToFolios|notificationEvidenceCanSettle/);
+});
+
+test('session-based UPI confirmation makes UTR optional and locks immutable retry identity', () => {
+  const confirm = upi.slice(upi.indexOf('async function confirmEvidence'), upi.indexOf('async function retryPendingPosting'));
+  assert.match(confirm, /if \(utr && !\/\^\[A-Z0-9\]/);
+  assert.match(confirm, /including pending or reversed records/);
+  assert.match(confirm, /different bank UTR/);
+  assert.match(confirm, /immutable folio, table or amount/);
+});
+
+test('session folio and dining retries cannot treat a conflicting payment as an idempotent success', () => {
+  assert.match(html, /different folio, amount or UTR/);
+  assert.match(html, /This bank UTR already exists in the PMS ledger/);
+  assert.match(html, /different table, amount or UTR/);
+});
+
+
+test('dining idempotent retry also verifies the original UTR, not only table and amount', () => {
+  assert.match(html, /different table, amount or UTR/);
+  assert.match(html, /existingSale\.ref \|\| ""\)\.toUpperCase\(\) !== reference/);
+});
+
 

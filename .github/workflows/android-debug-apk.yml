@@ -1,0 +1,49 @@
+name: Validate Aurelia Android OAuth metadata (no signing credentials)
+
+# This workflow validates public Firebase/OAuth metadata only. It must never
+# receive production signing keys from a candidate-controlled branch.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-oauth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Firebase project and canonical Android OAuth identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require("node:fs");
+          const config = JSON.parse(fs.readFileSync("google-services.json", "utf8"));
+          if (config.project_info?.project_id !== "aurelia-production-763b7") {
+            throw new Error("Firebase project does not match the Aurelia production project.");
+          }
+          const app = config.client?.find(client =>
+            client.client_info?.android_client_info?.package_name === "com.aurelia.pms"
+          );
+          if (!app) throw new Error("Canonical Aurelia Android package is missing from Firebase configuration.");
+          const clients = app.oauth_client || [];
+          const webClients = clients.filter(client => client.client_type === 3);
+          const androidClients = clients.filter(client =>
+            client.client_type === 1 &&
+            String(client.android_info?.certificate_hash || "").toLowerCase() ===
+              "8e334d04fbd77f312b742f00231f66a82324922a"
+          );
+          if (webClients.length !== 1 || !String(webClients[0].client_id || "").endsWith(".apps.googleusercontent.com")) {
+            throw new Error("Exactly one valid Web OAuth client is required.");
+          }
+          if (androidClients.length !== 1) {
+            throw new Error("Canonical Android OAuth SHA-1 is missing or duplicated.");
+          }
+          console.log("Firebase project, package name, Web OAuth client and Android signer fingerprint are aligned.");
+          NODE

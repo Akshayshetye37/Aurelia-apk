@@ -101,7 +101,12 @@ test('all inline application scripts parse after the uploaded workspace integrat
     assert.ok(openEnd > start && close > openEnd, 'script element is closed');
     const attributes = html.slice(start + 7, openEnd);
     if (!attributes.includes('src=')) {
-      new vm.Script(html.slice(openEnd + 1, close), { filename: 'index.html:inline-script-' + count });
+      try {
+        new vm.Script(html.slice(openEnd + 1, close), { filename: 'index.html:inline-script-' + count });
+      } catch (error) {
+        console.error(error.stack);
+        throw error;
+      }
       count++;
     }
     cursor = close + 9;
