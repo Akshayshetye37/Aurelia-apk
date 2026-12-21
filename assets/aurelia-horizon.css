@@ -498,3 +498,5 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .
 
 /* The Today board owns the single primary reservation action on its screen. */
 body[data-active-tab="home"] #mobile-new-booking { display:none !important; }
+
+.invoice-logo { display:block; width:auto; height:auto; max-width:120px; max-height:48px; object-fit:contain; margin:0 0 8px; }
