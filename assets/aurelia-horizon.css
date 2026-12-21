@@ -495,3 +495,6 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .
 .advanced-settings > :not(summary) { margin-inline:16px; }
 .advanced-settings > .row { padding:14px 0 0; }
 .advanced-settings > .row-wrap { padding:0 0 14px; }
+
+/* The Today board owns the single primary reservation action on its screen. */
+body[data-active-tab="home"] #mobile-new-booking { display:none !important; }
