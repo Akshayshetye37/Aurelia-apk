@@ -165,6 +165,14 @@ test('tour completion defers backup work until after the dashboard is interactiv
   assert.match(renderer, /aurelia-guided-tour-style.*remove/);
 });
 
+test('cancelled Google sign-in renders one clear status message without duplicated PMS-data text', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const signIn = html.slice(html.indexOf('if (act === "google-sign-in")'), html.indexOf('if (act === "connect-google-drive")'));
+  assert.match(signIn, /error\?\.code === "GOOGLE_CREDENTIAL_CANCELLED"/);
+  assert.match(signIn, /Google sign-in was cancelled\. No account was connected, and your existing PMS data remains unchanged\./);
+  assert.doesNotMatch(signIn, /renderAccessGate\(detail \+ " No PMS data was changed\."/);
+});
+
 test('Google sign-in asks before opening the Android backup-folder picker', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const signIn = html.slice(html.indexOf('if (act === "google-sign-in")'), html.indexOf('if (act === "connect-google-drive")'));
