@@ -4626,12 +4626,13 @@ module.exports = QRCode;
       }
 
       if (S.stayFilter === "cancelled") {
+        const cancelledWindow = windowedRows("cancelled", S.cancelled);
         return header + `
           <div class="card">
             <h3 style="font-size:22px;margin-bottom:4px">Cancelled Reservations &amp; Refund Accounting</h3>
             <div class="dim" style="margin-bottom:14px">Refunds are never issued automatically. Commit balanced refund/retention journal entries manually after verifying bank transfer.</div>
             <div class="list-rows">
-              ${S.cancelled.map((c, idx) => `
+              ${cancelledWindow.rows.map((c, idx) => `
                 <div class="list-item" style="flex-wrap:wrap">
                   <div class="item-main">
                     <strong>${esc(c.g)} · Room ${esc(c.room)}</strong>
@@ -4642,6 +4643,7 @@ module.exports = QRCode;
                 </div>
               `).join("") || '<div class="empty-state">No cancelled bookings recorded.</div>'}
             </div>
+            ${cancelledWindow.more}
           </div>
         `;
       }
@@ -7251,7 +7253,7 @@ ${g.imgKey
     if (rf) { S.roomFilter = rf.dataset.roomFilter; render(); return; }
 
     const sf = e.target.closest("[data-stay-filter]");
-    if (sf) { S.stayFilter = sf.dataset.stayFilter; render(); return; }
+    if (sf) { S.stayFilter = sf.dataset.stayFilter; listWindowOffsets.bookings = 40; listWindowOffsets.cancelled = 40; render(); return; }
 
     const ft = e.target.closest("[data-fin-tab]");
     if (ft) { S.finTab = ft.dataset.finTab; render(); return; }
@@ -7261,7 +7263,7 @@ ${g.imgKey
     const act = actEl.dataset.action;
     if (act === "list-more") {
       const key = String(actEl.dataset.listKey || "");
-      if (!["guests", "inventory", "audit", "bookings"].includes(key)) return;
+      if (!["guests", "inventory", "audit", "bookings", "cancelled"].includes(key)) return;
       listWindowOffsets[key] = (Number(listWindowOffsets[key]) || 40) + 40;
       render();
       return;
