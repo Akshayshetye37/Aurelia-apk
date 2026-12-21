@@ -4331,7 +4331,7 @@ module.exports = QRCode;
   function renderNav() {
     const propertyLabel = S.settings.name && S.settings.name !== "Aurelia PMS" ? S.settings.name : "Property Workspace";
     const logoMarkup = propertyLogoMarkup("brand-logo");
-    const fallbackMark = '<svg viewBox="0 0 24 24"><path d="M12 2.8 19.2 6v5.4c0 4.6-3 8.2-7.2 9.8-4.2-1.6-7.2-5.2-7.2-9.8V6L12 2.8Z"/><path d="M8.5 14.8 12 8.2l3.5 6.6M9.7 12.6h4.6"/></svg>';
+    const fallbackMark = '<span class="horizon-brand-a" aria-hidden="true">A</span>';
     document.querySelectorAll(".brand-mark").forEach(mark => {
       mark.innerHTML = logoMarkup || fallbackMark;
       mark.classList.toggle("has-property-logo", !!logoMarkup);
@@ -4389,42 +4389,28 @@ module.exports = QRCode;
         : "";
 
       return `
-        <section class="hero">
-          <div class="hero-content">
-            <div class="hero-eyebrow">${greeting} · ${fmtDateFull(new Date().toISOString())} · IST</div>
-            <h1>${esc(S.settings.name)}</h1>
-            <p class="hero-tagline">${esc(S.settings.tag)}</p>
-          </div>
-          <div class="avail-bar">
-            <div class="avail-field">
-              <label for="avail-in">Arrival</label>
-              <input id="avail-in" type="date" value="${ymd(0)}">
-            </div>
-            <div class="avail-field">
-              <label for="avail-out">Departure</label>
-              <input id="avail-out" type="date" value="${ymd(2)}">
-            </div>
-            <button class="btn" type="button" data-action="check-avail">Check Suites</button>
-          </div>
+        <section class="today-board-head">
+          <div><div class="hero-eyebrow">${fmtDateFull(new Date().toISOString())} · IST</div><h1>Today</h1><p class="hero-tagline">${esc(S.settings.name || "Property Workspace")} · Front desk overview</p></div>
+          <button class="btn" id="today-new-reservation" type="button">New reservation</button>
         </section>
 
         ${alertsHtml}
 
         <div class="grid g4" style="margin-bottom:16px">
           <div class="card kpi-card">
-            <div class="kpi-label">Occupancy</div>
-            <div class="kpi-value">${occPct}%</div>
-            <div class="kpi-sub"><span class="kpi-up">${inHouse.length} of ${activeRooms.length}</span> active suites</div>
-          </div>
-          <div class="card kpi-card">
-            <div class="kpi-label">In-House Guests</div>
-            <div class="kpi-value">${inHouse.length}</div>
-            <div class="kpi-sub">Staying tonight</div>
-          </div>
-          <div class="card kpi-card">
-            <div class="kpi-label">Arrivals Today</div>
+            <div class="kpi-label">Arrivals</div>
             <div class="kpi-value">${arriving.length}</div>
-            <div class="kpi-sub">Awaiting check-in</div>
+            <div class="kpi-sub">Expected today</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">In-house</div>
+            <div class="kpi-value">${inHouse.length}</div>
+            <div class="kpi-sub">Current guests</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Departures</div>
+            <div class="kpi-value">${departing.length}</div>
+            <div class="kpi-sub">Due today</div>
           </div>
           <div class="card kpi-card">
             <div class="kpi-label">Revenue Today</div>
@@ -4432,6 +4418,15 @@ module.exports = QRCode;
             <div class="kpi-sub">7-day total ${fmtMoney(weekTotal)}</div>
           </div>
         </div>
+
+        <section class="card availability-panel" aria-label="Check availability">
+          <div class="row"><h3>Check availability</h3><span class="dim">Find rooms for a new stay</span></div>
+          <div class="avail-bar">
+            <div class="avail-field"><label for="avail-in">Arrival</label><input id="avail-in" type="date" value="${ymd(0)}"></div>
+            <div class="avail-field"><label for="avail-out">Departure</label><input id="avail-out" type="date" value="${ymd(2)}"></div>
+            <button class="btn" type="button" data-action="check-avail">Check availability</button>
+          </div>
+        </section>
 
         <div class="grid g2-wide" style="margin-bottom:16px">
           <div class="card">
@@ -5218,7 +5213,7 @@ ${g.imgKey
             <div class="property-logo-preview" id="set-logo-preview">${propertyLogoMarkup("property-logo-preview-image") || '<span class="dim">No property logo uploaded.</span>'}</div>
             ${S.settings.logoDataUrl ? '<button class="btn xs ghost" type="button" data-action="clear-property-logo">Remove property logo</button>' : ""}
             <div class="grid g2">
-              <label class="fld"><span>Aurelia UPI ID (VPA)</span><input id="set-upi" value="${esc(s.upi)}" placeholder="property@bank"></label>
+              <label class="fld"><span>Aurelia UPI ID (VPA)</span><input id="set-upi" type="password" autocomplete="off" value="${esc(s.upi)}" placeholder="property@bank"></label>
               <label class="fld"><span>Included GST (%)</span><input id="set-gst" type="number" min="0" max="50" value="${Number(s.gst) || 0}"></label>
             </div>
             <div class="grid g2">
@@ -8922,6 +8917,7 @@ ${g.imgKey
 
   /* Change Handlers (Room Link, Guest Photo Capture and JSON Restore) */
   document.addEventListener("change", async e => {
+    if (e.target.id === "set-upi") { e.target.type = "text"; return; }
     if (e.target.id === "ob-logo" || e.target.id === "set-logo" || e.target.id === "rset-logo") {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -8997,8 +8993,11 @@ ${g.imgKey
 
   });
 
+  document.addEventListener("focusout", e => { if (e.target?.id === "set-upi") e.target.type = "password"; });
+
   /* Static header listeners */
   document.getElementById("mobile-new-booking").addEventListener("click", () => openNewBookingModal());
+  document.addEventListener("click", e => { if (e.target.closest("#today-new-reservation")) openNewBookingModal(); });
   document.getElementById("btn-global-search").addEventListener("click", openGlobalSearch);
   document.getElementById("btn-theme-toggle").addEventListener("click", () => {
     const currentTheme = readUiThemePreference() || S.settings.theme || "dark";
