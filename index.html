@@ -1100,6 +1100,7 @@ body.access-gate .topbar,body.access-gate .mobile-dock,body.access-gate #mobile-
 </style>
 <link rel="stylesheet" href="./assets/aurelia-upi.css">
 <link rel="stylesheet" href="./assets/aurelia-prism-atelier.css">
+<link rel="stylesheet" href="./assets/aurelia-horizon.css">
 </head>
 <body data-theme="dark">
 
@@ -5463,6 +5464,9 @@ ${g.imgKey
           }]
         },
         options: {
+          animation: false,
+          devicePixelRatio: Math.min(2, window.devicePixelRatio || 1),
+          resizeDelay: 120,
           responsive: true,
           maintainAspectRatio: false,
           plugins: { legend: { display: false } },
@@ -5488,6 +5492,9 @@ ${g.imgKey
           }]
         },
         options: {
+          animation: false,
+          devicePixelRatio: Math.min(2, window.devicePixelRatio || 1),
+          resizeDelay: 120,
           responsive: true,
           maintainAspectRatio: false,
           cutout: "66%",
