@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-v2oxVgrfXVs77522sNMI5U4qdOr/TJ/PLY+jIELuxNw=' 'sha256-WNm5ewwPtwPmj9aQJpoDk4AN94GqZzbZsulVHZZxMfM='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-v2oxVgrfXVs77522sNMI5U4qdOr/TJ/PLY+jIELuxNw=' 'sha256-JMiQAa4fz2JlacyL37qjHuO/Y+Vv+VfVWao83rqHtvE='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Aurelia PMS property operations, guest folios, dining, and verified payment collection.">
 <meta name="application-name" content="Aurelia PMS">
@@ -9602,10 +9602,10 @@ ${g.imgKey
   window.aureliaNativeEncryptedRestoreResult = async (id, ok, message, fileName) => {
     if (!pendingDeviceRecovery || String(id) !== String(pendingDeviceRecovery)) return;
     pendingDeviceRecovery = null;
-    if (!ok) { toast("Encrypted restore failed: " + String(message || "The existing PMS database was retained.")); return; }
+    if (!ok) { console.error("Native encrypted restore failed", String(message || "Native restore failed without a diagnostic message.")); toast("Encrypted restore failed. The existing PMS database was retained. Check the local storage diagnostic before retrying."); return; }
     try {
       const status = await prepareNativeWorkspace();
-      if (status !== "loaded") throw new Error("Restored SQLCipher workspace could not be loaded.");
+      if (status !== "loaded") throw new Error("Restored PMS workspace could not be loaded safely.");
       try {
         nativeDomainPersistence = await bootstrapNativePmsDomains({ plugin: nativePmsPlugin, state: JSON.parse(JSON.stringify(S)) });
         nativeDomainSyncPending = false;
@@ -9622,7 +9622,8 @@ ${g.imgKey
         ? "The newest backup could not be authenticated. A previous verified backup was restored. Verify recent bookings and payments before continuing."
         : "Encrypted PMS database restored and verified.");
     } catch (error) {
-      toast("The native restore completed, but the PMS screen could not refresh safely. Close and reopen Aurelia PMS before making changes. " + String(error.message || error));
+      console.error("Native restore completed but the PMS screen could not refresh safely", error);
+      toast("The native restore completed, but Aurelia could not refresh the PMS screen safely. Close and reopen Aurelia PMS before making changes.");
     }
   };
 
