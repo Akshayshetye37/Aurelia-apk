@@ -8,7 +8,7 @@ const domain = await readFile(new URL('../src/aurelia-upi/domain.mjs', import.me
 
 test('uploaded PMS Folios destination mounts the project Aurelia UPI payment desk', () => {
   assert.match(html, /MOBILE_TABS/);
-  assert.match(html, /\["upi", "Folios"/);
+  assert.match(html, /\["upi", "Folio"/);
   assert.match(html, /requireAureliaUpi\(\)/);
   assert.match(html, /window\.AureliaUPI\.render\(window\.AureliaPmsContext\)/);
   assert.match(html, /if \(S\.tab === "upi"\) render\(\)/);
