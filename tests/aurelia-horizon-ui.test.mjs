@@ -153,6 +153,7 @@ test("front desk Today board prioritizes arrivals, in-house and departures", () 
 });
 
 test("settings groups advanced configuration and keeps UPI masked until focus", () => {
+  assert.match(html, /settings-group-title">Property/);
   assert.match(html, /settings-group-title">Payments/);
   assert.match(html, /settings-group-title">Devices/);
   assert.match(html, /settings-group-title">Backup/);
