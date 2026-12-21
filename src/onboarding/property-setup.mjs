@@ -168,7 +168,7 @@ export function createFreshWorkspaceState(defaultState) {
       countryCode: "IN",
       logoDataUrl: "",
       diningEnabled: false,
-      diningName: "Aurelia Dinning",
+      diningName: "Aurelia Dining",
       diningPhone: "",
       diningAddress: ""
     }
