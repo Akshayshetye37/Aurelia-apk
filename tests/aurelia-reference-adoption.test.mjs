@@ -22,13 +22,17 @@ test('all operational PMS destinations remain in the uploaded router', () => {
   assert.match(html, /Finance/);
 });
 
-test('the mobile dock remains six destinations and uses the uploaded navigation labels', () => {
+test('the mobile dock uses five front-desk destinations and More holds secondary operations', () => {
   assert.match(html, /MOBILE_TABS/);
-  assert.match(html, /Overview/);
-  assert.match(html, /Bookings/);
-  assert.match(html, /Folios/);
-  assert.match(html, /Dining/);
-  assert.match(html, /Settings/);
+  assert.match(html, /\["home", "Today", "home"\]/);
+  assert.match(html, /\["rooms", "Rooms", "rooms"\]/);
+  assert.match(html, /\["stays", "Bookings", "stays"\]/);
+  assert.match(html, /\["upi", "Folio", "upi"\]/);
+  assert.match(html, /\["more", "More", "more"\]/);
+  assert.match(html, /data-nav="dining"/);
+  assert.match(html, /data-nav="hk"/);
+  assert.match(html, /data-nav="inv"/);
+  assert.match(html, /data-nav="rep"/);
 });
 
 test('uploaded app keeps its own responsive layout and local emerald/gold design tokens', () => {
