@@ -2935,7 +2935,7 @@ module.exports = QRCode;
     if (/GOOGLE_CREDENTIAL_CANCELLED|Google sign-in was cancelled/i.test(combined)) return "Google sign-in was cancelled. No account was connected.";
     if (/BLUETOOTH_CONNECT|nearby devices|SecurityException|permission denied/i.test(combined)) return "Allow Nearby devices to print, or use Android Print instead.";
     if (/NATIVE_SQLCIPHER|SQLCipher|IndexedDB|Firebase|ID token|AURELIA_MODULE_LOAD_FAILED|Exception|stack trace/i.test(combined)) return fallback;
-    return raw && raw.length <= 180 ? raw : fallback;
+    return fallback;
   }
 
   function setPersistenceState(state, message) {
@@ -9780,7 +9780,7 @@ ${g.imgKey
         room: booking.room, amountPaise: Math.round(amount * 100),
         note: "Folio " + (booking.iv || ("Room " + booking.room))
       });
-    } catch (error) { toast(staffSafeError(error, "Aurelia UPI is unavailable. Please retry.")); }
+    } catch (error) { toast(staffSafeError(error)); }
   };
 
   window.openAureliaUpiForDining = async function (tableId) {
@@ -9795,7 +9795,7 @@ ${g.imgKey
         guestName: table.guest || "Dining guest", guestPhone: table.phone || "",
         amountPaise: Math.round(amount * 100), note: "Dining table " + table.n
       });
-    } catch (error) { toast(staffSafeError(error, "Aurelia UPI is unavailable. Please retry.")); }
+    } catch (error) { toast(staffSafeError(error)); }
   };
 
   window.AureliaPaymentPolicy = Object.freeze({
