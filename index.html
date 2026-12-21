@@ -7475,8 +7475,10 @@ ${g.imgKey
       } catch (error) {
         await refreshGoogleIdentityState();
         const detail = String(error?.message || "Google identity verification failed.").slice(0, 240);
-        if (wasAccessGate) renderAccessGate(detail + " No PMS data was changed.");
-        else { toast("Google sign-in or Drive setup failed. Existing local PMS data was preserved."); render(); }
+        const cancellation = error?.code === "GOOGLE_CREDENTIAL_CANCELLED" || /Google sign-in was cancelled/i.test(detail);
+        const staffMessage = cancellation ? "Google sign-in was cancelled. No account was connected." : "Something went wrong. Try again.";
+        if (wasAccessGate) renderAccessGate(staffMessage);
+        else { toast(staffMessage); render(); }
       }
       return;
     }
