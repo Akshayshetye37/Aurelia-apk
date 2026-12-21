@@ -4351,7 +4351,7 @@ module.exports = QRCode;
     document.getElementById("mob-property-name").textContent = propertyLabel;
     document.getElementById("topbar-title").textContent = S.tab === "dining" ? (S.restaurant.name || "Aurelia Dining") : S.tab === "home" ? "Aurelia PMS" : (TAB_TITLES[S.tab] || "Aurelia PMS");
     const dock = document.getElementById("mobile-dock");
-    const settingsChildren = ["guests", "hk", "inv", "exp", "rep", "aud", "set"];
+    const settingsChildren = ["dining", "guests", "hk", "inv", "exp", "rep", "aud", "set"];
     dock.innerHTML = MOBILE_TABS.map(([key, label, icon]) => {
       const active = key === "more" ? (S.tab === "more" || settingsChildren.includes(S.tab)) : key === "stays" ? (S.tab === "stays" || S.tab === "checkout") : S.tab === key;
       return `<button class="dock-btn ${active ? "active" : ""}" type="button" data-nav="${key}" aria-current="${active ? "page" : "false"}">${svgIcon(icon)}<span>${esc(label)}</span></button>`;
@@ -8900,7 +8900,7 @@ ${g.imgKey
         findings.unshift({ severity: "P0", code: "PERSISTENCE_NOT_READY", message: "Saved records are not available. Use the screen lock to retry." });
       }
       if (nativeStorageActive && nativeDomainSyncPending) {
-        findings.unshift({ severity: "P1", code: "DOMAIN_SYNC_PENDING", message: "The SQLCipher workspace is saved; secondary domain/outbox projection is pending." });
+        findings.unshift({ severity: "P1", code: "DOMAIN_SYNC_PENDING", message: "Saved records are secure; a secondary background update is still pending." });
       }
       const rows = findings.map(item => '<div class="list-item"><div class="item-main"><strong>' +
         esc(item.severity + " · " + item.code) + '</strong><small>' + esc(item.message) + '</small></div></div>').join("");
@@ -9466,7 +9466,7 @@ ${g.imgKey
   }
 
   async function createNativeDeviceBackup() {
-    if (!nativeActionsAvailable()) { toast("Encrypted SQLCipher backup is available in the installed Android app."); return; }
+    if (!nativeActionsAvailable()) { toast("Encrypted backups are available in the installed Android app."); return; }
     if (persistenceLoadBlocked || (nativeStorageRequired && !nativeStorageActive)) {
       toast("Backup paused. Unlock and verify secure PMS storage before creating a backup.");
       return;
@@ -9514,7 +9514,7 @@ ${g.imgKey
     });
   }
   function recoverLatestNativeBackup() {
-    if (!nativeActionsAvailable()) { toast("Encrypted SQLCipher restore is available in the installed Android app."); return; }
+    if (!nativeActionsAvailable()) { toast("Encrypted backup restore is available in the installed Android app."); return; }
     const requestId = "aurelia-select-backup-" + Date.now();
     pendingDeviceRecovery = requestId;
     if (appAccessMode === "local") {
@@ -9564,8 +9564,8 @@ ${g.imgKey
         (retentionPending ? " Retention cleanup was not completed." : ""));
     } else {
       toast(retentionPending
-        ? "Encrypted SQLCipher backup saved and read-back verified. Retention cleanup is pending; existing backups were preserved."
-        : "Encrypted SQLCipher backup saved and read-back verified.");
+        ? "Encrypted backup saved and verified. Retention cleanup is pending; existing backups were preserved."
+        : "Encrypted backup saved and verified.");
     }
   };
   window.aureliaNativeBackupFolderResult = async (id, ok, label) => {
