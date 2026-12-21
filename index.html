@@ -4389,7 +4389,7 @@ module.exports = QRCode;
               <button class="btn sm ghost" type="button" data-action="backup-retry">Retry</button>
             </div>` : ""}
             ${cleanRooms.length ? `<div class="card card-tight row">
-              <div><span class="tag clean">Housekeeping</span> <strong style="margin-left:6px">${cleanRooms.length} room${cleanRooms.length > 1 ? "s" : ""} Needs release</strong><div class="dim" style="margin-top:3px">Rooms ${cleanRooms.map(r => esc(r.n)).join(", ")}</div></div>
+              <div><span class="tag clean">Housekeeping</span> <strong style="margin-left:6px">Needs release · ${cleanRooms.length} room${cleanRooms.length > 1 ? "s" : ""}</strong><div class="dim" style="margin-top:3px">Rooms ${cleanRooms.map(r => esc(r.n)).join(", ")}</div></div>
               <button class="btn sm ghost" type="button" data-nav="hk">Manage</button>
             </div>` : ""}
             ${lowStock.length ? `<div class="card card-tight row">
