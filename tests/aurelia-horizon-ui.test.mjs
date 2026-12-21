@@ -123,3 +123,41 @@ test("the Horizon stylesheet is the only primary design theme", () => {
   assert.match(css, /contain:\s*layout style/);
   assert.doesNotMatch(css, /contain:\s*layout paint/);
 });
+
+test("large operational lists render in bounded batches with explicit continuation", () => {
+  for (const key of ["guests", "bookings", "inventory", "audit"]) {
+    assert.match(html, new RegExp(key === "guests" ? "guestWindow\\.rows" : key === "bookings" ? "bookingWindow\\.rows" : key === "inventory" ? "inventoryWindow\\.rows" : "auditWindow\\.rows"));
+  }
+  assert.match(html, /function windowedRows\(key, items, pageSize = 40\)/);
+  assert.match(html, /listWindowOffsets\[key\].*\+ 40/);
+  assert.match(html, /data-action="list-more"/);
+});
+
+test("overview charts preserve their canvas and update data without recreating Chart instances", () => {
+  assert.match(html, /preservedRevenueCanvas/);
+  assert.match(html, /preservedDonutCanvas/);
+  assert.match(html, /revenueChartInst\.update\("none"\)/);
+  assert.match(html, /donutChartInst\.update\("none"\)/);
+  assert.doesNotMatch(html, /revenueChartInst\.destroy\(\); revenueChartInst = null;\s*if \(donutChartInst\)/);
+});
+
+test("front desk Today board prioritizes arrivals, in-house and departures", () => {
+  const home = html.slice(html.indexOf("home() {"), html.indexOf("rooms() {", html.indexOf("home() {")));
+  assert.match(home, /<h1>Today<\/h1>/);
+  assert.match(home, /kpi-label">Arrivals/);
+  assert.match(home, /kpi-label">In-house/);
+  assert.match(home, /kpi-label">Departures/);
+  assert.match(home, /id="today-new-reservation"/);
+  assert.match(home, /Check availability/);
+  assert.doesNotMatch(home, /Check Suites/);
+});
+
+test("settings groups advanced configuration and keeps UPI masked until focus", () => {
+  assert.match(html, /settings-group-title">Payments/);
+  assert.match(html, /settings-group-title">Devices/);
+  assert.match(html, /settings-group-title">Backup/);
+  assert.match(html, /Advanced · Booking API/);
+  assert.match(html, /Advanced · Performance diagnostics/);
+  assert.match(html, /id="set-upi" type="password"/);
+  assert.match(html, /e\.target\.id === "set-upi"/);
+});
