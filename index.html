@@ -2769,17 +2769,17 @@ module.exports = QRCode;
     document.body.classList.remove("access-gate");
     document.body.classList.add("storage-locked");
     const title = document.getElementById("topbar-title");
-    if (title) title.textContent = "Secure Storage Locked";
+    if (title) title.textContent = "Property records unavailable";
     const main = document.getElementById("main-view");
     if (!main) return;
     main.innerHTML = `
       <section class="storage-locked-card" role="alert">
         <p class="eyebrow">PROPERTY RECORDS</p>
-        <h1>Property data is locked</h1>
+        <h1>Saved records are unavailable</h1>
         <p class="dim">Aurelia could not authenticate and verify the canonical encrypted PMS database. Business records, bookings, folios and payment actions are hidden. No demo or browser fallback data is being presented as the live property workspace.</p>
         <p class="dim storage-locked-message">Aurelia could not unlock saved records. Use your screen lock to try again. Do not clear app data.</p>
         <button class="btn full ghost" type="button" data-action="share-storage-diagnostic">Share diagnostic report</button>
-        <button class="btn full" type="button" data-action="retry-storage-unlock">Retry secure startup</button>
+        <button class="btn full" type="button" data-action="retry-storage-unlock">Try again</button>
       </section>`;
   }
 
