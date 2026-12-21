@@ -4927,7 +4927,7 @@ module.exports = QRCode;
           .then(() => { if (S.tab === "upi") render(); })
           .catch(error => {
             console.error("Aurelia UPI page initialization failed:", error);
-            toast(error?.message || "Aurelia UPI could not be initialized.");
+            toast(staffSafeError(error));
           });
         return `
           <div id="aurelia-upi-root" class="pms-upi-content">
@@ -7178,7 +7178,7 @@ ${g.imgKey
     }).catch(error => {
       try { normalizeLoadedState(JSON.parse(before)); render(); }
       catch (_) { setPersistenceState("unavailable", "NOT SAVED — verification could not be committed. Restore a verified backup before further changes."); }
-      toast(error?.message || "Payment could not be saved. No settlement was committed.");
+      toast(staffSafeError(error, "Payment could not be saved. No settlement was committed."));
     }).finally(() => {
       upiVerificationInFlight.delete(sessionId);
     });
@@ -8390,7 +8390,7 @@ ${g.imgKey
     if (act === "upi-new-session") {
       requireAureliaUpi()
         .then(upi => upi.openCollection({ kind: "general", guestName: "Walk-in payer", note: "Aurelia PMS collection" }))
-        .catch(error => toast(error?.message || "Aurelia UPI is unavailable. Please retry."));
+        .catch(error => toast(staffSafeError(error)));
       return;
     }
 
@@ -8457,7 +8457,7 @@ ${g.imgKey
     if (act === "guest-photo-view") {
       if (!nativeActionsAvailable()) { toast("Guest photo preview is available in the Aurelia Android app."); return; }
       const type = actEl.dataset.original === "true" ? "photoViewOriginal" : "photoViewThumbnail";
-      void nativePhotoAction(type, { key: actEl.dataset.key }).catch(error => toast(String(error?.message || "Guest photo preview could not be opened.")));
+      void nativePhotoAction(type, { key: actEl.dataset.key }).catch(error => toast(staffSafeError(error)));
       return;
     }
     if (act === "choose-native-backup-folder") { const ok = await chooseNativeBackupFolder(); if (ok && appAccessMode === "google" && nativeActionsAvailable()) nativeAction({ type: "syncGuestPhotosToDrive", requestId: "aurelia-photo-sync-" + Date.now() }); return; }
@@ -8867,7 +8867,7 @@ ${g.imgKey
     }
 
     if (act === "room-register-export") { openRoomRegisterExportModal(); return; }
-    if (act === "room-register-generate") { generateRoomRegisterExport().catch(error => toast(error?.message || "Room-wise report could not be generated.")); return; }
+    if (act === "room-register-generate") { generateRoomRegisterExport().catch(error => toast(staffSafeError(error))); return; }
     if (act === "backup-device") { createNativeDeviceBackup(); return; }
     if (act === "backup-folder") { const ok = await chooseNativeBackupFolder(); if (ok) { S.deviceBackup = { ...(S.deviceBackup || {}), destination: "google", folder: true }; await persistMutation(); if (nativeActionsAvailable()) nativeAction({ type: "syncGuestPhotosToDrive", requestId: "aurelia-photo-sync-" + Date.now() }); render(); } return; }
     if (act === "backup-recover") { recoverLatestNativeBackup(); return; }
@@ -8897,7 +8897,7 @@ ${g.imgKey
     if (act === "health-check") {
       const findings = collectPmsIntegrityFindings(S);
       if (persistenceLoadBlocked || (nativeStorageRequired && !nativeStorageActive)) {
-        findings.unshift({ severity: "P0", code: "PERSISTENCE_NOT_READY", message: persistenceMessage || "Canonical native PMS storage is not ready." });
+        findings.unshift({ severity: "P0", code: "PERSISTENCE_NOT_READY", message: "Saved records are not available. Use the screen lock to retry." });
       }
       if (nativeStorageActive && nativeDomainSyncPending) {
         findings.unshift({ severity: "P1", code: "DOMAIN_SYNC_PENDING", message: "The SQLCipher workspace is saved; secondary domain/outbox projection is pending." });
