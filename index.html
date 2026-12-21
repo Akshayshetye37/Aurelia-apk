@@ -4657,11 +4657,11 @@ module.exports = QRCode;
           if (!grouped.has(key)) grouped.set(key, []);
           grouped.get(key).push(booking);
         });
-      const allGroups = Array.from(grouped.values()).map(members => {
+      const groups = Array.from(grouped.values()).map(members => {
         const ordered = members.slice().sort((a, b) => Number(!!b.groupLead) - Number(!!a.groupLead));
         return ordered;
       });
-      const bookingWindow = windowedRows("bookings", allGroups);
+      const bookingWindow = windowedRows("bookings", groups);
       return header + `
         <div class="grid g2">
           ${bookingWindow.rows.map(members => {
