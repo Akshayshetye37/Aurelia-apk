@@ -4383,8 +4383,6 @@ module.exports = QRCode;
       const departing = S.bookings.filter(b => b.st === "in" && Number(b.out) <= 0);
       const lowStock = S.inventory.filter(x => Number(x.q) <= Number(x.ro));
       const cleanRooms = S.rooms.filter(r => r.s === "clean");
-      const hr = istHour();
-      const greeting = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
       const weekTotal = [...S.histRevenue, S.todayRevenue].reduce((a, b) => a + b, 0);
 
       const roomTypes = [...new Set(S.rooms.map(r => r.t))];
@@ -4413,8 +4411,6 @@ module.exports = QRCode;
           <button class="btn" id="today-new-reservation" type="button">New reservation</button>
         </section>
 
-        ${alertsHtml}
-
         <div class="grid g4" style="margin-bottom:16px">
           <div class="card kpi-card">
             <div class="kpi-label">Arrivals</div>
@@ -4437,6 +4433,8 @@ module.exports = QRCode;
             <div class="kpi-sub">7-day total ${fmtMoney(weekTotal)}</div>
           </div>
         </div>
+
+        ${alertsHtml}
 
         <section class="card availability-panel" aria-label="Check availability">
           <div class="row"><h3>Check availability</h3><span class="dim">Find rooms for a new stay</span></div>
