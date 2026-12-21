@@ -51,7 +51,6 @@ test("other candidate workflows never receive production signing credentials", a
     "../.github/workflows/android-native-compile.yml",
     "../.github/workflows/build-apk.yml",
     "../.github/workflows/dependency-security-audit.yml",
-    "../.github/workflows/gate-3-real-sms-staging.yml",
     "../.github/workflows/node-contract-tests.yml",
     "../.github/workflows/sentry-runtime-apk.yml",
     "../.github/workflows/sentry-sourcemaps.yml"

@@ -38,15 +38,14 @@ test("native SQLCipher initialization failures are captured in secure diagnostic
   assert.match(source, /saveStorageDiagnostic\("native-sqlite-initialize",e\)/);
 });
 
-test("debug APK and staging workflows remain gated; candidate qualification workflow has no signing path", async () => {
+test("debug APK workflow remains gated; candidate qualification workflow has no signing path", async () => {
   const read = path => readFile(new URL(path, import.meta.url), "utf8");
-  const [legacyApk, candidateBuild, staging] = await Promise.all([
+  const [legacyApk, candidateBuild] = await Promise.all([
     read("../.github/workflows/android-apk.yml"),
-    read("../.github/workflows/build-apk.yml"),
-    read("../.github/workflows/gate-3-real-sms-staging.yml")
+    read("../.github/workflows/build-apk.yml")
   ]);
 
-  for (const workflow of [legacyApk, staging]) {
+  for (const workflow of [legacyApk]) {
     assert.match(workflow, /AURELIA_GOOGLE_SIGNIN_QUALIFIED == 'true'/);
     assert.match(workflow, /AURELIA_RELEASE_SIGNING_QUALIFIED == 'true'/);
     assert.match(workflow, /AURELIA_RELEASE_BUILD_AUTHORIZED == 'true'/);
