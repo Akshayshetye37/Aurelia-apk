@@ -63,6 +63,11 @@ test("phone-only responsive rules are scoped and Horizon owns the control scale"
   assert.match(css, /\.dock-btn\s*\{[^}]*font-size:\s*11px/s);
 });
 
+test("Today keeps the property tagline visible on narrow phones and availability labels readable", () => {
+  assert.match(css, /\.today-board-head \.hero-tagline\s*\{[^}]*display:block/s);
+  assert.match(css, /\.availability-panel \.avail-field label\s*\{[^}]*font-size:13px/s);
+});
+
 test("Horizon has five stable destinations and a separate More workspace", () => {
   for (const destination of ['["home", "Today", "home"]','["rooms", "Rooms", "rooms"]','["stays", "Bookings", "stays"]','["upi", "Folio", "upi"]','["more", "More", "more"]']) {
     assert.ok(html.includes(destination), "missing destination " + destination);
