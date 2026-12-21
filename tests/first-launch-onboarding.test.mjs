@@ -220,7 +220,7 @@ test('property logo is used in onboarding branding and live Settings header prev
 test('Dining tab is routed to the dining module and uses its configured section name', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /\["more", "More", "more"\]/);
-  assert.match(html, /data-nav="dining"/);
+  assert.match(html, /\["dining", "Dining", "Tables, menu, orders and restaurant sales", "dining"\]/);
   assert.match(html, /const viewFn = VIEWS\[S\.tab\] \|\| VIEWS\.home/);
   assert.match(html, /dining\(\) \{/);
   assert.match(html, /S\.tab === "dining" \? \(S\.restaurant\.name \|\| "Aurelia Dining"\)/);
