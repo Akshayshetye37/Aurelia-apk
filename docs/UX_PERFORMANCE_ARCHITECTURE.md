@@ -4,7 +4,7 @@
 
 Aurelia Horizon is the presentation layer for the existing Aurelia PMS application. It does not create a second router, duplicate business state, change financial rules, or replace native encrypted storage.
 
-The six primary destinations remain Overview, Rooms, Bookings, Folios, Dining, and Settings. Existing secondary operational destinations remain reachable through the current Settings/operations navigation and are not removed by this redesign.
+The five primary destinations are Today, Rooms, Bookings, Folio, and More. More exposes Dining, Guests, Housekeeping, Inventory, Expenses, Reports, Audit and Settings as large tiles.
 
 ## Design system
 
@@ -14,6 +14,8 @@ The six primary destinations remain Overview, Rooms, Bookings, Folios, Dining, a
 - Native system font stack and local assets only; no remote font, CSS framework, or runtime dependency.
 - Android safe-area insets, touch-sized controls, visible keyboard focus, reduced-motion support, and forced-colors support.
 - Modals retain the mobile bottom-sheet pattern on narrow screens and use a centered dialog on larger screens.
+- Staff-facing storage and permission messages are mapped to plain recovery guidance; low-level codes remain in private diagnostics.
+- Sample reset is unavailable after property onboarding and requires exact property-name confirmation with a save/rollback path.
 
 ## Performance decisions
 
@@ -21,8 +23,10 @@ The six primary destinations remain Overview, Rooms, Bookings, Folios, Dining, a
 - Reduced decorative shadows and hover/active transforms; content remains legible without continuous GPU effects.
 - Added layout/style containment to repeated operational rows and table surfaces without paint containment, which could clip menus or overflowing content.
 - Chart.js animations are disabled for operational charts.
+- Existing Overview and Reports chart canvases are retained across same-screen redraws; chart datasets are updated in place rather than destroying and recreating chart instances.
 - Chart canvas device-pixel ratio is capped at 2 to avoid excessive backing-store memory on high-density devices.
 - Chart resize work is delayed by 120 ms to avoid repeated layout work during window resizing.
+- Guest, booking, audit and inventory views initially render at most 40 rows and expose an explicit next-batch action.
 - Existing native performance telemetry remains bounded and local-only; no guest, booking, phone, or payment data is added to diagnostics.
 
 ## Data and security boundaries
