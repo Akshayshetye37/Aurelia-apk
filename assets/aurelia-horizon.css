@@ -425,5 +425,5 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .
 }
 /* Long operational lists are independently paint-contained to reduce scroll-time work. */
 .list-item, .data-table-wrap, .planner-wrap, .dashboard-alerts .card {
-  contain: layout paint;
+  contain: layout style;
 }
