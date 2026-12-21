@@ -2718,12 +2718,11 @@ module.exports = QRCode;
     { title: "Rooms and rates", body: "Open Rooms to add chambers, room types, nightly rates and availability.", target: '#mobile-dock [data-nav="rooms"]' },
     { title: "Bookings and guest IDs", body: "Create reservations, enter each adult guest's identity details, record an advance and manage arrival or check-in.", target: '#mobile-dock [data-nav="stays"]' },
     { title: "Folios and payments", body: "Review advances, balances, invoices and payment requests. Confirm a payment only after checking the actual credit.", target: '#mobile-dock [data-nav="upi"]' },
-    { title: "Dining", body: "Open Dining to manage the independent restaurant, tables, menu, orders, bills and invoices.", target: '#mobile-dock [data-nav="dining"]' },
+    { title: "More operations", body: "Open More for Dining, Guests, Housekeeping, Inventory, Expenses, Reports, Audit and Settings.", target: '#mobile-dock [data-nav="more"]' },
     { title: "Payment verification", body: "Guest claims are not payment proof. Check your receiving account; record UTR/RRN only when available with evidence.", target: '#mobile-dock [data-nav="upi"]' },
-    { title: "Backups and settings", body: "Manage property identity, printer setup and encrypted local or optional Google Drive backups.", target: '#mobile-dock [data-nav="set"]' }
   ];
   const initialUiTheme = readUiThemePreference();
-  if (initialUiTheme) S.settings.theme = initialUiTheme;
+  if (initialUiTheme) document.body.dataset.theme = initialUiTheme;
   let googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", googleSubject: "", loading: true };
   let pendingBackupFolderResolver = null;
   let pendingBackupStatusResolver = null;
@@ -3047,7 +3046,6 @@ module.exports = QRCode;
       const names = [...new Set(S.bookings.map(b => String(b.g || "").trim()).filter(Boolean))];
       S.guests = names.map(n => ({ n, ph: "", em: "", idt: "Aadhaar (UIDAI)", idn: "", occ: [], veh: [] }));
     }
-    if (S.tab === "more") S.tab = "set";
     const validTabs = ["home", "rooms", "stays", "upi", "dining", "guests", "hk", "inv", "exp", "rep", "aud", "set", "more"];
     if (!validTabs.includes(S.tab)) S.tab = "home";
     S.financialLedger = collapseDuplicateCancellationJournals(S.financialLedger);
@@ -4304,7 +4302,7 @@ module.exports = QRCode;
 
   const TAB_TITLES = {
     checkout: "Guest Check-Out",
-    home: "Overview",
+    home: "Today",
     rooms: "Rooms",
     stays: "Bookings",
     dining: "Dining",
@@ -4352,7 +4350,7 @@ module.exports = QRCode;
     const dock = document.getElementById("mobile-dock");
     const settingsChildren = ["guests", "hk", "inv", "exp", "rep", "aud", "set"];
     dock.innerHTML = MOBILE_TABS.map(([key, label, icon]) => {
-      const active = key === "more" ? settingsChildren.includes(S.tab) : key === "stays" ? (S.tab === "stays" || S.tab === "checkout") : S.tab === key;
+      const active = key === "more" ? (S.tab === "more" || settingsChildren.includes(S.tab)) : key === "stays" ? (S.tab === "stays" || S.tab === "checkout") : S.tab === key;
       return `<button class="dock-btn ${active ? "active" : ""}" type="button" data-nav="${key}" aria-current="${active ? "page" : "false"}">${svgIcon(icon)}<span>${esc(label)}</span></button>`;
     }).join("");
 
