@@ -3781,9 +3781,7 @@ module.exports = QRCode;
     toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
   }
 
-  const CONFIRM_ACTIONS = Object.freeze({
-    "reset-demo": () => { S = trackDirtyState(createDefaultState()); stateMutationRevision += 1; markAllDomainProjectionRootsDirty(); closeModal(); render(); toast("Workspace restored to sample data."); }
-  });
+  const CONFIRM_ACTIONS = Object.freeze({});
   function openSafeConfirmation(t, m, l, actionKey) {
     if (!Object.prototype.hasOwnProperty.call(CONFIRM_ACTIONS, actionKey)) { toast("Confirmation action is invalid"); return; }
     openModal(t, "", `<h2 class="foil">${esc(t)}</h2><p class="lab">${esc(m)}</p><div class="row"><button class="btn ghost sm" type="button" data-action="close-modal">Keep it</button><button class="btn sm danger" type="button" data-action="confirm-safe-action" data-confirm="${esc(actionKey)}">${esc(l)}</button></div>`);
@@ -5318,7 +5316,6 @@ ${g.imgKey
                   : '<button class="btn sm ghost" type="button" data-action="google-sign-in">Connect Cloud Backup</button>'}
                 <button class="btn sm ghost" type="button" data-action="backup-recover">Restore Backup</button>
                 <button class="btn sm ghost" type="button" data-action="health-check">Health Check</button>
-                <button class="btn sm danger" type="button" data-action="reset-demo">Reset Sample Data</button>
               </div>
               <div class="checkout-note" style="margin-top:12px">Retention target: up to 5 authenticated database backups and 2 GiB total; never prune below 2 verified recovery points. Cleanup is skipped when an archive or provider operation cannot be verified.</div>
               <div class="checkout-note" style="margin-top:12px">
@@ -5328,6 +5325,7 @@ ${g.imgKey
               ${S.deviceBackup?.retentionCleanupPending ? '<div class="card card-tight" role="status" aria-live="polite" style="margin-top:10px;border-color:var(--amber)"><strong>Backup retention cleanup pending</strong><div class="dim">The new encrypted backup was verified. Older backups were preserved because the provider could not safely complete cleanup. Retry when storage access is available.</div></div>' : ""}
               </div>
             </div>
+            ${S.settings?.propertyProfileComplete !== true && S.onboarding?.completed !== true ? `<section class="card danger-zone" aria-labelledby="danger-zone-title"><h3 id="danger-zone-title">Danger zone</h3><p class="dim">Reset is available only before a property is configured. Existing backups are not deleted.</p><button class="btn danger" type="button" data-action="reset-demo">Reset Sample Data</button></section>` : ""}
             <div class="card">
               <h3 style="font-size:22px;margin-bottom:6px">Operational Data Export</h3>
               <p class="dim" style="margin-bottom:12px">Create a property-branded, room-wise stay and folio report for a selected date range. Preview it and print or save as PDF.</p>
@@ -8895,7 +8893,9 @@ ${g.imgKey
       return;
     }
     if (act === "reset-demo") {
-      openSafeConfirmation("Reset to Sample Data?", "This restores the default Aurelia PMS sample dataset. Existing backups remain untouched.", "Reset Data", "reset-demo");
+      if (S.settings?.propertyProfileComplete === true || S.onboarding?.completed === true) { toast("Reset is unavailable for a configured property."); return; }
+      const propertyName = String(S.settings?.name || "Aurelia PMS");
+      openModal("Reset sample workspace", "This action is available only before property setup.", `<p class="dim">Type <strong>${esc(propertyName)}</strong> to confirm. The current workspace will be restored only after the save is verified.</p><label class="fld"><span>Property name</span><input id="reset-property-name" autocomplete="off" spellcheck="false"></label><div class="row-wrap"><button class="btn ghost" type="button" data-action="close-modal">Cancel</button><button class="btn danger" type="button" data-action="confirm-reset-demo">Reset sample data</button></div>`);
       return;
     }
     if (act === "confirm-safe-action") {
@@ -8905,12 +8905,16 @@ ${g.imgKey
     }
 
     if (act === "confirm-reset-demo") {
+      if (S.settings?.propertyProfileComplete === true || S.onboarding?.completed === true) { closeModal(); toast("Reset is unavailable for a configured property."); return; }
+      const typedName = String(document.getElementById("reset-property-name")?.value || "").trim();
+      const expectedName = String(S.settings?.name || "Aurelia PMS").trim();
+      if (!typedName || typedName !== expectedName) { toast("Enter the exact property name to confirm reset."); return; }
       const previousState = JSON.stringify(S);
       normalizeLoadedState(createDefaultState());
-      if (!(await persistOrRollback(previousState, "Demo reset was not saved. The previous workspace was restored."))) { render(); return; }
+      if (!(await persistOrRollback(previousState, "This change was not saved. Your last saved records are unchanged."))) { render(); return; }
       closeModal();
       render();
-      toast("Workspace restored to fresh sample data");
+      toast("Sample workspace restored.");
       return;
     }
   });
