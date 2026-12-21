@@ -86,10 +86,12 @@ test('Google Mode uses native Credential Manager and Firebase Auth while Local M
   assert.match(html, /Local Mode remains available offline without an account/);
 });
 
-test('Android settings identify SQLCipher as canonical and browser storage only as a non-native fallback', () => {
-  assert.match(html, /Android native SQLCipher is the canonical PMS database/);
-  assert.doesNotMatch(html, /IndexedDB is primary storage/);
-  assert.match(html, /UTR \/ RRN <small>\(Optional\)<\/small>/);
+test('staff settings hide storage-engine internals while native persistence remains authoritative', () => {
+  const settingsStart = html.indexOf('    set() {');
+  const settingsEnd = html.indexOf('    more() {', settingsStart);
+  const settings = html.slice(settingsStart, settingsEnd);
+  assert.doesNotMatch(settings, /SQLCipher|IndexedDB|Firebase|ID token|BLUETOOTH_CONNECT/);
+  assert.match(html, /nativePmsPlugin\.saveWorkspace\(\{ raw: serialized, expectedVersion \}\)/);
   assert.match(html, /nativeDomainPersistence\.syncSnapshot\(JSON\.parse\(serialized\)\)/);
   assert.doesNotMatch(html, /nativeDomainPersistence\.syncSnapshot\(S\)/);
 });
