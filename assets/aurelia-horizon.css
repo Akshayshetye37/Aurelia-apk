@@ -486,3 +486,12 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .
 @media (min-width: 900px) {
   .mobile-dock { grid-template-columns:minmax(0,1fr); }
 }
+
+.settings-group-title { margin:0 0 12px; color:var(--h-accent); font-size:12px; font-weight:800; letter-spacing:.09em; text-transform:uppercase; }
+.advanced-settings { padding:0; overflow:hidden; }
+.advanced-settings > summary { min-height:48px; display:flex; align-items:center; padding:14px 16px; color:var(--text); font-size:13px; font-weight:750; cursor:pointer; list-style:none; }
+.advanced-settings > summary::-webkit-details-marker { display:none; }
+.advanced-settings[open] > summary { border-bottom:1px solid var(--border); }
+.advanced-settings > :not(summary) { margin-inline:16px; }
+.advanced-settings > .row { padding:14px 0 0; }
+.advanced-settings > .row-wrap { padding:0 0 14px; }
