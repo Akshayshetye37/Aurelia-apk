@@ -133,7 +133,7 @@ export function createFreshWorkspaceState(defaultState) {
   };
   state.restaurant = {
     ...state.restaurant,
-    name: "Aurelia Dinning",
+    name: "Aurelia Dining",
     phone: "",
     addr: "",
     tax: "",
