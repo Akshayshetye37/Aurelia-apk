@@ -470,3 +470,17 @@ test("backup and health-check staff messages do not expose storage engine names"
   assert.doesNotMatch(html, /toast\(["'`][^"'`]*SQLCipher/);
   assert.doesNotMatch(html, /message:\s*["'`][^"'`]*SQLCipher/);
 });
+
+
+test("native restore failures keep engine diagnostics private and show fixed staff-safe messages", () => {
+  const start = html.indexOf("window.aureliaNativeEncryptedRestoreResult = async");
+  const end = html.indexOf("window.AureliaPmsContext", start);
+  const restore = html.slice(start, end);
+  assert.ok(restore.includes('console.error("Native encrypted restore failed", String(message'));
+  assert.ok(restore.includes('toast("Encrypted restore failed. The existing PMS database was retained. Check the local storage diagnostic before retrying.")'));
+  assert.ok(restore.includes('Restored PMS workspace could not be loaded safely'));
+  assert.ok(restore.includes('console.error("Native restore completed but the PMS screen could not refresh safely", error)'));
+  assert.ok(restore.includes('toast("The native restore completed, but Aurelia could not refresh the PMS screen safely. Close and reopen Aurelia PMS before making changes.")'));
+  assert.ok(!restore.includes('toast("Encrypted restore failed: "'));
+  assert.ok(!restore.includes('toast("The native restore completed, but the PMS screen could not refresh safely. Close and reopen Aurelia PMS before making changes. "'));
+});
