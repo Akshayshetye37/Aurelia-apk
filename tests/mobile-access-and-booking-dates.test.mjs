@@ -98,11 +98,13 @@ test('explicit Google sign-in button uses GetSignInWithGoogleOption account-add 
   assert.doesNotMatch(plugin, /new GetGoogleIdOption\.Builder\(\)/);
 });
 
-test('first-run Google error details wrap instead of overflowing the mobile viewport', async () => {
+test('first-run Google recovery copy wraps without exposing raw errors on mobile', async () => {
   const html = await read('../index.html');
-  assert.match(html, /access-gate-error[\s\S]*?overflow-wrap:anywhere/);
-  assert.match(html, /word-break:break-word/);
-  assert.match(html, /renderAccessGate\(detail \+ " No PMS data was changed\."/);
+  const css = await read('../assets/aurelia-horizon.css');
+  assert.match(css, /access-gate-error[\s\S]*?overflow-wrap:anywhere/);
+  assert.match(css, /word-break:break-word/);
+  assert.match(html, /const staffMessage = cancellation \? "Google sign-in was cancelled\. No account was connected\."/);
+  assert.match(html, /renderAccessGate\(staffMessage\)/);
 });
 
 test('secure storage lock screen exposes an in-app diagnostic share action', async () => {
