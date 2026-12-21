@@ -4357,7 +4357,7 @@ module.exports = QRCode;
     }).join("");
 
     const themeBtn = document.getElementById("btn-theme-toggle");
-    const isLight = S.settings.theme === "light";
+    const isLight = (readUiThemePreference() || S.settings.theme) === "light";
     document.body.dataset.theme = isLight ? "light" : "dark";
     themeBtn.innerHTML = isLight
       ? '<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
@@ -5417,17 +5417,17 @@ ${g.imgKey
   }
   /* Charts */
   function mountCharts() {
-    if (revenueChartInst) { revenueChartInst.destroy(); revenueChartInst = null; }
-    if (donutChartInst) { donutChartInst.destroy(); donutChartInst = null; }
+    const revCanvas = document.getElementById("home-rev-chart");
+    const donutCanvas = document.getElementById("rep-donut-chart");
+    if (revenueChartInst && revenueChartInst.canvas !== revCanvas) { revenueChartInst.destroy(); revenueChartInst = null; }
+    if (donutChartInst && donutChartInst.canvas !== donutCanvas) { donutChartInst.destroy(); donutChartInst = null; }
     if (typeof window.Chart !== "function") {
-      const revCanvas = document.getElementById("home-rev-chart");
       if (revCanvas) {
         const values = [...(Array.isArray(S.histRevenue) ? S.histRevenue : []), Number(S.todayRevenue) || 0].slice(-7);
         const labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Today"].slice(-values.length);
         const max = Math.max(1, ...values.map(v => Number(v) || 0));
         revCanvas.parentElement.innerHTML = `<div class="chart-fallback">${values.map((v, i) => `<div class="chart-fallback-bar"><strong>${fmtMoney(v)}</strong><i style="height:${Math.max(4, (Number(v) || 0) / max * 100)}%"></i><span>${labels[i]}</span></div>`).join("")}</div>`;
       }
-      const donutCanvas = document.getElementById("rep-donut-chart");
       if (donutCanvas) {
         const m = computeFinancials();
         const values = [Math.max(0, m.rooms), Math.max(0, m.dining), Math.max(0, m.extras)];
@@ -5438,72 +5438,70 @@ ${g.imgKey
       }
       return;
     }
-
-    const isLight = S.settings.theme === "light";
+    const isLight = document.body.dataset.theme === "light";
     const tickColor = isLight ? "#52665c" : "#8fb3c0";
     const gridColor = isLight ? "rgba(20,61,45,0.08)" : "rgba(15,150,190,0.1)";
     const gold = isLight ? "#0a74a6" : "#0e9aae";
-
-    const revCanvas = document.getElementById("home-rev-chart");
     if (revCanvas) {
-      const ctx = revCanvas.getContext("2d");
-      const grad = ctx.createLinearGradient(0, 0, 0, 220);
-      grad.addColorStop(0, isLight ? "rgba(27,77,56,0.28)" : "rgba(15,150,190,0.34)");
-      grad.addColorStop(1, "rgba(15,150,190,0)");
-      revenueChartInst = new Chart(ctx, {
-        type: "line",
-        data: {
-          labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Today"],
-          datasets: [{
-            label: "Revenue",
-            data: [...S.histRevenue, S.todayRevenue],
-            borderColor: gold,
-            backgroundColor: grad,
-            fill: true,
-            tension: 0.38,
-            pointBackgroundColor: gold,
-            pointRadius: 4,
-            borderWidth: 2.5
-          }]
-        },
-        options: {
-          animation: false,
-          devicePixelRatio: Math.min(2, window.devicePixelRatio || 1),
-          resizeDelay: 120,
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: {
-            x: { ticks: { color: tickColor }, grid: { display: false } },
-            y: { ticks: { color: tickColor, callback: v => cur() + (v >= 1000 ? (v / 1000).toFixed(0) + "k" : v) }, grid: { color: gridColor } }
+      const values = [...(Array.isArray(S.histRevenue) ? S.histRevenue : []), Number(S.todayRevenue) || 0].slice(-7);
+      if (revenueChartInst) {
+        revenueChartInst.data.labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Today"].slice(-values.length);
+        revenueChartInst.data.datasets[0].data = values;
+        revenueChartInst.data.datasets[0].borderColor = gold;
+        revenueChartInst.data.datasets[0].pointBackgroundColor = gold;
+        revenueChartInst.options.scales.x.ticks.color = tickColor;
+        revenueChartInst.options.scales.y.ticks.color = tickColor;
+        revenueChartInst.options.scales.y.grid.color = gridColor;
+        revenueChartInst.update("none");
+      } else {
+        const ctx = revCanvas.getContext("2d");
+        const grad = ctx.createLinearGradient(0, 0, 0, 220);
+        grad.addColorStop(0, isLight ? "rgba(27,77,56,0.28)" : "rgba(15,150,190,0.34)");
+        grad.addColorStop(1, "rgba(15,150,190,0)");
+        revenueChartInst = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Today"].slice(-values.length),
+            datasets: [{ label: "Revenue", data: values, borderColor: gold, backgroundColor: grad, fill: true, tension: 0.38, pointBackgroundColor: gold, pointRadius: 4, borderWidth: 2.5 }]
+          },
+          options: {
+            animation: false,
+            devicePixelRatio: Math.min(2, window.devicePixelRatio || 1),
+            resizeDelay: 120,
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { color: tickColor }, grid: { display: false } },
+              y: { ticks: { color: tickColor, callback: v => cur() + (v >= 1000 ? (v / 1000).toFixed(0) + "k" : v) }, grid: { color: gridColor } }
+            }
           }
-        }
-      });
+        });
+      }
     }
-
-    const donutCanvas = document.getElementById("rep-donut-chart");
     if (donutCanvas) {
       const m = computeFinancials();
-      donutChartInst = new Chart(donutCanvas.getContext("2d"), {
-        type: "doughnut",
-        data: {
-          labels: ["Rooms", "Dining", "Extras"],
-          datasets: [{
-            data: [m.rooms, m.dining, m.extras],
-            backgroundColor: [gold, "#16b7c2", "#1f86d1"],
-            borderWidth: 0
-          }]
-        },
-        options: {
-          animation: false,
-          devicePixelRatio: Math.min(2, window.devicePixelRatio || 1),
-          resizeDelay: 120,
-          responsive: true,
-          maintainAspectRatio: false,
-          cutout: "66%",
-          plugins: { legend: { position: "bottom", labels: { color: tickColor, padding: 14 } } }
-        }
-      });
+      const values = [m.rooms, m.dining, m.extras];
+      if (donutChartInst) {
+        donutChartInst.data.datasets[0].data = values;
+        donutChartInst.data.datasets[0].backgroundColor = [gold, "#16b7c2", "#1f86d1"];
+        donutChartInst.options.plugins.legend.labels.color = tickColor;
+        donutChartInst.update("none");
+      } else {
+        donutChartInst = new Chart(donutCanvas.getContext("2d"), {
+          type: "doughnut",
+          data: { labels: ["Rooms", "Dining", "Extras"], datasets: [{ data: values, backgroundColor: [gold, "#16b7c2", "#1f86d1"], borderWidth: 0 }] },
+          options: {
+            animation: false,
+            devicePixelRatio: Math.min(2, window.devicePixelRatio || 1),
+            resizeDelay: 120,
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: "66%",
+            plugins: { legend: { position: "bottom", labels: { color: tickColor, padding: 14 } } }
+          }
+        });
+      }
     }
   }
 
@@ -5687,7 +5685,11 @@ ${g.imgKey
     renderNav();
     const viewFn = VIEWS[S.tab] || VIEWS.home;
     const mainView = document.getElementById("main-view");
+    const preservedRevenueCanvas = S.tab === "home" ? mainView.querySelector("#home-rev-chart") : null;
+    const preservedDonutCanvas = S.tab === "rep" ? mainView.querySelector("#rep-donut-chart") : null;
     mainView.innerHTML = viewFn();
+    if (preservedRevenueCanvas) mainView.querySelector("#home-rev-chart")?.replaceWith(preservedRevenueCanvas);
+    if (preservedDonutCanvas) mainView.querySelector("#rep-donut-chart")?.replaceWith(preservedDonutCanvas);
     renderUpiQrBlocks(mainView);
     mountCharts();
     recordLocalPerformance("ui_render", Date.now() - renderStartedAt);
@@ -9024,7 +9026,7 @@ ${g.imgKey
     const nextTheme = currentTheme === "light" ? "dark" : "light";
     const saved = saveUiThemePreference(nextTheme);
     document.body.dataset.theme = nextTheme;
-    renderNav();
+    render();
     if (!saved) toast("Theme changed for this session, but device preference storage is unavailable.");
   });
   document.addEventListener("keydown", e => {
