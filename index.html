@@ -2775,7 +2775,7 @@ module.exports = QRCode;
     if (!main) return;
     main.innerHTML = `
       <section class="storage-locked-card" role="alert">
-        <p class="eyebrow">AURELIA · ENCRYPTED DEVICE STORAGE</p>
+        <p class="eyebrow">PROPERTY RECORDS</p>
         <h1>Property data is locked</h1>
         <p class="dim">Aurelia could not authenticate and verify the canonical encrypted PMS database. Business records, bookings, folios and payment actions are hidden. No demo or browser fallback data is being presented as the live property workspace.</p>
         <p class="dim storage-locked-message">Aurelia could not unlock saved records. Use your screen lock to try again. Do not clear app data.</p>
@@ -2825,7 +2825,7 @@ module.exports = QRCode;
     if (!main) return;
     main.innerHTML = `
       <section class="access-gate-card">
-        <div class="access-brand"><img src="./assets/aurelia-icon.svg" alt="Aurelia PMS"></div>
+        <div class="access-brand"><span class="horizon-brand-a" aria-hidden="true">A</span></div>
         <p class="eyebrow">AURELIA PMS</p>
         <h1>Welcome to Aurelia PMS</h1>
         <p class="dim">Choose how to open this property workspace. Your existing PMS records are not changed by this choice. After Google sign-in, you can select a Google Drive folder to save encrypted backups safely. Cloud backup is optional; cancel to continue using Aurelia locally. Other supported document providers may also appear in Android's folder picker.</p>
@@ -5224,6 +5224,7 @@ ${g.imgKey
             <div class="property-logo-preview" id="set-logo-preview">${propertyLogoMarkup("property-logo-preview-image") || '<span class="dim">No property logo uploaded.</span>'}</div>
             ${S.settings.logoDataUrl ? '<button class="btn xs ghost" type="button" data-action="clear-property-logo">Remove property logo</button>' : ""}
             <div class="grid g2">
+              <h3 class="settings-group-title">Payments</h3>
               <label class="fld"><span>Aurelia UPI ID (VPA)</span><input id="set-upi" type="password" autocomplete="off" value="${esc(s.upi)}" placeholder="property@bank"></label>
               <label class="fld"><span>Included GST (%)</span><input id="set-gst" type="number" min="0" max="50" value="${Number(s.gst) || 0}"></label>
             </div>
@@ -5270,7 +5271,7 @@ ${g.imgKey
             </div>
 
             <div class="card">
-              <h3 style="font-size:22px;margin-bottom:8px">Guest Payment Methods</h3>
+              <h3 style="font-size:22px;margin-bottom:8px">Payment methods</h3>
               <div class="list-rows">
                 <div class="list-item"><div class="item-main"><strong>Aurelia UPI · QR &amp; guest payment request</strong><small>Exact amount, folio-linked request, WhatsApp share and manual receiving-bank credit verification. UTR / RRN is optional; without it, cross-payment duplicate detection is limited. Verify the exact bank credit before posting.</small></div><span class="tag ready">Available</span></div>
                 <div class="list-item"><div class="item-main"><strong>Cash</strong><small>Available for every room folio and dining ticket. Staff confirmation is required before posting.</small></div><span class="tag ready">Available</span></div>
@@ -5280,15 +5281,15 @@ ${g.imgKey
               <div class="checkout-note" style="margin-top:10px">Never enter or store card number, expiry date, CVV, or PIN in Aurelia. Card/POS acceptance is outside Aurelia's supported payment scope.</div>
             </div>
 
-            <div class="card">
-              <h3 style="font-size:22px;margin-bottom:8px">Booking API</h3>
+            <details class="card advanced-settings">
+              <summary>Advanced · Booking API</summary>
               <div class="dim" style="margin-bottom:12px">Optional HTTPS-only feed for guest contact and stay details. Government ID numbers/photos, folio balances, payments and dining sales are excluded.</div>
               <label class="fld"><span>Enable Booking API</span><select id="set-booking-api-enabled"><option value="false" ${S.settings.bookingApiEnabled ? "" : "selected"}>Off</option><option value="true" ${S.settings.bookingApiEnabled ? "selected" : ""}>On</option></select></label>
               <label class="fld"><span>HTTPS API Base URL</span><input id="set-booking-api-url" type="url" value="${esc(S.settings.bookingApiUrl || "")}" placeholder="https://api.example.com/v1"></label>
               <p class="checkout-note">Privileged API authentication must be handled by a trusted HTTPS backend. Aurelia never stores reusable API bearer secrets in browser state.</p>
               <div class="row-wrap"><label class="check"><input id="set-booking-api-current" type="checkbox" ${S.settings.bookingApiIncludeCurrent !== false ? "checked" : ""}> Include current stays</label><label class="check"><input id="set-booking-api-past" type="checkbox" ${S.settings.bookingApiIncludePast !== false ? "checked" : ""}> Include past stays</label></div>
               <div class="row-wrap"><button class="btn sm ghost" type="button" data-action="booking-api-preview">Preview Safe Feed</button><button class="btn sm ghost" type="button" data-action="booking-api-push">Push to HTTPS API</button></div>
-            </div>
+            </details>
 
             <div class="card">
               <h3 style="font-size:22px;margin-bottom:8px">Operational Safeguards</h3>
@@ -5301,6 +5302,7 @@ ${g.imgKey
             </div>
 
             <div class="card">
+              <h3 class="settings-group-title">Devices</h3>
               <h3 style="font-size:22px;margin-bottom:8px">Printer &amp; receipts</h3>
               <div class="checkout-note">
                 <strong>Connect a thermal printer</strong>
@@ -5318,6 +5320,7 @@ ${g.imgKey
             </div>
 
             <div class="card">
+              <h3 class="settings-group-title">Backup</h3>
               <h3 style="font-size:22px;margin-bottom:8px">Backup, Restore &amp; Data Care</h3>
               <div class="checkout-note" style="margin-bottom:12px">Cloud backup is optional. Aurelia always operates from encrypted local device storage. After Google sign-in, Android's system folder picker opens so you can choose Google Drive or another supported provider. Cancel to keep local-only backups; no cloud provider is required.</div>
               <div class="row-wrap">
@@ -5355,13 +5358,14 @@ ${g.imgKey
               <button class="btn sm ghost" type="button" data-nav="aud">Audit Trail</button>
             </div>
           </div>
-          <div class="card" style="grid-column:1/-1">
+          <details class="card advanced-settings" style="grid-column:1/-1">
+            <summary>Advanced · Performance diagnostics</summary>
             <div class="row" style="margin-bottom:10px;flex-wrap:wrap"><div><h3 style="font-size:22px">Performance &amp; Stability</h3><div class="dim">Local-only diagnostics. No guest, payment or property data is recorded or uploaded.</div></div></div>
             <div class="row-wrap">
               <button class="btn sm" type="button" data-action="performance-view">View Local Performance Log</button>
               <button class="btn sm ghost" type="button" data-action="performance-clear">Clear Local Log</button>
             </div>
-          </div>
+          </details>
         </div>
       `;
     },
