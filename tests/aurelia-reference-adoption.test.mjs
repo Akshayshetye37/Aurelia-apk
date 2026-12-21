@@ -29,7 +29,7 @@ test('the mobile dock uses five front-desk destinations and More holds secondary
   assert.match(html, /\["stays", "Bookings", "stays"\]/);
   assert.match(html, /\["upi", "Folio", "upi"\]/);
   assert.match(html, /\["more", "More", "more"\]/);
-  assert.match(html, /data-nav="dining"/);
+  assert.match(html, /\["dining", "Dining", "Tables, menu, orders and restaurant sales", "dining"\]/);
   assert.match(html, /data-nav="hk"/);
   assert.match(html, /data-nav="inv"/);
   assert.match(html, /data-nav="rep"/);
