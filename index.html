@@ -832,6 +832,7 @@ body[data-active-tab="set"] .mobile-new-booking { display: none !important; }
 .donut-legend i { width:8px; height:8px; flex:none; border-radius:50%; }
 
 /* Responsive Breakpoints */
+@media (max-width: 899px) {
 
   .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g2-wide { grid-template-columns: 1fr; }
@@ -862,7 +863,7 @@ body[data-active-tab="set"] .mobile-new-booking { display: none !important; }
   .avail-bar .btn { grid-column: 1 / -1; width: 100%; }
   .modal-backdrop { align-items: flex-end; padding: 0; }
   .modal-panel { border-radius: 24px 24px 0 0; max-height: 92vh; padding: 20px 16px calc(26px + env(safe-area-inset-bottom, 0px)); }
-
+}
 
 @media print {
   @page { size: auto; margin: 10mm; }
@@ -1099,7 +1100,6 @@ body.access-gate .topbar,body.access-gate .mobile-dock,body.access-gate #mobile-
 
 </style>
 <link rel="stylesheet" href="./assets/aurelia-upi.css">
-<link rel="stylesheet" href="./assets/aurelia-prism-atelier.css">
 <link rel="stylesheet" href="./assets/aurelia-horizon.css">
 </head>
 <body data-theme="dark">
@@ -2560,7 +2560,7 @@ module.exports = QRCode;
         terms: "Check-in from 14:00 and check-out by 11:00. Valid government photo ID is mandatory for every adult guest. Quiet hours run from 22:00 to 06:00."
       },
       restaurant: {
-        name: "Aurelia Dinning",
+        name: "Aurelia Dining",
         phone: "",
         addr: "",
         tax: "",
@@ -2778,8 +2778,7 @@ module.exports = QRCode;
         <p class="eyebrow">AURELIA · ENCRYPTED DEVICE STORAGE</p>
         <h1>Property data is locked</h1>
         <p class="dim">Aurelia could not authenticate and verify the canonical encrypted PMS database. Business records, bookings, folios and payment actions are hidden. No demo or browser fallback data is being presented as the live property workspace.</p>
-        <div class="storage-locked-detail">${esc(persistenceMessage || "Native SQLCipher storage is unavailable.")}</div>
-        <p class="dim">Your existing encrypted database and browser source records have not been deleted or replaced. Do not clear app data or reinstall the app while this issue is being investigated.</p>
+        <p class="dim storage-locked-message">Aurelia could not unlock saved records. Use your screen lock to try again. Do not clear app data.</p>
         <button class="btn full ghost" type="button" data-action="share-storage-diagnostic">Share diagnostic report</button>
         <button class="btn full" type="button" data-action="retry-storage-unlock">Retry secure startup</button>
       </section>`;
@@ -3019,7 +3018,7 @@ module.exports = QRCode;
     S.settings.currencySymbol = propertySetup?.currencySymbolForCountry(S.settings.countryCode) || "₹";
     S.settings.cur = S.settings.currencySymbol;
     S.restaurant.cur = S.settings.cur;
-    if (!S.restaurant.name || ["The Dining Room", "The Courtyard Dining Room"].includes(String(S.restaurant.name).trim())) S.restaurant.name = "Aurelia Dinning";
+    if (!String(S.restaurant.name || "").trim()) S.restaurant.name = "Aurelia Dining";
     S.autopilot = safeAssign(defaults.autopilot, value.autopilot || {});
     delete S.autopilot.suggestUpiMatch;
     S.menu = value.menu && typeof value.menu === "object" ? safeAssign({}, value.menu) : safeAssign({}, defaults.menu);
@@ -3645,7 +3644,7 @@ module.exports = QRCode;
   async function persistMutation(successMessage, options = {}) {
     const saved = await saveState();
     if (!saved) {
-      toast("NOT SAVED — device storage could not confirm this change. Do not rely on it; restore storage or backup first.");
+      toast("This change was not saved. Your last saved records are unchanged.");
       return false;
     }
     if (!automaticBackupSuppressed && options.skipAutomaticBackup !== true) scheduleAutomaticBackup();
@@ -3793,18 +3792,14 @@ module.exports = QRCode;
   let pendingRestaurantLogoPreview = "";
   function propertyLogoMarkup(className = "", overrideValue = null) {
     const value = String(overrideValue == null ? (pendingPropertyLogoPreview || S.settings?.logoDataUrl || "") : overrideValue);
+    if (!value) return "";
     if (value.length <= 420000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return '<img class="' + esc(className) + '" src="' + esc(value) + '" alt="Property logo">';
-    return '<img class="' + esc(className) + '" src="./assets/aurelia-icon.svg" alt="Aurelia PMS">';
+    return "";
   }
   function restaurantLogoMarkup(className = "", overrideValue = null) {
     const value = String(overrideValue == null ? (pendingRestaurantLogoPreview || S.restaurant?.logoDataUrl || "") : overrideValue);
-    const sizeStyle = className === "dining-brand-logo"
-      ? ' style="width:64px;height:64px;max-width:64px;object-fit:contain;flex:0 0 64px;border-radius:12px"'
-      : className === "thermal-logo" ? ' style="width:72px;height:72px;max-width:72px;object-fit:contain;margin:0 auto 6px"'
-      : className === "restaurant-invoice-logo" ? ' style="width:88px;height:88px;max-width:88px;object-fit:contain"'
-      : "";
-    if (value.length <= 420000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return '<img class="' + esc(className) + '"' + sizeStyle + ' src="' + esc(value) + '" alt="Restaurant logo">';
-    return '<img class="' + esc(className) + '"' + sizeStyle + ' src="./assets/aurelia-icon.svg" alt="Restaurant logo placeholder">';
+    if (value.length <= 420000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return '<img class="' + esc(className) + '" src="' + esc(value) + '" alt="Restaurant logo">';
+    return "";
   }
 
   async function optimizePropertyLogo(file) {
@@ -4289,12 +4284,11 @@ module.exports = QRCode;
 
   /* Navigation Structure */
   const MOBILE_TABS = [
-    ["home", "Overview", "home"],
+    ["home", "Today", "home"],
     ["rooms", "Rooms", "rooms"],
     ["stays", "Bookings", "stays"],
-    ["upi", "Folios", "upi"],
-    ["dining", "Dining", "dining"],
-    ["set", "Settings", "set"]
+    ["upi", "Folio", "upi"],
+    ["more", "More", "more"]
   ];
 
   const TAB_TITLES = {
@@ -4311,7 +4305,7 @@ module.exports = QRCode;
     rep: "Finance & Reports",
     aud: "Audit Trail",
     set: "Settings & Backup",
-    more: "Operations Vault"
+    more: "More"
   };
 
   function getNavBadge(key) {
@@ -4343,11 +4337,11 @@ module.exports = QRCode;
       mark.classList.toggle("has-property-logo", !!logoMarkup);
     });
     document.getElementById("mob-property-name").textContent = propertyLabel;
-    document.getElementById("topbar-title").textContent = S.tab === "dining" ? (S.restaurant.name || "Aurelia Dinning") : S.tab === "home" ? "Aurelia PMS" : (TAB_TITLES[S.tab] || "Aurelia PMS");
+    document.getElementById("topbar-title").textContent = S.tab === "dining" ? (S.restaurant.name || "Aurelia Dining") : S.tab === "home" ? "Aurelia PMS" : (TAB_TITLES[S.tab] || "Aurelia PMS");
     const dock = document.getElementById("mobile-dock");
-    const settingsChildren = ["guests", "hk", "inv", "exp", "rep", "aud", "set", "more"];
+    const settingsChildren = ["guests", "hk", "inv", "exp", "rep", "aud", "set"];
     dock.innerHTML = MOBILE_TABS.map(([key, label, icon]) => {
-      const active = key === "set" ? settingsChildren.includes(S.tab) : key === "stays" ? (S.tab === "stays" || S.tab === "checkout") : S.tab === key;
+      const active = key === "more" ? settingsChildren.includes(S.tab) : key === "stays" ? (S.tab === "stays" || S.tab === "checkout") : S.tab === key;
       return `<button class="dock-btn ${active ? "active" : ""}" type="button" data-nav="${key}" aria-current="${active ? "page" : "false"}">${svgIcon(icon)}<span>${esc(label)}</span></button>`;
     }).join("");
 
@@ -4384,7 +4378,7 @@ module.exports = QRCode;
               <button class="btn sm ghost" type="button" data-action="backup-retry">Retry</button>
             </div>` : ""}
             ${cleanRooms.length ? `<div class="card card-tight row">
-              <div><span class="tag clean">Housekeeping</span> <strong style="margin-left:6px">${cleanRooms.length} room${cleanRooms.length > 1 ? "s" : ""} awaiting release</strong><div class="dim" style="margin-top:3px">Rooms ${cleanRooms.map(r => esc(r.n)).join(", ")}</div></div>
+              <div><span class="tag clean">Housekeeping</span> <strong style="margin-left:6px">${cleanRooms.length} room${cleanRooms.length > 1 ? "s" : ""} Needs release</strong><div class="dim" style="margin-top:3px">Rooms ${cleanRooms.map(r => esc(r.n)).join(", ")}</div></div>
               <button class="btn sm ghost" type="button" data-nav="hk">Manage</button>
             </div>` : ""}
             ${lowStock.length ? `<div class="card card-tight row">
@@ -4532,7 +4526,7 @@ module.exports = QRCode;
     rooms() {
       const filters = [["all", "All"], ["ready", "Ready"], ["occ", "Occupied"], ["clean", "Cleaning"], ["out", "Out of Service"]];
       const list = S.rooms.filter(r => S.roomFilter === "all" || r.s === S.roomFilter);
-      const statusLabels = { ready: "Ready", occ: "Occupied", clean: "Cleaning", out: "Out of Service" };
+      const statusLabels = { ready: "Ready", occ: "Occupied", clean: "Needs release", out: "Out of Service" };
       return `
         <div class="row" style="margin-bottom:16px;flex-wrap:wrap">
           <div class="chips">
@@ -4736,7 +4730,7 @@ module.exports = QRCode;
           <div class="row" style="margin-bottom:14px;flex-wrap:wrap">
             <div class="row" style="gap:10px;min-width:0">
               ${restaurantLogoMarkup("dining-brand-logo")}
-              <div><strong>${esc(S.restaurant.name || "Aurelia Dinning")}</strong><div class="dim">Independent Restaurant Ledger · ${esc(S.restaurant.phone || "Contact not provided")}</div></div>
+              <div><strong>${esc(S.restaurant.name || "Aurelia Dining")}</strong><div class="dim">Independent Restaurant Ledger · ${esc(S.restaurant.phone || "Contact not provided")}</div></div>
             </div>
             <div class="row-wrap">
               <button class="btn sm" type="button" data-action="dining-add-table">+ Add Table</button>
@@ -4762,7 +4756,7 @@ module.exports = QRCode;
         <div class="row" style="margin-bottom:14px;flex-wrap:wrap">
           <div class="row" style="gap:10px;min-width:0">
             ${restaurantLogoMarkup("dining-brand-logo")}
-            <div><strong>${esc(S.restaurant.name || "Aurelia Dinning")}</strong><div class="dim">Independent Restaurant Ledger · ${esc(S.restaurant.phone || "Contact not provided")}</div></div>
+            <div><strong>${esc(S.restaurant.name || "Aurelia Dining")}</strong><div class="dim">Independent Restaurant Ledger · ${esc(S.restaurant.phone || "Contact not provided")}</div></div>
           </div>
           <div class="row-wrap">
             <button class="btn sm ghost" type="button" data-action="dining-add-table">+ Table</button>
@@ -4992,7 +4986,7 @@ ${g.imgKey
               <h3 style="font-size:22px">Housekeeping Queue</h3>
               <div class="dim">Release cleaned chambers or place suites out of service</div>
             </div>
-            <span class="tag clean">${S.rooms.filter(r => r.s === "clean").length} need cleaning</span>
+            <span class="tag clean">${S.rooms.filter(r => r.s === "clean").length} Needs release</span>
           </div>
           <div class="list-rows">
             ${nonOcc.map(r => `
@@ -5002,10 +4996,10 @@ ${g.imgKey
                   <small>${fmtMoney(r.r)} / night</small>
                 </div>
                 <div class="row-wrap hk-room-actions">
-                  <span class="tag ${esc(r.s)}">${{ ready: "Ready", clean: "Cleaning", out: "Out of Service" }[r.s]}</span>
+                  <span class="tag ${esc(r.s)}">${{ ready: "Ready", clean: "Needs release", out: "Out of Service" }[r.s]}</span>
                   ${r.s === "ready"
-                    ? `<button class="btn xs ghost" type="button" data-action="hk-status" data-room="${esc(r.n)}" data-status="clean">Mark Cleaning</button>`
-                    : `<button class="btn xs emerald" type="button" data-action="hk-status" data-room="${esc(r.n)}" data-status="ready">Release Ready</button>`}
+                    ? `<button class="btn xs ghost" type="button" data-action="hk-status" data-room="${esc(r.n)}" data-status="clean">Mark Needs release</button>`
+                    : `<button class="btn xs emerald" type="button" data-action="hk-status" data-room="${esc(r.n)}" data-status="ready">Mark Ready</button>`}
                   ${r.s !== "out"
                     ? `<button class="btn xs danger" type="button" data-action="hk-status" data-room="${esc(r.n)}" data-status="out">Out of Service</button>`
                     : ""}
@@ -5236,9 +5230,9 @@ ${g.imgKey
 
           <div class="stack">
             <div class="card">
-              <h3 style="font-size:22px;margin-bottom:4px">Aurelia Dinning Identity</h3>
+              <h3 style="font-size:22px;margin-bottom:4px">Aurelia Dining Identity</h3>
               <div class="dim" style="margin-bottom:12px">Dining invoices, kitchen orders and walk-in receipts.</div>
-              <label class="fld"><span>Restaurant name</span><input id="rset-name" value="${esc(r.name || "Aurelia Dinning")}"></label>
+              <label class="fld"><span>Restaurant name</span><input id="rset-name" value="${esc(r.name || "Aurelia Dining")}"></label>
               <label class="fld"><span>Restaurant contact number (Optional)</span><input id="rset-phone" type="tel" value="${esc(r.phone || "")}" placeholder="Enter same property number only if you choose"></label>
               <p class="checkout-note">Restaurant contact is independent from the property contact. Aurelia never copies or synchronizes the property phone number automatically.</p>
               <label class="fld"><span>Restaurant address</span><input id="rset-addr" value="${esc(r.addr || "")}"></label>
@@ -5544,7 +5538,7 @@ ${g.imgKey
         '<div class="card card-tight"><label class="fld"><span>Property logo <small>(Optional · PNG, JPEG or WebP, up to 5 MB)</small></span><input id="ob-logo" type="file" accept="image/png,image/jpeg,image/webp"></label>' +
         '<div class="property-logo-preview" id="ob-logo-preview">' + (draft.logoDataUrl ? '<img class="property-logo-preview-image" src="' + esc(draft.logoDataUrl) + '" alt="Selected property logo">' : '<img class="property-logo-preview-image" src="./assets/aurelia-icon.svg" alt="Aurelia PMS default logo">') + '</div></div>' +
         '<div class="card card-tight" style="margin-top:14px"><label class="row"><span><strong>Dining / restaurant facility</strong><small class="dim">Optional</small></span><input id="ob-dining-enabled" type="checkbox"' + (draft.diningEnabled ? " checked" : "") + '></label>' +
-        (draft.diningEnabled ? '<div class="grid g2" style="margin-top:12px">' + onboardingField("ob-dining-name", "Dining name", draft.diningName || "Aurelia Dinning", "text", false) + onboardingField("ob-dining-phone", "Dining contact", draft.diningPhone, "tel", false) + onboardingField("ob-dining-address", "Dining address", draft.diningAddress, "text", false) + '</div>' : '<p class="muted">If you do not configure dining, the module name will be Aurelia Dinning.</p>') +
+        (draft.diningEnabled ? '<div class="grid g2" style="margin-top:12px">' + onboardingField("ob-dining-name", "Dining name", draft.diningName || "Aurelia Dining", "text", false) + onboardingField("ob-dining-phone", "Dining contact", draft.diningPhone, "tel", false) + onboardingField("ob-dining-address", "Dining address", draft.diningAddress, "text", false) + '</div>' : '<p class="muted">If you do not configure dining, the module name will be Aurelia Dining.</p>') +
         '</div><div class="row-wrap onboarding-actions"><button class="btn ghost" type="button" data-action="onboarding-back-property">Back</button><button class="btn" type="button" data-action="onboarding-branding-next">Continue</button></div>';
     } else if (step === "review") {
       const currencyCode = propertySetup?.currencyForCountry?.(draft.countryCode || "IN") || "INR";
@@ -5558,11 +5552,11 @@ ${g.imgKey
         '<div><small>Email</small><strong>' + esc(draft.email || "Not provided") + '</strong></div>' +
         '<div><small>Address</small><strong>' + esc([draft.address,draft.city,draft.state,draft.postalCode,countryName].filter(Boolean).join(", ")) + '</strong></div>' +
         '<div><small>Property currency</small><strong>' + esc(currencySymbol + " · " + currencyCode) + '</strong></div>' +
-        '<div><small>Dining</small><strong>' + esc(draft.diningEnabled ? (draft.diningName || "Aurelia Dinning") : "Aurelia Dinning (default)") + '</strong></div>' +
+        '<div><small>Dining</small><strong>' + esc(draft.diningEnabled ? (draft.diningName || "Aurelia Dining") : "Aurelia Dining (default)") + '</strong></div>' +
         '</div><div class="checkout-note">A new empty PMS workspace will be created. No sample guests, bookings, orders, revenue or transactions will be inserted.</div>' +
         '<div class="row-wrap onboarding-actions"><button class="btn ghost" type="button" data-action="onboarding-back-branding">Back</button><button class="btn" type="button" data-action="onboarding-confirm-property">Save Property and Continue</button></div>';
     } else {
-      const tour = ONBOARDING_TOUR.filter(item => item.title !== "Aurelia Dinning" || draft.diningEnabled);
+      const tour = ONBOARDING_TOUR.filter(item => item.title !== "Aurelia Dining" || draft.diningEnabled);
       const index = Math.max(0, Math.min(Number(onboarding.tourStep) || 0, tour.length - 1));
       const item = tour[index];
       body = '<div class="onboarding-tour-mark">A</div><p class="eyebrow">AURELIA PMS · QUICK TOUR</p><h1>' + esc(item.title) + '</h1><p class="onboarding-tour-copy">' + esc(item.body) + '</p>' +
@@ -5576,7 +5570,7 @@ ${g.imgKey
 
   function renderGuidedOnboardingTour() {
     document.body.classList.remove("onboarding-mode");
-    const tour = ONBOARDING_TOUR.filter(item => item.title !== "Aurelia Dinning" || S.onboarding?.draft?.diningEnabled);
+    const tour = ONBOARDING_TOUR.filter(item => item.title !== "Aurelia Dining" || S.onboarding?.draft?.diningEnabled);
     const index = Math.max(0, Math.min(Number(S.onboarding?.tourStep) || 0, tour.length - 1));
     const item = tour[index] || tour[0];
     S.tab = "home";
@@ -5654,7 +5648,7 @@ ${g.imgKey
   function render() {
     const renderStartedAt = Date.now();
     const savedUiTheme = readUiThemePreference();
-    if (savedUiTheme && S.settings) S.settings.theme = savedUiTheme;
+    if (savedUiTheme) document.body.dataset.theme = savedUiTheme;
     // A later UI event (including the theme toggle) must never render in-memory
     // defaults or stale browser records after canonical storage failed to unlock.
     if (persistenceLoadBlocked || (nativeStorageRequired && !nativeStorageActive)) {
@@ -5679,7 +5673,7 @@ ${g.imgKey
     document.body.classList.remove("onboarding-mode");
     // Render never blocks the UI on a write; callers that commit business mutations
     // must await persistMutation() before showing a success state.
-    saveState();
+    if (stateMutationRevision > lastSavedStateMutationRevision || nativeDomainSyncPending) saveState();
     document.body.dataset.activeTab = S.tab;
     renderNav();
     const viewFn = VIEWS[S.tab] || VIEWS.home;
@@ -6553,7 +6547,7 @@ ${g.imgKey
         <div class="row" style="align-items:flex-start;border-bottom:1px solid #cfe7ec;padding-bottom:14px">
           <div>
             ${logo}
-            <h3>${esc(identity.name || "Aurelia Dinning")}</h3>
+            <h3>${esc(identity.name || "Aurelia Dining")}</h3>
             <div style="font-size:12px;color:#3f7488">
               ${identity.addr ? esc(identity.addr) + "<br>" : ""}
               ${identity.phone ? "Phone: " + esc(identity.phone) + "<br>" : ""}
@@ -6589,7 +6583,7 @@ ${g.imgKey
         </div>
         ${invoice.reference ? '<div style="margin-top:12px;font-size:11.5px;color:#5b8594">Payment reference: ' + esc(invoice.reference) + '</div>' : ""}
         <div style="margin-top:16px;padding-top:10px;border-top:1px solid #d8ecf0;font-size:11.5px;color:#5b8594">This invoice belongs to the independent restaurant ledger. It is not a property-room invoice.</div>
-        <div style="margin-top:12px;text-align:center;font-size:12px;color:#3f7488">Thank you · ${esc(identity.name || "Aurelia Dinning")}</div>
+        <div style="margin-top:12px;text-align:center;font-size:12px;color:#3f7488">Thank you · ${esc(identity.name || "Aurelia Dining")}</div>
       </div>
       <div class="row-wrap no-print" style="margin-top:14px">
         <button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button>
@@ -7268,7 +7262,7 @@ ${g.imgKey
         catch (error) { toast(error?.message || "Property logo could not be processed."); return; }
       }
       draft.diningEnabled = !!document.getElementById("ob-dining-enabled")?.checked;
-      draft.diningName = draft.diningEnabled ? (document.getElementById("ob-dining-name")?.value.trim() || "Aurelia Dinning") : "Aurelia Dinning";
+      draft.diningName = draft.diningEnabled ? (document.getElementById("ob-dining-name")?.value.trim() || "Aurelia Dining") : "Aurelia Dining";
       draft.diningPhone = draft.diningEnabled ? (document.getElementById("ob-dining-phone")?.value.trim() || "") : "";
       draft.diningAddress = draft.diningEnabled ? (document.getElementById("ob-dining-address")?.value.trim() || "") : "";
       S.onboarding.draft = draft;
@@ -7310,7 +7304,7 @@ ${g.imgKey
       };
       S.restaurant = {
         ...S.restaurant,
-        name: draft.diningEnabled ? (draft.diningName || "Aurelia Dinning") : "Aurelia Dinning",
+        name: draft.diningEnabled ? (draft.diningName || "Aurelia Dining") : "Aurelia Dining",
         phone: draft.diningEnabled ? (draft.diningPhone || "") : "",
         addr: draft.diningEnabled ? (draft.diningAddress || "") : "",
         enabled: !!draft.diningEnabled,
@@ -7332,7 +7326,7 @@ ${g.imgKey
       return;
     }
     if (act === "onboarding-tour-next") {
-      const tour = ONBOARDING_TOUR.filter(item => item.title !== "Aurelia Dinning" || S.onboarding?.draft?.diningEnabled);
+      const tour = ONBOARDING_TOUR.filter(item => item.title !== "Aurelia Dining" || S.onboarding?.draft?.diningEnabled);
       S.onboarding.tourStep = Math.min(tour.length - 1, Number(S.onboarding.tourStep || 0) + 1);
       await saveOnboardingStep();
       return;
@@ -8796,7 +8790,7 @@ ${g.imgKey
         catch (error) { toast(error?.message || "Restaurant logo could not be processed."); return; }
       }
       const previousState = JSON.stringify(S);
-      S.restaurant.name = document.getElementById("rset-name").value.trim() || "Aurelia Dinning";
+      S.restaurant.name = document.getElementById("rset-name").value.trim() || "Aurelia Dining";
       S.restaurant.phone = document.getElementById("rset-phone").value.trim();
       S.restaurant.addr = document.getElementById("rset-addr").value.trim();
       S.restaurant.logoDataUrl = restaurantLogoDataUrl;
@@ -9007,10 +9001,11 @@ ${g.imgKey
   document.getElementById("mobile-new-booking").addEventListener("click", () => openNewBookingModal());
   document.getElementById("btn-global-search").addEventListener("click", openGlobalSearch);
   document.getElementById("btn-theme-toggle").addEventListener("click", () => {
-    const nextTheme = S.settings.theme === "light" ? "dark" : "light";
-    S.settings.theme = nextTheme;
+    const currentTheme = readUiThemePreference() || S.settings.theme || "dark";
+    const nextTheme = currentTheme === "light" ? "dark" : "light";
     const saved = saveUiThemePreference(nextTheme);
-    render();
+    document.body.dataset.theme = nextTheme;
+    renderNav();
     if (!saved) toast("Theme changed for this session, but device preference storage is unavailable.");
   });
   document.addEventListener("keydown", e => {
@@ -9350,7 +9345,7 @@ ${g.imgKey
 
   function renderRoomRegisterHtml(report) {
     const property = report.property;
-    const statusLabel = value => ({ res: "Reserved", in: "In house", done: "Checked out", ready: "Ready", clean: "Cleaning", out: "Out of service" }[value] || value || "—");
+    const statusLabel = value => ({ res: "Reserved", in: "In house", done: "Checked out", ready: "Ready", clean: "Needs release", out: "Out of service" }[value] || value || "—");
     const stayMarkup = stay => {
       const charges = stay.charges.map(item => '<tr><td>Additional charge · ' + esc(item.label) + '</td><td>1</td><td>' + fmtMoney(item.amount) + '</td></tr>').join("");
       const payments = stay.payments.map(item => '<tr><td>Payment · ' + esc(item.method) + (item.reference ? ' · ' + esc(item.reference) : '') + (item.at ? ' · ' + esc(fmtDateTime(item.at)) : '') + (item.reversed ? ' · Reversed' : '') + '</td><td>—</td><td>' + (item.reversed ? '−' : '') + fmtMoney(item.amount) + '</td></tr>').join("");
