@@ -44,7 +44,7 @@ test('a genuinely new property starts with no operational or financial sample re
   assert.equal(state.invoiceSeq, 1);
   assert.equal(state.settings.name, '');
   assert.equal(state.settings.logoDataUrl, '');
-  assert.equal(state.restaurant.name, 'Aurelia Dinning');
+  assert.equal(state.restaurant.name, 'Aurelia Dining');
   assert.equal(state.onboarding.completed, false);
   assert.equal(state.onboarding.step, 'property');
   assert.equal(sample.bookings.length, 1, 'factory must not mutate its input');
@@ -120,7 +120,7 @@ test('first-run UI offers SAF immediately after Google sign-in while keeping clo
   assert.match(html, /onboarding-property-next/);
   assert.match(html, /onboarding-get-started/);
   assert.match(html, /email address.*Optional/i);
-  assert.match(html, /Aurelia Dinning/);
+  assert.match(html, /Aurelia Dining/);
   assert.match(html, /Aurelia PMS/);
   assert.match(html, /Aurelia UPI/);
   assert.match(html, /currencyCode/);
@@ -210,10 +210,11 @@ test('property logo is used in onboarding branding and live Settings header prev
 
 test('Dining tab is routed to the dining module and uses its configured section name', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /\["dining", "Dining", "dining"\]/);
+  assert.match(html, /\["more", "More", "more"\]/);
+  assert.match(html, /data-nav="dining"/);
   assert.match(html, /const viewFn = VIEWS\[S\.tab\] \|\| VIEWS\.home/);
   assert.match(html, /dining\(\) \{/);
-  assert.match(html, /S\.tab === "dining" \? \(S\.restaurant\.name \|\| "Aurelia Dinning"\)/);
+  assert.match(html, /S\.tab === "dining" \? \(S\.restaurant\.name \|\| "Aurelia Dining"\)/);
 });
 
 
@@ -226,7 +227,7 @@ test('browser persistence warning reflects local-first backup policy without req
 
 test("guided tour targets the visible mobile navigation control for each step", () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  for (const tab of ['home', 'rooms', 'stays', 'upi', 'dining', 'set']) {
+  for (const tab of ['home', 'rooms', 'stays', 'upi', 'more']) {
     assert.ok(html.includes("target: '#mobile-dock [data-nav=\"" + tab + "\"]'"), 'tour target ' + tab);
   }
   assert.ok(html.includes('Array.from(document.querySelectorAll(item.target))'));
