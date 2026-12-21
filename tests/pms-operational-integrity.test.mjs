@@ -460,3 +460,13 @@ test('record identifiers are escaped before interpolation into action attributes
   assert.match(html, /Edit Table \$\{esc\(table\.n\)\}/);
   assert.match(html, /<strong>T\$\{esc\(t\.n\)\}<\/strong>/);
 });
+
+
+test("backup and health-check staff messages do not expose storage engine names", () => {
+  assert.match(html, /Encrypted backups are available in the installed Android app\./);
+  assert.match(html, /Encrypted backup restore is available in the installed Android app\./);
+  assert.match(html, /Encrypted backup saved and verified\./);
+  assert.match(html, /Saved records are secure; a secondary background update is still pending\./);
+  assert.doesNotMatch(html, /toast\(["'`][^"'`]*SQLCipher/);
+  assert.doesNotMatch(html, /message:\s*["'`][^"'`]*SQLCipher/);
+});
