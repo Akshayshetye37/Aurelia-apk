@@ -4364,6 +4364,16 @@ module.exports = QRCode;
       : '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>';
   }
 
+  const listWindowOffsets = Object.create(null);
+  function windowedRows(key, items, pageSize = 40) {
+    const end = Math.max(pageSize, Number(listWindowOffsets[key]) || pageSize);
+    const rows = items.slice(0, end);
+    const more = rows.length < items.length
+      ? `<button class="btn ghost full list-window-more" type="button" data-action="list-more" data-list-key="${esc(key)}">Show next ${Math.min(pageSize, items.length - rows.length)} · ${items.length - rows.length} remaining</button>`
+      : "";
+    return { rows, more };
+  }
+
   /* ================= VIEWS ================= */
   const VIEWS = {
     home() {
@@ -4654,13 +4664,14 @@ module.exports = QRCode;
           if (!grouped.has(key)) grouped.set(key, []);
           grouped.get(key).push(booking);
         });
-      const groups = Array.from(grouped.values()).map(members => {
+      const allGroups = Array.from(grouped.values()).map(members => {
         const ordered = members.slice().sort((a, b) => Number(!!b.groupLead) - Number(!!a.groupLead));
         return ordered;
       });
+      const bookingWindow = windowedRows("bookings", allGroups);
       return header + `
         <div class="grid g2">
-          ${groups.map(members => {
+          ${bookingWindow.rows.map(members => {
             const b = members[0];
             const g = getGuest(b.g);
             const guestPhone = g?.ph || b.ph || b.phone || "";
@@ -4719,6 +4730,7 @@ module.exports = QRCode;
             `;
           }).join("") || '<div class="card empty-state" style="grid-column:1/-1">No stays match this view.</div>'}
         </div>
+        ${bookingWindow.more}
       `;
     },
 
@@ -4933,6 +4945,7 @@ module.exports = QRCode;
     },
 
     guests() {
+      const guestWindow = windowedRows("guests", S.guests);
       const stayCounts = new Map();
       for (const booking of S.bookings) {
         stayCounts.set(booking.g, (stayCounts.get(booking.g) || 0) + 1);
@@ -4943,7 +4956,7 @@ module.exports = QRCode;
           <button class="btn sm" type="button" data-action="guest-new">+ Add Guest</button>
         </div>
         <div class="grid g2">
-          ${S.guests.map((g, idx) => {
+          ${guestWindow.rows.map((g, idx) => {
             const stayCount = stayCounts.get(g.n) || 0;
             const latestBookingRow = sortBookingsNewestFirst(S.bookings.filter(booking => booking.g === g.n))[0] || null;
             const latestBooking = latestBookingRow?.groupId
@@ -4980,6 +4993,7 @@ ${g.imgKey
             `;
           }).join("") || '<div class="card empty-state" style="grid-column:1/-1">No guest profiles yet.</div>'}
         </div>
+        ${guestWindow.more}
       `;
     },
 
@@ -5018,13 +5032,14 @@ ${g.imgKey
     },
 
     inv() {
+      const inventoryWindow = windowedRows("inventory", S.inventory);
       return `
         <div class="row" style="margin-bottom:16px">
           <div class="dim">${S.inventory.length} tracked stock items</div>
           <button class="btn sm" type="button" data-action="inv-new">+ Add Stock Item</button>
         </div>
         <div class="grid g2" style="margin-bottom:16px">
-          ${S.inventory.map((x, idx) => {
+          ${inventoryWindow.rows.map((x, idx) => {
             const low = Number(x.q) <= Number(x.ro);
             const pct = Math.min(100, Math.round((x.q / Math.max(1, x.ro * 2)) * 100));
             return `
@@ -5045,6 +5060,7 @@ ${g.imgKey
             `;
           }).join("")}
         </div>
+        ${inventoryWindow.more}
         <div class="card">
           <h3 style="font-size:20px;margin-bottom:8px">Stock Movement Ledger</h3>
           <div class="list-rows">
@@ -5175,6 +5191,7 @@ ${g.imgKey
     },
 
     aud() {
+      const auditWindow = windowedRows("audit", S.audit);
       return `
         <div class="card">
           <div class="row" style="margin-bottom:10px">
@@ -5182,12 +5199,13 @@ ${g.imgKey
             <span class="dim">${S.audit.length} recorded events</span>
           </div>
           <div class="list-rows">
-            ${S.audit.map(a => `
+            ${auditWindow.rows.map(a => `
               <div class="list-item">
                 <div class="item-main"><strong>${esc(a.a)}</strong><small>${esc(a.d)}</small></div>
                 <span class="dim">${fmtDateTime(a.at)}</span>
               </div>
             `).join("") || '<div class="empty-state">Actions you take will be logged here.</div>'}
+            ${auditWindow.more}
           </div>
         </div>
       `;
@@ -7250,6 +7268,13 @@ ${g.imgKey
     const actEl = e.target.closest("[data-action]");
     if (!actEl) return;
     const act = actEl.dataset.action;
+    if (act === "list-more") {
+      const key = String(actEl.dataset.listKey || "");
+      if (!["guests", "inventory", "audit", "bookings"].includes(key)) return;
+      listWindowOffsets[key] = (Number(listWindowOffsets[key]) || 40) + 40;
+      render();
+      return;
+    }
 
     if (act === "onboarding-property-next") {
       const draft = collectPropertyDraft();
