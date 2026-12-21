@@ -162,3 +162,10 @@ test("settings groups advanced configuration and keeps UPI masked until focus", 
   assert.match(html, /id="set-upi" type="password"/);
   assert.match(html, /e\.target\.id === "set-upi"/);
 });
+
+test("Google cancellation has one plain staff message in both access and Settings flows", () => {
+  assert.match(html, /Google sign-in was cancelled\. No account was connected\./);
+  assert.match(html, /error\?\.code === "GOOGLE_CREDENTIAL_CANCELLED"/);
+  assert.match(html, /const staffMessage = cancellation \? "Google sign-in was cancelled\. No account was connected\."/);
+  assert.doesNotMatch(html, /Google sign-in was cancelled\. No account or PMS data was changed\. No PMS data was changed\./);
+});
