@@ -10,6 +10,7 @@ on:
       - fix/aurelia-remove-upi-observer-auto-folio-announcement
       - fix/aurelia-folio-housekeeping-room-export
       - feat/first-launch-property-onboarding-20261203
+      - feat/aurelia-horizon-ui-performance-20261221
       - fix/aurelia-historical-rate-thermal-receipts
       - feat/aurelia-mobile-folio-checkout-20261202
       - fix/aurelia-single-release-keystore-signing-20261202
