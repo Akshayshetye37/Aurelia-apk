@@ -88,6 +88,15 @@ test('country selection determines the standard ISO 4217 currency without a manu
 
 
 
+test('fresh dining workspace uses Aurelia Dining without renaming saved restaurant identities', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const setup = readFileSync(new URL('../src/onboarding/property-setup.mjs', import.meta.url), 'utf8');
+  assert.match(setup, /diningName: "Aurelia Dining"/);
+  assert.match(html, /name: "Aurelia Dining"/);
+  assert.match(html, /if \(!String\(S\.restaurant\.name \|\| ""\)\.trim\(\)\) S\.restaurant\.name = "Aurelia Dining"/);
+  assert.doesNotMatch(html, /The Dining Room|The Courtyard Dining Room/);
+});
+
 test('property currency cannot change after any operational or menu data exists', () => {
   const empty = {
     rooms: [], guests: [], bookings: [], cancelled: [], financialLedger: [], tables: [],
