@@ -51,3 +51,74 @@ test("charts disable nonessential animation and cap high-density canvas renderin
   assert.equal((charts.match(/devicePixelRatio: Math\.min\(2, window\.devicePixelRatio \|\| 1\)/g) || []).length, 2);
   assert.equal((charts.match(/resizeDelay: 120/g) || []).length, 2);
 });
+
+
+test("phone-only responsive rules are scoped and Horizon owns the control scale", () => {
+  const responsive = html.slice(html.indexOf("/* Responsive Breakpoints */"), html.indexOf("@media print", html.indexOf("/* Responsive Breakpoints */")));
+  assert.match(responsive, /@media\s*\(max-width:\s*899px\)/);
+  assert.match(css, /\.fld input[^}]*min-height:\s*48px/s);
+  assert.match(css, /\.btn\s*\{[^}]*min-height:\s*48px/s);
+  assert.match(css, /\.icon-btn\s*\{[^}]*min-height:\s*48px/s);
+  assert.match(css, /\.dock-btn svg\s*\{[^}]*width:\s*24px/s);
+  assert.match(css, /\.dock-btn\s*\{[^}]*font-size:\s*11px/s);
+});
+
+test("Horizon has five stable destinations and a separate More workspace", () => {
+  for (const destination of ['["home", "Today", "home"]','["rooms", "Rooms", "rooms"]','["stays", "Bookings", "stays"]','["upi", "Folio", "upi"]','["more", "More", "more"]']) {
+    assert.ok(html.includes(destination), "missing destination " + destination);
+  }
+  assert.match(html, /data-nav="hk"/);
+  assert.match(html, /data-nav="inv"/);
+  assert.match(html, /data-nav="exp"/);
+  assert.match(html, /data-nav="rep"/);
+  assert.match(html, /data-nav="aud"/);
+});
+
+test("property logo fallback is a Horizon mark and saved restaurant names are preserved", () => {
+  const logo = html.slice(html.indexOf("function propertyLogoMarkup"), html.indexOf("function restaurantLogoMarkup"));
+  assert.match(logo, /if\s*\(!value\)\s*return\s*""/);
+  assert.doesNotMatch(logo, /aurelia-icon\.svg/);
+  assert.doesNotMatch(html, /Aurelia Dinning/);
+  assert.match(html, /name:\s*"Aurelia Dining"/);
+  assert.doesNotMatch(html, /The Courtyard Dining Room.*Aurelia Dining/);
+  assert.doesNotMatch(html, /style="width:72px;height:72px/);
+  assert.doesNotMatch(html, /style="width:88px;height:88px/);
+});
+
+test("housekeeping keeps legacy clean storage while using one staff label", () => {
+  const housekeeping = html.slice(html.indexOf("hk() {"), html.indexOf("inv() {", html.indexOf("hk() {")));
+  assert.match(housekeeping, /clean:\s*"Needs release"/);
+  assert.doesNotMatch(housekeeping, /need cleaning|Cleaning|awaiting release/i);
+  assert.match(html, /value="clean"/);
+});
+
+test("staff-facing storage and generic errors do not expose raw internals", () => {
+  const locked = html.slice(html.indexOf("function renderStorageBlocked"), html.indexOf("async function retryNativeSecureStartup"));
+  assert.match(locked, /Aurelia could not unlock saved records\. Use your screen lock to try again\. Do not clear app data\./);
+  assert.doesNotMatch(locked, /persistenceMessage\s*\|\|/);
+  assert.match(html, /This change was not saved\. Your last saved records are unchanged\./);
+  assert.match(html, /Something went wrong\. Try again\./);
+  assert.match(html, /Allow Nearby devices to print, or use Android Print instead\./);
+});
+
+test("sample reset is hidden for live properties and requires typed confirmation with rollback", () => {
+  assert.match(html, /propertyProfileComplete/);
+  assert.match(html, /confirm-reset-demo/);
+  assert.match(html, /persistOrRollback\(previousState/);
+  assert.match(html, /Type the property name to reset/);
+  assert.doesNotMatch(html, /data-action="reset-demo"/);
+});
+
+test("render and theme changes do not persist an unchanged PMS workspace", () => {
+  const renderer = html.slice(html.indexOf("function render()"), html.indexOf("function collectPmsIntegrityFindings"));
+  assert.doesNotMatch(renderer, /saveState\(\)/);
+  const theme = html.slice(html.indexOf('document.getElementById("btn-theme-toggle").addEventListener'), html.indexOf('document.addEventListener("keydown"', html.indexOf('document.getElementById("btn-theme-toggle").addEventListener')));
+  assert.doesNotMatch(theme, /saveState\(\)|persistMutation/);
+});
+
+test("the Horizon stylesheet is the only primary design theme", () => {
+  assert.match(html, /aurelia-horizon\.css/);
+  assert.doesNotMatch(html, /aurelia-prism-atelier\.css/);
+  assert.match(css, /contain:\s*layout style/);
+  assert.doesNotMatch(css, /contain:\s*layout paint/);
+});
