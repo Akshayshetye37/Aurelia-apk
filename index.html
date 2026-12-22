@@ -1164,6 +1164,8 @@ body.access-gate .topbar,body.access-gate .mobile-dock,body.access-gate #mobile-
   }
 
   const folioDocumentModelPromise = withModuleLoadContext("./src/folios/folio-document-model.mjs", import("./src/folios/folio-document-model.mjs"));
+  const luxuryTaxInvoiceModulePromise = withModuleLoadContext("./src/folios/luxury-tax-invoice.mjs", import("./src/folios/luxury-tax-invoice.mjs"));
+  void luxuryTaxInvoiceModulePromise.catch(() => {});
   const guestMessageDraftModulePromise = withModuleLoadContext("./src/communication/guest-message-drafts.mjs", import("./src/communication/guest-message-drafts.mjs"));
   void guestMessageDraftModulePromise.catch(() => {});
   // A later consumer still receives the rejection, but the early import cannot become an unhandled rejection.
@@ -4061,6 +4063,9 @@ module.exports = QRCode;
       departureLabel: fmtDate(requestedBooking.out),
       checkInTime: requestedBooking.checkInTime || S.settings.checkInTime || "14:00",
       checkOutTime: requestedBooking.checkOutTime || S.settings.checkOutTime || "11:00",
+      totalText: fmtMoney(linked.reduce((sum, row) => sum + bookingTotal(row), 0)),
+      advanceText: fmtMoney(linked.reduce((sum, row) => sum + bookingPaid(row), 0)),
+      dueText: fmtMoney(due),
       balanceText: due > 0 ? fmtMoney(due) : ""
     });
     const id = "msg-" + (globalThis.crypto?.randomUUID?.() || (Date.now().toString(36) + "-" + Math.random().toString(36).slice(2)));
@@ -6384,155 +6389,71 @@ ${g.imgKey
     }
   }
 
-  async function openGroupInvoiceModal(booking, linkedRooms) {
-    const lead = linkedRooms.find(row => row.groupLead) || booking;
-    if (!lead.groupInvoiceSnapshot) {
-      const previousState = JSON.stringify(S);
-      const issuedAt = new Date().toISOString();
-      const settings = S.settings;
-      const rooms = linkedRooms.map(roomBooking => ({
-        room: String(roomBooking.room), nights: nightsOf(roomBooking),
-        accommodation: roomSubtotal(roomBooking),
-        charges: (roomBooking.ch || []).map(charge => ({ label: String(charge.l || "Charge"), amount: Number(charge.a) || 0 })),
-        discount: Number(roomBooking.dc) || 0,
-        total: bookingTotal(roomBooking)
-      }));
-      const invoiceNumber = "INV-GRP-" + String(booking.groupId || booking.id).replace(/[^A-Za-z0-9_-]/g, "");
-      lead.groupInvoiceNumber = invoiceNumber;
-      lead.groupInvoiceSnapshot = {
-        invoiceNumber, issuedAt, guestName: String(booking.g || ""),
-        groupId: String(booking.groupId || ""), arrival: booking.in, departure: booking.out,
-        rooms, total: rooms.reduce((sum, row) => sum + row.total, 0),
-        property: {
-          name: String(settings.name || ""), addr: String(settings.addr || ""),
-          phone: String(settings.phone || ""), tax: String(settings.tax || ""),
-          gst: Number(settings.gst) || 0, terms: String(settings.terms || ""),
-          logoDataUrl: String(settings.logoDataUrl || "")
-        }
-      };
-      if (!(await persistOrRollback(previousState, "Group invoice was not saved. The previous folio records were restored."))) return;
-    }
-    const invoice = lead.groupInvoiceSnapshot;
-    const property = invoice.property || S.settings;
-    const total = Number(invoice.total) || 0;
+  function buildLuxuryInvoiceModel(booking, linkedRooms) {
+    const settings = S.settings || {};
+    const lead = linkedRooms.find(row => row.groupLead === true) || booking;
+    const total = linkedRooms.reduce((sum, row) => sum + bookingTotal(row), 0);
     const paid = linkedRooms.reduce((sum, row) => sum + bookingPaid(row), 0);
-    const due = Math.max(0, total - paid);
-    const taxAmount = Number(property.gst) > 0 ? Math.round((total * Number(property.gst)) / (100 + Number(property.gst))) : 0;
-    const roomLines = (invoice.rooms || []).map(room =>
-      `<tr><td>Room ${esc(room.room)} accommodation</td><td>${esc(room.nights)}</td><td>${fmtMoney(room.accommodation)}</td></tr>` +
-      (room.charges || []).map(charge => `<tr><td>Room ${esc(room.room)} · ${esc(charge.label)}</td><td>1</td><td>${fmtMoney(charge.amount)}</td></tr>`).join("") +
-      (Number(room.discount) > 0 ? `<tr><td>Room ${esc(room.room)} discount</td><td>—</td><td>−${fmtMoney(room.discount)}</td></tr>` : "")
-    ).join("");
-    openModal("Group Tax Invoice", invoice.invoiceNumber, `
-      <div class="invoice-paper print-area">
-        ${due <= 0 ? '<div class="paid-stamp">PAID</div>' : ""}
-        <div class="row" style="align-items:flex-start;border-bottom:1px solid #cfe7ec;padding-bottom:14px">
-          <div>${propertyLogoMarkup("invoice-logo", property.logoDataUrl || "")}<h3>${esc(property.name || S.settings.name)}</h3>
-            <div style="font-size:12px;color:#3f7488">${esc(property.addr || "")}<br>${esc(property.phone || "")} · GSTIN ${esc(property.tax || "—")}</div>
-          </div>
-          <div style="text-align:right"><strong style="font:700 22px var(--serif);color:#0b3b52;display:block">GROUP INVOICE</strong>
-            <span style="font-size:12px;color:#0a74a6;font-weight:600">${esc(invoice.invoiceNumber)}</span>
-            <div style="font-size:11.5px;color:#5b8594">${fmtDateFull(invoice.issuedAt)}</div>
-          </div>
-        </div>
-        <div style="margin:14px 0;font-size:13px">
-          <div style="font-size:11px;text-transform:uppercase;color:#5b8594">Billed To</div>
-          <strong style="font:600 20px var(--serif);color:#0b3b52">${esc(invoice.guestName)}</strong>
-          <div style="color:#2f6074">Rooms ${(invoice.rooms || []).map(row => esc(row.room)).join(", ")} · ${fmtDate(invoice.arrival)} to ${fmtDate(invoice.departure)}</div>
-        </div>
-        <table class="invoice-table"><thead><tr><th>Description</th><th>Qty</th><th>Amount</th></tr></thead><tbody>${roomLines}</tbody></table>
-        <div style="margin-left:auto;max-width:280px;font-size:13px">
-          ${taxAmount ? `<div class="row" style="padding:4px 0;color:#3f7488"><span>Incl. GST (${property.gst}%)</span><span>${fmtMoney(taxAmount)}</span></div>` : ""}
-          <div class="row" style="padding:6px 0;font-weight:700;border-top:1px solid #c4dfe5"><span>Group Total</span><span>${fmtMoney(total)}</span></div>
-          <div class="row" style="padding:4px 0;color:#0e8f6b"><span>Payments Received</span><span>−${fmtMoney(paid)}</span></div>
-          <div class="row" style="padding:7px 0;font:700 18px var(--serif);color:#0b3b52;border-top:1px solid #c4dfe5"><span>Balance Due</span><span>${fmtMoney(due)}</span></div>
-        </div>
-        <div style="margin-top:16px;padding-top:10px;border-top:1px solid #d8ecf0;font-size:11.5px;color:#5b8594">${esc(property.terms || "")}</div>
-      </div>
-      <div class="row-wrap no-print" style="margin-top:14px">
-        <button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button>
-        <button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="${esc(booking.id)}">Thermal Group Folio</button>
-      </div>
-    `);
+    const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+    const registered = settings.gstRegistered === true || !!String(settings.tax || "").trim();
+    if (registered && !(Array.isArray(settings.folioTaxProfiles) && settings.folioTaxProfiles.length)) {
+      throw new Error("GST registration is present, but service tax profiles are not configured. Configure verified SAC and tax profiles before issuing a tax invoice.");
+    }
+    const items = [];
+    linkedRooms.forEach(row => {
+      const nights = nightsOf(row);
+      const roomAmount = roomSubtotal(row);
+      const rate = nights > 0 ? Math.round(roomAmount / nights * 100) / 100 : roomAmount;
+      items.push({ title: "Room accommodation · Room " + String(row.room), subtitle: dateLabelForInvoice(row.in) + " – " + dateLabelForInvoice(row.out) + " · " + nights + " night(s)", sac: "", qty: String(nights), rate, taxable: roomAmount });
+      (Array.isArray(row.ch) ? row.ch : []).forEach(charge => items.push({ title: String(charge.l || "Additional service"), subtitle: charge.serviceType === "guest_pickup" ? "Paid guest pickup · " + String(charge.route || "") : "", sac: String(charge.sac || ""), qty: "1", rate: Number(charge.a) || 0, taxable: Number(charge.a) || 0 }));
+    });
+    const payments = linkedRooms.flatMap(row => (Array.isArray(row.pays) ? row.pays : []).filter(pay => !isPaymentReversed(pay)).map(pay => ({ date: pay.at || pay.date || "", label: pay.m || pay.method || "Payment", reference: pay.r || pay.reference || "Reference not recorded", amount: Number(pay.a ?? pay.amount) || 0 })));
+    const discount = linkedRooms.reduce((sum, row) => sum + (Number(row.dc) || 0), 0);
+    const reservationId = String(booking.groupId || booking.id);
+    const rooms = linkedRooms.map(row => String(row.room));
+    const extensionNotes = linkedRooms.flatMap(row => Array.isArray(row.extensionHistory) ? row.extensionHistory.map(entry => "Room " + row.room + " extended " + String(entry.from || "") + " to " + String(entry.to || "")) : []);
+    const gstin = String(settings.tax || "").trim();
+    const guest = getGuest(booking.g) || {};
+    return {
+      property: { name: String(settings.name || "Property"), legalName: String(settings.ownerName || settings.name || ""), tagline: String(settings.tag || ""), address: String(settings.addr || ""), email: String(settings.email || ""), phone: String(settings.phone || ""), gstin: registered ? gstin : "", stateCode: gstin.slice(0, 2), terms: String(settings.terms || "") },
+      invoice: { number: String(lead.groupInvoiceNumber || lead.iv || ""), date: new Date().toISOString(), documentTitle: registered ? "Tax Invoice" : "Invoice", status: due <= 0 ? "SETTLED · ZERO BALANCE" : "BALANCE DUE", amendmentNote: extensionNotes.join("; "), footerNote: registered ? "Tax treatment is based on configured tax profiles." : "GST not charged by this property." },
+      billing: { sectionLabel: guest.companyName ? "BILLED TO (CORPORATE)" : "BILLED TO", name: String(guest.companyName || booking.g || "Guest"), address: String(guest.address || guest.addr || ""), gstin: String(guest.companyGstin || ""), placeOfSupply: String(settings.state || "") },
+      guest: { name: String(booking.g || "Guest"), roomType: rooms.map(roomNo => String(getRoom(roomNo)?.t || "")).filter(Boolean).join(", "), occupancy: String((booking.oc || []).length + 1) + " occupant(s)" },
+      stay: { reservationId, folioId: String(lead.folioId || "FOLIO-" + reservationId), source: String(booking.source || "Direct"), rooms, arrival: booking.in, departure: booking.out, nights: String(Math.max(...linkedRooms.map(row => nightsOf(row)))) + " night(s)", checkInTime: booking.checkInTime || settings.checkInTime || "14:00", checkOutTime: booking.checkOutTime || settings.checkOutTime || "11:00" },
+      items, payments,
+      totals: { taxableSubtotal: total + discount, discount, cgst: 0, sgst: 0, igst: 0, grandTotal: total, paid, balanceDue: due, amountInWords: "Indian Rupees " + total.toFixed(2) + " only" },
+      taxSummary: [], bank: {}
+    };
   }
-
-  async function openInvoiceModal(id) {
-    const b = getBooking(id);
-    if (!b) return;
-    const linkedRooms = b.groupId ? S.bookings.filter(row => row.groupId === b.groupId) : [b];
-    if (linkedRooms.length > 1) {
-      if (!linkedRooms.every(bookingRateIsVerified)) { toast("Group invoice is blocked until every room's original booked rate is verified."); return; }
-      await openGroupInvoiceModal(b, linkedRooms);
-      return;
-    }
-    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
-    if (!b.iv) {
+  function dateLabelForInvoice(value) { return value == null ? "—" : fmtDate(value); }
+  async function openGroupInvoiceModal(booking, linkedRooms) {
+    const lead = linkedRooms.find(row => row.groupLead === true) || booking;
+    if (!lead.groupInvoiceNumber) {
       const previousState = JSON.stringify(S);
-      b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
-      if (!(await persistOrRollback(previousState, "Invoice number was not saved. The previous folio was restored."))) return;
+      lead.groupInvoiceNumber = "INV-GRP-" + String(booking.groupId || booking.id).replace(/[^A-Za-z0-9_-]/g, "");
+      if (!(await persistOrRollback(previousState, "Group invoice number was not saved. The previous folio records were restored."))) return;
     }
-    const s = S.settings;
-    const g = getGuest(b.g) || {};
-    const total = bookingTotal(b), paid = bookingPaid(b), due = bookingDue(b);
-    const taxAmt = s.gst > 0 ? Math.round((total * s.gst) / (100 + Number(s.gst))) : 0;
-    const uri = due > 0 ? buildUpiUri(due, "Invoice " + b.iv, b.iv) : "";
-
-    openModal("Tax Invoice", b.iv, `
-      <div class="invoice-paper print-area">
-        ${due <= 0 ? '<div class="paid-stamp">PAID</div>' : ""}
-        <div class="row" style="align-items:flex-start;border-bottom:1px solid #cfe7ec;padding-bottom:14px">
-          <div>
-            ${propertyLogoMarkup("invoice-logo")}
-            <h3>${esc(s.name)}</h3>
-            <div style="font-size:12px;color:#3f7488">${esc(s.addr)}<br>${esc(s.phone)} · GSTIN ${esc(s.tax || "—")}</div>
-          </div>
-          <div style="text-align:right">
-            <strong style="font:700 22px var(--serif);color:#0b3b52;display:block">INVOICE</strong>
-            <span style="font-size:12px;color:#0a74a6;font-weight:600">${esc(b.iv)}</span>
-            <div style="font-size:11.5px;color:#5b8594">${fmtDateFull(new Date().toISOString())}</div>
-          </div>
-        </div>
-
-        <div style="margin:14px 0;font-size:13px">
-          <div style="font-size:11px;text-transform:uppercase;color:#5b8594">Billed To</div>
-          <strong style="font:600 20px var(--serif);color:#0b3b52">${esc(b.g)}</strong>
-          <div style="color:#2f6074">Room ${esc(b.room)} · ${fmtDate(b.in)} to ${fmtDate(b.out)} (${nightsOf(b)} nights)</div>
-          <div style="font-size:12px;color:#5b8594">${esc(g.ph || "")}${g.idn ? " · " + esc(g.idt) + ": " + esc(g.idn) : ""}</div>
-        </div>
-
-        <table class="invoice-table">
-          <thead><tr><th>Description</th><th>Qty</th><th>Amount</th></tr></thead>
-          <tbody>
-            <tr><td>Room ${esc(b.room)} Accommodation</td><td>${nightsOf(b)}</td><td>${fmtMoney(roomSubtotal(b))}</td></tr>
-            ${(b.ch || []).map(c => `<tr><td>${esc(c.l)}</td><td>1</td><td>${fmtMoney(c.a)}</td></tr>`).join("")}
-            ${b.dc ? `<tr><td>Guest Discount</td><td>—</td><td>−${fmtMoney(b.dc)}</td></tr>` : ""}
-          </tbody>
-        </table>
-
-        <div style="margin-left:auto;max-width:260px;font-size:13px">
-          ${taxAmt ? `<div class="row" style="padding:4px 0;color:#3f7488"><span>Incl. GST (${s.gst}%)</span><span>${fmtMoney(taxAmt)}</span></div>` : ""}
-          <div class="row" style="padding:6px 0;font-weight:700;border-top:1px solid #c4dfe5"><span>Grand Total</span><span>${fmtMoney(total)}</span></div>
-          <div class="row" style="padding:4px 0;color:#0e8f6b"><span>Payments Received</span><span>−${fmtMoney(paid)}</span></div>
-          <div class="row" style="padding:7px 0;font:700 18px var(--serif);color:#0b3b52;border-top:1px solid #c4dfe5"><span>Balance Due</span><span>${fmtMoney(due)}</span></div>
-        </div>
-
-        ${due > 0 ? `
-          <div class="checkout-note" style="margin-top:16px">
-            <strong>Outstanding balance · ${fmtMoney(due)}</strong>
-            <div style="margin-top:8px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${esc(b.id)}">Create Aurelia UPI QR & Guest Payment Request</button></div>
-          </div>
-        ` : ""}
-
-        <div style="margin-top:16px;padding-top:10px;border-top:1px solid #d8ecf0;font-size:11.5px;color:#5b8594">
-          ${esc(s.terms || "")}
-        </div>
-      </div>
-      <div class="row-wrap no-print" style="margin-top:14px">
-        <button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button>
-        <button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="${esc(b.id)}">Thermal Receipt</button>
-        <button class="btn sm ghost" type="button" data-action="copy-invoice" data-id="${esc(b.id)}">Copy Summary</button>
-      </div>
-    `);
+    let model;
+    try { model = buildLuxuryInvoiceModel(booking, linkedRooms); } catch (error) { toast(staffSafeError(error)); return; }
+    const renderer = await luxuryTaxInvoiceModulePromise;
+    openModal("Tax Invoice", model.invoice.number, renderer.renderLuxuryTaxInvoice(model) + '<div class="row-wrap no-print" style="margin-top:14px"><button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button><button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="' + esc(booking.id) + '">Thermal Group Folio</button></div>');
+  }
+  async function openInvoiceModal(id) {
+    const booking = getBooking(id);
+    if (!booking) return;
+    const linkedRooms = booking.groupId ? S.bookings.filter(row => row.groupId === booking.groupId) : [booking];
+    if (!linkedRooms.every(bookingRateIsVerified)) { toast("Verify every original booked room rate before issuing this invoice."); return; }
+    const lead = linkedRooms.find(row => row.groupLead === true) || booking;
+    if (linkedRooms.length > 1) { await openGroupInvoiceModal(booking, linkedRooms); return; }
+    if (!booking.iv) {
+      const previousState = JSON.stringify(S);
+      booking.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
+      if (!(await persistOrRollback(previousState, "Invoice number was not saved. The previous folio records were restored."))) return;
+    }
+    let model;
+    try { model = buildLuxuryInvoiceModel(booking, linkedRooms); model.invoice.number = booking.iv; } catch (error) { toast(staffSafeError(error)); return; }
+    const renderer = await luxuryTaxInvoiceModulePromise;
+    openModal("Invoice", model.invoice.number, renderer.renderLuxuryTaxInvoice(model) + '<div class="row-wrap no-print" style="margin-top:14px"><button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button><button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="' + esc(booking.id) + '">Thermal Receipt</button><button class="btn sm ghost" type="button" data-action="copy-invoice" data-id="' + esc(booking.id) + '">Copy Summary</button></div>');
   }
 
   async function openRestaurantInvoiceModal(saleId) {
