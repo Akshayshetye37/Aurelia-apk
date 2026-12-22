@@ -5975,6 +5975,10 @@ ${g.imgKey
           <label class="fld"><span>Payment Method</span><select id="nb-advance-method"><option value="upi">UPI</option><option value="cash">Cash</option><option value="bank">Bank Transfer</option></select></label>
         </div>
         <label class="fld"><span>UTR / RRN <small>(Optional)</small></span><input id="nb-advance-reference" maxlength="30" inputmode="text" autocomplete="off" placeholder="Enter only if available"></label>
+        <label class="check-row"><input id="nb-pickup-enabled" type="checkbox"><span>Arrange paid guest pickup (optional; never complimentary by default)</span></label>
+        <div class="grid g2"><label class="fld"><span>Pickup description</span><input id="nb-pickup-label" maxlength="100" placeholder="Airport / railway station pickup"></label>
+        <label class="fld"><span>Agreed pickup charge</span><input id="nb-pickup-amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Enter agreed price"></label></div>
+        <small class="dim">Pickup is a separately priced folio charge only when selected and priced.</small>
         <small class="dim">UTR/RRN is optional. If recorded with proper payment evidence, enter the transaction reference. A reference alone does not verify payment.</small>
         <label class="check-row"><input id="nb-advance-confirm" type="checkbox"><span>I confirm this advance has actually been received. For UPI or bank transfer, I checked the credit in the receiving account.</span></label>
       </section>
@@ -7501,11 +7505,17 @@ ${g.imgKey
       const advanceMethod = document.getElementById("nb-advance-method").value;
       const advanceReference = document.getElementById("nb-advance-reference").value.trim();
       const advanceConfirmed = document.getElementById("nb-advance-confirm").checked;
+      const pickupEnabled = document.getElementById("nb-pickup-enabled").checked;
+      const pickupLabel = document.getElementById("nb-pickup-label").value.trim() || "Guest pickup";
+      const pickupAmount = Math.round((Number(document.getElementById("nb-pickup-amount").value) || 0) * 100) / 100;
       if (!name || !selectedRooms.length || z <= a) { toast("Enter guest name, select at least one room, and choose valid dates."); return; }
       if (!["en", "mr", "hi"].includes(messageLanguage)) { toast("Choose English, Marathi or Hindi for guest messages."); return; }
       const unavailable = selectedRooms.find(roomNum => !isRoomFree(roomNum, a, z));
       if (unavailable) { toast(`Room ${unavailable} is already booked during those dates.`); return; }
-      const reservationValue = selectedRooms.reduce((sum, roomNum) => sum + (Number(getRoom(roomNum)?.r) || 0) * (z - a), 0);
+      const accommodationValue = selectedRooms.reduce((sum, roomNum) => sum + (Number(getRoom(roomNum)?.r) || 0) * (z - a), 0);
+      if (pickupEnabled && !(pickupAmount > 0)) { toast("Enter the agreed pickup price. Pickup is a paid service."); return; }
+      if (!pickupEnabled && pickupAmount > 0) { toast("Select paid pickup to add its charge to the folio."); return; }
+      const reservationValue = accommodationValue + (pickupEnabled ? pickupAmount : 0);
       if (advance < 0 || advance > reservationValue) { toast(`Advance must be between 0 and the reservation total (${fmtMoney(reservationValue)}).`); return; }
       if (advance > 0 && !advanceConfirmed) { toast("Confirm that the advance was actually received and verified."); return; }
       if (advance > 0 && !["upi", "cash", "bank"].includes(advanceMethod)) { toast("Select UPI, cash or bank transfer for the advance."); return; }
@@ -7526,17 +7536,12 @@ ${g.imgKey
         g.msgLang = messageLanguage;
       }
       const groupId = "GRP-" + String(Date.now()).slice(-8) + "-" + String(S.nextId + 1);
-      const roomWeights = selectedRooms.map(roomNum => Math.max(0, (Number(getRoom(roomNum)?.r) || 0) * (z - a)));
-      const totalWeight = roomWeights.reduce((sum, value) => sum + value, 0) || selectedRooms.length;
-      let advanceRemaining = advance;
+      const advanceLabel = ({ upi: "UPI Advance", cash: "Cash Advance", bank: "Bank Transfer Advance" })[advanceMethod] || "Advance";
+      const masterPayment = advance > 0 ? [{ a: advance, m: advanceLabel, r: advanceReference ? advanceReference.toUpperCase() : null, at: new Date().toISOString(), source: "booking-advance" }] : [];
       selectedRooms.forEach((roomNum, index) => {
-        const proportionalShare = totalWeight > 0 ? advance * roomWeights[index] / totalWeight : advance / selectedRooms.length;
-        const share = index === selectedRooms.length - 1 ? advanceRemaining : Math.min(advanceRemaining, Math.round(proportionalShare * 100) / 100);
-        advanceRemaining = Math.round((advanceRemaining - share) * 100) / 100;
-        const advanceLabel = ({ upi: "UPI Advance", cash: "Cash Advance", bank: "Bank Transfer Advance" })[advanceMethod] || "Advance";
-        const pays = share > 0 ? [{ a: share, m: advanceLabel, r: advanceReference ? advanceReference.toUpperCase() : null, at: new Date().toISOString(), source: "booking-advance" }] : [];
         const createdAt = new Date().toISOString();
-        const nb = { id: ++S.nextId, groupId, groupLead: index === 0, createdAt, g: name, room: roomNum, roomRate: Math.max(0, Number(getRoom(roomNum)?.r) || 0), in: a, out: z, st: "res", checkInTime: tin, checkOutTime: tout, dc: 0, ch: [], pays, oc: occupants, veh: vehicles, extensionHistory: [] };
+        const masterCharges = index === 0 && pickupEnabled ? [{ l: pickupLabel, a: pickupAmount, category: "pickup", serviceType: "guest_pickup", at: createdAt }] : [];
+        const nb = { id: ++S.nextId, groupId, groupLead: index === 0, createdAt, g: name, room: roomNum, roomRate: Math.max(0, Number(getRoom(roomNum)?.r) || 0), in: a, out: z, st: "res", checkInTime: tin, checkOutTime: tout, dc: 0, ch: masterCharges, pays: index === 0 ? masterPayment : [], oc: occupants, veh: vehicles, extensionHistory: [] };
         S.bookings.unshift(nb);
       });
       const leadBooking = S.bookings.find(row => row.groupId === groupId && row.groupLead === true) || null;
