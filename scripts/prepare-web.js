@@ -50,6 +50,16 @@ async function main() {
 
   fs.cpSync(sourceUpi, path.join(outputDir, 'src', 'aurelia-upi'), { recursive: true });
 
+  const sourceFolios = path.join(root, 'src', 'folios');
+  if (!fs.existsSync(sourceFolios)) throw new Error('Aurelia folio modules are missing.');
+  fs.cpSync(sourceFolios, path.join(outputDir, 'src', 'folios'), { recursive: true });
+  for (const required of [
+    path.join(outputDir, 'src', 'folios', 'secure-folio.mjs'),
+    path.join(outputDir, 'src', 'folios', 'bootstrap.mjs')
+  ]) {
+    if (!fs.existsSync(required)) throw new Error('Prepared secure folio asset is missing: ' + path.relative(outputDir, required));
+  }
+
   for (const required of [
     path.join(outputDir, 'assets', 'aurelia-upi.css'),
     path.join(outputDir, 'assets', 'qrcode.min.js'),
