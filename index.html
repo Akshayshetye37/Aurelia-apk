@@ -4107,7 +4107,7 @@ module.exports = QRCode;
       : requestedBooking;
     const guest = getGuest(booking.g) || {};
     const phone = guest.ph || booking.ph || booking.phone || "";
-    const due = linked.reduce((sum, row) => sum + bookingDue(row), 0);
+    const due = groupBookingDue(linked);
     const drafts = Array.isArray(booking.communicationDrafts) ? booking.communicationDrafts.slice() : [];
     drafts.sort((a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
     const typeLabels = {
@@ -6160,7 +6160,7 @@ ${g.imgKey
     const b = getBooking(bookingId); if (!b) return;
     if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
     const linkedGroup = b.groupId ? S.bookings.filter(row => row.groupId === b.groupId) : [b];
-    const due = linkedGroup.reduce((sum, row) => sum + bookingDue(row), 0), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
+    const due = groupBookingDue(linkedGroup), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
     const method = document.getElementById("manual-pay-method").value;
     const reference = document.getElementById("manual-pay-reference").value.trim();
     if (!(amount > 0) || amount > due + 0.009) { toast(`Enter an amount no more than ${fmtMoney(due)}.`); return; }
@@ -9732,7 +9732,7 @@ ${g.imgKey
       }
       if (reference && paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
       const linkedGroup = booking.groupId ? S.bookings.filter(row => row.groupId === booking.groupId) : [booking];
-      const currentGroupDue = linkedGroup.reduce((sum, row) => sum + bookingDue(row), 0);
+      const currentGroupDue = groupBookingDue(linkedGroup);
       if (amount > currentGroupDue + 0.009) throw new Error("The group folio balance changed. Refresh the collection before posting.");
       const beforePays = booking.pays.slice(), beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
       booking.pays.push({ a: amount, m: "Aurelia UPI", r: reference, sessionId: session.id, at: new Date().toISOString(), source: "AURELIA_UPI", reversedAt: null });
@@ -9818,7 +9818,7 @@ ${g.imgKey
     if (!booking) { toast("Guest folio not found."); return; }
     if (!bookingRateIsVerified(booking)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
     const linkedGroup = booking.groupId ? S.bookings.filter(row => row.groupId === booking.groupId) : [booking];
-    const due = linkedGroup.reduce((sum, row) => sum + bookingDue(row), 0);
+    const due = groupBookingDue(linkedGroup);
     const amount = requestedAmount == null ? due : Number(requestedAmount);
     if (!(amount > 0) || amount > due + 0.009) { toast("Enter an amount within the current folio balance."); return; }
     try {
