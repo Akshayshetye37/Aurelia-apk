@@ -5238,7 +5238,7 @@ ${g.imgKey
             <div class="grid g2">
               <label class="fld"><span>Property type</span><input id="set-property-type" value="${esc(s.propertyType || "")}"></label>
               <label class="fld"><span>Phone</span><input id="set-phone" value="${esc(s.phone)}"></label>
-              <label class="fld"><span>GSTIN / Tax ID</span><input id="set-tax" value="${esc(s.tax)}"></label>
+              <label class="fld"><span>Property GSTIN (only when registered)</span><input id="set-tax" value="${esc(s.tax || "")}" placeholder="15-character GSTIN"></label><label class="fld"><span>GST Registration</span><select id="set-gst-registered"><option value="false" ${s.gstRegistered !== true && !s.tax ? "selected" : ""}>Not registered</option><option value="true" ${s.gstRegistered === true || !!s.tax ? "selected" : ""}>Registered</option></select></label>
             </div>
             <label class="fld"><span>Street address</span><input id="set-addr" value="${esc(s.addressLine || s.addr)}"></label>
             <div class="grid g2">
@@ -8771,6 +8771,11 @@ ${g.imgKey
       delete S.settings.bookingApiKey;
       S.settings.bookingApiIncludeCurrent = !!document.getElementById("set-booking-api-current")?.checked;
       S.settings.bookingApiIncludePast = !!document.getElementById("set-booking-api-past")?.checked;
+      const propertyGstin = String(document.getElementById("set-tax")?.value || "").trim().toUpperCase();
+      const gstRegistered = document.getElementById("set-gst-registered")?.value === "true";
+      if (gstRegistered && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(propertyGstin)) { toast("Enter a valid 15-character property GSTIN or select Not registered."); return; }
+      S.settings.tax = gstRegistered ? propertyGstin : "";
+      S.settings.gstRegistered = gstRegistered;
       S.settings.gst = Math.max(0, Number(document.getElementById("set-gst").value) || 0);
       S.settings.checkInTime = document.getElementById("set-cin").value || "14:00";
       S.settings.checkOutTime = document.getElementById("set-cout").value || "11:00";
