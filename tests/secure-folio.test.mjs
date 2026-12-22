@@ -16,7 +16,9 @@ function harness() {
       for (const change of changes) {
         const key = change.entityType + ":" + change.entityId;
         const old = entities.get(key);
-        const entity = { id: change.entityId, type: change.entityType, version: (old?.version ?? 0) + 1, data: structuredClone(change.data) };
+        const data = old ? structuredClone(old.data) : { id: change.entityId };
+        change.mutate(data);
+        const entity = { id: change.entityId, type: change.entityType, version: (old?.version ?? 0) + 1, data };
         entities.set(key, entity);
       }
       return { entities: changes.map(change => entities.get(change.entityType + ":" + change.entityId)) };
