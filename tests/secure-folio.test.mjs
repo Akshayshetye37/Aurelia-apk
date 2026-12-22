@@ -41,7 +41,7 @@ const base = { folioId: "folio:booking-1", bookingId: "booking-1", window: "B" }
 
 test("folio posting uses integer paise and atomically persists folio plus immutable ledger entry", async () => {
   const h = harness();
-  const result = await h.service.postCharge({ ...base, bucket: "RESTAURANT", title: "Dinner", netPaise: 10001, taxProfile: tax });
+  const result = await h.service.postCharge({ ...base, bucket: "RESTAURANT", title: "Dinner", idempotencyKey: "kot-509", netPaise: 10001, taxProfile: tax });
   assert.equal(result.entries[0].cgstPaise, 250);
   assert.equal(result.entries[0].sgstPaise, 251);
   assert.equal((await h.service.totals(base.folioId)).totalBalancePaise, 10502);
@@ -50,17 +50,17 @@ test("folio posting uses integer paise and atomically persists folio plus immuta
 
 test("payments are restricted to approved methods, require verification and cannot over-settle", async () => {
   const h = harness();
-  await h.service.postCharge({ ...base, bucket: "ROOM", title: "Room", netPaise: 10000, taxProfile: { supplyType: "EXEMPT", rateBps: 0 } });
-  await assert.rejects(h.service.recordPayment({ ...base, method: "CARD", amountPaise: 1000, verified: true }), /Unsupported payment method/);
-  await assert.rejects(h.service.recordPayment({ ...base, method: "CASH", amountPaise: 1000, verified: false }), /explicit staff verification/);
-  await assert.rejects(h.service.recordPayment({ ...base, method: "CASH", amountPaise: 10001, verified: true }), /exceeds the outstanding balance/);
-  await h.service.recordPayment({ ...base, method: "CASH", amountPaise: 10000, verified: true });
+  await h.service.postCharge({ ...base, bucket: "ROOM", title: "Room", idempotencyKey: "room-night-1", netPaise: 10000, taxProfile: { supplyType: "EXEMPT", rateBps: 0 } });
+  await assert.rejects(h.service.recordPayment({ ...base, method: "CARD", idempotencyKey: "pay-card", amountPaise: 1000, verified: true }), /Unsupported payment method/);
+  await assert.rejects(h.service.recordPayment({ ...base, method: "CASH", idempotencyKey: "pay-unverified", amountPaise: 1000, verified: false }), /explicit staff verification/);
+  await assert.rejects(h.service.recordPayment({ ...base, method: "CASH", idempotencyKey: "pay-over", amountPaise: 10001, verified: true }), /exceeds the outstanding balance/);
+  await h.service.recordPayment({ ...base, method: "CASH", idempotencyKey: "pay-ok", amountPaise: 10000, verified: true });
   assert.equal((await h.service.totals(base.folioId)).totalBalancePaise, 0);
 });
 
 test("transfers and reversals require a fresh native device-authentication challenge", async () => {
   const h = harness();
-  const charge = await h.service.postCharge({ ...base, bucket: "ROOM", title: "Room", netPaise: 10000, taxProfile: { supplyType: "EXEMPT", rateBps: 0 } });
+  const charge = await h.service.postCharge({ ...base, bucket: "ROOM", title: "Room", idempotencyKey: "room-1", netPaise: 10000, taxProfile: { supplyType: "EXEMPT", rateBps: 0 } });
   await h.service.transferEntry({ ...base, entryId: charge.entries[0].id, targetWindow: "A" });
   assert.equal(h.authCalls, 1);
   assert.equal((await h.service.totals(base.folioId)).companyBalancePaise, 10000);
