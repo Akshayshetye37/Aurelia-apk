@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-v2oxVgrfXVs77522sNMI5U4qdOr/TJ/PLY+jIELuxNw=' 'sha256-v9PVKLw+MiRGxdytJApUEhfOaJzGCbN5wJyqz66RYwM=' ; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-v2oxVgrfXVs77522sNMI5U4qdOr/TJ/PLY+jIELuxNw=' 'sha256-PsiX364IBFBA5ltXDlZ5NN5TLbF1AFotv6MxwezZDZE='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Aurelia PMS property operations, guest folios, dining, and verified payment collection.">
 <meta name="application-name" content="Aurelia PMS">
@@ -7462,7 +7462,8 @@ ${g.imgKey
           S.deviceBackup?.destination === "google";
         const folderReady = existingCloudFolder || await chooseNativeBackupFolder();
         const useCloudBackup = folderReady === true;
-        if (useCloudBackup) await restoreLatestCloudBackupAfterSignIn();
+        const freshWorkspace = S.onboarding?.completed !== true && !propertySetup.hasPropertyOperationalHistory(S);
+        if (useCloudBackup && freshWorkspace) await restoreLatestCloudBackupAfterSignIn();
         const selectedMode = useCloudBackup ? "google" : "local";
         S.deviceBackup = { ...(S.deviceBackup || {}), destination: selectedMode, folder: useCloudBackup };
         if (wasAccessGate) completeAccessGate(selectedMode);

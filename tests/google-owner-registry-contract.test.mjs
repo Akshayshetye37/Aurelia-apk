@@ -26,6 +26,7 @@ test("successful Google sign-in selects the original folder and restores its new
   const signIn = html.slice(html.indexOf('if (act === "google-sign-in")'), html.indexOf('if (act === "connect-google-drive")'));
   assert.ok(signIn.indexOf("plugin.signIn()") < signIn.indexOf("chooseNativeBackupFolder()"));
   assert.ok(signIn.includes("restoreLatestCloudBackupAfterSignIn()"));
+  assert.ok(signIn.includes("const freshWorkspace = S.onboarding?.completed !== true && !propertySetup.hasPropertyOperationalHistory(S)"));
   assert.ok(signIn.includes('const selectedMode = useCloudBackup ? "google" : "local"'));
   assert.ok(backupService.includes("restoreLatestCloudBackup(Context context, Uri tree"));
   assert.ok(storage.includes("restoreNativeBackupFromTree"));

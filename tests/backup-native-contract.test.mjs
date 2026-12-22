@@ -131,7 +131,8 @@ test("Aurelia inline application script parses after the Drive-full UI integrati
 
 test("Google Sign-In selects the owner folder and automatically restores its newest nested cloud backup", async () => {
   assert.match(html, /await chooseNativeBackupFolder\(\)/);
-  assert.match(html, /if \(useCloudBackup\) await restoreLatestCloudBackupAfterSignIn\(\)/);
+  assert.match(html, /const freshWorkspace = S\.onboarding\?\.completed !== true && !propertySetup\.hasPropertyOperationalHistory\(S\)/);
+  assert.match(html, /if \(useCloudBackup && freshWorkspace\) await restoreLatestCloudBackupAfterSignIn\(\)/);
   assert.match(html, /restoreLatestCloudBackup/);
   assert.match(html, /const selectedMode = useCloudBackup \? "google" : "local"/);
   assert.doesNotMatch(html, /const wantsCloudBackup = existingCloudFolder \|\| await askCloudBackupConsent\(\)/);
