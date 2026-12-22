@@ -6007,11 +6007,11 @@ ${g.imgKey
   async function openFolioModal(id) {
     const b = getBooking(id);
     if (!b) return;
-    const rateVerified = bookingRateIsVerified(b);
-    const due = bookingDue(b);
-    const total = bookingTotal(b);
-    const paid = bookingPaid(b);
     const linkedRooms = b.groupId ? S.bookings.filter(x => x.groupId === b.groupId) : [b];
+    const rateVerified = linkedRooms.every(bookingRateIsVerified);
+    const due = groupBookingDue(linkedRooms);
+    const total = linkedRooms.reduce((sum, row) => sum + bookingTotal(row), 0);
+    const paid = linkedRooms.reduce((sum, row) => sum + bookingPaid(row), 0);
     openModal(b.g, `Folio · Room ${esc(b.room)} · ${fmtDate(b.in)} → ${fmtDate(b.out)}`, `
       ${linkedRooms.length > 1 ? `<div class="card card-tight" style="margin-bottom:12px"><strong>One guest folio · Shared reservation ${esc(b.groupId)}</strong><div class="dim">Lead guest: ${esc(b.g)} · Rooms ${linkedRooms.map(x => esc(x.room)).join(", ")}</div><div class="row" style="margin-top:6px"><span>Combined room and extras total</span><strong>${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingTotal(x), 0))}</strong></div><div class="row"><span>Group advance / payments received</span><strong style="color:var(--emerald)">${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingPaid(x), 0))}</strong></div><div class="row"><span>Group balance due</span><strong>${fmtMoney(groupBookingDue(linkedRooms))}</strong></div></div>` : ""}
       <div class="list-rows" style="margin-bottom:12px">
@@ -6145,7 +6145,9 @@ ${g.imgKey
   }
 
   async function openManualFolioPaymentModal(bookingId) {
-    const b = getBooking(bookingId); if (!b) return;
+    const requested = getBooking(bookingId); if (!requested) return;
+    const linkedGroup = requested.groupId ? S.bookings.filter(row => row.groupId === requested.groupId) : [requested];
+    const b = linkedGroup.find(row => row.groupLead === true) || requested;
     if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
     const linkedGroup = b.groupId ? S.bookings.filter(row => row.groupId === b.groupId) : [b];
     const due = groupBookingDue(linkedGroup); if (!(due > 0)) { toast("This folio has no balance due."); return; }
@@ -6157,7 +6159,9 @@ ${g.imgKey
     if (businessMutationLocks.has(lockKey)) { toast("This folio payment is already being saved."); return; }
     businessMutationLocks.add(lockKey);
     try {
-    const b = getBooking(bookingId); if (!b) return;
+    const requested = getBooking(bookingId); if (!requested) return;
+    const linkedGroup = requested.groupId ? S.bookings.filter(row => row.groupId === requested.groupId) : [requested];
+    const b = linkedGroup.find(row => row.groupLead === true) || requested;
     if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
     const linkedGroup = b.groupId ? S.bookings.filter(row => row.groupId === b.groupId) : [b];
     const due = groupBookingDue(linkedGroup), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
@@ -9814,10 +9818,11 @@ ${g.imgKey
   }
 
   window.openAureliaUpiForFolio = async function (id, requestedAmount) {
-    const booking = getBooking(id);
-    if (!booking) { toast("Guest folio not found."); return; }
+    const requested = getBooking(id);
+    if (!requested) { toast("Guest folio not found."); return; }
     if (!bookingRateIsVerified(booking)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
-    const linkedGroup = booking.groupId ? S.bookings.filter(row => row.groupId === booking.groupId) : [booking];
+    const linkedGroup = requested.groupId ? S.bookings.filter(row => row.groupId === requested.groupId) : [requested];
+    const booking = linkedGroup.find(row => row.groupLead === true) || requested;
     const due = groupBookingDue(linkedGroup);
     const amount = requestedAmount == null ? due : Number(requestedAmount);
     if (!(amount > 0) || amount > due + 0.009) { toast("Enter an amount within the current folio balance."); return; }
