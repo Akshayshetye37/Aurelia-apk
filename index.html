@@ -6419,7 +6419,7 @@ ${g.imgKey
     const guest = getGuest(booking.g) || {};
     const projections = linkedRooms.map(row => invoiceBuilder.buildFolioInvoice({
       booking: row, guest, room: getRoom(row.room), settings: invoiceSettings,
-      roomCharge: roomSubtotal(row), paidAmount: bookingPaid(row), balanceDue: bookingDue(row)
+      roomCharge: roomSubtotal(row), paidAmount: 0, balanceDue: 0
     }));
     const lineItems = projections.flatMap(projection => projection.lineItems);
     const payments = linkedRooms.flatMap(row => (Array.isArray(row.pays) ? row.pays : []).filter(pay => !isPaymentReversed(pay)).map(pay => ({
