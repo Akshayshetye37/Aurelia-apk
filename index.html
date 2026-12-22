@@ -6148,8 +6148,7 @@ ${g.imgKey
     const requested = getBooking(bookingId); if (!requested) return;
     const linkedGroup = requested.groupId ? S.bookings.filter(row => row.groupId === requested.groupId) : [requested];
     const b = linkedGroup.find(row => row.groupLead === true) || requested;
-    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
-    const linkedGroup = b.groupId ? S.bookings.filter(row => row.groupId === b.groupId) : [b];
+    if (!linkedGroup.every(bookingRateIsVerified)) { toast("Verify every original historical room rate first; this operation remains blocked."); return; }
     const due = groupBookingDue(linkedGroup); if (!(due > 0)) { toast("This folio has no balance due."); return; }
     openManualPaymentForm("Record Folio Payment", `${esc(b.g)} · Room ${esc(b.room)} · Balance ${fmtMoney(due)}`, due, "folio-record-manual-payment", b.id, true);
   }
@@ -6162,8 +6161,7 @@ ${g.imgKey
     const requested = getBooking(bookingId); if (!requested) return;
     const linkedGroup = requested.groupId ? S.bookings.filter(row => row.groupId === requested.groupId) : [requested];
     const b = linkedGroup.find(row => row.groupLead === true) || requested;
-    if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
-    const linkedGroup = b.groupId ? S.bookings.filter(row => row.groupId === b.groupId) : [b];
+    if (!linkedGroup.every(bookingRateIsVerified)) { toast("Verify every original historical room rate first; this operation remains blocked."); return; }
     const due = groupBookingDue(linkedGroup), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
     const method = document.getElementById("manual-pay-method").value;
     const reference = document.getElementById("manual-pay-reference").value.trim();
@@ -9820,9 +9818,9 @@ ${g.imgKey
   window.openAureliaUpiForFolio = async function (id, requestedAmount) {
     const requested = getBooking(id);
     if (!requested) { toast("Guest folio not found."); return; }
-    if (!bookingRateIsVerified(booking)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
     const linkedGroup = requested.groupId ? S.bookings.filter(row => row.groupId === requested.groupId) : [requested];
     const booking = linkedGroup.find(row => row.groupLead === true) || requested;
+    if (!linkedGroup.every(bookingRateIsVerified)) { toast("Verify every original historical room rate first; this operation remains blocked."); return; }
     const due = groupBookingDue(linkedGroup);
     const amount = requestedAmount == null ? due : Number(requestedAmount);
     if (!(amount > 0) || amount > due + 0.009) { toast("Enter an amount within the current folio balance."); return; }
