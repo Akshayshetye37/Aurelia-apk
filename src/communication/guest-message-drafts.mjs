@@ -48,20 +48,23 @@ export function createGuestMessageDraft(input = {}) {
   const checkInTime = clean(input.checkInTime, "14:00");
   const checkOutTime = clean(input.checkOutTime, "11:00");
   const balance = clean(input.balanceText);
+  const total = clean(input.totalText);
+  const advance = clean(input.advanceText);
+  const due = clean(input.dueText, balance);
 
   const copy = {
     en: {
-      booking_confirmed: "Hello " + guestName + ", your booking at " + propertyName + " is confirmed. Room(s): " + rooms + ". Arrival: " + arrival + " (check-in " + checkInTime + "). Departure: " + departure + " (check-out " + checkOutTime + "). We look forward to welcoming you.",
+      booking_confirmed: "Hello " + guestName + ", your booking at " + propertyName + " is confirmed.\nRooms: " + rooms + "\nStay: " + arrival + " to " + departure + "\nBooking total: " + (total || "To be confirmed") + "\nAdvance received: " + (advance || "₹0.00") + "\nBalance due: " + (due || "To be confirmed") + "\nCheck-in: " + checkInTime + " · Check-out: " + checkOutTime + "\nWe look forward to welcoming you.",
       payment_due: "Hello " + guestName + ", this is a reminder from " + propertyName + " about the outstanding balance of " + balance + " for room(s) " + rooms + ". Please contact us if you have already paid. We record payment only after receipt is verified.",
       checkout_completed: "Hello " + guestName + ", thank you for staying at " + propertyName + ". Check-out for room(s) " + rooms + " is complete. We hope to welcome you again. Have a safe journey."
     },
     mr: {
-      booking_confirmed: "नमस्कार " + guestName + ", " + propertyName + " येथील आपले बुकिंग निश्चित झाले आहे. खोली: " + rooms + ". आगमन: " + arrival + " (चेक-इन " + checkInTime + "). प्रस्थान: " + departure + " (चेक-आउट " + checkOutTime + "). आपले स्वागत करण्यास आम्ही उत्सुक आहोत.",
+      booking_confirmed: "नमस्कार " + guestName + ", " + propertyName + " येथील आपले बुकिंग निश्चित झाले आहे.\nखोल्या: " + rooms + "\nमुक्काम: " + arrival + " ते " + departure + "\nबुकिंगची एकूण रक्कम: " + (total || "कळविण्यात येईल") + "\nमिळालेली आगाऊ रक्कम: " + (advance || "₹0.00") + "\nबाकी रक्कम: " + (due || "कळविण्यात येईल") + "\nचेक-इन: " + checkInTime + " · चेक-आउट: " + checkOutTime + "\nआपले स्वागत करण्यास आम्ही उत्सुक आहोत.",
       payment_due: "नमस्कार " + guestName + ", " + propertyName + " कडून खोली " + rooms + " साठी " + balance + " बाकी असल्याची आठवण करून देत आहोत. आपण आधीच पैसे भरले असल्यास कृपया आम्हाला कळवा. रक्कम मिळाल्याची खात्री केल्यानंतरच पेमेंट नोंदवले जाते.",
       checkout_completed: "नमस्कार " + guestName + ", " + propertyName + " येथे राहिल्याबद्दल धन्यवाद. खोली " + rooms + " साठी चेक-आउट पूर्ण झाले आहे. पुन्हा आपले स्वागत करण्याची आम्हाला संधी मिळो. आपला प्रवास सुखकर होवो."
     },
     hi: {
-      booking_confirmed: "नमस्कार " + guestName + ", " + propertyName + " में आपकी बुकिंग पक्की हो गई है। कमरा: " + rooms + "। आगमन: " + arrival + " (चेक-इन " + checkInTime + ")। प्रस्थान: " + departure + " (चेक-आउट " + checkOutTime + ")। आपके स्वागत के लिए हम उत्सुक हैं।",
+      booking_confirmed: "नमस्कार " + guestName + ", " + propertyName + " में आपकी बुकिंग पक्की हो गई है।\nकमरे: " + rooms + "\nठहरने की अवधि: " + arrival + " से " + departure + "\nबुकिंग की कुल राशि: " + (total || "पुष्टि की जाएगी") + "\nप्राप्त अग्रिम राशि: " + (advance || "₹0.00") + "\nबाकी राशि: " + (due || "पुष्टि की जाएगी") + "\nचेक-इन: " + checkInTime + " · चेक-आउट: " + checkOutTime + "\nआपका स्वागत करने के लिए उत्सुक हैं।",
       payment_due: "नमस्कार " + guestName + ", " + propertyName + " की ओर से कमरा " + rooms + " के लिए " + balance + " शेष होने की याद दिला रहे हैं। यदि आपने पहले ही भुगतान कर दिया है, तो कृपया हमें बताएं। भुगतान की पुष्टि मिलने के बाद ही उसे दर्ज किया जाता है।",
       checkout_completed: "नमस्कार " + guestName + ", " + propertyName + " में ठहरने के लिए धन्यवाद। कमरा " + rooms + " का चेक-आउट पूरा हो गया है। हमें आशा है कि आप फिर आएंगे। आपकी यात्रा मंगलमय हो।"
     }
