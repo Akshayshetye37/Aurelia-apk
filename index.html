@@ -6146,7 +6146,8 @@ ${g.imgKey
   async function openManualFolioPaymentModal(bookingId) {
     const b = getBooking(bookingId); if (!b) return;
     if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
-    const due = bookingDue(b); if (!(due > 0)) { toast("This folio has no balance due."); return; }
+    const linkedGroup = b.groupId ? S.bookings.filter(row => row.groupId === b.groupId) : [b];
+    const due = linkedGroup.reduce((sum, row) => sum + bookingDue(row), 0); if (!(due > 0)) { toast("This folio has no balance due."); return; }
     openManualPaymentForm("Record Folio Payment", `${esc(b.g)} · Room ${esc(b.room)} · Balance ${fmtMoney(due)}`, due, "folio-record-manual-payment", b.id, true);
   }
 
@@ -6157,7 +6158,8 @@ ${g.imgKey
     try {
     const b = getBooking(bookingId); if (!b) return;
     if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
-    const due = bookingDue(b), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
+    const linkedGroup = b.groupId ? S.bookings.filter(row => row.groupId === b.groupId) : [b];
+    const due = linkedGroup.reduce((sum, row) => sum + bookingDue(row), 0), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
     const method = document.getElementById("manual-pay-method").value;
     const reference = document.getElementById("manual-pay-reference").value.trim();
     if (!(amount > 0) || amount > due + 0.009) { toast(`Enter an amount no more than ${fmtMoney(due)}.`); return; }
