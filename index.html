@@ -6460,12 +6460,12 @@ ${g.imgKey
       invoice: { number: String(lead.groupInvoiceNumber || lead.iv || ""), date: new Date().toISOString(), documentTitle: registered ? "Tax Invoice" : "Invoice", status: due <= 0 ? "SETTLED · ZERO BALANCE" : "BALANCE DUE", amendmentNote: extensionNotes.join("; "), footerNote: registered ? "Tax treatment is calculated from the property's configured tax profiles." : "GST not charged by this property." },
       billing: { sectionLabel: guest.companyName ? "BILLED TO (CORPORATE)" : "BILLED TO", name: String(guest.companyName || booking.g || "Guest"), address: String(guest.address || guest.addr || ""), gstin: String(guest.companyGstin || ""), placeOfSupply: String(settings.state || "") },
       guest: { name: String(booking.g || "Guest"), roomType: rooms.map(roomNo => String(getRoom(roomNo)?.t || "")).filter(Boolean).join(", "), occupancy: String((booking.oc || []).length + 1) + " occupant(s)" },
-      stay: { reservationId: String(booking.groupId || booking.id), folioId: String(lead.folioId || "FOLIO-" + String(booking.groupId || booking.id)), source: String(booking.source || "Direct"), rooms, arrival: booking.in, departure: booking.out, nights: String(Math.max(...linkedRooms.map(row => nightsOf(row)))) + " night(s)", checkInTime: booking.checkInTime || settings.checkInTime || "14:00", checkOutTime: booking.checkOutTime || settings.checkOutTime || "11:00" },
+      stay: { reservationId: String(booking.groupId || booking.id), folioId: String(lead.folioId || "FOLIO-" + String(booking.groupId || booking.id)), source: String(booking.source || "Direct"), rooms, arrival: projections[0]?.stay.arrival || booking.in, departure: projections[0]?.stay.departure || booking.out, nights: String(Math.max(...linkedRooms.map(row => nightsOf(row)))) + " night(s)", checkInTime: booking.checkInTime || settings.checkInTime || "14:00", checkOutTime: booking.checkOutTime || settings.checkOutTime || "11:00" },
       items: lineItems.map(line => ({ title: line.description, subtitle: line.date ? dateLabelForInvoice(line.date) : "", sac: line.sac, qty: "1", rate: line.amountMinor / 100, gstRate: line.taxProfile?.rate || 0, taxable: line.taxableMinor / 100 })),
       payments,
       totals: { taxableSubtotal: totalsMinor.subtotal / 100, discount: totalsMinor.discount / 100, cgst: totalsMinor.cgst / 100, sgst: totalsMinor.sgst / 100, igst: totalsMinor.igst / 100, grandTotal: total, paid, balanceDue: due, amountInWords: "Indian Rupees " + total.toFixed(2) + " only" },
       taxSummary: Array.from(taxBuckets.values()),
-      bank: {}
+      bank: settings.bankDetails && typeof settings.bankDetails === "object" ? settings.bankDetails : {}
     };
   }
   function dateLabelForInvoice(value) { return value == null ? "—" : fmtDate(value); }
