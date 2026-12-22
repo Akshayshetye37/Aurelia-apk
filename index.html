@@ -9659,14 +9659,18 @@ ${g.imgKey
 
   window.AureliaPmsContext = {
     getSettings: () => ({ name: S.settings.name || "Aurelia PMS", upi: S.settings.upi || "", currencyCode: S.settings.currencyCode || "INR", countryCode: S.settings.countryCode || "IN" }),
-    getBookings: () => S.bookings.filter(booking => bookingDue(booking) > 0).map(booking => {
+    getBookings: () => S.bookings.filter(booking => !booking.groupId || booking.groupLead === true).map(booking => {
       const guest = getGuest(booking.g) || {};
+      const linkedGroup = booking.groupId ? S.bookings.filter(row => row.groupId === booking.groupId) : [booking];
+      const due = groupBookingDue(linkedGroup);
+      if (!(due > 0)) return null;
       return {
-        id: booking.id, guestName: guest.n || booking.g, room: booking.room,
-        balancePaise: Math.round(bookingDue(booking) * 100),
+        id: booking.id, guestName: guest.n || booking.g,
+        room: linkedGroup.map(row => String(row.room)).join(", "),
+        balancePaise: Math.round(due * 100),
         guestPhone: guest.ph || booking.ph || booking.phone || ""
       };
-    }),
+    }).filter(Boolean),
     getTables: () => S.tables.filter(table => Array.isArray(table.o) && table.o.length > 0).map(table => ({
       id: String(table.n),
       amountPaise: Math.round(diningBillTotals(table).total * 100),
