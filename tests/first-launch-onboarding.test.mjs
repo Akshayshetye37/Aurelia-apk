@@ -121,7 +121,7 @@ test('first-run UI offers SAF immediately after Google sign-in while keeping clo
   assert.match(html, /renderOnboarding/);
   assert.match(html, /onboarding\.completed/);
   assert.match(html, /await chooseNativeBackupFolder/);
-  assert.match(html, /const wantsCloudBackup = existingCloudFolder \|\| await askCloudBackupConsent\(\)/);
+  assert.match(html, /if \(useCloudBackup\) await restoreLatestCloudBackupAfterSignIn\(\)/);
   assert.match(html, /const useCloudBackup = folderReady === true/);
   assert.match(html, /Cloud backup was skipped; Aurelia continues with encrypted local storage/);
   assert.match(html, /Cloud backup is optional/);
@@ -174,13 +174,13 @@ test('tour completion defers backup work until after the dashboard is interactiv
   assert.match(renderer, /aurelia-guided-tour-style.*remove/);
 });
 
-test('Google sign-in asks before opening the Android backup-folder picker', () => {
+test('Google sign-in selects a backup folder and automatically restores without confirmation', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const signIn = html.slice(html.indexOf('if (act === "google-sign-in")'), html.indexOf('if (act === "connect-google-drive")'));
-  assert.match(signIn, /askCloudBackupConsent\(\)/);
   assert.match(signIn, /chooseNativeBackupFolder\(\)/);
-  assert.match(html, /data-action="backup-consent-allow"/);
-  assert.match(html, /data-action="backup-consent-skip"/);
+  assert.match(signIn, /restoreLatestCloudBackupAfterSignIn\(\)/);
+  assert.doesNotMatch(signIn, /askCloudBackupConsent\(\)/);
+  assert.doesNotMatch(signIn, /Confirm Backup Restore/);
 });
 
 test('selected property logos preview in onboarding and Settings before saving', () => {

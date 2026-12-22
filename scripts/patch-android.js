@@ -1523,6 +1523,11 @@ public class MainActivity extends BridgeActivity {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             startActivityForResult(intent, PICK_BACKUP_FILE);
           });
+        } else if ("restoreLatestCloudBackup".equals(type)) {
+          final String selectedTree = prefs.getString("backup_tree_uri", "");
+          if (selectedTree.isEmpty()) throw new IllegalStateException("Select the original backup folder before restoring.");
+          CapacitorPmsStoragePlugin.restoreNativeBackupFromTree(selectedTree,
+              (ok, fileName, error) -> recoveryResult(requestId, ok, error, fileName));
         } else if ("restoreSelectedBackup".equals(type)) {
           final Uri selectedBackup = pendingRestoreUri;
           pendingRestoreUri = null;

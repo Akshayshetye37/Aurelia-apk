@@ -89,6 +89,14 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
   }
 
   static void restoreNativeBackup(String documentUri, NativeBackupCallback callback) {
+    restoreNativeBackup(documentUri, false, callback);
+  }
+
+  static void restoreNativeBackupFromTree(String treeUri, NativeBackupCallback callback) {
+    restoreNativeBackup(treeUri, true, callback);
+  }
+
+  private static void restoreNativeBackup(String documentUri, boolean folderTree, NativeBackupCallback callback) {
     CapacitorPmsStoragePlugin instance = activeInstance;
     if (instance == null) { callback.onResult(false, "", "Native PMS storage is not ready."); return; }
     instance.io.execute(() -> {
@@ -103,9 +111,11 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
         current.checkpointAndCloseForRestore();
         synchronized (instance) { instance.repository = null; liveRepositoryClosed = true; }
 
-        JSONObject result = documentUri == null || documentUri.isEmpty()
-            ? PmsBackupService.restoreLatestLocalBackup(context, databaseKey)
-            : PmsBackupService.restoreSelectedBackup(context, Uri.parse(documentUri), databaseKey);
+        JSONObject result = folderTree
+            ? PmsBackupService.restoreLatestCloudBackup(context, Uri.parse(documentUri), databaseKey)
+            : (documentUri == null || documentUri.isEmpty()
+                ? PmsBackupService.restoreLatestLocalBackup(context, databaseKey)
+                : PmsBackupService.restoreSelectedBackup(context, Uri.parse(documentUri), databaseKey));
         restoredRepository = new LocalPmsRepository(context);
         JSONObject integrity = restoredRepository.storageIntegrityCheck();
         if (!integrity.optBoolean("ok", false)) {
@@ -156,6 +166,8 @@ public final class CapacitorPmsStoragePlugin extends Plugin {
   }
 
   private static String safeBackupError(Exception error, boolean restore) {
+    if (error != null && error.getMessage() != null
+        && error.getMessage().startsWith("NO_BACKUP_FOUND:")) return error.getMessage();
     if (!restore && PmsBackupService.isDriveStorageFull(error)) {
       return "DRIVE_STORAGE_FULL:Google Drive storage is full. Aurelia is continuing to save PMS text records on this device; guest photo uploads are paused.";
     }

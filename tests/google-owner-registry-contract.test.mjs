@@ -21,20 +21,16 @@ test("Google authentication returns identity without requiring Firestore owner r
   assert.equal(patch.includes("firebase-firestore"), false);
 });
 
-test("successful Google sign-in asks before opening optional encrypted Drive folder selection", () => {
+test("successful Google sign-in selects the original folder and restores its newest nested backup", () => {
   assert.equal(html.includes("verifyGoogleOwnerProperty"), false);
   const signIn = html.slice(html.indexOf('if (act === "google-sign-in")'), html.indexOf('if (act === "connect-google-drive")'));
-  assert.ok(signIn.indexOf("plugin.signIn()") < signIn.indexOf("askCloudBackupConsent()"));
-  assert.ok(signIn.indexOf("askCloudBackupConsent()") < signIn.indexOf("chooseNativeBackupFolder()"));
-  assert.ok(html.includes("Google identity is not file permission"));
+  assert.ok(signIn.indexOf("plugin.signIn()") < signIn.indexOf("chooseNativeBackupFolder()"));
+  assert.ok(signIn.includes("restoreLatestCloudBackupAfterSignIn()"));
   assert.ok(signIn.includes('const selectedMode = useCloudBackup ? "google" : "local"'));
-  assert.ok(signIn.includes("Cloud backup was skipped; Aurelia continues with encrypted local storage"));
-  assert.ok(html.includes('data-action="backup-consent-allow"'));
-  assert.ok(html.includes('data-action="backup-consent-skip"'));
-  assert.ok(html.includes('stored === "google" && googleIdentityState.signedIn'));
+  assert.ok(backupService.includes("restoreLatestCloudBackup(Context context, Uri tree"));
+  assert.ok(storage.includes("restoreNativeBackupFromTree"));
   assert.ok(!html.includes("Google owner/property verification failed"));
 });
-
 
 
 test("portable recovery requires explicit Google backup destination consent", () => {
@@ -51,8 +47,8 @@ test("portable recovery requires explicit Google backup destination consent", ()
 
 test("Drive folder cancellation or absence never blocks local PMS access", () => {
   assert.ok(html.includes("completeAccessGate(selectedMode)"));
-  assert.ok(html.includes("wantsCloudBackup"));
   assert.ok(html.includes("folderReady === true"));
+  assert.ok(html.includes("const useCloudBackup = folderReady === true"));
   assert.ok(html.includes("Local Mode works offline without an account"));
   assert.ok(patch.includes("Intent.ACTION_OPEN_DOCUMENT_TREE"));
   assert.ok(patch.includes("PmsBackupService.validateBackupFolder"));

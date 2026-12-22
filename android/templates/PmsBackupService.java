@@ -921,6 +921,71 @@ final class PmsBackupService {
     }
   }
 
+  /** Finds the newest encrypted database archive anywhere below the owner-selected folder. */
+  static JSONObject restoreLatestCloudBackup(Context context, Uri tree, byte[] databaseKey) throws Exception {
+    requireTree(context, tree);
+    java.util.ArrayDeque<FolderNode> pending = new java.util.ArrayDeque<>();
+    java.util.HashSet<String> visited = new java.util.HashSet<>();
+    java.util.ArrayList<CloudBackupCandidate> candidates = new java.util.ArrayList<>();
+    Uri root = treeRoot(context, tree);
+    pending.add(new FolderNode(root, 0));
+    int scanned = 0;
+    int discovered = 1;
+    while (!pending.isEmpty()) {
+      FolderNode folder = pending.removeFirst();
+      String folderId = DocumentsContract.getDocumentId(folder.uri);
+      if (!visited.add(folderId)) continue;
+      if (++scanned > 5000 || folder.depth > 12) {
+        throw new SecurityException("Selected backup folder contains too many nested items to scan safely.");
+      }
+      Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId);
+      try (Cursor cursor = context.getContentResolver().query(children,
+          new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+              DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+              DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
+        if (cursor == null) continue;
+        while (cursor.moveToNext()) {
+          if (++discovered > 5000) throw new SecurityException("Selected backup folder contains too many items to scan safely.");
+          String id = cursor.getString(0);
+          String name = cursor.getString(1);
+          String mime = cursor.getString(2);
+          Uri child = DocumentsContract.buildDocumentUriUsingTree(tree, id);
+          if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+            pending.addLast(new FolderNode(child, folder.depth + 1));
+          } else if (name != null && name.startsWith(BACKUP_PREFIX) && name.endsWith(BACKUP_SUFFIX)) {
+            try (InputStream raw = context.getContentResolver().openInputStream(child)) {
+              if (raw != null) {
+                Header header = readHeader(new DataInputStream(new BufferedInputStream(raw)));
+                candidates.add(new CloudBackupCandidate(child, name, header.createdAt, 0L));
+                java.util.Arrays.fill(header.associatedData, (byte) 0);
+                if (header.ownerHash != null) java.util.Arrays.fill(header.ownerHash, (byte) 0);
+                if (header.wrappedDatabaseKey != null) java.util.Arrays.fill(header.wrappedDatabaseKey, (byte) 0);
+              }
+            } catch (Exception invalidHeader) {
+              android.util.Log.w("AureliaBackup", "Skipping a cloud backup candidate with an invalid header.");
+            }
+          }
+        }
+      }
+    }
+    if (candidates.isEmpty()) throw new IllegalStateException("NO_BACKUP_FOUND:No Aurelia encrypted database backup was found inside the selected folder.");
+    // Candidate headers are parsed while scanning; the newest archive is fully
+    // authenticated during restore. Corrupt newest content fails closed.
+    candidates.sort((a, b) -> { int time = Long.compare(b.createdAt, a.createdAt); return time != 0 ? time : b.name.compareTo(a.name); });
+    CloudBackupCandidate newest = candidates.get(0);
+    try (InputStream raw = context.getContentResolver().openInputStream(newest.uri)) {
+      if (raw == null) throw new IllegalStateException("The newest Aurelia backup could not be opened.");
+      JSONObject result = restoreBackupStream(context, raw, newest.name, databaseKey);
+      result.put("folderScan", true);
+      result.put("scannedCandidates", candidates.size());
+      return result;
+    }
+  }
+
+  private static final class FolderNode {
+    final Uri uri; final int depth;
+    FolderNode(Uri uri, int depth) { this.uri = uri; this.depth = depth; }
+  }
   static JSONObject restoreLatestLocalBackup(Context context, byte[] databaseKey) throws Exception {
     File directory=localBackupCategoryDirectory(context,"Database");
     java.util.List<LocalBackupIndexEntry> entries=loadLocalIndex(context);

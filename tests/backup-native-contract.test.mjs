@@ -129,24 +129,26 @@ test("Aurelia inline application script parses after the Drive-full UI integrati
   }
 });
 
-test("Google Sign-In asks for backup consent before SAF while Local Mode stays usable", async () => {
-  assert.match(html, /askCloudBackupConsent\(\)/);
+test("Google Sign-In selects the owner folder and automatically restores its newest nested cloud backup", async () => {
   assert.match(html, /await chooseNativeBackupFolder\(\)/);
-  assert.match(html, /const wantsCloudBackup = existingCloudFolder \|\| await askCloudBackupConsent\(\)/);
-  assert.match(html, /const useCloudBackup = folderReady === true/);
-  assert.match(html, /completeAccessGate\(selectedMode\)/);
+  assert.match(html, /if \(useCloudBackup\) await restoreLatestCloudBackupAfterSignIn\(\)/);
+  assert.match(html, /restoreLatestCloudBackup/);
   assert.match(html, /const selectedMode = useCloudBackup \? "google" : "local"/);
-  assert.match(html, /Cloud backup was skipped; Aurelia continues with encrypted local storage/);
-  assert.match(html, /Encrypted backups are stored automatically/);
-  assert.match(html, /data-action="backup-consent-allow"/);
-  assert.match(html, /data-action="backup-consent-skip"/);
-  assert.doesNotMatch(html, /Choose a folder to continue in Google Mode/);
+  assert.doesNotMatch(html, /const wantsCloudBackup = existingCloudFolder \|\| await askCloudBackupConsent\(\)/);
+  assert.doesNotMatch(html.slice(html.indexOf('if (act === "google-sign-in")'), html.indexOf('if (act === "connect-google-drive")')), /Confirm Backup Restore/);
   const patch = await readFile(new URL("../scripts/patch-android.js", import.meta.url), "utf8");
+  const service = await readFile(new URL("../android/templates/PmsBackupService.java", import.meta.url), "utf8");
+  const plugin = await readFile(new URL("../android/templates/CapacitorPmsStoragePlugin.java", import.meta.url), "utf8");
   assert.match(patch, /Intent\.ACTION_OPEN_DOCUMENT_TREE/);
+  assert.match(patch, /restoreLatestCloudBackup/);
   assert.match(patch, /PmsBackupService\.validateBackupFolder/);
   assert.match(patch, /getPersistedUriPermissions/);
-  assert.match(patch, /releasePersistableUriPermission/);
-  assert.match(patch, /optString\("destination", "local"\)/);
+  assert.match(service, /restoreLatestCloudBackup\(Context context, Uri tree/);
+  assert.match(service, /buildChildDocumentsUriUsingTree/);
+  assert.match(service, /scanned > 5000/);
+  assert.match(service, /candidate\.createdAt/);
+  assert.match(plugin, /restoreNativeBackupFromTree/);
+  assert.match(plugin, /NO_BACKUP_FOUND/);
 });
 
 test("restore supports latest local backup and explicit SAF file selection for provider backups", async () => {

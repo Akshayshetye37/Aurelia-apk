@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-v2oxVgrfXVs77522sNMI5U4qdOr/TJ/PLY+jIELuxNw=' 'sha256-JMiQAa4fz2JlacyL37qjHuO/Y+Vv+VfVWao83rqHtvE='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-v2oxVgrfXVs77522sNMI5U4qdOr/TJ/PLY+jIELuxNw=' 'sha256-v9PVKLw+MiRGxdytJApUEhfOaJzGCbN5wJyqz66RYwM=' ; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Aurelia PMS property operations, guest folios, dining, and verified payment collection.">
 <meta name="application-name" content="Aurelia PMS">
@@ -2725,6 +2725,7 @@ module.exports = QRCode;
   if (initialUiTheme) document.body.dataset.theme = initialUiTheme;
   let googleIdentityState = { available: false, signedIn: false, email: "", displayName: "", googleSubject: "", loading: true };
   let pendingBackupFolderResolver = null;
+  let pendingSignInRestoreResolver = null;
   let pendingBackupStatusResolver = null;
   let backupConsentResolver = null;
 
@@ -7454,13 +7455,14 @@ ${g.imgKey
         if (!googleIdentityState.signedIn || !googleIdentityState.googleSubject) {
           throw new Error("Firebase did not confirm the Google account identity.");
         }
-        // Google identity is not file permission. Ask first; only an explicit
-        // Allow action may launch Android's Storage Access Framework picker.
+        // The Android folder picker is the user's explicit folder-access grant.
+        // On reinstall, scan the selected folder tree and restore its newest archive
+        // before allowing the owner into the workspace.
         const existingCloudFolder = S.deviceBackup?.folder === true &&
           S.deviceBackup?.destination === "google";
-        const wantsCloudBackup = existingCloudFolder || await askCloudBackupConsent();
-        const folderReady = existingCloudFolder || (wantsCloudBackup && await chooseNativeBackupFolder());
+        const folderReady = existingCloudFolder || await chooseNativeBackupFolder();
         const useCloudBackup = folderReady === true;
+        if (useCloudBackup) await restoreLatestCloudBackupAfterSignIn();
         const selectedMode = useCloudBackup ? "google" : "local";
         S.deviceBackup = { ...(S.deviceBackup || {}), destination: selectedMode, folder: useCloudBackup };
         if (wasAccessGate) completeAccessGate(selectedMode);
@@ -9513,6 +9515,20 @@ ${g.imgKey
       }
     });
   }
+  function restoreLatestCloudBackupAfterSignIn() {
+    if (!nativeActionsAvailable()) return Promise.reject(new Error("Native backup restore is unavailable."));
+    if (pendingSignInRestoreResolver) return Promise.reject(new Error("A backup restore is already running."));
+    const requestId = "aurelia-signin-restore-" + Date.now();
+    pendingDeviceRecovery = requestId;
+    return new Promise((resolve, reject) => {
+      pendingSignInRestoreResolver = { resolve, reject, requestId };
+      if (!nativeAction({ type: "restoreLatestCloudBackup", requestId })) {
+        pendingDeviceRecovery = null;
+        pendingSignInRestoreResolver = null;
+        reject(new Error("Could not start automatic backup restore."));
+      }
+    });
+  }
   function recoverLatestNativeBackup() {
     if (!nativeActionsAvailable()) { toast("Encrypted backup restore is available in the installed Android app."); return; }
     const requestId = "aurelia-select-backup-" + Date.now();
@@ -9602,7 +9618,19 @@ ${g.imgKey
   window.aureliaNativeEncryptedRestoreResult = async (id, ok, message, fileName) => {
     if (!pendingDeviceRecovery || String(id) !== String(pendingDeviceRecovery)) return;
     pendingDeviceRecovery = null;
-    if (!ok) { console.error("Native encrypted restore failed", String(message || "Native restore failed without a diagnostic message.")); toast("Encrypted restore failed. The existing PMS database was retained. Check the local storage diagnostic before retrying."); return; }
+    const signInRestore = pendingSignInRestoreResolver && pendingSignInRestoreResolver.requestId === String(id)
+      ? pendingSignInRestoreResolver : null;
+    if (!ok) {
+      const detail = String(message || "Native restore failed without a diagnostic message.");
+      if (signInRestore) {
+        pendingSignInRestoreResolver = null;
+        if (detail.includes("NO_BACKUP_FOUND:")) { signInRestore.resolve(false); return; }
+        signInRestore.reject(new Error("Automatic backup restore failed. The existing PMS data was not replaced. " + detail));
+      }
+      console.error("Native encrypted restore failed", String(message || "Native restore failed without a diagnostic message."));
+      toast("Encrypted restore failed. The existing PMS database was retained. Check the local storage diagnostic before retrying.");
+      return;
+    }
     try {
       const status = await prepareNativeWorkspace();
       if (status !== "loaded") throw new Error("Restored PMS workspace could not be loaded safely.");
@@ -9621,7 +9649,9 @@ ${g.imgKey
       toast(restoredPreviousBackup
         ? "The newest backup could not be authenticated. A previous verified backup was restored. Verify recent bookings and payments before continuing."
         : "Encrypted PMS database restored and verified.");
+      if (signInRestore) { pendingSignInRestoreResolver = null; signInRestore.resolve(true); }
     } catch (error) {
+      if (signInRestore) { pendingSignInRestoreResolver = null; signInRestore.reject(error); }
       console.error("Native restore completed but the PMS screen could not refresh safely", error);
       toast("The native restore completed, but Aurelia could not refresh the PMS screen safely. Close and reopen Aurelia PMS before making changes.");
     }
