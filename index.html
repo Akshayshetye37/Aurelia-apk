@@ -6482,7 +6482,14 @@ ${g.imgKey
       if (!(await persistOrRollback(previousState, "Group invoice number was not saved. The previous folio records were restored."))) return;
     }
     let model;
-    try { model = await buildLuxuryInvoiceModel(booking, linkedRooms); } catch (error) { toast(staffSafeError(error)); return; }
+    if (lead.groupInvoiceSnapshot?.version === 2 && lead.groupInvoiceSnapshot.model) {
+      model = lead.groupInvoiceSnapshot.model;
+    } else {
+      try { model = await buildLuxuryInvoiceModel(booking, linkedRooms); } catch (error) { toast(staffSafeError(error)); return; }
+      const previousState = JSON.stringify(S);
+      lead.groupInvoiceSnapshot = { version: 2, issuedAt: new Date().toISOString(), model };
+      if (!(await persistOrRollback(previousState, "Issued group invoice was not saved. The previous folio records were restored."))) return;
+    }
     const renderer = await luxuryTaxInvoiceModulePromise;
     openModal("Tax Invoice", model.invoice.number, renderer.renderLuxuryTaxInvoice(model) + '<div class="row-wrap no-print" style="margin-top:14px"><button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button><button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="' + esc(booking.id) + '">Thermal Group Folio</button></div>');
   }
@@ -6499,7 +6506,14 @@ ${g.imgKey
       if (!(await persistOrRollback(previousState, "Invoice number was not saved. The previous folio records were restored."))) return;
     }
     let model;
-    try { model = await buildLuxuryInvoiceModel(booking, linkedRooms); model.invoice.number = booking.iv; } catch (error) { toast(staffSafeError(error)); return; }
+    if (booking.invoiceSnapshot?.version === 2 && booking.invoiceSnapshot.model) {
+      model = booking.invoiceSnapshot.model;
+    } else {
+      try { model = await buildLuxuryInvoiceModel(booking, linkedRooms); model.invoice.number = booking.iv; } catch (error) { toast(staffSafeError(error)); return; }
+      const previousState = JSON.stringify(S);
+      booking.invoiceSnapshot = { version: 2, issuedAt: new Date().toISOString(), model };
+      if (!(await persistOrRollback(previousState, "Issued invoice was not saved. The previous folio records were restored."))) return;
+    }
     const renderer = await luxuryTaxInvoiceModulePromise;
     openModal("Invoice", model.invoice.number, renderer.renderLuxuryTaxInvoice(model) + '<div class="row-wrap no-print" style="margin-top:14px"><button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button><button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="' + esc(booking.id) + '">Thermal Receipt</button><button class="btn sm ghost" type="button" data-action="copy-invoice" data-id="' + esc(booking.id) + '">Copy Summary</button></div>');
   }
