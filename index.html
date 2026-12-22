@@ -1164,6 +1164,8 @@ body.access-gate .topbar,body.access-gate .mobile-dock,body.access-gate #mobile-
   }
 
   const folioDocumentModelPromise = withModuleLoadContext("./src/folios/folio-document-model.mjs", import("./src/folios/folio-document-model.mjs"));
+  const folioInvoiceModelPromise = withModuleLoadContext("./src/folios/folio-invoice.mjs", import("./src/folios/folio-invoice.mjs"));
+  void folioInvoiceModelPromise.catch(() => {});
   const luxuryTaxInvoiceModulePromise = withModuleLoadContext("./src/folios/luxury-tax-invoice.mjs", import("./src/folios/luxury-tax-invoice.mjs"));
   void luxuryTaxInvoiceModulePromise.catch(() => {});
   const guestMessageDraftModulePromise = withModuleLoadContext("./src/communication/guest-message-drafts.mjs", import("./src/communication/guest-message-drafts.mjs"));
@@ -6393,40 +6395,77 @@ ${g.imgKey
     }
   }
 
-  function buildLuxuryInvoiceModel(booking, linkedRooms) {
+  async function buildLuxuryInvoiceModel(booking, linkedRooms) {
     const settings = S.settings || {};
     const lead = linkedRooms.find(row => row.groupLead === true) || booking;
-    const total = linkedRooms.reduce((sum, row) => sum + bookingTotal(row), 0);
-    const paid = linkedRooms.reduce((sum, row) => sum + bookingPaid(row), 0);
-    const due = Math.max(0, Math.round((total - paid) * 100) / 100);
     const registered = settings.gstRegistered === true || !!String(settings.tax || "").trim();
-    if (registered && !(Array.isArray(settings.folioTaxProfiles) && settings.folioTaxProfiles.length)) {
-      throw new Error("GST registration is present, but service tax profiles are not configured. Configure verified SAC and tax profiles before issuing a tax invoice.");
+    const profiles = Array.isArray(settings.folioTaxProfiles) ? settings.folioTaxProfiles : [];
+    if (registered && (!String(settings.tax || "").trim() || !profiles.length)) {
+      throw new Error("GST registration is enabled but the property GSTIN or tax profiles are missing. Add verified GSTIN, SAC and tax profiles before issuing a tax invoice.");
     }
-    const items = [];
-    linkedRooms.forEach(row => {
-      const nights = nightsOf(row);
-      const roomAmount = roomSubtotal(row);
-      const rate = nights > 0 ? Math.round(roomAmount / nights * 100) / 100 : roomAmount;
-      items.push({ title: "Room accommodation · Room " + String(row.room), subtitle: dateLabelForInvoice(row.in) + " – " + dateLabelForInvoice(row.out) + " · " + nights + " night(s)", sac: "", qty: String(nights), rate, taxable: roomAmount });
-      (Array.isArray(row.ch) ? row.ch : []).forEach(charge => items.push({ title: String(charge.l || "Additional service"), subtitle: charge.serviceType === "guest_pickup" ? "Paid guest pickup · " + String(charge.route || "") : "", sac: String(charge.sac || ""), qty: "1", rate: Number(charge.a) || 0, taxable: Number(charge.a) || 0 }));
-    });
-    const payments = linkedRooms.flatMap(row => (Array.isArray(row.pays) ? row.pays : []).filter(pay => !isPaymentReversed(pay)).map(pay => ({ date: pay.at || pay.date || "", label: pay.m || pay.method || "Payment", reference: pay.r || pay.reference || "Reference not recorded", amount: Number(pay.a ?? pay.amount) || 0 })));
-    const discount = linkedRooms.reduce((sum, row) => sum + (Number(row.dc) || 0), 0);
-    const reservationId = String(booking.groupId || booking.id);
+    const exemptProfile = { id: "unregistered-exempt", rate: 0, supply: "exempt", inclusive: false, sac: "" };
+    const invoiceSettings = {
+      name: settings.name, legalName: settings.ownerName || settings.name, addr: settings.addr,
+      phone: settings.phone, gstin: registered ? settings.tax : "", timeZone: settings.timeZone || "Asia/Kolkata",
+      folioTaxProfiles: registered ? profiles : [exemptProfile],
+      roomTaxProfileId: registered ? settings.roomTaxProfileId : exemptProfile.id,
+      foodTaxProfileId: registered ? settings.foodTaxProfileId : exemptProfile.id,
+      otherTaxProfileId: registered ? settings.otherTaxProfileId : exemptProfile.id
+    };
+    if (registered && (!settings.roomTaxProfileId || !settings.foodTaxProfileId || !settings.otherTaxProfileId)) {
+      throw new Error("Assign configured tax profiles to accommodation, food and other services before issuing this tax invoice.");
+    }
+    const invoiceBuilder = await folioInvoiceModelPromise;
+    const guest = getGuest(booking.g) || {};
+    const projections = linkedRooms.map(row => invoiceBuilder.buildFolioInvoice({
+      booking: row, guest, room: getRoom(row.room), settings: invoiceSettings,
+      roomCharge: roomSubtotal(row), paidAmount: bookingPaid(row), balanceDue: bookingDue(row)
+    }));
+    const lineItems = projections.flatMap(projection => projection.lineItems);
+    const payments = linkedRooms.flatMap(row => (Array.isArray(row.pays) ? row.pays : []).filter(pay => !isPaymentReversed(pay)).map(pay => ({
+      date: pay.at || pay.date || "", label: pay.m || pay.method || "Payment",
+      reference: pay.r || pay.reference || "Reference not recorded", amount: Number(pay.a ?? pay.amount) || 0
+    })));
+    const totalsMinor = projections.reduce((acc, projection) => {
+      acc.subtotal += projection.totals.subtotalMinor;
+      acc.tax += projection.totals.taxMinor;
+      acc.gross += projection.totals.grossMinor;
+      acc.cgst += projection.totals.cgstMinor;
+      acc.sgst += projection.totals.sgstMinor;
+      acc.igst += projection.totals.igstMinor;
+      acc.discount += projection.totals.discountMinor;
+      return acc;
+    }, { subtotal: 0, tax: 0, gross: 0, cgst: 0, sgst: 0, igst: 0, discount: 0 });
+    const paid = payments.reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0) / 100;
+    const total = totalsMinor.gross / 100;
+    if (paid > total + 0.009) throw new Error("Verified payments exceed the calculated invoice total. Reconcile the folio before issuing.");
+    const due = Math.max(0, Math.round((total - paid) * 100) / 100);
     const rooms = linkedRooms.map(row => String(row.room));
     const extensionNotes = linkedRooms.flatMap(row => Array.isArray(row.extensionHistory) ? row.extensionHistory.map(entry => "Room " + row.room + " extended " + String(entry.from || "") + " to " + String(entry.to || "")) : []);
+    const taxBuckets = new Map();
+    lineItems.forEach(line => {
+      const key = [line.sac || "Unspecified SAC", line.taxProfile?.rate || 0, line.taxProfile?.supply || "exempt"].join("|");
+      const current = taxBuckets.get(key) || { label: (line.sac || "Unspecified SAC") + " · " + (line.taxProfile?.rate || 0) + "%", taxable: 0, cgst: 0, sgst: 0, cgstRate: 0, sgstRate: 0, totalTax: 0 };
+      current.taxable += line.taxableMinor / 100;
+      current.cgst += line.cgstMinor / 100;
+      current.sgst += line.sgstMinor / 100;
+      current.cgstRate = line.taxProfile?.supply === "intrastate" ? (line.taxProfile.rate / 2) : 0;
+      current.sgstRate = current.cgstRate;
+      current.totalTax += line.taxMinor / 100;
+      taxBuckets.set(key, current);
+    });
     const gstin = String(settings.tax || "").trim();
-    const guest = getGuest(booking.g) || {};
     return {
       property: { name: String(settings.name || "Property"), legalName: String(settings.ownerName || settings.name || ""), tagline: String(settings.tag || ""), address: String(settings.addr || ""), email: String(settings.email || ""), phone: String(settings.phone || ""), gstin: registered ? gstin : "", stateCode: gstin.slice(0, 2), terms: String(settings.terms || "") },
-      invoice: { number: String(lead.groupInvoiceNumber || lead.iv || ""), date: new Date().toISOString(), documentTitle: registered ? "Tax Invoice" : "Invoice", status: due <= 0 ? "SETTLED · ZERO BALANCE" : "BALANCE DUE", amendmentNote: extensionNotes.join("; "), footerNote: registered ? "Tax treatment is based on configured tax profiles." : "GST not charged by this property." },
+      invoice: { number: String(lead.groupInvoiceNumber || lead.iv || ""), date: new Date().toISOString(), documentTitle: registered ? "Tax Invoice" : "Invoice", status: due <= 0 ? "SETTLED · ZERO BALANCE" : "BALANCE DUE", amendmentNote: extensionNotes.join("; "), footerNote: registered ? "Tax treatment is calculated from the property's configured tax profiles." : "GST not charged by this property." },
       billing: { sectionLabel: guest.companyName ? "BILLED TO (CORPORATE)" : "BILLED TO", name: String(guest.companyName || booking.g || "Guest"), address: String(guest.address || guest.addr || ""), gstin: String(guest.companyGstin || ""), placeOfSupply: String(settings.state || "") },
       guest: { name: String(booking.g || "Guest"), roomType: rooms.map(roomNo => String(getRoom(roomNo)?.t || "")).filter(Boolean).join(", "), occupancy: String((booking.oc || []).length + 1) + " occupant(s)" },
-      stay: { reservationId, folioId: String(lead.folioId || "FOLIO-" + reservationId), source: String(booking.source || "Direct"), rooms, arrival: booking.in, departure: booking.out, nights: String(Math.max(...linkedRooms.map(row => nightsOf(row)))) + " night(s)", checkInTime: booking.checkInTime || settings.checkInTime || "14:00", checkOutTime: booking.checkOutTime || settings.checkOutTime || "11:00" },
-      items, payments,
-      totals: { taxableSubtotal: total + discount, discount, cgst: 0, sgst: 0, igst: 0, grandTotal: total, paid, balanceDue: due, amountInWords: "Indian Rupees " + total.toFixed(2) + " only" },
-      taxSummary: [], bank: {}
+      stay: { reservationId: String(booking.groupId || booking.id), folioId: String(lead.folioId || "FOLIO-" + String(booking.groupId || booking.id)), source: String(booking.source || "Direct"), rooms, arrival: booking.in, departure: booking.out, nights: String(Math.max(...linkedRooms.map(row => nightsOf(row)))) + " night(s)", checkInTime: booking.checkInTime || settings.checkInTime || "14:00", checkOutTime: booking.checkOutTime || settings.checkOutTime || "11:00" },
+      items: lineItems.map(line => ({ title: line.description, subtitle: line.date ? dateLabelForInvoice(line.date) : "", sac: line.sac, qty: "1", rate: line.amountMinor / 100, gstRate: line.taxProfile?.rate || 0, taxable: line.taxableMinor / 100 })),
+      payments,
+      totals: { taxableSubtotal: totalsMinor.subtotal / 100, discount: totalsMinor.discount / 100, cgst: totalsMinor.cgst / 100, sgst: totalsMinor.sgst / 100, igst: totalsMinor.igst / 100, grandTotal: total, paid, balanceDue: due, amountInWords: "Indian Rupees " + total.toFixed(2) + " only" },
+      taxSummary: Array.from(taxBuckets.values()),
+      bank: {}
     };
   }
   function dateLabelForInvoice(value) { return value == null ? "—" : fmtDate(value); }
@@ -6438,7 +6477,7 @@ ${g.imgKey
       if (!(await persistOrRollback(previousState, "Group invoice number was not saved. The previous folio records were restored."))) return;
     }
     let model;
-    try { model = buildLuxuryInvoiceModel(booking, linkedRooms); } catch (error) { toast(staffSafeError(error)); return; }
+    try { model = await buildLuxuryInvoiceModel(booking, linkedRooms); } catch (error) { toast(staffSafeError(error)); return; }
     const renderer = await luxuryTaxInvoiceModulePromise;
     openModal("Tax Invoice", model.invoice.number, renderer.renderLuxuryTaxInvoice(model) + '<div class="row-wrap no-print" style="margin-top:14px"><button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button><button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="' + esc(booking.id) + '">Thermal Group Folio</button></div>');
   }
@@ -6455,7 +6494,7 @@ ${g.imgKey
       if (!(await persistOrRollback(previousState, "Invoice number was not saved. The previous folio records were restored."))) return;
     }
     let model;
-    try { model = buildLuxuryInvoiceModel(booking, linkedRooms); model.invoice.number = booking.iv; } catch (error) { toast(staffSafeError(error)); return; }
+    try { model = await buildLuxuryInvoiceModel(booking, linkedRooms); model.invoice.number = booking.iv; } catch (error) { toast(staffSafeError(error)); return; }
     const renderer = await luxuryTaxInvoiceModulePromise;
     openModal("Invoice", model.invoice.number, renderer.renderLuxuryTaxInvoice(model) + '<div class="row-wrap no-print" style="margin-top:14px"><button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button><button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="' + esc(booking.id) + '">Thermal Receipt</button><button class="btn sm ghost" type="button" data-action="copy-invoice" data-id="' + esc(booking.id) + '">Copy Summary</button></div>');
   }
