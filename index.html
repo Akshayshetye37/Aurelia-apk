@@ -6447,12 +6447,14 @@ ${g.imgKey
     const taxBuckets = new Map();
     lineItems.forEach(line => {
       const key = [line.sac || "Unspecified SAC", line.taxProfile?.rate || 0, line.taxProfile?.supply || "exempt"].join("|");
-      const current = taxBuckets.get(key) || { label: (line.sac || "Unspecified SAC") + " · " + (line.taxProfile?.rate || 0) + "%", taxable: 0, cgst: 0, sgst: 0, cgstRate: 0, sgstRate: 0, totalTax: 0 };
+      const current = taxBuckets.get(key) || { label: (line.sac || "Unspecified SAC") + " · " + (line.taxProfile?.rate || 0) + "%", taxable: 0, cgst: 0, sgst: 0, igst: 0, cgstRate: 0, sgstRate: 0, igstRate: 0, totalTax: 0 };
       current.taxable += line.taxableMinor / 100;
       current.cgst += line.cgstMinor / 100;
       current.sgst += line.sgstMinor / 100;
+      current.igst += line.igstMinor / 100;
       current.cgstRate = line.taxProfile?.supply === "intrastate" ? (line.taxProfile.rate / 2) : 0;
       current.sgstRate = current.cgstRate;
+      current.igstRate = line.taxProfile?.supply === "interstate" ? line.taxProfile.rate : 0;
       current.totalTax += line.taxMinor / 100;
       taxBuckets.set(key, current);
     });
@@ -6466,7 +6468,7 @@ ${g.imgKey
       items: lineItems.map(line => ({ title: line.description, subtitle: line.date ? dateLabelForInvoice(line.date) : "", sac: line.sac, qty: "1", rate: line.amountMinor / 100, gstRate: line.taxProfile?.rate || 0, taxable: line.taxableMinor / 100 })),
       payments,
       totals: { taxableSubtotal: totalsMinor.subtotal / 100, discount: totalsMinor.discount / 100, cgst: totalsMinor.cgst / 100, sgst: totalsMinor.sgst / 100, igst: totalsMinor.igst / 100, grandTotal: total, paid, balanceDue: due, amountInWords: "Indian Rupees " + total.toFixed(2) + " only" },
-      taxSummary: Array.from(taxBuckets.values()),
+      taxSummary: registered ? Array.from(taxBuckets.values()) : [],
       bank: settings.bankDetails && typeof settings.bankDetails === "object" ? settings.bankDetails : {}
     };
   }
