@@ -177,7 +177,6 @@ export function createSecureFolioService({ bridge, plugin, identity, ready } = {
   }
 
   async function recordPayment(input) {
-    await authorizeSensitiveAction("folio.payment");
     const folioId = requiredText(input?.folioId, "folio ID");
     const bookingId = requiredText(input?.bookingId, "reservation ID");
     const window = input?.window;
@@ -185,6 +184,7 @@ export function createSecureFolioService({ bridge, plugin, identity, ready } = {
     if (!PAYMENT_METHODS.has(method)) throw new TypeError("Unsupported payment method. Card pre-authorisation is not enabled.");
     if (input?.verified !== true) throw new Error("Payment requires explicit staff verification before posting.");
     if (!isSafeAmount(input?.amountPaise) || input.amountPaise <= 0) throw new TypeError("Payment must be a positive integer paise amount.");
+    await authorizeSensitiveAction("folio.payment");
     if (!WINDOWS.has(window)) throw new TypeError("Invalid folio window.");
     const entry = makeEntry({
       id: idempotencyId("payment", input.idempotencyKey),
@@ -261,12 +261,12 @@ export function createSecureFolioService({ bridge, plugin, identity, ready } = {
   }
 
   async function runNightAudit({ folioId, bookingId, businessDate, window = "A", netPaise, taxProfile, description = "Room tariff" }) {
-    await authorizeSensitiveAction("folio.night_audit");
     const date = requiredText(businessDate, "business date", 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new TypeError("Business date must use YYYY-MM-DD.");
     if (!isSafeAmount(netPaise) || netPaise <= 0) throw new TypeError("Night audit charge must be positive integer paise.");
     const id = "night-audit:" + requiredText(folioId, "folio ID") + ":" + date;
     if (await bridge.fetchEntity("ledger", id)) return { alreadyPosted: true };
+    await authorizeSensitiveAction("folio.night_audit");
     const tax = taxFor(netPaise, taxProfile);
     const entry = makeEntry({
       id, folioId, bookingId, window, bucket: "ROOM", title: description,
