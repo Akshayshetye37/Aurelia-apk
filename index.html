@@ -3724,6 +3724,7 @@ module.exports = QRCode;
   const isPaymentReversed = p => !!p && (!!p.reversedAt || p.reversed === true);
   const bookingPaid = b => (b.pays || []).reduce((s, x) => s + (isPaymentReversed(x) ? 0 : (Number(x.a) || 0)), 0);
   const bookingDue = b => Math.max(0, bookingTotal(b) - bookingPaid(b));
+  const groupBookingDue = rows => { const total = rows.reduce((sum, row) => sum + bookingTotal(row), 0); const paid = rows.reduce((sum, row) => sum + bookingPaid(row), 0); return Math.max(0, Math.round((total - paid) * 100) / 100); };
   const isRoomFree = (roomNum, start, end, excludeId) => !S.bookings.some(b =>
     Number(b.id) !== Number(excludeId) &&
     String(b.room) === String(roomNum) &&
@@ -4050,7 +4051,7 @@ module.exports = QRCode;
       ? (linked.find(row => row.groupLead === true) || requestedBooking)
       : requestedBooking;
     const guest = getGuest(booking.g) || {};
-    const due = linked.reduce((sum, row) => sum + bookingDue(row), 0);
+    const due = groupBookingDue(linked);
     if (type === "payment_due" && !(due > 0)) throw new Error("There is no outstanding balance to remind this guest about.");
     if (type === "checkout_completed" && requestedBooking.st !== "done") throw new Error("Checkout must be completed before preparing the checkout message.");
     const module = await guestMessageDraftModulePromise;
@@ -4686,7 +4687,7 @@ module.exports = QRCode;
             const guestPhone = g?.ph || b.ph || b.phone || "";
             const groupTotal = members.reduce((sum, row) => sum + bookingTotal(row), 0);
             const groupPaid = members.reduce((sum, row) => sum + bookingPaid(row), 0);
-            const groupDue = members.reduce((sum, row) => sum + bookingDue(row), 0);
+            const groupDue = groupBookingDue(members);
             const statuses = new Set(members.map(row => row.st));
             const statusMap = { in: ["occ", "In House"], res: ["clean", "Arriving"], done: ["ready", "Departed"] };
             const [tagCls, tagLbl] = statuses.size === 1 ? (statusMap[b.st] || ["occ", b.st]) : ["amber", "Mixed Status"];
@@ -6012,7 +6013,7 @@ ${g.imgKey
     const paid = bookingPaid(b);
     const linkedRooms = b.groupId ? S.bookings.filter(x => x.groupId === b.groupId) : [b];
     openModal(b.g, `Folio · Room ${esc(b.room)} · ${fmtDate(b.in)} → ${fmtDate(b.out)}`, `
-      ${linkedRooms.length > 1 ? `<div class="card card-tight" style="margin-bottom:12px"><strong>One guest folio · Shared reservation ${esc(b.groupId)}</strong><div class="dim">Lead guest: ${esc(b.g)} · Rooms ${linkedRooms.map(x => esc(x.room)).join(", ")}</div><div class="row" style="margin-top:6px"><span>Combined room and extras total</span><strong>${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingTotal(x), 0))}</strong></div><div class="row"><span>Group advance / payments received</span><strong style="color:var(--emerald)">${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingPaid(x), 0))}</strong></div><div class="row"><span>Group balance due</span><strong>${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingDue(x), 0))}</strong></div></div>` : ""}
+      ${linkedRooms.length > 1 ? `<div class="card card-tight" style="margin-bottom:12px"><strong>One guest folio · Shared reservation ${esc(b.groupId)}</strong><div class="dim">Lead guest: ${esc(b.g)} · Rooms ${linkedRooms.map(x => esc(x.room)).join(", ")}</div><div class="row" style="margin-top:6px"><span>Combined room and extras total</span><strong>${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingTotal(x), 0))}</strong></div><div class="row"><span>Group advance / payments received</span><strong style="color:var(--emerald)">${fmtMoney(linkedRooms.reduce((sum, x) => sum + bookingPaid(x), 0))}</strong></div><div class="row"><span>Group balance due</span><strong>${fmtMoney(groupBookingDue(linkedRooms))}</strong></div></div>` : ""}
       <div class="list-rows" style="margin-bottom:12px">
         ${linkedRooms.map(roomBooking => `
           <div class="card card-tight">
@@ -6147,7 +6148,7 @@ ${g.imgKey
     const b = getBooking(bookingId); if (!b) return;
     if (!bookingRateIsVerified(b)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
     const linkedGroup = b.groupId ? S.bookings.filter(row => row.groupId === b.groupId) : [b];
-    const due = linkedGroup.reduce((sum, row) => sum + bookingDue(row), 0); if (!(due > 0)) { toast("This folio has no balance due."); return; }
+    const due = groupBookingDue(linkedGroup); if (!(due > 0)) { toast("This folio has no balance due."); return; }
     openManualPaymentForm("Record Folio Payment", `${esc(b.g)} · Room ${esc(b.room)} · Balance ${fmtMoney(due)}`, due, "folio-record-manual-payment", b.id, true);
   }
 
