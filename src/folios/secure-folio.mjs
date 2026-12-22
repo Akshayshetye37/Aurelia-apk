@@ -10,6 +10,10 @@ const requiredText = (value, label, max = 180) => {
   }
   return value.trim();
 };
+const idempotencyId = (prefix, value) => {
+  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(value)) throw new TypeError("A valid idempotency key is required.");
+  return prefix + ":" + value;
+};
 const newId = prefix => {
   if (!globalThis.crypto?.randomUUID) throw new Error("Secure transaction ID generation is unavailable.");
   return prefix + ":" + globalThis.crypto.randomUUID();
@@ -161,6 +165,7 @@ export function createSecureFolioService({ bridge, plugin, identity, ready } = {
     const profile = validateTaxProfile(input.taxProfile);
     const tax = taxFor(input.netPaise, profile);
     const entry = makeEntry({
+      id: idempotencyId("charge", input.idempotencyKey),
       folioId, bookingId, window, bucket, title: input.title, reference: input.reference,
       netPaise: input.netPaise, ...tax, taxRateBps: profile.rateBps, sacCode: profile.sacCode || ""
     });
@@ -172,7 +177,7 @@ export function createSecureFolioService({ bridge, plugin, identity, ready } = {
   }
 
   async function recordPayment(input) {
-    await assertReady();
+    await authorizeSensitiveAction("folio.payment");
     const folioId = requiredText(input?.folioId, "folio ID");
     const bookingId = requiredText(input?.bookingId, "reservation ID");
     const window = input?.window;
@@ -180,9 +185,9 @@ export function createSecureFolioService({ bridge, plugin, identity, ready } = {
     if (!PAYMENT_METHODS.has(method)) throw new TypeError("Unsupported payment method. Card pre-authorisation is not enabled.");
     if (input?.verified !== true) throw new Error("Payment requires explicit staff verification before posting.");
     if (!isSafeAmount(input?.amountPaise) || input.amountPaise <= 0) throw new TypeError("Payment must be a positive integer paise amount.");
-    const current = await load(folioId);
     if (!WINDOWS.has(window)) throw new TypeError("Invalid folio window.");
     const entry = makeEntry({
+      id: idempotencyId("payment", input.idempotencyKey),
       folioId, bookingId, window, bucket: "PAYMENT",
       title: method + " Settlement", reference: input.reference,
       netPaise: -input.amountPaise, method
@@ -234,6 +239,9 @@ export function createSecureFolioService({ bridge, plugin, identity, ready } = {
     const original = state.ledger.find(row => row.id === entryId);
     if (!original || original.bucket === "PAYMENT" || original.bucket.startsWith("TRANSFER") || original.bucket === "VOID") {
       throw new Error("Only an active charge can be reversed.");
+    }
+    if (state.ledger.some(row => row.bucket === "TRANSFER_OUT" && row.relatedEntryId === entryId)) {
+      throw new Error("A transferred charge must be returned to its original window before reversal.");
     }
     if (state.ledger.some(row => row.bucket === "VOID" && row.relatedEntryId === entryId)) {
       throw new Error("This charge has already been reversed.");
