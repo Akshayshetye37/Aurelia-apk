@@ -7757,13 +7757,10 @@ ${g.imgKey
     if (act === "cancel-booking") {
       const b = getBooking(actEl.dataset.id);
       if (!b) return;
-      openModal("Cancel Reservation", `${esc(b.g)} · Room ${esc(b.room)}`, `
-        <p class="muted">Paid to date: <strong>${fmtMoney(bookingPaid(b))}</strong>. Choose cancellation outcome. Refunds are tracked manually in the Cancellation Journal.</p>
-        <div class="stack">
-          <button class="btn danger full" type="button" data-action="confirm-cancel" data-id="${esc(b.id)}" data-mode="no_refund">Cancel · No Refund (Full Retention)</button>
-          <button class="btn ghost full" type="button" data-action="confirm-cancel" data-id="${esc(b.id)}" data-mode="refund_pending">Cancel · Refund Pending Manual Review</button>
-        </div>
-      `);
+      const groupRows = b.groupId ? S.bookings.filter(row => row.groupId === b.groupId) : [b];
+      const paidTotal = groupRows.reduce((sum, row) => sum + bookingPaid(row), 0);
+      openModal("Cancel Reservation", String(b.g) + " · " + groupRows.length + " room(s)", 
+        '<p class="muted">Rooms: <strong>' + groupRows.map(row => esc(row.room)).join(", ") + '</strong><br>Paid to date: <strong>' + fmtMoney(paidTotal) + '</strong>. Choose the refund outcome. No refund transfer is initiated by Aurelia.</p><div class="stack"><button class="btn danger full" type="button" data-action="confirm-cancel" data-id="' + esc(b.id) + '" data-mode="no_refund">Cancel · No Refund</button><button class="btn ghost full" type="button" data-action="confirm-cancel" data-id="' + esc(b.id) + '" data-mode="refund_pending">Cancel · Decide Refund Manually</button></div>');
       return;
     }
 
@@ -7773,25 +7770,29 @@ ${g.imgKey
       const b = S.bookings[idx];
       const mode = actEl.dataset.mode;
       if (!["no_refund", "refund_pending"].includes(mode)) { toast("Cancellation outcome is invalid."); return; }
+      const groupRows = b.groupId ? S.bookings.filter(row => row.groupId === b.groupId) : [b];
+      const originalPaid = groupRows.reduce((sum, row) => sum + bookingPaid(row), 0);
       const cancelledRecord = {
         ...b,
-        originalPaid: bookingPaid(b),
-        cancelledAt: new Date().toISOString(),
+        groupRooms: groupRows.map(row => ({ id: row.id, room: row.room, roomRate: row.roomRate, in: row.in, out: row.out, ch: row.ch || [], pays: row.pays || [] })),
+        groupTotal: groupRows.reduce((sum, row) => sum + bookingTotal(row), 0),
+        originalPaid, cancelledAt: new Date().toISOString(),
         refundStatus: mode === "refund_pending" ? "Pending manual admin review" : "No refund (retained)"
       };
-      S.bookings.splice(idx, 1);
+      const previousBookings = S.bookings.slice();
+      S.bookings = S.bookings.filter(row => !(b.groupId ? row.groupId === b.groupId : Number(row.id) === Number(b.id)));
       S.cancelled.unshift(cancelledRecord);
-      addAudit("Booking cancelled", `${b.g} · Room ${b.room} · ${mode}`);
+      addAudit("Reservation group cancelled", String(b.g) + " · " + groupRows.length + " room(s) · " + mode);
       if (!(await persistMutation())) {
         S.cancelled.shift();
-        S.bookings.splice(idx, 0, b);
+        S.bookings = previousBookings;
         S.audit.shift();
         return;
       }
       closeModal();
       S.stayFilter = "cancelled";
       render();
-      toast("Reservation archived in Cancelled Bookings");
+      toast("Reservation group archived in Cancelled Bookings");
       return;
     }
     if (act === "manage-refund") {
@@ -9660,7 +9661,9 @@ ${g.imgKey
         return true;
       }
       if (reference && paymentReferenceExists(reference)) throw new Error("This bank UTR already exists in the PMS ledger.");
-      if (amount > bookingDue(booking) + 0.009) throw new Error("The folio balance changed. Refresh the collection before posting.");
+      const linkedGroup = booking.groupId ? S.bookings.filter(row => row.groupId === booking.groupId) : [booking];
+      const currentGroupDue = linkedGroup.reduce((sum, row) => sum + bookingDue(row), 0);
+      if (amount > currentGroupDue + 0.009) throw new Error("The group folio balance changed. Refresh the collection before posting.");
       const beforePays = booking.pays.slice(), beforeRevenue = Number(S.todayRevenue) || 0, beforeAudit = S.audit.slice();
       booking.pays.push({ a: amount, m: "Aurelia UPI", r: reference, sessionId: session.id, at: new Date().toISOString(), source: "AURELIA_UPI", reversedAt: null });
       S.todayRevenue = beforeRevenue + amount;
@@ -9744,7 +9747,8 @@ ${g.imgKey
     const booking = getBooking(id);
     if (!booking) { toast("Guest folio not found."); return; }
     if (!bookingRateIsVerified(booking)) { toast("Verify the original historical room rate first; this operation remains blocked."); return; }
-    const due = bookingDue(booking);
+    const linkedGroup = booking.groupId ? S.bookings.filter(row => row.groupId === booking.groupId) : [booking];
+    const due = linkedGroup.reduce((sum, row) => sum + bookingDue(row), 0);
     const amount = requestedAmount == null ? due : Number(requestedAmount);
     if (!(amount > 0) || amount > due + 0.009) { toast("Enter an amount within the current folio balance."); return; }
     try {
