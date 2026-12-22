@@ -6420,7 +6420,8 @@ ${g.imgKey
     const invoiceBuilder = await folioInvoiceModelPromise;
     const guest = getGuest(booking.g) || {};
     const projections = linkedRooms.map(row => invoiceBuilder.buildFolioInvoice({
-      booking: row, guest, room: getRoom(row.room), settings: invoiceSettings,
+      booking: { ...row, ch: (Array.isArray(row.ch) ? row.ch : []).map(charge => ({ ...charge, category: charge.category || (charge.c === "din" ? "food" : "other") })) },
+      guest, room: getRoom(row.room), settings: invoiceSettings,
       roomCharge: roomSubtotal(row), paidAmount: 0, balanceDue: 0
     }));
     const lineItems = projections.flatMap(projection => projection.lineItems);
