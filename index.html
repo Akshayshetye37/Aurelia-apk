@@ -6428,6 +6428,11 @@ ${g.imgKey
       roomCharge: roomSubtotal(row), paidAmount: 0, balanceDue: 0
     }));
     const lineItems = projections.flatMap(projection => projection.lineItems);
+    const folioBaseTotal = linkedRooms.reduce((sum, row) => sum + bookingTotal(row), 0);
+    const invoiceGrossTotal = projections.reduce((sum, projection) => sum + projection.totals.grossMinor, 0) / 100;
+    if (registered && invoiceGrossTotal > folioBaseTotal + 0.009) {
+      throw new Error("Taxable GST invoices are temporarily blocked until GST is included in the live folio collection balance. This prevents the printed balance and amount collected from disagreeing.");
+    }
     const payments = linkedRooms.flatMap(row => (Array.isArray(row.pays) ? row.pays : []).filter(pay => !isPaymentReversed(pay)).map(pay => ({
       date: pay.at || pay.date || "", label: pay.m || pay.method || "Payment",
       reference: pay.r || pay.reference || "Reference not recorded", amount: Number(pay.a ?? pay.amount) || 0
