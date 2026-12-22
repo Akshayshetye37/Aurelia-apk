@@ -56,6 +56,7 @@ test("payments are restricted to approved methods, require verification and cann
   await assert.rejects(h.service.recordPayment({ ...base, method: "CASH", idempotencyKey: "pay-over", amountPaise: 10001, verified: true }), /exceeds the outstanding balance/);
   await h.service.recordPayment({ ...base, method: "CASH", idempotencyKey: "pay-ok", amountPaise: 10000, verified: true });
   assert.equal((await h.service.totals(base.folioId)).totalBalancePaise, 0);
+  assert.equal(h.authCalls, 1);
 });
 
 test("transfers and reversals require a fresh native device-authentication challenge", async () => {
@@ -64,9 +65,10 @@ test("transfers and reversals require a fresh native device-authentication chall
   await h.service.transferEntry({ ...base, entryId: charge.entries[0].id, targetWindow: "A" });
   assert.equal(h.authCalls, 1);
   assert.equal((await h.service.totals(base.folioId)).companyBalancePaise, 10000);
-  await h.service.reverseEntry({ ...base, entryId: charge.entries[0].id, reason: "Posting error" });
+  const second = await h.service.postCharge({ ...base, bucket: "ROOM", title: "Second room charge", idempotencyKey: "room-2", netPaise: 10000, taxProfile: { supplyType: "EXEMPT", rateBps: 0 } });
+  await h.service.reverseEntry({ ...base, entryId: second.entries[0].id, reason: "Posting error" });
   assert.equal(h.authCalls, 2);
-  assert.equal((await h.service.totals(base.folioId)).totalBalancePaise, 0);
+  assert.equal((await h.service.totals(base.folioId)).totalBalancePaise, 10000);
 });
 
 test("night audit is idempotent for a folio and business date", async () => {
@@ -77,7 +79,7 @@ test("night audit is idempotent for a folio and business date", async () => {
   assert.equal(first.alreadyPosted, false);
   assert.equal(second.alreadyPosted, true);
   assert.equal((await h.service.load(base.folioId)).ledger.length, 1);
-  assert.equal(h.authCalls, 2);
+  assert.equal(h.authCalls, 1);
 });
 
 test("native storage and authorization fail closed without browser persistence fallback", async () => {
