@@ -1,5 +1,3 @@
-import { PMS_DOMAIN_SCHEMAS } from "../storage/pms-domain-schemas.mjs";
-
 const WINDOWS = new Set(["A", "B"]);
 const PAYMENT_METHODS = new Set(["AURELIA_UPI", "CASH", "BANK_TRANSFER"]);
 const CHARGE_BUCKETS = new Set(["ROOM", "RESTAURANT", "SERVICE"]);
@@ -105,7 +103,12 @@ export function createSecureFolioService({ bridge, plugin, identity, ready } = {
     if (folio.bookingId && folio.bookingId !== bookingId) throw new Error("Folio and reservation binding mismatch.");
     folio.bookingId = bookingId;
     folio.windows = folio.windows || { A: emptyWindow(), B: emptyWindow() };
-    for (const key of ["A", "B"]) folio.windows[key] = { ...emptyWindow(), ...(folio.windows[key] || {}) };
+    for (const key of ["A", "B"]) {
+      folio.windows[key] = { ...emptyWindow(), ...(folio.windows[key] || {}) };
+      for (const field of ["balancePaise", "chargePaise", "paymentPaise"]) {
+        if (!Number.isSafeInteger(folio.windows[key][field])) throw new Error("Stored folio balance failed integrity validation.");
+      }
+    }
     mutateFolio(folio);
     folio.updatedAt = new Date().toISOString();
     const changes = [{
@@ -178,14 +181,15 @@ export function createSecureFolioService({ bridge, plugin, identity, ready } = {
     if (input?.verified !== true) throw new Error("Payment requires explicit staff verification before posting.");
     if (!isSafeAmount(input?.amountPaise) || input.amountPaise <= 0) throw new TypeError("Payment must be a positive integer paise amount.");
     const current = await load(folioId);
-    const balance = current.folio.windows?.[window]?.balancePaise ?? 0;
-    if (!WINDOWS.has(window) || balance <= 0 || input.amountPaise > balance) throw new RangeError("Payment exceeds the outstanding balance for this folio window.");
+    if (!WINDOWS.has(window)) throw new TypeError("Invalid folio window.");
     const entry = makeEntry({
       folioId, bookingId, window, bucket: "PAYMENT",
       title: method + " Settlement", reference: input.reference,
       netPaise: -input.amountPaise, method
     });
     return commit(folioId, bookingId, [entry], folio => {
+      const balance = folio.windows[window].balancePaise;
+      if (balance <= 0 || input.amountPaise > balance) throw new RangeError("Payment exceeds the outstanding balance for this folio window.");
       folio.windows[window].balancePaise -= input.amountPaise;
       folio.windows[window].paymentPaise += input.amountPaise;
     }, "payment_recorded");
@@ -200,7 +204,7 @@ export function createSecureFolioService({ bridge, plugin, identity, ready } = {
     }
     if (!WINDOWS.has(targetWindow) || targetWindow === original.window) throw new TypeError("Invalid transfer target.");
     if (state.ledger.some(row => row.bucket === "TRANSFER_OUT" && row.relatedEntryId === entryId)) {
-      throw new Error("This charge has already been transferred.");
+      throw new Error("This charge has already been transferred. Transfer it back before reversing.");
     }
     const out = makeEntry({
       folioId, bookingId, window: original.window, bucket: "TRANSFER_OUT",
