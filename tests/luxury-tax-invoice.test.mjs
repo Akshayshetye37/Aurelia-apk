@@ -41,6 +41,6 @@ test("invoice renderer rejects payment and balance arithmetic that does not reco
 });
 
 test("invoice renderer rejects empty line items and negative monetary values", () => {
-  assert.throws(() => renderLuxuryTaxInvoice({ ...model, items: [] }), /at least one invoice line/);
+  assert.throws(() => renderLuxuryTaxInvoice({ ...model, items: [] }), /At least one invoice line/);
   assert.throws(() => renderLuxuryTaxInvoice({ ...model, totals: { ...model.totals, grandTotal: -1 } }), /invalid/);
 });
