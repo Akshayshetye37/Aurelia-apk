@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [html, invoice, messages] = await Promise.all([
+const [html, invoice, messages, folioInvoice] = await Promise.all([
   readFile(new URL("../index.html", import.meta.url), "utf8"),
   readFile(new URL("../src/folios/luxury-tax-invoice.mjs", import.meta.url), "utf8"),
-  readFile(new URL("../src/communication/guest-message-drafts.mjs", import.meta.url), "utf8")
+  readFile(new URL("../src/communication/guest-message-drafts.mjs", import.meta.url), "utf8"),
+  readFile(new URL("../src/folios/folio-invoice.mjs", import.meta.url), "utf8")
 ]);
 
 test("A4 invoices use the luxury renderer and canonical folio tax projection", () => {
@@ -34,14 +35,15 @@ test("multi-room booking keeps one master payment ledger and adds pickup only at
   assert.match(html, /id="nb-pickup-enabled"/);
   assert.match(html, /pickupEnabled && !\(pickupAmount > 0\)/);
   assert.match(html, /serviceType: "guest_pickup"/);
-  assert.match(html, /taxProfileId: "pickup"/);
+  assert.match(html, /category: "pickup", serviceType: "guest_pickup"/);
+  assert.match(folioInvoice, /settings\.otherTaxProfileId/);
 });
 
 test("group payment collection and cancellation operate against the whole reservation", () => {
   assert.match(html, /currentGroupDue/);
-  assert.match(html, /linkedGroup\.reduce\(\(sum, row\) => sum \+ bookingDue\(row\), 0\)/);
+  assert.match(html, /groupBookingDue\(linkedGroup\)/);
   assert.match(html, /groupRooms: groupRows\.map/);
-  assert.match(html, /S\.bookings = S\.bookings\.filter\(row => !\(b\.groupId/);
+  assert.match(html, /S\.bookings = S\.bookings\.filter\(row => !\(b\.groupId \? row\.groupId === b\.groupId/);
   assert.match(html, /Reservation group cancelled/);
 });
 
