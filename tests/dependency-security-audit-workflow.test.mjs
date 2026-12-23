@@ -6,6 +6,7 @@ const workflow = await readFile(new URL("../.github/workflows/dependency-securit
 
 test("dependency audit runs on the candidate push and PR base branches", () => {
   assert.match(workflow, /feat\/first-launch-property-onboarding-20261203/);
+  assert.match(workflow, /feat\/secure-master-folio-v2-20261222/);
   assert.match(workflow, /feat\/optional-provider-backup-onboarding-20261202/);
   assert.match(workflow, /pull_request:/);
   assert.match(workflow, /push:/);
