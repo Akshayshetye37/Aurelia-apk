@@ -47,10 +47,12 @@ test('arrivals, in-house stays and departures expose tap-to-WhatsApp phone actio
 
 test('guest terms are included in advance-payment invoices, folio thermal receipts and payment receipts', async () => {
   const html = await read('../index.html');
+  const invoiceRenderer = await read('../src/folios/luxury-tax-invoice.mjs');
   const invoice = html.slice(html.indexOf('async function openInvoiceModal'), html.indexOf('function thermalTermsBlock'));
   const thermal = html.slice(html.indexOf('function openThermalModal'), html.indexOf('async function openPaymentReceiptModal'));
   const paymentReceipt = html.slice(html.indexOf('async function openPaymentReceiptModal'), html.indexOf('function openExtendStayModal'));
-  assert.match(invoice, /esc\(s\.terms \|\| ""\)/);
+  assert.match(html, /terms: String\(settings\.terms \|\| ""\)/);
+  assert.match(invoiceRenderer, /Guest terms: \"\+esc\(p\.terms\)/);
   assert.match(thermal, /bookingId \? thermalTermsBlock\(\) : ""/);
   assert.match(paymentReceipt, /thermalTermsBlock\(\)/);
 });
