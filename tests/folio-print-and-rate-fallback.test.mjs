@@ -68,7 +68,8 @@ test('legacy room rates require explicit operator evidence; current room tariffs
   assert.match(html, /async function recordCheckoutPayment\(bookingId\)[\s\S]*?bookingRateIsVerified\(b\)/);
   assert.match(html, /async function openInvoiceModal\(id\)[\s\S]*?bookingRateIsVerified\(b\)/);
   assert.match(html, /async function openManualFolioPaymentModal\(bookingId\)[\s\S]*?bookingRateIsVerified\(b\)/);
-  assert.match(html, /window\.openAureliaUpiForFolio = async function[\s\S]*?bookingRateIsVerified\(booking\)/);
+  const upiFolio = html.slice(html.indexOf("window.openAureliaUpiForFolio = async function"), html.indexOf("window.openAureliaUpiForDining = async function"));
+  assert.match(upiFolio, /linkedGroup\.every\(bookingRateIsVerified\)/);
 });
 
 test('the folio document model does not expose the rejected tariff-substitution helper', () => {
