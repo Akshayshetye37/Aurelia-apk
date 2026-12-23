@@ -114,7 +114,7 @@ test('legacy rate review requires an evidence note and a verified save before fo
   assert.match(review, /legacyRateVerifiedBy = "LOCAL_OPERATOR"/);
   assert.match(review, /persistOrRollback\(previousState/);
   for (const [name, signature] of [['recordManualFolioPayment','bookingId'],['recordCheckoutPayment','bookingId'],['completeCheckout','bookingId'],['openInvoiceModal','id']]) {
-    assert.match(extractFunction(name, signature), /bookingRateIsVerified\(b\)/);
+    assert.match(extractFunction(name, signature), /bookingRateIsVerified\(b\)|linkedGroup\.every\(bookingRateIsVerified\)|linkedRooms\.every\(bookingRateIsVerified\)/);
   }
   assert.match(html, /data-action="legacy-rate-review"/);
   const extension = actionBlock('if (act === "submit-extend")', 'if (act === "cancel-booking")');
