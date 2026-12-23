@@ -13,6 +13,7 @@ on:
       - feat/aurelia-horizon-ui-performance-20261221
       - fix/aurelia-historical-rate-thermal-receipts
       - feat/aurelia-mobile-folio-checkout-20261202
+      - feat/secure-master-folio-v2-20261222
       - fix/aurelia-single-release-keystore-signing-20261202
   pull_request:
     branches:
