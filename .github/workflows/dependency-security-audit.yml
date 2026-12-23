@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feat/first-launch-property-onboarding-20261203
+      - feat/secure-master-folio-v2-20261222
   pull_request:
     branches:
       - main
