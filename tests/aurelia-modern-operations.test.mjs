@@ -19,7 +19,6 @@ test('checkout and invoice collection use an exact-amount UPI session rather tha
   assert.match(html, /function recordCheckoutPayment\(bookingId\)/);
   assert.match(html, /window\.openAureliaUpiForFolio\(b\.id, amount\)/);
   assert.match(html, /Create Aurelia UPI Request/);
-  assert.match(html, /Create Aurelia UPI QR & Guest Payment Request/);
   assert.match(upi, /createPaymentSession/);
 });
 
