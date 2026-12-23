@@ -15,6 +15,7 @@ on:
       - feat/aurelia-mobile-folio-checkout-20261202
       - feat/first-launch-property-onboarding-20261203
       - feat/aurelia-horizon-ui-performance-20261221
+      - feat/secure-master-folio-v2-20261222
   pull_request:
     branches:
       - main
