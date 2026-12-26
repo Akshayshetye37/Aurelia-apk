@@ -20,7 +20,7 @@ test('fresh installs contain no fabricated operational or payment records', () =
     assert.match(factory, new RegExp('\\b' + key + ': \\[\\]'));
   }
   assert.match(factory, /todayRevenue: 0/);
-  assert.match(factory, /menu: \\{ Starters: \\[\\], Mains: \\[\\], Desserts: \\[\\], Drinks: \\[\\] \\}/);
+  assert.ok(factory.includes("menu: { Starters: [], Mains: [], Desserts: [], Drinks: [] }"));
   assert.doesNotMatch(factory, /Aarav Deshmukh|Priya Kulkarni|UTR[0-9]+|INV-2026|UPI-901|SIG-401|MH-12-TR-4409/);
 });
 
