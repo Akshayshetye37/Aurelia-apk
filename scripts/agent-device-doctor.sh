@@ -20,6 +20,15 @@ printf 'Repository: %s\n' "$ROOT"
 printf 'Node: %s\n' "$(node --version 2>/dev/null || printf 'not found')"
 printf 'Java: %s\n' "$(java -version 2>&1 | head -n 1 || true)"
 
+sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+if [[ -n "$sdk_root" && -d "$sdk_root" ]]; then
+  # Resolve SDK tools from the configured SDK root even when shell PATH is incomplete.
+  for sdk_bin in "$sdk_root/platform-tools" "$sdk_root/emulator" "$sdk_root/cmdline-tools/latest/bin"; do
+    if [[ -d "$sdk_bin" ]]; then PATH="$sdk_bin:$PATH"; fi
+  done
+  export PATH
+fi
+
 check_command node
 check_command npm
 check_command npx
@@ -28,7 +37,6 @@ check_command adb
 check_command emulator
 check_command sdkmanager
 
-sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 if [[ -n "$sdk_root" && -d "$sdk_root" ]]; then
   printf 'SDK ROOT     %s\n' "$sdk_root"
 elif [[ -n "$sdk_root" ]]; then
