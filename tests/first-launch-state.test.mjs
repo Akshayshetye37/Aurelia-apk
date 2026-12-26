@@ -39,3 +39,12 @@ test('existing persisted and legacy records still load before fresh defaults are
   assert.match(loader, /persistenceLoadBlocked = true/);
   assert.match(loader, /Original records were retained/);
 });
+
+test('ticket details and guest terms await durable persistence before success', () => {
+  const dining = html.slice(html.indexOf('act === "dining-save-meta"'), html.indexOf('act === "dining-to-room"'));
+  const terms = html.slice(html.indexOf('act === "save-terms"'), html.indexOf('act === "toggle-auto"'));
+  for (const block of [dining, terms]) {
+    assert.match(block, /await persistMutation\(/);
+    assert.doesNotMatch(block, /saveState\(\);\s*toast\(/);
+  }
+});
