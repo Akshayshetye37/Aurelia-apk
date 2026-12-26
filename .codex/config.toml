@@ -1,0 +1,11 @@
+# Project-scoped Codex MCP configuration.
+# Codex loads this file only after the repository is trusted.
+# Keep the CLI version pinned; do not use @latest here.
+
+[mcp_servers.agent-device]
+command = "npx"
+args = ["--yes", "agent-device@0.22.14", "mcp", "--structured"]
+startup_timeout_sec = 30
+
+[mcp_servers.agent-device.env]
+AGENT_DEVICE_NO_UPDATE_NOTIFIER = "1"
