@@ -5427,8 +5427,7 @@ module.exports = QRCode;
       t.guest = document.getElementById("dining-guest-name").value.trim();
       t.phone = document.getElementById("dining-guest-phone").value.trim();
       t.room = document.getElementById("dining-room-link").value;
-      saveState();
-      toast("Ticket details saved");
+      await persistMutation("Ticket details saved");
       return;
     }
 
@@ -5976,8 +5975,7 @@ module.exports = QRCode;
 
     if (act === "save-terms") {
       S.settings.terms = document.getElementById("set-terms").value.trim();
-      saveState();
-      toast("Guest terms saved");
+      await persistMutation("Guest terms saved");
       return;
     }
 
