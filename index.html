@@ -2410,9 +2410,8 @@ module.exports = QRCode;
     return d.toLocaleString("en-GB", { timeZone: IST_TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   };
 
-  /* Default Rich Seed Data for Immediate Live Preview */
+  /* Fresh installs start with no fabricated property, guest, booking or payment records. */
   function createDefaultState() {
-    const nowIso = new Date().toISOString();
     return {
       tab: "home",
       stayFilter: "all",
@@ -2422,8 +2421,8 @@ module.exports = QRCode;
       activeTable: 1,
       activeCat: "Mains",
       editMenu: false,
-      nextId: 105,
-      invoiceSeq: 14,
+      nextId: 1,
+      invoiceSeq: 1,
       settings: {
         name: "Aurelia PMS",
         tag: "Property operations, unified.",
@@ -2437,14 +2436,14 @@ module.exports = QRCode;
         checkInTime: "14:00",
         checkOutTime: "11:00",
         theme: "dark",
-        terms: "Check-in from 14:00 and check-out by 11:00. Valid government photo ID is mandatory for every adult guest. Quiet hours run from 22:00 to 06:00."
+        terms: "Set your property's check-in and check-out policies. Valid government photo ID may be required for adult guests."
       },
       restaurant: {
-        name: "The Courtyard Dining Room",
+        name: "",
         phone: "",
         addr: "",
         tax: "",
-        gst: 5,
+        gst: 0,
         cur: "₹"
       },
       autopilot: {
@@ -2454,96 +2453,24 @@ module.exports = QRCode;
         autoBackup: true,
         cleaningMinutes: 45
       },
-      rooms: [
-        { n: "101", t: "Courtyard Suite", r: 4800, s: "occ" },
-        { n: "102", t: "Courtyard Suite", r: 4800, s: "ready" },
-        { n: "103", t: "Garden Villa", r: 6500, s: "occ" },
-        { n: "104", t: "Garden Villa", r: 6500, s: "clean" },
-        { n: "201", t: "Sanctuary Pavilion", r: 8200, s: "ready" },
-        { n: "202", t: "Sanctuary Pavilion", r: 8200, s: "occ" },
-        { n: "203", t: "Heritage Chamber", r: 3600, s: "ready" },
-        { n: "204", t: "Heritage Chamber", r: 3600, s: "out" }
-      ],
-      guests: [
-        { n: "Aarav Deshmukh", ph: "+91 98220 51204", em: "aarav.d@example.in", idt: "Aadhaar (UIDAI)", idn: "XXXX-XXXX-4921", occ: [{ n: "Meera Deshmukh", rel: "Spouse", idt: "Aadhaar (UIDAI)", idn: "XXXX-XXXX-8834" }], veh: [{ reg: "MH-12-TR-4409", ty: "SUV" }] },
-        { n: "Priya Kulkarni", ph: "+91 97654 22190", em: "priya.k@example.in", idt: "Passport", idn: "Z4829104", occ: [], veh: [] },
-        { n: "Rohan & Ananya Iyer", ph: "+91 99201 77412", em: "rohan.iyer@example.in", idt: "PAN Card", idn: "ABCPY4920K", occ: [{ n: "Ananya Iyer", rel: "Spouse", idt: "Aadhaar (UIDAI)", idn: "XXXX-XXXX-2217" }], veh: [{ reg: "MH-01-DK-9011", ty: "Sedan" }] },
-        { n: "Vikramaditya Joshi", ph: "+91 98111 60345", em: "v.joshi@example.in", idt: "Driving Licence", idn: "MH15-2019004812", occ: [], veh: [] },
-        { n: "Nandini Rao", ph: "+91 98450 31902", em: "nandini.rao@example.in", idt: "Aadhaar (UIDAI)", idn: "XXXX-XXXX-7740", occ: [], veh: [] }
-      ],
-      bookings: [
-        { id: 101, g: "Aarav Deshmukh", room: "101", in: -1, out: 2, st: "in", checkInTime: "14:00", checkOutTime: "11:00", actualCheckInAt: nowIso, dc: 0, iv: "INV-2026-0011", ch: [{ l: "Dining · Saffron Thali (x2)", a: 1480, c: "din" }, { l: "Ayurvedic Steam Session", a: 1200, c: "ext" }], pays: [{ a: 5000, m: "Aurelia UPI", r: "UTR433198204112", at: nowIso }], extensionHistory: [] },
-        { id: 102, g: "Priya Kulkarni", room: "103", in: -2, out: 0, st: "in", checkInTime: "13:30", checkOutTime: "11:00", actualCheckInAt: nowIso, dc: 500, iv: "INV-2026-0012", ch: [{ l: "Airport Transfer", a: 1500, c: "ext" }], pays: [{ a: 14000, m: "Aurelia UPI", r: "UTR433110029481", at: nowIso }], extensionHistory: [] },
-        { id: 103, g: "Rohan & Ananya Iyer", room: "202", in: 0, out: 3, st: "in", checkInTime: "14:00", checkOutTime: "11:00", actualCheckInAt: nowIso, dc: 0, iv: "INV-2026-0013", ch: [], pays: [{ a: 8200, m: "Aurelia UPI", r: "UTR433188742100", at: nowIso }], extensionHistory: [] },
-        { id: 104, g: "Vikramaditya Joshi", room: "102", in: 0, out: 2, st: "res", checkInTime: "15:00", checkOutTime: "11:00", dc: 0, ch: [], pays: [], extensionHistory: [] },
-        { id: 105, g: "Nandini Rao", room: "201", in: 1, out: 4, st: "res", checkInTime: "14:00", checkOutTime: "11:00", dc: 0, ch: [], pays: [{ a: 4000, m: "Aurelia UPI", r: "UTR433100991234", at: nowIso }], extensionHistory: [] }
-      ],
+      rooms: [],
+      guests: [],
+      bookings: [],
       cancelled: [],
       financialLedger: [],
-      tables: [
-        { n: 1, s: 2, guest: "Aarav Deshmukh", phone: "+91 98220 51204", room: "101", o: [{ name: "Saffron Dal Tadka", unit: 420, qty: 1 }, { name: "Artisanal Phulka Basket", unit: 180, qty: 2 }] },
-        { n: 2, s: 4, guest: "", phone: "", room: "", o: [] },
-        { n: 3, s: 4, guest: "Walk-in · Siddharth", phone: "+91 98230 11220", room: "", o: [{ name: "Kashmiri Kahwa", unit: 240, qty: 2 }, { name: "Paneer Tikka Angara", unit: 540, qty: 1 }] },
-        { n: 4, s: 6, guest: "", phone: "", room: "", o: [] },
-        { n: 5, s: 2, guest: "", phone: "", room: "", o: [] },
-        { n: 6, s: 4, guest: "", phone: "", room: "", o: [] }
-      ],
-      menu: {
-        Starters: [
-          { name: "Paneer Tikka Angara", price: 540, desc: "Charcoal-grilled cottage cheese with smoked chili & mint" },
-          { name: "Lotus Stem Crisps", price: 420, desc: "Honey-sesame glazed crisp lotus stem" },
-          { name: "Roasted Tomato Tulsi Shorba", price: 290, desc: "Slow-simmered heirloom tomato broth" }
-        ],
-        Mains: [
-          { name: "Royal Sattvic Thali", price: 740, desc: "Seasonal curries, dal, millet rotis, fragrant rice & sweet" },
-          { name: "Saffron Dal Tadka", price: 420, desc: "Yellow lentils tempered with desi ghee & cumin" },
-          { name: "Artisanal Phulka Basket", price: 180, desc: "Four hand-rolled whole wheat rotis" },
-          { name: "Subz Dum Biryani", price: 580, desc: "Aged basmati baked under pastry seal with burhani raita" }
-        ],
-        Desserts: [
-          { name: "Warm Moong Dal Halwa", price: 320, desc: "Slow-roasted lentils with cardamom & toasted pistachios" },
-          { name: "Rose Petal Kulfi", price: 260, desc: "Hand-churned saffron milk ice with rose preserve" }
-        ],
-        Drinks: [
-          { name: "Kashmiri Kahwa", price: 240, desc: "Green tea infused with saffron strands & crushed almonds" },
-          { name: "Kokum Mint Cooler", price: 190, desc: "Konkan kokum extract with roasted cumin & lime" },
-          { name: "Filter Kaapi", price: 160, desc: "Chikmagalur dark roast decoction with frothed milk" }
-        ]
-      },
-      sales: [
-        { id: "RS-2026-01", t: 2, guest: "Karan Mehta", phone: "+91 98211 00412", items: [{ name: "Royal Sattvic Thali", unit: 740, qty: 2 }], a: 1480, m: "Aurelia UPI", ref: "UTR433199012233", at: nowIso, status: "paid", postedToHotel: false }
-      ],
-      inventory: [
-        { n: "Artisanal Bath Kit", q: 4, ro: 8, u: 180, price: 350, sellable: true },
-        { n: "Mineral Water (1L Glass)", q: 36, ro: 15, u: 45, price: 90, sellable: true },
-        { n: "Organic Cotton Bath Towel", q: 22, ro: 10, u: 420, price: 0, sellable: false },
-        { n: "Kashmiri Saffron Tin (5g)", q: 3, ro: 5, u: 1450, price: 0, sellable: false }
-      ],
-      stockLedger: [
-        { item: "Mineral Water (1L Glass)", delta: 24, note: "Supplier delivery", at: nowIso },
-        { item: "Artisanal Bath Kit", delta: -3, note: "Room replenishment", at: nowIso }
-      ],
-      expenses: [
-        { id: 1, t: "Organic Produce & Dairy", c: "Kitchen", a: 4200, v: false, at: nowIso },
-        { id: 2, t: "Laundry & Linen Press", c: "Maintenance", a: 1850, v: false, at: nowIso },
-        { id: 3, t: "Solar & Grid Electricity", c: "Utilities", a: 3100, v: false, at: nowIso }
-      ],
-      upiSessions: [
-        { id: "UPI-901", kind: "folio", bookingId: 101, tableId: null, guestName: "Aarav Deshmukh", room: "101", amount: 12080, note: "Folio INV-2026-0011 balance", status: "ACTIVE", createdAt: nowIso, utr: "" }
-      ],
-      upiAlerts: [
-        { id: "SIG-401", app: "Aurelia UPI Notification", amount: 12080, payer: "Aarav Deshmukh", utr: "433290184722", at: nowIso, status: "OPEN" }
-      ],
-      todayRevenue: 14680,
-      histRevenue: [18400, 22100, 16900, 25600, 29800, 27400],
-      audit: [
-        { a: "Check-in", d: "Rohan & Ananya Iyer · Room 202 at 14:00", at: nowIso },
-        { a: "Aurelia UPI payment", d: "₹8,200 · Room 202 · Ref UTR433188742100", at: nowIso },
-        { a: "Restaurant bill settled", d: "Karan Mehta · Table 2 · ₹1,480 · Aurelia UPI", at: nowIso }
-      ]
+      tables: [],
+      menu: { Starters: [], Mains: [], Desserts: [], Drinks: [] },
+      sales: [],
+      inventory: [],
+      stockLedger: [],
+      expenses: [],
+      upiSessions: [],
+      upiAlerts: [],
+      todayRevenue: 0,
+      histRevenue: [],
+      audit: []
     };
   }
-
   let S = createDefaultState();
   let revenueChartInst = null;
   let donutChartInst = null;
@@ -3015,9 +2942,7 @@ module.exports = QRCode;
     toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
   }
 
-  const CONFIRM_ACTIONS = Object.freeze({
-    "reset-demo": () => { S = createDefaultState(); closeModal(); render(); toast("Workspace restored to sample data."); }
-  });
+  const CONFIRM_ACTIONS = Object.freeze({});
   function openSafeConfirmation(t, m, l, actionKey) {
     if (!Object.prototype.hasOwnProperty.call(CONFIRM_ACTIONS, actionKey)) { toast("Confirmation action is invalid"); return; }
     openModal(t, "", `<h2 class="foil">${esc(t)}</h2><p class="lab">${esc(m)}</p><div class="row"><button class="btn ghost sm" type="button" data-action="close-modal">Keep it</button><button class="btn sm danger" type="button" data-action="confirm-safe-action" data-confirm="${esc(actionKey)}">${esc(l)}</button></div>`);
@@ -4170,7 +4095,6 @@ module.exports = QRCode;
                 <button class="btn sm ghost" type="button" data-action="backup-recover">Restore Latest Device Backup</button>
                 <label class="btn sm ghost" style="cursor:pointer">Restore JSON<input type="file" accept=".json,application/json" hidden id="restore-json-input"></label>
                 <button class="btn sm ghost" type="button" data-action="health-check">Health Check</button>
-                <button class="btn sm danger" type="button" data-action="reset-demo">Reset Sample Data</button>
               </div>
               <div class="checkout-note" style="margin-top:12px">
                 Device backup: ${S.deviceBackup?.verified ? "Verified · " + esc(S.deviceBackup.file || "latest restore point") : "No verified native restore point recorded"}.
@@ -6089,23 +6013,12 @@ module.exports = QRCode;
       return;
     }
 
-    if (act === "reset-demo") {
-      openSafeConfirmation("Reset to Sample Data?", "This restores the default Aurelia PMS sample dataset. Existing backups remain untouched.", "Reset Data", "reset-demo");
-      return;
-    }
     if (act === "confirm-safe-action") {
       const action = CONFIRM_ACTIONS[actEl.dataset.confirm];
       if (typeof action !== "function") { toast("Confirmation action is invalid"); return; }
       action(); return;
     }
 
-    if (act === "confirm-reset-demo") {
-      S = createDefaultState();
-      closeModal();
-      render();
-      toast("Workspace restored to fresh sample data");
-      return;
-    }
   });
 
   /* Change Handlers (Room Link in Dining + JSON Restore) */
