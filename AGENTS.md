@@ -11,7 +11,7 @@
 - The project-scoped MCP server is configured in `.codex/config.toml` as `agent-device`. Codex must trust this repository and restart/reload its MCP server configuration before expecting the tools to appear.
 - The MCP command uses the exact reviewed CLI version `agent-device@0.22.14`; do not replace it with `@latest` or an unpinned package.
 - Use Agent Device only for app/device automation. Use its MCP tools or the CLI in the integrated terminal.
-- For an ordinary Android app-driving task, open Aurelia PMS in the foreground with the Android platform and continue from the first interactive snapshot. Prefer inspect → act → re-snapshot → verify. Use current refs from the latest snapshot.
+- For an ordinary Android app-driving task, run `agent-device open com.aurelia.pms --platform android --foreground` in the integrated terminal (or the equivalent MCP open tool), then continue from the first interactive snapshot. Prefer inspect → act → re-snapshot → verify. Use current refs from the latest snapshot.
 - Run each `agent-device` CLI call as its own command. Do not chain it with `;`, `&&` or pipes.
 - If the MCP server is not available, inspect the exact startup error and the result of `scripts/agent-device-doctor.sh`. Do not silently substitute another device service. Ask before installing/updating a different CLI version or using a paid cloud device provider.
 - The MCP server exposes device actions, not arbitrary shell execution. Use the integrated terminal for build, ADB and Gradle commands.
