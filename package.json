@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node scripts/prepare-web.js",
     "android:sync": "npx cap sync android",
+    "android:agent-device:doctor": "bash scripts/agent-device-doctor.sh",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
