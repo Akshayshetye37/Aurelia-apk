@@ -1,0 +1,7 @@
+# Optional, project-scoped Browser MCP for local Codex sessions.
+# Codex loads this file only after the repository is explicitly trusted.
+# Keep the package version pinned; review upgrades before changing it.
+
+[mcp_servers.browsermcp]
+command = "npx"
+args = ["--yes", "@browsermcp/mcp@2.5.0"]
