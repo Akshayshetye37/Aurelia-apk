@@ -9,6 +9,10 @@ Aurelia PMS is the property-management application maintained in this repository
 - **Application entry point:** `index.html`
 - **Android packaging:** Capacitor configuration and the maintained Android templates/build scripts in this repository.
 
+## Developer tooling
+
+- **Browser MCP:** Optional, project-scoped Codex integration for local desktop Chromium QA. It is not an Aurelia runtime dependency. See [the setup and security guide](docs/development/BROWSERMCP.md).
+
 ## Payment security boundary
 
 **Aurelia UPI is currently the only enabled payment collection method in Aurelia PMS.** No third-party gateway provider is currently integrated or enabled on `main`.
