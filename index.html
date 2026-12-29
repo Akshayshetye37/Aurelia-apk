@@ -3380,12 +3380,12 @@ module.exports = QRCode;
       const occPct = activeRooms.length ? Math.round((occupiedRooms.length / activeRooms.length) * 100) : null;
       const arriving = S.bookings.filter(b => b.st === "res" && Number(b.in) === 0);
       const departing = S.bookings.filter(b => b.st === "in" && Number(b.out) === 0);
+      const outstandingFolios = inHouse.map(b => ({ booking: b, due: bookingDue(b) })).filter(item => item.due > 0);
+      const outstandingTotal = outstandingFolios.reduce((sum, item) => sum + item.due, 0);
       const lowStock = S.inventory.filter(x => Number(x.q) <= Number(x.ro));
       const cleaningRooms = S.rooms.filter(r => r.s === "clean");
       const hr = istHour();
       const greeting = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
-      const weekTotal = [...(Array.isArray(S.histRevenue) ? S.histRevenue.slice(-6) : []), Number(S.todayRevenue) || 0].reduce((a, b) => a + (Number(b) || 0), 0);
-
       const roomTypes = [...new Set(activeRooms.map(r => r.t))];
       const alertsHtml = (cleaningRooms.length || lowStock.length)
         ? `<div class="dashboard-alerts">
@@ -3439,9 +3439,9 @@ module.exports = QRCode;
             <div class="kpi-sub">Awaiting check-in</div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-label">Revenue Today</div>
-            <div class="kpi-value kpi-accent">${fmtMoney(S.todayRevenue)}</div>
-            <div class="kpi-sub">7-day total ${fmtMoney(weekTotal)}</div>
+            <div class="kpi-label">In-House Folio Due</div>
+            <div class="kpi-value kpi-accent">${fmtMoney(outstandingTotal)}</div>
+            <div class="kpi-sub">${outstandingFolios.length} unpaid in-house folio${outstandingFolios.length === 1 ? "" : "s"}</div>
           </div>
         </div>
 
@@ -3449,12 +3449,19 @@ module.exports = QRCode;
           <div class="card">
             <div class="row" style="margin-bottom:12px">
               <div>
-                <h3 style="font-size:22px">Revenue Pulse</h3>
-                <div class="dim">Recorded daily revenue · Last 7 days</div>
+                <h3 style="font-size:22px">Open Folios</h3>
+                <div class="dim">Outstanding balances for checked-in stays</div>
               </div>
-              <span class="tag occ">${fmtMoney(weekTotal)}</span>
+              <button class="btn xs ghost" type="button" data-nav="stays">All Stays</button>
             </div>
-            <div class="chart-box"><canvas id="home-rev-chart"></canvas></div>
+            <div class="list-rows">
+              ${outstandingFolios.slice(0, 6).map(({ booking, due }) => `
+                <div class="list-item">
+                  <div class="item-main"><strong>${esc(booking.g || "Guest")}</strong><small>Room ${esc(booking.room)} · Balance ${fmtMoney(due)}</small></div>
+                  <button class="btn xs ghost" type="button" data-action="folio" data-id="${booking.id}">Open</button>
+                </div>
+              `).join("") || '<div class="empty-state">No outstanding in-house folio balances.</div>'}
+            </div>
           </div>
 
           <div class="card">
