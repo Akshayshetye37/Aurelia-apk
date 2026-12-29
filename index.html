@@ -3377,20 +3377,20 @@ module.exports = QRCode;
       const inHouse = S.bookings.filter(b => b.st === "in");
       const activeRooms = S.rooms.filter(r => r.s !== "out");
       const occupiedRooms = activeRooms.filter(r => r.s === "occ");
-      const occPct = activeRooms.length ? Math.round((occupiedRooms.length / activeRooms.length) * 100) : 0;
+      const occPct = activeRooms.length ? Math.round((occupiedRooms.length / activeRooms.length) * 100) : null;
       const arriving = S.bookings.filter(b => b.st === "res" && Number(b.in) === 0);
       const departing = S.bookings.filter(b => b.st === "in" && Number(b.out) === 0);
       const lowStock = S.inventory.filter(x => Number(x.q) <= Number(x.ro));
-      const cleanRooms = S.rooms.filter(r => r.s === "clean");
+      const cleaningRooms = S.rooms.filter(r => r.s === "clean");
       const hr = istHour();
       const greeting = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
-      const weekTotal = [...S.histRevenue, S.todayRevenue].reduce((a, b) => a + b, 0);
+      const weekTotal = [...(Array.isArray(S.histRevenue) ? S.histRevenue.slice(-6) : []), Number(S.todayRevenue) || 0].reduce((a, b) => a + (Number(b) || 0), 0);
 
       const roomTypes = [...new Set(activeRooms.map(r => r.t))];
-      const alertsHtml = (cleanRooms.length || lowStock.length)
+      const alertsHtml = (cleaningRooms.length || lowStock.length)
         ? `<div class="dashboard-alerts">
-            ${cleanRooms.length ? `<div class="card card-tight row">
-              <div><span class="tag clean">Housekeeping</span> <strong style="margin-left:6px">${cleanRooms.length} room${cleanRooms.length > 1 ? "s" : ""} awaiting release</strong><div class="dim" style="margin-top:3px">Rooms ${cleanRooms.map(r => esc(r.n)).join(", ")}</div></div>
+            ${cleaningRooms.length ? `<div class="card card-tight row">
+              <div><span class="tag clean">Housekeeping</span> <strong style="margin-left:6px">${cleaningRooms.length} room${cleaningRooms.length > 1 ? "s" : ""} need cleaning</strong><div class="dim" style="margin-top:3px">Rooms ${cleaningRooms.map(r => esc(r.n)).join(", ")}</div></div>
               <button class="btn sm ghost" type="button" data-nav="hk">Manage</button>
             </div>` : ""}
             ${lowStock.length ? `<div class="card card-tight row">
@@ -3425,7 +3425,7 @@ module.exports = QRCode;
         <div class="grid g4" style="margin-bottom:16px">
           <div class="card kpi-card">
             <div class="kpi-label">Occupancy</div>
-            <div class="kpi-value">${occPct}%</div>
+            <div class="kpi-value">${occPct == null ? "—" : occPct + "%"}</div>
             <div class="kpi-sub"><span class="kpi-up">${occupiedRooms.length} of ${activeRooms.length}</span> active suites</div>
           </div>
           <div class="card kpi-card">
@@ -3450,7 +3450,7 @@ module.exports = QRCode;
             <div class="row" style="margin-bottom:12px">
               <div>
                 <h3 style="font-size:22px">Revenue Pulse</h3>
-                <div class="dim">Last 7 days · Rooms &amp; Dining</div>
+                <div class="dim">Recorded daily revenue · Last 7 days</div>
               </div>
               <span class="tag occ">${fmtMoney(weekTotal)}</span>
             </div>
@@ -3460,8 +3460,8 @@ module.exports = QRCode;
           <div class="card">
             <div class="row" style="margin-bottom:12px">
               <div>
-                <h3 style="font-size:22px">Suite Mix Tonight</h3>
-                <div class="dim">Occupancy by chamber tier</div>
+                <h3 style="font-size:22px">Active Room Mix</h3>
+                <div class="dim">Occupied rooms by room type</div>
               </div>
               <button class="btn xs ghost" type="button" data-nav="rooms">All Rooms</button>
             </div>
@@ -3474,7 +3474,7 @@ module.exports = QRCode;
                   <div class="row"><span style="font-size:13.5px;font-weight:500">${esc(type)}</span><span class="dim">${occ}/${group.length} occupied (${pct}%)</span></div>
                   <div class="bar"><i style="width:${pct}%"></i></div>
                 </div>`;
-              }).join("") || '<div class="empty-state">Add rooms to track occupancy.</div>'}
+              }).join("") || '<div class="empty-state">No active rooms to summarize.</div>'}
             </div>
           </div>
         </div>
@@ -3495,7 +3495,7 @@ module.exports = QRCode;
                   </div>
                   <button class="btn sm" type="button" data-action="checkin" data-id="${b.id}">Check In</button>
                 </div>
-              `).join("") || '<div class="empty-state">All scheduled arrivals have checked in.</div>'}
+              `).join("") || '<div class="empty-state">No arrivals scheduled for today.</div>'}
             </div>
           </div>
 
@@ -3514,7 +3514,7 @@ module.exports = QRCode;
                   </div>
                   <button class="btn sm ghost" type="button" data-action="folio" data-id="${b.id}">Open Folio</button>
                 </div>
-              `).join("") || '<div class="empty-state">No departures remaining today.</div>'}
+              `).join("") || '<div class="empty-state">No departures scheduled for today.</div>'}
             </div>
           </div>
         </div>
@@ -4247,10 +4247,10 @@ module.exports = QRCode;
     if (typeof window.Chart !== "function") {
       const revCanvas = document.getElementById("home-rev-chart");
       if (revCanvas) {
-        const values = [...(Array.isArray(S.histRevenue) ? S.histRevenue : []), Number(S.todayRevenue) || 0].slice(-7);
-        const labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Today"].slice(-values.length);
-        const max = Math.max(1, ...values.map(v => Number(v) || 0));
-        revCanvas.parentElement.innerHTML = `<div class="chart-fallback">${values.map((v, i) => `<div class="chart-fallback-bar"><strong>${fmtMoney(v)}</strong><i style="height:${Math.max(4, (Number(v) || 0) / max * 100)}%"></i><span>${labels[i]}</span></div>`).join("")}</div>`;
+        const values = [...(Array.isArray(S.histRevenue) ? S.histRevenue.slice(-6) : []), Number(S.todayRevenue) || 0].map(value => Number(value) || 0);
+        const labels = values.map((_, index) => index === values.length - 1 ? "Today" : fmtDate(index - values.length + 1));
+        const max = Math.max(1, ...values.map(value => Math.max(0, value)));
+        revCanvas.parentElement.innerHTML = `<div class="chart-fallback">${values.map((v, i) => `<div class="chart-fallback-bar"><strong>${fmtMoney(v)}</strong><i style="height:${Math.max(4, Math.max(0, v) / max * 100)}%"></i><span>${labels[i]}</span></div>`).join("")}</div>`;
       }
       const donutCanvas = document.getElementById("rep-donut-chart");
       if (donutCanvas) {
@@ -4278,10 +4278,10 @@ module.exports = QRCode;
       revenueChartInst = new Chart(ctx, {
         type: "line",
         data: {
-          labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Today"],
+          labels: [...(Array.isArray(S.histRevenue) ? S.histRevenue.slice(-6) : []), Number(S.todayRevenue) || 0].map((_, index, values) => index === values.length - 1 ? "Today" : fmtDate(index - values.length + 1)),
           datasets: [{
             label: "Revenue",
-            data: [...S.histRevenue, S.todayRevenue],
+            data: [...(Array.isArray(S.histRevenue) ? S.histRevenue.slice(-6) : []), Number(S.todayRevenue) || 0].map(value => Number(value) || 0),
             borderColor: gold,
             backgroundColor: grad,
             fill: true,
