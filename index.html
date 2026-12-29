@@ -3376,16 +3376,17 @@ module.exports = QRCode;
     home() {
       const inHouse = S.bookings.filter(b => b.st === "in");
       const activeRooms = S.rooms.filter(r => r.s !== "out");
-      const occPct = activeRooms.length ? Math.round((inHouse.length / activeRooms.length) * 100) : 0;
-      const arriving = S.bookings.filter(b => b.st === "res" && Number(b.in) <= 0);
-      const departing = S.bookings.filter(b => b.st === "in" && Number(b.out) <= 0);
+      const occupiedRooms = activeRooms.filter(r => r.s === "occ");
+      const occPct = activeRooms.length ? Math.round((occupiedRooms.length / activeRooms.length) * 100) : 0;
+      const arriving = S.bookings.filter(b => b.st === "res" && Number(b.in) === 0);
+      const departing = S.bookings.filter(b => b.st === "in" && Number(b.out) === 0);
       const lowStock = S.inventory.filter(x => Number(x.q) <= Number(x.ro));
       const cleanRooms = S.rooms.filter(r => r.s === "clean");
       const hr = istHour();
       const greeting = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
       const weekTotal = [...S.histRevenue, S.todayRevenue].reduce((a, b) => a + b, 0);
 
-      const roomTypes = [...new Set(S.rooms.map(r => r.t))];
+      const roomTypes = [...new Set(activeRooms.map(r => r.t))];
       const alertsHtml = (cleanRooms.length || lowStock.length)
         ? `<div class="dashboard-alerts">
             ${cleanRooms.length ? `<div class="card card-tight row">
@@ -3425,12 +3426,12 @@ module.exports = QRCode;
           <div class="card kpi-card">
             <div class="kpi-label">Occupancy</div>
             <div class="kpi-value">${occPct}%</div>
-            <div class="kpi-sub"><span class="kpi-up">${inHouse.length} of ${activeRooms.length}</span> active suites</div>
+            <div class="kpi-sub"><span class="kpi-up">${occupiedRooms.length} of ${activeRooms.length}</span> active suites</div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-label">In-House Guests</div>
+            <div class="kpi-label">In-House Stays</div>
             <div class="kpi-value">${inHouse.length}</div>
-            <div class="kpi-sub">Staying tonight</div>
+            <div class="kpi-sub">Checked-in bookings</div>
           </div>
           <div class="card kpi-card">
             <div class="kpi-label">Arrivals Today</div>
@@ -3466,7 +3467,7 @@ module.exports = QRCode;
             </div>
             <div class="stack">
               ${roomTypes.map(type => {
-                const group = S.rooms.filter(r => r.t === type);
+                const group = activeRooms.filter(r => r.t === type);
                 const occ = group.filter(r => r.s === "occ").length;
                 const pct = group.length ? Math.round((occ / group.length) * 100) : 0;
                 return `<div>
