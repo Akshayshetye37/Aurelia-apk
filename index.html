@@ -4403,7 +4403,7 @@ module.exports = QRCode;
                 : '<span class="tag out">Full</span>'}
             </div>
           `;
-        }).join("")}
+        }).join("") || '<div class="empty-state">Add an active room before checking availability.</div>'}
       </div>
     `);
   }
