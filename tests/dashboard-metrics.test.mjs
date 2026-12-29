@@ -30,3 +30,36 @@ test('dashboard labels booking count as stays rather than individual guests', ()
   assert.match(home, /<div class="kpi-label">In-House Stays<\/div>/);
   assert.match(home, /<div class="kpi-sub">Checked-in bookings<\/div>/);
 });
+
+test('dashboard housekeeping alert describes rooms that need cleaning accurately', () => {
+  assert.match(home, /const cleaningRooms = S\.rooms\.filter\(r => r\.s === "clean"\)/);
+  assert.match(home, /\$\{cleaningRooms\.length\} room[\s\S]{0,60}need cleaning/);
+  assert.doesNotMatch(home, /awaiting release/);
+});
+
+test('dashboard revenue chart uses a seven-day window and real date labels', () => {
+  const chartsStart = html.indexOf('function mountCharts()');
+  const chartsEnd = html.indexOf('/* Main Render */', chartsStart);
+  const charts = html.slice(chartsStart, chartsEnd);
+  assert.match(home, /S\.histRevenue\.slice\(-6\)/);
+  assert.match(charts, /S\.histRevenue\.slice\(-6\)/);
+  assert.match(charts, /fmtDate\(index - values\.length \+ 1\)/);
+  assert.doesNotMatch(charts, /\["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Today"\]/);
+});
+
+test('dashboard shows an unavailable occupancy value when there are no active rooms', () => {
+  assert.match(home, /occPct == null \? "—" : occPct \+ "%"/);
+  assert.match(home, /No active rooms to summarize\./);
+});
+
+test('dashboard empty arrival and departure messages do not imply completed activity', () => {
+  assert.match(home, /No arrivals scheduled for today\./);
+  assert.match(home, /No departures scheduled for today\./);
+});
+
+test('availability dialog explains an empty active-room inventory', () => {
+  const availabilityStart = html.indexOf('function openAvailabilityModal()');
+  const availabilityEnd = html.indexOf('function bookingOccupantRow', availabilityStart);
+  const availability = html.slice(availabilityStart, availabilityEnd);
+  assert.match(availability, /Add an active room before checking availability\./);
+});
