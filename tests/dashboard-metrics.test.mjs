@@ -37,14 +37,11 @@ test('dashboard housekeeping alert describes rooms that need cleaning accurately
   assert.doesNotMatch(home, /awaiting release/);
 });
 
-test('dashboard revenue chart uses a seven-day window and real date labels', () => {
-  const chartsStart = html.indexOf('function mountCharts()');
-  const chartsEnd = html.indexOf('/* Main Render */', chartsStart);
-  const charts = html.slice(chartsStart, chartsEnd);
-  assert.match(home, /S\.histRevenue\.slice\(-6\)/);
-  assert.match(charts, /S\.histRevenue\.slice\(-6\)/);
-  assert.match(charts, /fmtDate\(index - values\.length \+ 1\)/);
-  assert.doesNotMatch(charts, /\["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Today"\]/);
+test('dashboard avoids presenting the cumulative revenue counter as daily revenue', () => {
+  assert.match(home, /In-House Folio Due/);
+  assert.match(home, /outstandingTotal/);
+  assert.match(home, /Open Folios/);
+  assert.doesNotMatch(home, /S\.todayRevenue|S\.histRevenue|Revenue Today|Revenue Pulse/);
 });
 
 test('dashboard shows an unavailable occupancy value when there are no active rooms', () => {
@@ -62,4 +59,10 @@ test('availability dialog explains an empty active-room inventory', () => {
   const availabilityEnd = html.indexOf('function bookingOccupantRow', availabilityStart);
   const availability = html.slice(availabilityStart, availabilityEnd);
   assert.match(availability, /Add an active room before checking availability\./);
+});
+
+test('dashboard folio list is limited to positive outstanding balances', () => {
+  assert.match(home, /inHouse\.map\(b => \(\{ booking: b, due: bookingDue\(b\) \}\)\)\.filter\(item => item\.due > 0\)/);
+  assert.match(home, /outstandingFolios\.slice\(0, 6\)/);
+  assert.match(home, /No outstanding in-house folio balances\./);
 });
