@@ -3709,7 +3709,7 @@ module.exports = QRCode;
       const cats = Object.keys(S.menu);
       if (!cats.includes(S.activeCat)) S.activeCat = cats[0] || "Mains";
       const table = S.tables.find(t => Number(t.n) === Number(S.activeTable)) || S.tables[0];
-      const ticketTotal = (table.o || []).reduce((s, x) => s + x.unit * x.qty, 0);
+      const ticketTotal = (table?.o || []).reduce((sum, line) => sum + (Number(line.unit) || 0) * (Number(line.qty) || 0), 0);
       const inHouse = S.bookings.filter(b => b.st === "in");
       const sellable = S.inventory.filter(x => x.sellable && Number(x.price) > 0 && Number(x.q) > 0);
 
@@ -4603,19 +4603,22 @@ module.exports = QRCode;
     openManualPaymentForm("Settle Dining Bill", `Table ${table.n} · ${esc(table.guest || "Walk-in")} · ${fmtMoney(amount)}`, amount, "dining-record-manual-payment", table.n, false);
   }
 
-  function recordManualDiningPayment(tableId) {
-    const table = S.tables.find(x => Number(x.n) === Number(tableId)); if (!table || !table.o.length) return;
-    const amount = table.o.reduce((sum, item) => sum + Number(item.unit) * Number(item.qty), 0);
-    const entered = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
-    const method = document.getElementById("manual-pay-method").value;
-    const reference = document.getElementById("manual-pay-reference").value.trim();
-    if (Math.abs(entered - amount) > 0.009) { toast(`Dining bill must be settled in full: ${fmtMoney(amount)}.`); return; }
-    if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
-    if (!['cash', 'bank'].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
+  async function recordManualDiningPayment(tableId) {
+    const table = S.tables.find(x => Number(x.n) === Number(tableId));
+    if (!table || !Array.isArray(table.o) || !table.o.length) { toast("There is no open dining bill on this table."); return; }
+    const amount = table.o.reduce((sum, x) => sum + Number(x.unit) * Number(x.qty), 0);
+    const entered = Math.round((Number(document.getElementById("manual-pay-amount")?.value) || 0) * 100) / 100;
+    const method = document.getElementById("manual-pay-method")?.value, reference = document.getElementById("manual-pay-reference")?.value.trim() || "";
+    if (!Number.isFinite(amount) || amount <= 0 || Math.abs(entered - amount) > 0.009) { toast("Dining bill must be settled in full: " + fmtMoney(amount) + "."); return; }
+    if (!document.getElementById("manual-pay-confirm")?.checked) { toast("Confirm that the payment was received or approved."); return; }
+    if (!["cash", "bank"].includes(method) || reference.length > 80) { toast("Use cash or bank transfer and a reference of at most 80 characters."); return; }
     const label = method === "bank" ? "Bank Transfer" : "Cash";
-    const sale = { id: "RS-" + String(Date.now()).slice(-5), t: table.n, guest: table.guest || "Walk-in", phone: table.phone || "", items: table.o.map(x => ({...x})), a: amount, m: label, ref: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), status: "paid", postedToHotel: false };
-    S.sales.push(sale); table.o = []; S.todayRevenue += amount; addAudit("Dining bill settled", `${sale.guest} · Table ${table.n} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
-    closeModal(); render(); toast(`${label} dining payment recorded: ${fmtMoney(amount)}.`);
+    const oldOrders = table.o.map(x => ({ ...x })), oldSales = S.sales.slice(), oldRevenue = Number(S.todayRevenue) || 0, oldAudit = S.audit.slice();
+    const sale = { id: "RS-" + Date.now() + "-" + (S.sales.length + 1), t: table.n, guest: table.guest || "Walk-in", phone: table.phone || "", items: oldOrders, a: amount, m: label, ref: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), status: "paid", postedToHotel: false };
+    S.sales.push(sale); table.o = []; S.todayRevenue = oldRevenue + amount;
+    addAudit("Dining bill settled", sale.guest + " · Table " + table.n + " · " + label + " · " + fmtMoney(amount) + " · " + (reference || label));
+    if (!(await persistMutation())) { table.o = oldOrders; S.sales = oldSales; S.todayRevenue = oldRevenue; S.audit = oldAudit; return; }
+    closeModal(); render(); toast(label + " dining payment recorded: " + fmtMoney(amount) + ".");
   }
 
   async function completeCheckout(bookingId) {
@@ -5557,14 +5560,13 @@ module.exports = QRCode;
     if (act === "dining-toggle-edit") { S.editMenu = !S.editMenu; render(); return; }
 
     if (act === "dining-add-item") {
-      const dish = (S.menu[actEl.dataset.cat] || [])[Number(actEl.dataset.idx)];
-      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
-      if (!dish || !t) return;
-      const ex = t.o.find(x => x.name === dish.name);
-      if (ex) ex.qty++; else t.o.push({ name: dish.name, unit: dish.price, qty: 1 });
-      render();
-      toast(`${dish.name} added to Table ${t.n}`);
-      return;
+      const dish = (S.menu[actEl.dataset.cat] || [])[Number(actEl.dataset.idx)], t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
+      const price = Number(dish?.price);
+      if (!dish || !t || !dish.name || !Number.isFinite(price) || price <= 0) { toast("Invalid menu item or price."); return; }
+      const old = t.o.map(x => ({ ...x })), line = t.o.find(x => x.name === dish.name);
+      if (line) line.qty = Number(line.qty) + 1; else t.o.push({ name: dish.name, unit: price, qty: 1 });
+      if (!(await persistMutation())) { t.o = old; return; }
+      render(); toast(dish.name + " added to Table " + t.n); return;
     }
 
     if (act === "dining-sell-stock") {
@@ -5581,24 +5583,25 @@ module.exports = QRCode;
     }
 
     if (act === "dining-qty") {
-      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
-      const idx = Number(actEl.dataset.idx), delta = Number(actEl.dataset.delta);
-      if (!t || !t.o[idx]) return;
-      t.o[idx].qty += delta;
-      if (t.o[idx].qty <= 0) t.o.splice(idx, 1);
-      render();
-      return;
+      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable)), idx = Number(actEl.dataset.idx), delta = Number(actEl.dataset.delta);
+      if (!t || !Number.isInteger(idx) || ![-1, 1].includes(delta) || !t.o[idx]) return;
+      const old = t.o.map(x => ({ ...x })), qty = Number(t.o[idx].qty);
+      if (!Number.isSafeInteger(qty) || qty < 1) { toast("Invalid ticket quantity."); return; }
+      if (qty === 1 && delta < 0) t.o.splice(idx, 1); else t.o[idx].qty = qty + delta;
+      if (!(await persistMutation())) { t.o = old; return; }
+      render(); return;
     }
 
     if (act === "dining-save-meta") {
-      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
-      if (!t) return;
-      t.guest = document.getElementById("dining-guest-name").value.trim();
-      t.phone = document.getElementById("dining-guest-phone").value.trim();
-      t.room = document.getElementById("dining-room-link").value;
-      saveState();
-      toast("Ticket details saved");
-      return;
+      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable)); if (!t) return;
+      const guest = document.getElementById("dining-guest-name")?.value.trim() || "", phone = document.getElementById("dining-guest-phone")?.value.trim() || "", room = document.getElementById("dining-room-link")?.value || "";
+      const booking = room ? S.bookings.find(b => b.st === "in" && String(b.room) === String(room)) : null;
+      if (room && !booking) { toast("Selected room is no longer occupied."); return; }
+      if (phone.length > 40) { toast("Phone number is too long."); return; }
+      const old = { guest: t.guest, phone: t.phone, room: t.room };
+      t.guest = booking ? booking.g : guest; t.phone = phone || (booking ? (getGuest(booking.g)?.ph || booking.ph || "") : ""); t.room = room;
+      if (!(await persistMutation())) { Object.assign(t, old); return; }
+      render(); toast("Ticket details saved"); return;
     }
 
     if (act === "dining-to-room") {
@@ -5621,18 +5624,19 @@ module.exports = QRCode;
     }
 
     if (act === "dining-post-room-go") {
-      const b = getBooking(actEl.dataset.id);
-      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
-      if (!b || !t || !t.o.length) return;
-      const sum = t.o.reduce((s, x) => s + x.unit * x.qty, 0);
-      t.o.forEach(x => b.ch.push({ l: `Dining · ${x.name}${x.qty > 1 ? " (x" + x.qty + ")" : ""}`, a: x.unit * x.qty, c: "din" }));
-      S.sales.push({ id: "RP-" + String(Date.now()).slice(-5), t: t.n, guest: b.g, phone: "", items: t.o.map(x => ({ ...x })), a: sum, m: "Posted to Room " + b.room, at: new Date().toISOString(), status: "paid", postedToHotel: true });
-      t.o = [];
-      addAudit("Dining charged to room", `Room ${b.room} · ${fmtMoney(sum)}`);
-      closeModal();
-      render();
-      toast(`Posted ${fmtMoney(sum)} to Room ${b.room}`);
-      return;
+      const b = getBooking(actEl.dataset.id), t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
+      if (!b || b.st !== "in" || !t || !Array.isArray(t.o) || !t.o.length) { toast("The selected room stay or dining ticket is no longer active."); return; }
+      const items = t.o.map(x => ({ name: String(x.name || ""), unit: Number(x.unit), qty: Number(x.qty) }));
+      if (items.some(x => !x.name || !Number.isFinite(x.unit) || x.unit <= 0 || !Number.isSafeInteger(x.qty) || x.qty < 1)) { toast("Ticket contains an invalid item; posting was blocked."); return; }
+      const sum = items.reduce((total, x) => total + x.unit * x.qty, 0);
+      if (!Number.isFinite(sum) || sum <= 0) { toast("Dining ticket total is invalid."); return; }
+      const oldCharges = (b.ch || []).slice(), oldOrders = t.o.map(x => ({ ...x })), oldSales = S.sales.slice(), oldAudit = S.audit.slice();
+      b.ch = Array.isArray(b.ch) ? b.ch : [];
+      items.forEach(x => b.ch.push({ l: "Dining · " + x.name + (x.qty > 1 ? " (x" + x.qty + ")" : ""), a: x.unit * x.qty, c: "din" }));
+      S.sales.push({ id: "RP-" + Date.now() + "-" + (S.sales.length + 1), t: t.n, guest: b.g, phone: "", items, a: sum, m: "Posted to Room " + b.room, at: new Date().toISOString(), status: "paid", postedToHotel: true });
+      t.o = []; addAudit("Dining charged to room", "Room " + b.room + " · " + fmtMoney(sum));
+      if (!(await persistMutation())) { b.ch = oldCharges; t.o = oldOrders; S.sales = oldSales; S.audit = oldAudit; return; }
+      closeModal(); render(); toast("Posted " + fmtMoney(sum) + " to Room " + b.room); return;
     }
 
     if (act === "dining-upi-settle") {
@@ -5662,14 +5666,12 @@ module.exports = QRCode;
     }
 
     if (act === "dining-save-table") {
-      const n = Number(document.getElementById("dt-n").value), seats = Number(document.getElementById("dt-s").value);
-      if (!(n > 0) || S.tables.some(t => t.n === n)) { toast("Enter a unique positive table number."); return; }
-      S.tables.push({ n, s: Math.max(1, seats || 4), guest: "", phone: "", room: "", o: [] });
-      S.activeTable = n;
-      closeModal();
-      render();
-      toast("Table " + n + " added");
-      return;
+      const n = Number(document.getElementById("dt-n")?.value), seats = Number(document.getElementById("dt-s")?.value);
+      if (!Number.isSafeInteger(n) || n < 1 || S.tables.some(t => Number(t.n) === n) || !Number.isSafeInteger(seats) || seats < 1 || seats > 30) { toast("Enter a unique positive table number and 1–30 seats."); return; }
+      const oldTables = S.tables.slice(), oldActive = S.activeTable;
+      S.tables.push({ n, s: seats, guest: "", phone: "", room: "", o: [] }); S.activeTable = n;
+      if (!(await persistMutation())) { S.tables = oldTables; S.activeTable = oldActive; return; }
+      closeModal(); render(); toast("Table " + n + " added"); return;
     }
 
     if (act === "dining-edit-table") {
@@ -5686,12 +5688,11 @@ module.exports = QRCode;
     }
 
     if (act === "dining-update-table") {
-      const t = S.tables.find(x => Number(x.n) === Number(actEl.dataset.table));
-      if (t) t.s = Math.max(1, Number(document.getElementById("dt-es").value) || 2);
-      closeModal();
-      render();
-      toast("Table updated");
-      return;
+      const t = S.tables.find(x => Number(x.n) === Number(actEl.dataset.table)), seats = Number(document.getElementById("dt-es")?.value);
+      if (!t || !Number.isSafeInteger(seats) || seats < 1 || seats > 30) { toast("Enter a valid seating capacity from 1 to 30."); return; }
+      const oldSeats = t.s; t.s = seats;
+      if (!(await persistMutation())) { t.s = oldSeats; return; }
+      closeModal(); render(); toast("Table updated"); return;
     }
 
     if (act === "dining-del-table") {
@@ -5699,11 +5700,10 @@ module.exports = QRCode;
       const t = S.tables.find(x => x.n === n);
       if (t && t.o.length) { toast("Settle open ticket before removing table."); return; }
       if (S.tables.length <= 1) { toast("Keep at least one table."); return; }
-      S.tables = S.tables.filter(x => x.n !== n);
-      S.activeTable = S.tables[0].n;
-      closeModal();
-      render();
-      toast("Table removed");
+      const oldTables = S.tables.slice(), oldActive = S.activeTable;
+      S.tables = S.tables.filter(x => x.n !== n); S.activeTable = S.tables[0].n;
+      if (!(await persistMutation())) { S.tables = oldTables; S.activeTable = oldActive; return; }
+      closeModal(); render(); toast("Table removed");
       return;
     }
 
@@ -5716,14 +5716,11 @@ module.exports = QRCode;
     }
 
     if (act === "dining-save-cat") {
-      const name = document.getElementById("dc-name").value.trim();
-      if (!name || S.menu[name]) { toast("Enter a unique category name."); return; }
-      S.menu[name] = [];
-      S.activeCat = name;
-      closeModal();
-      render();
-      toast("Category added");
-      return;
+      const name = document.getElementById("dc-name")?.value.trim() || "";
+      if (!name || name.length > 60 || Object.keys(S.menu).some(x => x.toLowerCase() === name.toLowerCase())) { toast("Enter a unique category name (maximum 60 characters)."); return; }
+      const oldMenu = { ...S.menu }, oldCategory = S.activeCat; S.menu[name] = []; S.activeCat = name;
+      if (!(await persistMutation())) { S.menu = oldMenu; S.activeCat = oldCategory; return; }
+      closeModal(); render(); toast("Category added"); return;
     }
 
     if (act === "dining-add-dish") {
@@ -5737,23 +5734,21 @@ module.exports = QRCode;
     }
 
     if (act === "dining-save-dish") {
-      const name = document.getElementById("dd-name").value.trim();
-      const desc = document.getElementById("dd-desc").value.trim();
-      const price = Number(document.getElementById("dd-price").value);
-      if (!name || !(price >= 0)) { toast("Enter dish name and valid price."); return; }
-      S.menu[S.activeCat].push({ name, price, desc });
-      closeModal();
-      render();
-      toast("Dish added");
-      return;
+      const name = document.getElementById("dd-name")?.value.trim() || "", desc = document.getElementById("dd-desc")?.value.trim() || "";
+      const raw = document.getElementById("dd-price")?.value.trim() || "", price = Number(raw), category = S.activeCat;
+      if (!name || name.length > 120 || desc.length > 500 || !raw || !Number.isFinite(price) || price <= 0 || !Array.isArray(S.menu[category])) { toast("Enter a dish name, description within 500 characters, and a positive valid price."); return; }
+      if (S.menu[category].some(x => String(x.name).toLowerCase() === name.toLowerCase())) { toast("A dish with this name already exists in this category."); return; }
+      const oldList = S.menu[category].slice(); S.menu[category].push({ name, price, desc });
+      if (!(await persistMutation())) { S.menu[category] = oldList; return; }
+      closeModal(); render(); toast("Dish added"); return;
     }
 
     if (act === "dining-del-dish") {
-      const list = S.menu[actEl.dataset.cat];
-      if (list) list.splice(Number(actEl.dataset.idx), 1);
-      render();
-      toast("Dish removed");
-      return;
+      const category = actEl.dataset.cat, list = S.menu[category], idx = Number(actEl.dataset.idx);
+      if (!Array.isArray(list) || !Number.isInteger(idx) || idx < 0 || idx >= list.length) return;
+      const oldList = list.slice(); list.splice(idx, 1);
+      if (!(await persistMutation())) { S.menu[category] = oldList; return; }
+      render(); toast("Dish removed"); return;
     }
 
     /* Aurelia UPI Actions */
