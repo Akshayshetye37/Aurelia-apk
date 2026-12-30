@@ -4637,7 +4637,7 @@ module.exports = QRCode;
     const b = getBooking(bookingId);
     if (!b || b.st !== "in") { toast("This reservation is not currently checked in."); return; }
     const due = bookingDue(b);
-    if (due > 0) { openCheckoutModal(b.id); toast("Settle the remaining balance before checkout."); return; }
+    if (due > 0) { await openCheckoutModal(b.id); toast("Settle the remaining balance before checkout."); return; }
     const room = getRoom(b.room);
     const previousBooking = { ...b }, previousRoom = room ? { ...room } : null, previousAudit = S.audit.slice();
     b.st = "done"; b.actualCheckOutAt = new Date().toISOString();
@@ -4650,7 +4650,7 @@ module.exports = QRCode;
     closeModal(); render(); toast(`${b.g} checked out. Room ${b.room} sent to Housekeeping.`);
   }
 
-  function openCheckoutModal(bookingId) {
+  async function openCheckoutModal(bookingId) {
     const b = getBooking(bookingId);
     if (!b || b.st !== "in") { toast("Only an in-house reservation can be checked out."); return; }
     const due = bookingDue(b);
@@ -4726,7 +4726,7 @@ module.exports = QRCode;
     S.todayRevenue += amount;
     addAudit("Front-desk payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
     if (!(await persistMutation())) { b.pays = previousPays; S.todayRevenue = previousRevenue; S.audit = previousAudit; return; }
-    closeModal(); render(); openCheckoutModal(b.id);
+    closeModal(); render(); await openCheckoutModal(b.id);
     toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
   }
 
@@ -4997,7 +4997,7 @@ module.exports = QRCode;
       closeModal();
       render();
       toast(`${fmtMoney(s.amount)} bank credit verified and posted.`);
-      if (checkoutBookingId) openCheckoutModal(checkoutBookingId);
+      if (checkoutBookingId) await openCheckoutModal(checkoutBookingId);
     });
   }
 
@@ -5228,7 +5228,7 @@ module.exports = QRCode;
     if (act === "folio-record-manual-payment") { recordManualFolioPayment(actEl.dataset.id); return; }
     if (act === "dining-manual-settle") { openManualDiningPaymentModal(); return; }
     if (act === "dining-record-manual-payment") { recordManualDiningPayment(actEl.dataset.id); return; }
-    if (act === "checkout") { openCheckoutModal(actEl.dataset.id); return; }
+    if (act === "checkout") { await openCheckoutModal(actEl.dataset.id); return; }
     if (act === "checkout-record-payment") { recordCheckoutPayment(actEl.dataset.id); return; }
     if (act === "checkout-finish") { completeCheckout(actEl.dataset.id); return; }
     if (act === "upi-copy-link") { copyText(actEl.dataset.uri || "", "UPI payment link copied"); return; }
