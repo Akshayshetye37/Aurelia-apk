@@ -2025,7 +2025,7 @@ module.exports = QRCode;
     panel.classList.toggle("cancellation-modal", options.modalClass === "cancellation-modal");
     panel.innerHTML =
       '<div class="modal-head no-print">' +
-        '<div><h2>' + esc(title) + '</h2>' + (subtitle ? '<div class="muted" style="margin-top:3px">' + subtitle + '</div>' : '') + '</div>' +
+        '<div><h2>' + esc(title) + '</h2>' + (subtitle ? '<div class="muted" style="margin-top:3px">' + esc(subtitle) + '</div>' : '') + '</div>' +
         '<button class="modal-close" type="button" data-action="close-modal" aria-label="Close">✕</button>' +
       '</div>' +
       bodyHtml;
@@ -2395,7 +2395,7 @@ module.exports = QRCode;
               ${outstandingFolios.slice(0, 6).map(({ booking, due }) => `
                 <div class="list-item">
                   <div class="item-main"><strong>${esc(booking.g || "Guest")}</strong><small>Room ${esc(booking.room)} · Balance ${fmtMoney(due)}</small></div>
-                  <button class="btn xs ghost" type="button" data-action="folio" data-id="${booking.id}">Open</button>
+                  <button class="btn xs ghost" type="button" data-action="folio" data-id="${esc(booking.id)}">Open</button>
                 </div>
               `).join("") || '<div class="empty-state">No outstanding in-house folio balances.</div>'}
             </div>
@@ -2437,7 +2437,7 @@ module.exports = QRCode;
                     <strong>${esc(b.g)}</strong>
                     <small>Room ${esc(b.room)} · ${fmtDate(b.in)} – ${fmtDate(b.out)} · Planned ${esc(b.checkInTime || "14:00")}</small>
                   </div>
-                  <button class="btn sm" type="button" data-action="checkin" data-id="${b.id}">Check In</button>
+                  <button class="btn sm" type="button" data-action="checkin" data-id="${esc(b.id)}">Check In</button>
                 </div>
               `).join("") || '<div class="empty-state">No arrivals scheduled for today.</div>'}
             </div>
@@ -2456,7 +2456,7 @@ module.exports = QRCode;
                     <strong>${esc(b.g)}</strong>
                     <small>Room ${esc(b.room)} · Balance ${fmtMoney(bookingDue(b))}</small>
                   </div>
-                  <button class="btn sm ghost" type="button" data-action="folio" data-id="${b.id}">Open Folio</button>
+                  <button class="btn sm ghost" type="button" data-action="folio" data-id="${esc(b.id)}">Open Folio</button>
                 </div>
               `).join("") || '<div class="empty-state">No departures scheduled for today.</div>'}
             </div>
@@ -2550,7 +2550,7 @@ module.exports = QRCode;
                         if (!b) return `<td class="empty-cell" data-action="new-booking" data-room="${esc(r.n)}" data-day="${d}" title="Book Room ${esc(r.n)} on ${fmtDate(d)}"></td>`;
                         const cls = b.st === "in" ? "cell-in" : "cell-res";
                         const act = b.st === "in" ? "folio" : "checkin";
-                        return `<td class="${cls}" data-action="${act}" data-id="${b.id}" title="${esc(b.g)} (${b.st === "in" ? "In House" : "Reserved"})"><span class="planner-cell-lbl">${esc(b.g.split(" ")[0])}</span></td>`;
+                        return `<td class="${cls}" data-action="${act}" data-id="${esc(b.id)}" title="${esc(b.g)} (${b.st === "in" ? "In House" : "Reserved"})"><span class="planner-cell-lbl">${esc(b.g.split(" ")[0])}</span></td>`;
                       }).join("")}
                     </tr>
                   `).join("")}
@@ -2615,15 +2615,15 @@ module.exports = QRCode;
                   <div class="row-wrap">
                     ${g && g.ph ? `<a class="btn xs subtle" href="tel:${esc(g.ph.replace(/[^\d+]/g, ""))}">Call</a>` : ""}
                     ${b.st === "res" ? `
-                      <button class="btn xs ghost" type="button" data-action="extend-stay" data-id="${b.id}">Dates</button>
-                      <button class="btn xs danger" type="button" data-action="cancel-booking" data-id="${b.id}">Cancel</button>
-                      <button class="btn xs" type="button" data-action="checkin" data-id="${b.id}">Check In</button>
+                      <button class="btn xs ghost" type="button" data-action="extend-stay" data-id="${esc(b.id)}">Dates</button>
+                      <button class="btn xs danger" type="button" data-action="cancel-booking" data-id="${esc(b.id)}">Cancel</button>
+                      <button class="btn xs" type="button" data-action="checkin" data-id="${esc(b.id)}">Check In</button>
                     ` : b.st === "in" ? `
-                      <button class="btn xs ghost" type="button" data-action="extend-stay" data-id="${b.id}">Extend</button>
-                      <button class="btn xs ghost" type="button" data-action="folio" data-id="${b.id}">Folio</button>
-                      <button class="btn xs" type="button" data-action="checkout" data-id="${b.id}">Check Out</button>
+                      <button class="btn xs ghost" type="button" data-action="extend-stay" data-id="${esc(b.id)}">Extend</button>
+                      <button class="btn xs ghost" type="button" data-action="folio" data-id="${esc(b.id)}">Folio</button>
+                      <button class="btn xs" type="button" data-action="checkout" data-id="${esc(b.id)}">Check Out</button>
                     ` : `
-                      <button class="btn xs ghost" type="button" data-action="invoice" data-id="${b.id}">Invoice</button>
+                      <button class="btn xs ghost" type="button" data-action="invoice" data-id="${esc(b.id)}">Invoice</button>
                     `}
                   </div>
                 </div>
@@ -2919,7 +2919,7 @@ module.exports = QRCode;
                 </div>
                 <div class="row-wrap">
                   <strong>${fmtMoney(e.a)}</strong>
-                  ${!e.v ? `<button class="btn xs danger" type="button" data-action="exp-void" data-id="${e.id}">Void</button>` : ""}
+                  ${!e.v ? `<button class="btn xs danger" type="button" data-action="exp-void" data-id="${esc(e.id)}">Void</button>` : ""}
                 </div>
               </div>
             `).join("") || '<div class="empty-state">No expenses recorded.</div>'}
@@ -3309,7 +3309,7 @@ module.exports = QRCode;
         bHits.map(b => `
           <div class="list-item">
             <div class="item-main"><strong>${esc(b.g)} · Room ${esc(b.room)}</strong><small>${fmtDate(b.in)} – ${fmtDate(b.out)} · Balance ${fmtMoney(bookingDue(b))}</small></div>
-            <button class="btn xs ghost" type="button" data-action="folio" data-id="${b.id}">Folio</button>
+            <button class="btn xs ghost" type="button" data-action="folio" data-id="${esc(b.id)}">Folio</button>
           </div>
         `).join("") +
         gHits.map(g => {
@@ -3454,7 +3454,7 @@ module.exports = QRCode;
       </div>
 
       ${due > 0
-        ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${b.id}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${b.id}">Cash / Bank (card gateway not configured)</button></div>`
+        ? `<div class="grid g2" style="margin-bottom:12px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${esc(b.id)}">Aurelia UPI · QR & Guest Share</button><button class="btn full ghost" type="button" data-action="folio-manual-payment" data-id="${esc(b.id)}">Cash / Bank (card gateway not configured)</button></div>`
         : `<div class="tag ready" style="margin-bottom:12px">PAID IN FULL</div>`}
 
       <div class="grid g2" style="margin-bottom:12px">
@@ -3462,14 +3462,14 @@ module.exports = QRCode;
           <div class="dim" style="margin-bottom:6px">Add Extra Charge</div>
           <div class="stack" style="gap:8px">
             <input id="fol-ch-lbl" placeholder="e.g. Spa, Laundry" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)">
-            <div class="row"><input id="fol-ch-amt" type="number" min="1" placeholder="Amount" style="flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)"><button class="btn sm ghost" type="button" data-action="folio-add-charge" data-id="${b.id}">Add</button></div>
+            <div class="row"><input id="fol-ch-amt" type="number" min="1" placeholder="Amount" style="flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)"><button class="btn sm ghost" type="button" data-action="folio-add-charge" data-id="${esc(b.id)}">Add</button></div>
           </div>
         </div>
         <div class="card card-tight">
           <div class="dim" style="margin-bottom:6px">Apply Discount</div>
           <div class="row" style="margin-top:26px">
             <input id="fol-dc-amt" type="number" min="0" value="${Number(b.dc) || 0}" style="flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input)">
-            <button class="btn sm ghost" type="button" data-action="folio-discount" data-id="${b.id}">Apply</button>
+            <button class="btn sm ghost" type="button" data-action="folio-discount" data-id="${esc(b.id)}">Apply</button>
           </div>
         </div>
       </div>
@@ -3482,10 +3482,10 @@ module.exports = QRCode;
       ` : ""}
 
       <div class="row-wrap">
-        <button class="btn sm ghost" type="button" data-action="invoice" data-id="${b.id}">A4 Invoice</button>
-        <button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="${b.id}">Thermal Receipt</button>
-        ${b.st === "in" ? `<button class="btn sm ghost" type="button" data-action="extend-stay" data-id="${b.id}">Extend Stay</button>` : ""}
-        ${b.st === "in" ? `<button class="btn sm emerald" type="button" data-action="checkout" data-id="${b.id}">Check Out</button>` : ""}
+        <button class="btn sm ghost" type="button" data-action="invoice" data-id="${esc(b.id)}">A4 Invoice</button>
+        <button class="btn sm ghost" type="button" data-action="thermal-folio" data-id="${esc(b.id)}">Thermal Receipt</button>
+        ${b.st === "in" ? `<button class="btn sm ghost" type="button" data-action="extend-stay" data-id="${esc(b.id)}">Extend Stay</button>` : ""}
+        ${b.st === "in" ? `<button class="btn sm emerald" type="button" data-action="checkout" data-id="${esc(b.id)}">Check Out</button>` : ""}
       </div>
     `);
   }
@@ -3601,16 +3601,16 @@ module.exports = QRCode;
           <label class="fld"><span>Bank reference <small>(Optional)</small></span><input id="checkout-reference" maxlength="80" placeholder="Enter UTR / reference if available"></label>
           <div class="checkout-note" id="checkout-method-note">Aurelia UPI: create an exact-amount request, then verify the bank credit before posting.</div>
           <label class="check-row"><input id="checkout-payment-confirm" type="checkbox"><span>I confirm this payment was actually received / approved outside Aurelia PMS.</span></label>
-          <button id="checkout-record-payment" class="btn full emerald" type="button" data-action="checkout-record-payment" data-id="${b.id}">Create Aurelia UPI Request</button>
+          <button id="checkout-record-payment" class="btn full emerald" type="button" data-action="checkout-record-payment" data-id="${esc(b.id)}">Create Aurelia UPI Request</button>
           <div class="checkout-note"><strong>Card payment unavailable:</strong> Aurelia PMS has no POS terminal or online card gateway. Use Aurelia UPI, cash or bank transfer.</div>
         </div>
       ` : `
         <div class="tag ready" style="display:inline-flex;margin-bottom:12px">FOLIO PAID IN FULL</div>
         <p class="muted">All charges are settled. Complete check-out to release Room ${esc(b.room)} to Housekeeping.</p>
-        <button class="btn full emerald" type="button" data-action="checkout-finish" data-id="${b.id}">Complete Check-Out</button>
+        <button class="btn full emerald" type="button" data-action="checkout-finish" data-id="${esc(b.id)}">Complete Check-Out</button>
       `}
       <div class="row-wrap" style="margin-top:12px">
-        <button class="btn sm ghost" type="button" data-action="invoice" data-id="${b.id}">View Invoice</button>
+        <button class="btn sm ghost" type="button" data-action="invoice" data-id="${esc(b.id)}">View Invoice</button>
         <button class="btn sm ghost" type="button" data-action="close-modal">Close</button>
       </div>
     `);
@@ -3714,7 +3714,7 @@ module.exports = QRCode;
         ${due > 0 ? `
           <div class="checkout-note" style="margin-top:16px">
             <strong>Outstanding balance · ${fmtMoney(due)}</strong>
-            <div style="margin-top:8px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${b.id}">Create Aurelia UPI QR & Guest Payment Request</button></div>
+            <div style="margin-top:8px"><button class="btn full" type="button" data-action="upi-create-folio" data-id="${esc(b.id)}">Create Aurelia UPI QR & Guest Payment Request</button></div>
           </div>
         ` : ""}
 
@@ -3724,7 +3724,7 @@ module.exports = QRCode;
       </div>
       <div class="row-wrap no-print" style="margin-top:14px">
         <button class="btn sm" type="button" data-action="print-now">Print / Save PDF</button>
-        <button class="btn sm ghost" type="button" data-action="copy-invoice" data-id="${b.id}">Copy Summary</button>
+        <button class="btn sm ghost" type="button" data-action="copy-invoice" data-id="${esc(b.id)}">Copy Summary</button>
       </div>
     `);
   }
@@ -3770,7 +3770,7 @@ module.exports = QRCode;
         <label class="fld"><span>Checkout Time</span><input id="ext-time" type="time" value="${esc(b.checkOutTime || "11:00")}"></label>
       </div>
       <div id="ext-preview" class="card card-tight" style="margin-bottom:14px"></div>
-      <button class="btn full" id="ext-confirm-btn" type="button" data-action="submit-extend" data-id="${b.id}">Confirm Extension</button>
+      <button class="btn full" id="ext-confirm-btn" type="button" data-action="submit-extend" data-id="${esc(b.id)}">Confirm Extension</button>
     `);
     const updatePreview = () => {
       const val = document.getElementById("ext-date").value;
@@ -4122,7 +4122,7 @@ module.exports = QRCode;
         ${!idComplete(g) ? '<div class="card card-tight" style="border-color:var(--crimson);margin-bottom:12px;color:var(--crimson)">ID number missing on guest profile. Record it below before completing check-in.</div>' : ""}
         <label class="fld"><span>Actual Check-In Time</span><input id="ci-time" type="time" value="${esc(b.checkInTime || "14:00")}"></label>
         <label class="fld"><span>Verified Government ID Number</span><input id="ci-idn" value="${esc(g ? g.idn : "")}" placeholder="Required for check-in"></label>
-        <button class="btn full emerald" type="button" data-action="submit-checkin" data-id="${b.id}">Complete Check-In</button>
+        <button class="btn full emerald" type="button" data-action="submit-checkin" data-id="${esc(b.id)}">Complete Check-In</button>
       `);
       return;
     }
@@ -4256,8 +4256,8 @@ module.exports = QRCode;
       openModal("Cancel Reservation", `${esc(b.g)} · Room ${esc(b.room)}`, `
         <p class="muted">Paid to date: <strong>${fmtMoney(bookingPaid(b))}</strong>. Choose cancellation outcome. Refunds are tracked manually in the Cancellation Journal.</p>
         <div class="stack">
-          <button class="btn danger full" type="button" data-action="confirm-cancel" data-id="${b.id}" data-mode="no_refund">Cancel · No Refund (Full Retention)</button>
-          <button class="btn ghost full" type="button" data-action="confirm-cancel" data-id="${b.id}" data-mode="refund_pending">Cancel · Refund Pending Manual Review</button>
+          <button class="btn danger full" type="button" data-action="confirm-cancel" data-id="${esc(b.id)}" data-mode="no_refund">Cancel · No Refund (Full Retention)</button>
+          <button class="btn ghost full" type="button" data-action="confirm-cancel" data-id="${esc(b.id)}" data-mode="refund_pending">Cancel · Refund Pending Manual Review</button>
         </div>
       `);
       return;
@@ -4567,7 +4567,7 @@ module.exports = QRCode;
           ${inHouse.map(b => `
             <div class="list-item">
               <div class="item-main"><strong>Room ${esc(b.room)} · ${esc(b.g)}</strong><small>Current folio balance ${fmtMoney(bookingDue(b))}</small></div>
-              <button class="btn sm" type="button" data-action="dining-post-room-go" data-id="${b.id}">Post ${fmtMoney(sum)}</button>
+              <button class="btn sm" type="button" data-action="dining-post-room-go" data-id="${esc(b.id)}">Post ${fmtMoney(sum)}</button>
             </div>
           `).join("")}
         </div>
@@ -5580,16 +5580,22 @@ module.exports = QRCode;
     isPaymentTab: () => S.tab === "upi",
     importLegacyAlerts: () => importLegacyUpiAlerts(),
     launchUpi: uri => {
-      if (nativeAction({ type: "openUrl", url: String(uri) })) return true;
-      try { window.location.assign(String(uri)); return true; } catch (_) { return false; }
+      let target;
+      try { target = new URL(String(uri)); } catch (_) { return false; }
+      if (target.protocol !== "upi:" && target.protocol !== "https:") return false;
+      if (nativeAction({ type: "openUrl", url: target.href })) return true;
+      try { window.location.assign(target.href); return true; } catch (_) { return false; }
     },
     launchExternalUrl: url => {
-      if (nativeAction({ type: "openUrl", url: String(url) })) return true;
+      let target;
+      try { target = new URL(String(url)); } catch (_) { return false; }
+      if (target.protocol !== "https:") return false;
+      if (nativeAction({ type: "openUrl", url: target.href })) return true;
       try {
-        const opened = window.open(String(url), "_blank", "noopener,noreferrer");
-        if (!opened) window.location.assign(String(url));
+        const opened = window.open(target.href, "_blank", "noopener,noreferrer");
+        if (!opened) window.location.assign(target.href);
         return true;
-      } catch (_) { try { window.location.assign(String(url)); return true; } catch (_) { return false; } }
+      } catch (_) { try { window.location.assign(target.href); return true; } catch (_) { return false; } }
     },
     openNotificationSettings: async () => {
       if (nativeAction({ type: "openNotificationAccessSettings" })) return true;
