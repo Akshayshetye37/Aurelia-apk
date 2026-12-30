@@ -5624,18 +5624,19 @@ module.exports = QRCode;
     }
 
     if (act === "dining-post-room-go") {
-      const b = getBooking(actEl.dataset.id);
-      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
-      if (!b || !t || !t.o.length) return;
-      const sum = t.o.reduce((s, x) => s + x.unit * x.qty, 0);
-      t.o.forEach(x => b.ch.push({ l: `Dining · ${x.name}${x.qty > 1 ? " (x" + x.qty + ")" : ""}`, a: x.unit * x.qty, c: "din" }));
-      S.sales.push({ id: "RP-" + String(Date.now()).slice(-5), t: t.n, guest: b.g, phone: "", items: t.o.map(x => ({ ...x })), a: sum, m: "Posted to Room " + b.room, at: new Date().toISOString(), status: "paid", postedToHotel: true });
-      t.o = [];
-      addAudit("Dining charged to room", `Room ${b.room} · ${fmtMoney(sum)}`);
-      closeModal();
-      render();
-      toast(`Posted ${fmtMoney(sum)} to Room ${b.room}`);
-      return;
+      const b = getBooking(actEl.dataset.id), t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
+      if (!b || b.st !== "in" || !t || !Array.isArray(t.o) || !t.o.length) { toast("The selected room stay or dining ticket is no longer active."); return; }
+      const items = t.o.map(x => ({ name: String(x.name || ""), unit: Number(x.unit), qty: Number(x.qty) }));
+      if (items.some(x => !x.name || !Number.isFinite(x.unit) || x.unit <= 0 || !Number.isSafeInteger(x.qty) || x.qty < 1)) { toast("Ticket contains an invalid item; posting was blocked."); return; }
+      const sum = items.reduce((total, x) => total + x.unit * x.qty, 0);
+      if (!Number.isFinite(sum) || sum <= 0) { toast("Dining ticket total is invalid."); return; }
+      const oldCharges = (b.ch || []).slice(), oldOrders = t.o.map(x => ({ ...x })), oldSales = S.sales.slice(), oldAudit = S.audit.slice();
+      b.ch = Array.isArray(b.ch) ? b.ch : [];
+      items.forEach(x => b.ch.push({ l: "Dining · " + x.name + (x.qty > 1 ? " (x" + x.qty + ")" : ""), a: x.unit * x.qty, c: "din" }));
+      S.sales.push({ id: "RP-" + Date.now() + "-" + (S.sales.length + 1), t: t.n, guest: b.g, phone: "", items, a: sum, m: "Posted to Room " + b.room, at: new Date().toISOString(), status: "paid", postedToHotel: true });
+      t.o = []; addAudit("Dining charged to room", "Room " + b.room + " · " + fmtMoney(sum));
+      if (!(await persistMutation())) { b.ch = oldCharges; t.o = oldOrders; S.sales = oldSales; S.audit = oldAudit; return; }
+      closeModal(); render(); toast("Posted " + fmtMoney(sum) + " to Room " + b.room); return;
     }
 
     if (act === "dining-upi-settle") {
