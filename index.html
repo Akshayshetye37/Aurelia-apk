@@ -2989,10 +2989,21 @@ module.exports = QRCode;
   const bookingNightlyRate = b => Number.isFinite(Number(b.rateAtBooking)) && Number(b.rateAtBooking) > 0
     ? Number(b.rateAtBooking) : (Number((getRoom(b.room) || {}).r) || 0);
   const roomSubtotal = b => nightsOf(b) * bookingNightlyRate(b);
-  const chargesSubtotal = b => (b.ch || []).reduce((s, x) => s + (Number(x.a) || 0), 0);
-  const bookingTotal = b => Math.max(0, roomSubtotal(b) + chargesSubtotal(b) - (Number(b.dc) || 0));
-  const bookingPaid = b => (b.pays || []).reduce((s, x) => s + (Number(x.a) || 0), 0);
-  const bookingDue = b => Math.max(0, bookingTotal(b) - bookingPaid(b));
+  const chargesSubtotal = b => (Array.isArray(b?.ch) ? b.ch : []).reduce((sum, charge) => {
+    const amount = Number(charge?.a);
+    return sum + (Number.isFinite(amount) && amount > 0 ? amount : 0);
+  }, 0);
+  const bookingTotal = b => {
+    const nights = Number(nightsOf(b)), rate = Number(bookingNightlyRate(b)), discount = Number(b?.dc) || 0;
+    if (!Number.isSafeInteger(nights) || nights < 1 || !Number.isFinite(rate) || rate < 0 || !Number.isFinite(discount) || discount < 0) return 0;
+    const total = nights * rate + chargesSubtotal(b) - discount;
+    return Number.isFinite(total) ? Math.max(0, Math.round(total * 100) / 100) : 0;
+  };
+  const bookingPaid = b => (Array.isArray(b?.pays) ? b.pays : []).reduce((sum, payment) => {
+    const amount = Number(payment?.a);
+    return sum + (Number.isFinite(amount) && amount > 0 ? amount : 0);
+  }, 0);
+  const bookingDue = b => Math.max(0, Math.round((bookingTotal(b) - bookingPaid(b)) * 100) / 100);
   const isRoomFree = (roomNum, start, end, excludeId) => {
     const room = getRoom(roomNum);
     const from = Number(start), to = Number(end);
@@ -4582,18 +4593,19 @@ module.exports = QRCode;
 
   async function recordManualFolioPayment(bookingId) {
     const b = getBooking(bookingId); if (!b) return;
-    const due = bookingDue(b), amount = Math.round((Number(document.getElementById("manual-pay-amount")?.value) || 0) * 100) / 100;
-    const method = document.getElementById("manual-pay-method")?.value;
-    const reference = document.getElementById("manual-pay-reference")?.value.trim() || "";
-    if (!(amount > 0) || amount > due + 0.009) { toast(`Enter an amount no more than ${fmtMoney(due)}.`); return; }
+    const due = bookingDue(b), raw = document.getElementById("manual-pay-amount")?.value.trim() || "";
+    const amount = Math.round(Number(raw) * 100) / 100;
+    const method = document.getElementById("manual-pay-method")?.value, reference = document.getElementById("manual-pay-reference")?.value.trim() || "";
+    if (!raw || !Number.isFinite(amount) || amount <= 0 || amount > due + 0.001) { toast("Enter a valid payment amount no greater than the current folio balance of " + fmtMoney(due) + "."); return; }
     if (!document.getElementById("manual-pay-confirm")?.checked) { toast("Confirm that the payment was received or approved."); return; }
-    if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
-    const previousPays = (b.pays || []).slice(), previousRevenue = S.todayRevenue, previousAudit = S.audit.slice();
+    if (!["cash", "bank"].includes(method) || reference.length > 80) { toast("Use cash or bank transfer and a reference of at most 80 characters."); return; }
     const label = method === "bank" ? "Bank Transfer" : "Cash";
-    b.pays = b.pays || []; b.pays.push({ a: amount, m: label, r: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), source: "front-desk" });
-    S.todayRevenue += amount; addAudit("Folio payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
-    if (!(await persistMutation())) { b.pays = previousPays; S.todayRevenue = previousRevenue; S.audit = previousAudit; return; }
-    closeModal(); render(); openFolioModal(b.id); toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
+    const oldPays = (b.pays || []).slice(), oldRevenue = Number(S.todayRevenue) || 0, oldAudit = S.audit.slice();
+    b.pays = Array.isArray(b.pays) ? b.pays : [];
+    b.pays.push({ id: "PAY-" + Date.now() + "-" + (b.pays.length + 1), a: amount, m: label, r: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), source: "front-desk" });
+    S.todayRevenue = oldRevenue + amount; addAudit("Folio payment recorded", b.g + " · Room " + b.room + " · " + label + " · " + fmtMoney(amount) + " · " + (reference || label));
+    if (!(await persistMutation())) { b.pays = oldPays; S.todayRevenue = oldRevenue; S.audit = oldAudit; return; }
+    closeModal(); render(); openFolioModal(b.id); toast(label + " payment recorded: " + fmtMoney(amount) + ".");
   }
 
   function openManualDiningPaymentModal() {
@@ -4643,7 +4655,14 @@ module.exports = QRCode;
     if (!b || b.st !== "in") { toast("Only an in-house reservation can be checked out."); return; }
     const due = bookingDue(b);
     const total = bookingTotal(b), paid = bookingPaid(b);
-    if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
+    if (!b.iv) {
+      const oldSeq = Number(S.invoiceSeq) || 0, used = new Set(S.bookings.filter(row => row.iv).map(row => String(row.iv)));
+      const year = Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date()));
+      let next = oldSeq;
+      do { next++; b.iv = "INV-" + year + "-" + String(next).padStart(4, "0"); } while (used.has(b.iv));
+      S.invoiceSeq = next;
+      if (!(await persistMutation())) { b.iv = ""; S.invoiceSeq = oldSeq; return; }
+    }
     openModal("Guest Check-Out", `${esc(b.g)} · Room ${esc(b.room)} · Invoice ${esc(b.iv)}`, `
       <div class="card card-tight" style="margin-bottom:12px;background:var(--bg-card-2)">
         <div class="row"><span>Folio total</span><strong>${fmtMoney(total)}</strong></div>
@@ -4711,7 +4730,7 @@ module.exports = QRCode;
     toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
   }
 
-  function openInvoiceModal(id) {
+  async function openInvoiceModal(id) {
     const b = getBooking(id);
     if (!b) return;
     if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
@@ -5217,7 +5236,7 @@ module.exports = QRCode;
     if (act === "upi-download-qr") { downloadUpiQr(actEl.dataset.uri || ""); return; }
 
     if (act === "folio") { openFolioModal(actEl.dataset.id); return; }
-    if (act === "invoice") { openInvoiceModal(actEl.dataset.id); return; }
+    if (act === "invoice") { await openInvoiceModal(actEl.dataset.id); return; }
     if (act === "copy-invoice") {
       const b = getBooking(actEl.dataset.id);
       if (!b) return;
@@ -5248,9 +5267,9 @@ module.exports = QRCode;
       const l = document.getElementById("fol-ch-lbl")?.value.trim() || "";
       const raw = document.getElementById("fol-ch-amt")?.value.trim() || "";
       const a = Number(raw);
-      if (!b || !l || !raw || !Number.isFinite(a) || a <= 0) { toast("Enter a charge description and valid positive amount."); return; }
+      if (!b || !l || l.length > 120 || !raw || !Number.isFinite(a) || a <= 0 || a > 10000000) { toast("Enter a charge description (maximum 120 characters) and a valid amount up to ₹1 crore."); return; }
       const previousCharges = (b.ch || []).slice(), previousAudit = S.audit.slice();
-      b.ch = b.ch || []; b.ch.push({ l, a, c: "ext" });
+      b.ch = Array.isArray(b.ch) ? b.ch : []; b.ch.push({ l, a: Math.round(a * 100) / 100, c: "ext" });
       addAudit("Folio charge", `${l} · ${fmtMoney(a)} · Room ${b.room}`);
       if (!(await persistMutation())) { b.ch = previousCharges; S.audit = previousAudit; return; }
       render(); openFolioModal(b.id); toast("Charge added to folio"); return;
@@ -5260,8 +5279,9 @@ module.exports = QRCode;
       const b = getBooking(actEl.dataset.id);
       const raw = document.getElementById("fol-dc-amt")?.value.trim() || "";
       const dc = Number(raw);
-      if (!b || !raw || !Number.isFinite(dc) || dc < 0 || dc > roomSubtotal(b) + chargesSubtotal(b)) {
-        toast("Enter a valid discount no greater than the current folio subtotal."); return;
+      const subtotal = roomSubtotal(b) + chargesSubtotal(b);
+      if (!b || !raw || !Number.isFinite(dc) || dc < 0 || dc > subtotal || Math.round(dc * 100) / 100 < bookingPaid(b)) {
+        toast("Discount cannot exceed the folio subtotal or reduce the total below payments already received."); return;
       }
       const previousDiscount = Number(b.dc) || 0, previousAudit = S.audit.slice();
       b.dc = dc; addAudit("Folio discount", `${fmtMoney(dc)} · Room ${b.room}`);
