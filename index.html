@@ -4443,8 +4443,7 @@ module.exports = QRCode;
     const startOff = prefDay != null ? Number(prefDay) : 0;
     const nights = prefNights != null ? Number(prefNights) : 2;
     const gObj = prefGuest ? getGuest(prefGuest) : null;
-    const dateFreeRooms = S.rooms.filter(r => r.s !== "out" && isRoomFree(r.n, startOff, startOff + nights));
-    const availRooms = dateFreeRooms.length ? dateFreeRooms : S.rooms.filter(r => r.s !== "out");
+    const availRooms = S.rooms.filter(r => r.s !== "out" && isRoomFree(r.n, startOff, startOff + nights));
     const occupants = gObj && Array.isArray(gObj.occ) ? gObj.occ : [];
     const vehicles = gObj && Array.isArray(gObj.veh) ? gObj.veh : [];
     openModal("New Reservation", "Create a confirmed stay and link guest identity", `
@@ -4459,7 +4458,7 @@ module.exports = QRCode;
       <section class="nb-repeat-section">
         <div class="nb-repeat-section-head"><div><strong>Select Room(s)</strong><div class="dim">Choose one or more available rooms for this lead guest. Each room gets its own folio under one reservation group.</div></div><span class="tag" id="nb-room-count">0 selected</span></div>
         <div class="grid g2" id="nb-room-choices">
-          ${availRooms.map((r, i) => `<label class="check-row card card-tight" style="align-items:center;gap:9px"><input class="nb-room-choice" type="checkbox" value="${esc(r.n)}" ${String(r.n) === String(prefRoom) || (!prefRoom && i === 0) ? "checked" : ""}><span><strong>Room ${esc(r.n)}</strong><small>${esc(r.t)} · ${fmtMoney(r.r)}/night</small></span></label>`).join("")}
+          ${availRooms.map((r, i) => `<label class="check-row card card-tight" style="align-items:center;gap:9px"><input class="nb-room-choice" type="checkbox" value="${esc(r.n)}" ${String(r.n) === String(prefRoom) || (!prefRoom && i === 0) ? "checked" : ""}><span><strong>Room ${esc(r.n)}</strong><small>${esc(r.t)} · ${fmtMoney(r.r)}/night</small></span></label>`).join("") || '<div class="empty-state">No active rooms are available for these dates. Change the dates or room status before creating a reservation.</div>'}
         </div>
       </section>
       <label class="fld"><span>Guest Full Name</span><input id="nb-name" value="${esc(gObj ? gObj.n : (prefGuest || ""))}" placeholder="e.g. Siddharth Sharma"></label>
@@ -4581,17 +4580,19 @@ module.exports = QRCode;
     openManualPaymentForm("Record Folio Payment", `${esc(b.g)} · Room ${esc(b.room)} · Balance ${fmtMoney(due)}`, due, "folio-record-manual-payment", b.id, true);
   }
 
-  function recordManualFolioPayment(bookingId) {
+  async function recordManualFolioPayment(bookingId) {
     const b = getBooking(bookingId); if (!b) return;
-    const due = bookingDue(b), amount = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
-    const method = document.getElementById("manual-pay-method").value;
-    const reference = document.getElementById("manual-pay-reference").value.trim();
+    const due = bookingDue(b), amount = Math.round((Number(document.getElementById("manual-pay-amount")?.value) || 0) * 100) / 100;
+    const method = document.getElementById("manual-pay-method")?.value;
+    const reference = document.getElementById("manual-pay-reference")?.value.trim() || "";
     if (!(amount > 0) || amount > due + 0.009) { toast(`Enter an amount no more than ${fmtMoney(due)}.`); return; }
-    if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
-    if (!['cash', 'bank'].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
+    if (!document.getElementById("manual-pay-confirm")?.checked) { toast("Confirm that the payment was received or approved."); return; }
+    if (!["cash", "bank"].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
+    const previousPays = (b.pays || []).slice(), previousRevenue = S.todayRevenue, previousAudit = S.audit.slice();
     const label = method === "bank" ? "Bank Transfer" : "Cash";
     b.pays = b.pays || []; b.pays.push({ a: amount, m: label, r: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), source: "front-desk" });
     S.todayRevenue += amount; addAudit("Folio payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
+    if (!(await persistMutation())) { b.pays = previousPays; S.todayRevenue = previousRevenue; S.audit = previousAudit; return; }
     closeModal(); render(); openFolioModal(b.id); toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
   }
 
@@ -4679,7 +4680,7 @@ module.exports = QRCode;
     });
   }
 
-  function recordCheckoutPayment(bookingId) {
+  async function recordCheckoutPayment(bookingId) {
     const b = getBooking(bookingId); if (!b || b.st !== "in") return;
     const due = bookingDue(b);
     const amount = Math.round((Number(document.getElementById("checkout-amount")?.value) || 0) * 100) / 100;
@@ -4696,16 +4697,15 @@ module.exports = QRCode;
       return;
     }
     if (!confirmed) { toast("Confirm that the cash or bank payment was actually received."); return; }
+    const previousPays = (b.pays || []).slice(), previousRevenue = S.todayRevenue, previousAudit = S.audit.slice();
     const label = method === "bank" ? "Bank Transfer" : "Cash";
     b.pays = b.pays || [];
     b.pays.push({ a: amount, m: label, r: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), source: "front-desk" });
     S.todayRevenue += amount;
     addAudit("Front-desk payment recorded", `${b.g} · Room ${b.room} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
-    persistMutation().then(saved => {
-      if (!saved) return;
-      closeModal(); render(); openCheckoutModal(b.id);
-      toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
-    });
+    if (!(await persistMutation())) { b.pays = previousPays; S.todayRevenue = previousRevenue; S.audit = previousAudit; return; }
+    closeModal(); render(); openCheckoutModal(b.id);
+    toast(`${label} payment recorded: ${fmtMoney(amount)}.`);
   }
 
   function openInvoiceModal(id) {
@@ -4835,7 +4835,7 @@ module.exports = QRCode;
         btn.disabled = true;
         return;
       }
-      const addCost = extra * (Number(r?.r) || 0);
+      const addCost = extra * bookingNightlyRate(b);
       box.innerHTML = `<strong>+${extra} night${extra > 1 ? "s" : ""}</strong> · Additional room charge: <strong style="color:var(--gold)">${fmtMoney(addCost)}</strong>. No overlapping bookings found.`;
       btn.disabled = false;
     };
@@ -5242,27 +5242,28 @@ module.exports = QRCode;
 
     if (act === "folio-add-charge") {
       const b = getBooking(actEl.dataset.id);
-      const l = document.getElementById("fol-ch-lbl").value.trim();
-      const a = Number(document.getElementById("fol-ch-amt").value);
-      if (!b || !l || !(a > 0)) { toast("Enter a charge description and valid amount."); return; }
-      b.ch.push({ l, a, c: "ext" });
+      const l = document.getElementById("fol-ch-lbl")?.value.trim() || "";
+      const raw = document.getElementById("fol-ch-amt")?.value.trim() || "";
+      const a = Number(raw);
+      if (!b || !l || !raw || !Number.isFinite(a) || a <= 0) { toast("Enter a charge description and valid positive amount."); return; }
+      const previousCharges = (b.ch || []).slice(), previousAudit = S.audit.slice();
+      b.ch = b.ch || []; b.ch.push({ l, a, c: "ext" });
       addAudit("Folio charge", `${l} · ${fmtMoney(a)} · Room ${b.room}`);
-      render();
-      openFolioModal(b.id);
-      toast("Charge added to folio");
-      return;
+      if (!(await persistMutation())) { b.ch = previousCharges; S.audit = previousAudit; return; }
+      render(); openFolioModal(b.id); toast("Charge added to folio"); return;
     }
 
     if (act === "folio-discount") {
       const b = getBooking(actEl.dataset.id);
-      const dc = Math.max(0, Number(document.getElementById("fol-dc-amt").value) || 0);
-      if (!b) return;
-      b.dc = dc;
-      addAudit("Folio discount", `${fmtMoney(dc)} · Room ${b.room}`);
-      render();
-      openFolioModal(b.id);
-      toast("Discount updated");
-      return;
+      const raw = document.getElementById("fol-dc-amt")?.value.trim() || "";
+      const dc = Number(raw);
+      if (!b || !raw || !Number.isFinite(dc) || dc < 0 || dc > roomSubtotal(b) + chargesSubtotal(b)) {
+        toast("Enter a valid discount no greater than the current folio subtotal."); return;
+      }
+      const previousDiscount = Number(b.dc) || 0, previousAudit = S.audit.slice();
+      b.dc = dc; addAudit("Folio discount", `${fmtMoney(dc)} · Room ${b.room}`);
+      if (!(await persistMutation())) { b.dc = previousDiscount; S.audit = previousAudit; return; }
+      render(); openFolioModal(b.id); toast("Discount updated"); return;
     }
 
     if (act === "extend-stay") { openExtendStayModal(actEl.dataset.id); return; }
