@@ -519,6 +519,7 @@ body[data-theme="light"] .chip.on { background: #143d2d; color: #fff; border-col
 }
 .planner-table td { height: 52px; min-width: 52px; cursor: pointer; transition: background 0.14s; }
 .planner-table td.empty-cell:hover { background: var(--gold-soft); }
+.planner-table td.out-cell { background: var(--crimson-soft); cursor: not-allowed; }
 .planner-table td.cell-in { background: rgba(223, 192, 123, 0.24); color: var(--text); font-weight: 600; }
 .planner-table td.cell-res { background: var(--amber-soft); color: var(--amber); font-weight: 600; }
 .planner-cell-lbl { display: block; max-width: 68px; margin: 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; padding: 0 3px; }
@@ -3609,6 +3610,7 @@ module.exports = QRCode;
                       <th class="sticky-col"><strong>${esc(r.n)}</strong><div class="dim">${esc(r.t)}</div></th>
                       ${days.map(d => {
                         const b = S.bookings.find(x => String(x.room) === String(r.n) && x.st !== "done" && Number(x.in) <= d && d < Number(x.out));
+                        if (!b && r.s === "out") return `<td class="out-cell" aria-label="Room ${esc(r.n)} out of service" title="Room ${esc(r.n)} is out of service"></td>`;
                         if (!b) return `<td class="empty-cell" data-action="new-booking" data-room="${esc(r.n)}" data-day="${d}" title="Book Room ${esc(r.n)} on ${fmtDate(d)}"></td>`;
                         const cls = b.st === "in" ? "cell-in" : "cell-res";
                         const act = b.st === "in" ? "folio" : "checkin";
@@ -5430,24 +5432,50 @@ module.exports = QRCode;
     }
 
     if (act === "room-save") {
-      const orig = actEl.dataset.orig;
-      const n = document.getElementById("rm-num").value.trim();
-      const t = document.getElementById("rm-type").value.trim();
-      const rate = Number(document.getElementById("rm-rate").value);
-      if (!n || !t || !(rate > 0)) { toast("Enter room number, type, and nightly rate."); return; }
-      if (!orig) {
-        if (getRoom(n)) { toast("Room " + n + " already exists."); return; }
+      const orig = String(actEl.dataset.orig || "");
+      const n = String(document.getElementById("rm-num")?.value || "").trim();
+      const t = String(document.getElementById("rm-type")?.value || "").trim();
+      const rateInput = String(document.getElementById("rm-rate")?.value || "").trim();
+      const rate = Number(rateInput);
+      if (!n || !t || !rateInput || !Number.isFinite(rate) || rate <= 0) {
+        toast("Enter a room number, room type, and a valid positive nightly rate."); return;
+      }
+      const normalizedNumber = value => String(value).trim().toLocaleLowerCase("en-US");
+      const duplicate = S.rooms.find(room => normalizedNumber(room.n) === normalizedNumber(n) && String(room.n) !== orig);
+      if (duplicate) { toast("Room " + n + " already exists."); return; }
+
+      const existing = orig ? getRoom(orig) : null;
+      if (orig && !existing) { toast("This room no longer exists. Refresh the Rooms section and try again."); return; }
+      if (existing && String(existing.n) !== n &&
+          S.bookings.some(booking => String(booking.room) === orig)) {
+        toast("Room number cannot be changed because booking history references this room. Update its type or rate instead.");
+        return;
+      }
+      const selectedStatus = document.getElementById("rm-status")?.value;
+      if (selectedStatus && !["ready", "clean", "out"].includes(selectedStatus)) {
+        toast("Choose a valid room status."); return;
+      }
+      if (selectedStatus === "out" && S.bookings.some(booking =>
+        String(booking.room) === String(existing?.n || orig) && booking.st !== "done")) {
+        toast("A room with an active reservation or stay cannot be marked out of service.");
+        return;
+      }
+
+      const previousRooms = S.rooms.map(room => ({ ...room }));
+      const previousAudit = S.audit.slice();
+      if (!existing) {
         S.rooms.push({ n, t, r: rate, s: "ready" });
         addAudit("Room added", `Room ${n} · ${t}`);
       } else {
-        const r = getRoom(orig);
-        if (r) {
-          S.bookings.forEach(b => { if (String(b.room) === orig) b.room = n; });
-          r.n = n; r.t = t; r.r = rate;
-          const stSel = document.getElementById("rm-status");
-          if (stSel) r.s = stSel.value;
-          addAudit("Room updated", `Room ${n}`);
-        }
+        existing.t = t;
+        existing.r = rate;
+        if (selectedStatus) existing.s = selectedStatus;
+        addAudit("Room updated", `Room ${existing.n} · ${t} · ${fmtMoney(rate)}`);
+      }
+      if (!(await persistMutation())) {
+        S.rooms = previousRooms;
+        S.audit = previousAudit;
+        return;
       }
       closeModal();
       render();
@@ -5456,10 +5484,22 @@ module.exports = QRCode;
     }
 
     if (act === "room-del") {
-      const num = actEl.dataset.room;
-      if (S.bookings.some(b => String(b.room) === String(num) && b.st !== "done")) { toast("Room has active bookings."); return; }
-      S.rooms = S.rooms.filter(r => String(r.n) !== String(num));
+      const num = String(actEl.dataset.room || "");
+      const existing = getRoom(num);
+      if (!existing) { toast("This room no longer exists."); return; }
+      if (S.bookings.some(booking => String(booking.room) === num && booking.st !== "done")) {
+        toast("Room has active bookings.");
+        return;
+      }
+      const previousRooms = S.rooms.slice();
+      const previousAudit = S.audit.slice();
+      S.rooms = S.rooms.filter(room => String(room.n) !== num);
       addAudit("Room removed", `Room ${num}`);
+      if (!(await persistMutation())) {
+        S.rooms = previousRooms;
+        S.audit = previousAudit;
+        return;
+      }
       closeModal();
       render();
       toast("Chamber removed");
