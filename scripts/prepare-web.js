@@ -65,7 +65,15 @@ async function main() {
   for (const scriptName of ['stay-extension.js', 'aurelia-safe-storage.js', 'aurelia-pms.js']) {
     const scriptSource = path.join(root, 'scripts', scriptName);
     if (!fs.existsSync(scriptSource)) throw new Error('Required browser script is missing: ' + scriptName);
-    fs.copyFileSync(scriptSource, path.join(scriptsOutput, scriptName));
+    const source = fs.readFileSync(scriptSource, 'utf8');
+    const minified = await esbuild.transform(source, {
+      loader: 'js',
+      target: 'es2020',
+      minify: true,
+      legalComments: 'eof',
+      charset: 'utf8'
+    });
+    fs.writeFileSync(path.join(scriptsOutput, scriptName), minified.code, 'utf8');
   }
 
   console.log('Prepared Aurelia PMS web app, externalized app scripts, local SVG QR engine and Aurelia UPI modules.');
