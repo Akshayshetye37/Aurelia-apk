@@ -45,9 +45,9 @@ test("expenses validate category and amount and persist both records and audit e
 });
 
 test("secondary settings and automation changes persist before success", () => {
-  assert.match(actions, /Restaurant identity saved/);
-  assert.match(actions, /Guest terms saved/);
-  assert.match(actions, /Automation setting changed/);
+  assert.match(html, /Restaurant identity saved/);
+  assert.match(html, /Guest terms saved/);
+  assert.match(html, /Automation setting changed/);
   assert.match(actions, /if \(!\(await persistMutation\(\)\)\)/);
 });
 
@@ -72,7 +72,7 @@ test("settings backup has no in-app destructive sample reset action", () => {
 test("native backup callbacks reject stale requests and persist metadata before reporting success", () => {
   assert.match(html, /if \(!pendingDeviceBackup \|\| String\(id\) !== String\(pendingDeviceBackup\.requestId\)\) return/);
   assert.match(html, /if \(!pendingBackupFolder \|\| String\(id\) !== String\(pendingBackupFolder\)\) return/);
-  assert.match(html, /Device backup file was created, but its verification metadata was not saved/);
+  assert.match(html, /device backup file was created, but its verification metadata was not saved/);
   assert.match(html, /backup recovery metadata could not be saved/);
 });
 
