@@ -2,7 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const read = path => readFile(new URL(path, import.meta.url), 'utf8');
+const read = async path => {
+  const content = await readFile(new URL(path, import.meta.url), 'utf8');
+  if (path.endsWith('index.html')) {
+    const [safeStorage, app] = await Promise.all([
+      readFile(new URL('../scripts/aurelia-safe-storage.js', import.meta.url), 'utf8'),
+      readFile(new URL('../scripts/aurelia-pms.js', import.meta.url), 'utf8')
+    ]);
+    return content + '\n' + safeStorage + '\n' + app;
+  }
+  return content;
+};
 const [patch, plugin, client, protocol, html] = await Promise.all([
   read('../scripts/patch-android.js'),
   read('../android/templates/AureliaPayBridgePlugin.java'),
