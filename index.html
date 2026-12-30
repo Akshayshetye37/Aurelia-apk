@@ -4993,7 +4993,7 @@ module.exports = QRCode;
     S.upiAlerts.forEach(al => {
       if (al.status === "OPEN" && utr && al.utr === utr && Math.abs(al.amount - s.amount) < 0.01) al.status = "RECONCILED";
     });
-    persistMutation().then(saved => {
+    persistMutation().then(async saved => {
       if (!saved) {
         // Restore the pre-posting in-memory snapshot so a failed write cannot leave a
         // session appearing VERIFIED while the ledger remains uncommitted on device.
