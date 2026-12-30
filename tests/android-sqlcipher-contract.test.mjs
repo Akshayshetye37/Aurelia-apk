@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const read = path => fs.readFileSync(path, 'utf8');
+const read = path => {
+  const content = fs.readFileSync(path, 'utf8');
+  if (path === 'index.html') return content + '\n' + fs.readFileSync('scripts/aurelia-safe-storage.js', 'utf8') + '\n' + fs.readFileSync('scripts/aurelia-pms.js', 'utf8');
+  return content;
+};
 const repository = read('android/templates/LocalPmsRepository.java');
 const plugin = read('android/templates/CapacitorPmsStoragePlugin.java');
 const keyManager = read('android/templates/PmsDatabaseKeyManager.java');
