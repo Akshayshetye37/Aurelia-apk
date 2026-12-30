@@ -2,7 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const readIndex = () => readFile(new URL('../index.html', import.meta.url), 'utf8');
+const readIndex = async () => {
+  const [html, safeStorage, app] = await Promise.all([
+    readFile(new URL('../index.html', import.meta.url), 'utf8'),
+    readFile(new URL('../scripts/aurelia-safe-storage.js', import.meta.url), 'utf8'),
+    readFile(new URL('../scripts/aurelia-pms.js', import.meta.url), 'utf8')
+  ]);
+  return html + '\n' + safeStorage + '\n' + app;
+};
 
 test('guest checkout shows the folio balance and routes UPI collection into the Aurelia session desk', async () => {
   const html = await readIndex();
