@@ -4733,7 +4733,14 @@ module.exports = QRCode;
   async function openInvoiceModal(id) {
     const b = getBooking(id);
     if (!b) return;
-    if (!b.iv) b.iv = "INV-" + Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date())) + "-" + String(++S.invoiceSeq).padStart(4, "0");
+    if (!b.iv) {
+      const oldSeq = Number(S.invoiceSeq) || 0, used = new Set(S.bookings.filter(row => row.iv).map(row => String(row.iv)));
+      const year = Number(new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" }).format(new Date()));
+      let next = oldSeq;
+      do { next++; b.iv = "INV-" + year + "-" + String(next).padStart(4, "0"); } while (used.has(b.iv));
+      S.invoiceSeq = next;
+      if (!(await persistMutation())) { b.iv = ""; S.invoiceSeq = oldSeq; return; }
+    }
     const s = S.settings;
     const g = getGuest(b.g) || {};
     const total = bookingTotal(b), paid = bookingPaid(b), due = bookingDue(b);
