@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readPmsSource } from "./helpers/read-pms-source.mjs";
 
 const [html, readme, upiTheme] = await Promise.all([
-  readFile(new URL('../index.html', import.meta.url), 'utf8'),
+  readPmsSource(import.meta.url),
   readFile(new URL('../README.md', import.meta.url), 'utf8'),
   readFile(new URL('../assets/aurelia-upi.css', import.meta.url), 'utf8')
 ]);
