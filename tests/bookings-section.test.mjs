@@ -77,7 +77,7 @@ test('stay extension preserves the booked nightly rate and persists with rollbac
 test('manual folio and checkout payments persist before showing success and roll back on failure', () => {
   assert.match(html, /async function recordManualFolioPayment/);
   assert.match(html, /async function recordCheckoutPayment/);
-  assert.match(actions, /b\.pays = previousPays; S\.todayRevenue = previousRevenue; S\.audit = previousAudit/);
+  assert.match(html, /b\.pays = oldPays; S\.todayRevenue = oldRevenue; S\.audit = oldAudit/);
 });
 
 test('folio charges and discounts validate input and persist before success', () => {
