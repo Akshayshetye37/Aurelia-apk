@@ -90,3 +90,8 @@ test('room availability empty state does not present unavailable rooms as select
   assert.match(bookingModal, /No active rooms are available for these dates/);
   assert.doesNotMatch(bookingModal, /dateFreeRooms\.length \? dateFreeRooms/);
 });
+
+test('check-in and extension time validation use working digit patterns', () => {
+  assert.ok(actions.includes(String.raw`/^([01]\d|2[0-3]):[0-5]\d$/.test(checkInTime)`));
+  assert.ok(actions.includes(String.raw`/^([01]\d|2[0-3]):[0-5]\d$/.test(newTime)`));
+});
