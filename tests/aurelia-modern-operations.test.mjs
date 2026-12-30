@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readPmsSource } from "./helpers/read-pms-source.mjs";
 
-const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const html = await readPmsSource(import.meta.url);
 const upi = await readFile(new URL('../src/aurelia-upi/app.mjs', import.meta.url), 'utf8');
 const domain = await readFile(new URL('../src/aurelia-upi/domain.mjs', import.meta.url), 'utf8');
 
