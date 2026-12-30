@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
+import { readPmsSource } from "./helpers/read-pms-source.mjs";
 
 const require = createRequire(import.meta.url);
 const { findStayExtensionConflict, buildStayExtension } = require('../scripts/stay-extension.js');
-const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const html = await readPmsSource(import.meta.url);
 const prepare = await readFile(new URL('../scripts/prepare-web.js', import.meta.url), 'utf8');
 
 test('stay extension blocks overlapping room occupancy but permits checkout-day adjacency', () => {
@@ -86,25 +87,16 @@ test('uploaded Stays and Folio screens expose date extension and retain extensio
 
 test('web build packages the UPI module, QR engine and stay-extension rules', () => {
   assert.ok(prepare.includes("path.join(root, 'src', 'aurelia-upi')"));
-  assert.ok(prepare.includes("path.join(root, 'scripts', 'stay-extension.js')"));
+  assert.ok(prepare.includes("'stay-extension.js', 'aurelia-safe-storage.js', 'aurelia-pms.js'"));
   assert.ok(prepare.includes("path.join(outputDir, 'src', 'aurelia-upi', 'app.mjs')"));
   assert.ok(prepare.includes("path.join(outputDir, 'assets', 'qrcode.min.js')"));
 });
 
-test('all inline application scripts parse after the uploaded workspace integration', () => {
-  let cursor = 0, count = 0;
-  while (true) {
-    const start = html.indexOf('<script', cursor);
-    if (start < 0) break;
-    const openEnd = html.indexOf('>', start);
-    const close = html.indexOf('</script>', openEnd);
-    assert.ok(openEnd > start && close > openEnd, 'script element is closed');
-    const attributes = html.slice(start + 7, openEnd);
-    if (!attributes.includes('src=')) {
-      new vm.Script(html.slice(openEnd + 1, close), { filename: 'index.html:inline-script-' + count });
-      count++;
-    }
-    cursor = close + 9;
-  }
-  assert.ok(count >= 2);
+test('external application scripts parse after the uploaded workspace integration', async () => {
+  const safeStorage = await readFile(new URL('../scripts/aurelia-safe-storage.js', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../scripts/aurelia-pms.js', import.meta.url), 'utf8');
+  new vm.Script(safeStorage, { filename: 'scripts/aurelia-safe-storage.js' });
+  new vm.Script(app, { filename: 'scripts/aurelia-pms.js' });
+  assert.match(html, /script-src 'self'/);
+  assert.match(html, /script-src-attr 'none'/);
 });
