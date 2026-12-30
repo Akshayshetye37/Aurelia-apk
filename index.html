@@ -3034,13 +3034,6 @@ module.exports = QRCode;
     toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
   }
 
-  const CONFIRM_ACTIONS = Object.freeze({
-    "reset-demo": () => { S = createDefaultState(); closeModal(); render(); toast("Workspace restored to sample data."); }
-  });
-  function openSafeConfirmation(t, m, l, actionKey) {
-    if (!Object.prototype.hasOwnProperty.call(CONFIRM_ACTIONS, actionKey)) { toast("Confirmation action is invalid"); return; }
-    openModal(t, "", `<h2 class="foil">${esc(t)}</h2><p class="lab">${esc(m)}</p><div class="row"><button class="btn ghost sm" type="button" data-action="close-modal">Keep it</button><button class="btn sm danger" type="button" data-action="confirm-safe-action" data-confirm="${esc(actionKey)}">${esc(l)}</button></div>`);
-  }
   function propertyLogoMarkup(className = "") {
     const value = String(S.settings?.logoDataUrl || "");
     if (value.length > 420000 || !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return "";
@@ -4198,7 +4191,6 @@ module.exports = QRCode;
                 <button class="btn sm ghost" type="button" data-action="backup-recover">Restore Latest Device Backup</button>
                 <label class="btn sm ghost" style="cursor:pointer">Restore JSON<input type="file" accept=".json,application/json" hidden id="restore-json-input"></label>
                 <button class="btn sm ghost" type="button" data-action="health-check">Health Check</button>
-                <button class="btn sm danger" type="button" data-action="reset-demo">Reset Sample Data</button>
               </div>
               <div class="checkout-note" style="margin-top:12px">
                 Device backup: ${S.deviceBackup?.verified ? "Verified · " + esc(S.deviceBackup.file || "latest restore point") : "No verified native restore point recorded"}.
@@ -6252,23 +6244,6 @@ module.exports = QRCode;
       return;
     }
 
-    if (act === "reset-demo") {
-      openSafeConfirmation("Reset to Sample Data?", "This restores the default Aurelia PMS sample dataset. Existing backups remain untouched.", "Reset Data", "reset-demo");
-      return;
-    }
-    if (act === "confirm-safe-action") {
-      const action = CONFIRM_ACTIONS[actEl.dataset.confirm];
-      if (typeof action !== "function") { toast("Confirmation action is invalid"); return; }
-      action(); return;
-    }
-
-    if (act === "confirm-reset-demo") {
-      S = createDefaultState();
-      closeModal();
-      render();
-      toast("Workspace restored to fresh sample data");
-      return;
-    }
   });
 
   /* Change Handlers (Room Link in Dining + JSON Restore) */
@@ -6337,8 +6312,11 @@ module.exports = QRCode;
   document.getElementById("sb-new-booking").addEventListener("click", () => openNewBookingModal());
   document.getElementById("mobile-new-booking").addEventListener("click", () => openNewBookingModal());
   document.getElementById("btn-global-search").addEventListener("click", openGlobalSearch);
-  document.getElementById("btn-theme-toggle").addEventListener("click", () => {
-    S.settings.theme = S.settings.theme === "light" ? "dark" : "light";
+  document.getElementById("btn-theme-toggle").addEventListener("click", async () => {
+    const previousTheme = S.settings.theme, previousAudit = S.audit.slice();
+    S.settings.theme = previousTheme === "light" ? "dark" : "light";
+    addAudit("Settings updated", "Display theme changed to " + S.settings.theme);
+    if (!(await persistMutation())) { S.settings.theme = previousTheme; S.audit = previousAudit; return; }
     render();
   });
   document.addEventListener("keydown", e => {
@@ -6593,21 +6571,33 @@ module.exports = QRCode;
     if (!pendingDeviceBackup || String(id) !== String(pendingDeviceBackup.requestId)) return;
     const completed = pendingDeviceBackup; pendingDeviceBackup = null;
     if (!ok) { toast("Device backup failed: " + String(error || "unknown error")); return; }
-    S.deviceBackup = { ...(S.deviceBackup || {}), verified: true, last: new Date().toISOString(), file: completed.name };
-    await persistMutation();
+    const previousBackup = { ...(S.deviceBackup || {}) }, previousAudit = S.audit.slice();
+    S.deviceBackup = { ...previousBackup, verified: true, last: new Date().toISOString(), file: completed.name };
+    addAudit("Device backup verified", completed.name);
+    if (!(await persistMutation())) {
+      S.deviceBackup = previousBackup; S.audit = previousAudit;
+      toast("The device backup file was created, but its verification metadata was not saved to PMS storage.");
+      return;
+    }
     toast("Verified device restore point saved.");
   };
   window.aureliaNativeBackupFolderResult = async (id, ok, label) => {
     if (!pendingBackupFolder || String(id) !== String(pendingBackupFolder)) return;
     pendingBackupFolder = null;
-    S.deviceBackup = { ...(S.deviceBackup || {}), folder: !!ok, folderLabel: String(label || "") };
-    await persistMutation();
+    const previousBackup = { ...(S.deviceBackup || {}) }, previousAudit = S.audit.slice();
+    S.deviceBackup = { ...previousBackup, folder: !!ok, folderLabel: String(label || "") };
+    if (ok) addAudit("Device backup folder selected", String(label || "Selected folder"));
+    if (!(await persistMutation())) {
+      S.deviceBackup = previousBackup; S.audit = previousAudit;
+      toast("Backup folder selection was not saved to PMS storage."); return;
+    }
     toast(ok ? "Device backup folder selected." : (String(label || "Folder selection cancelled.")));
   };
   window.aureliaNativeDeviceBackupStatusResult = async (id, selected, backupExists) => {
-    if (pendingBackupFolder && String(id) !== String(pendingBackupFolder)) return;
-    S.deviceBackup = { ...(S.deviceBackup || {}), folder: !!selected, backupExists: !!backupExists };
-    await persistMutation();
+    if (!pendingBackupFolder || String(id) !== String(pendingBackupFolder)) return;
+    const previousBackup = { ...(S.deviceBackup || {}) };
+    S.deviceBackup = { ...previousBackup, folder: !!selected, backupExists: !!backupExists };
+    if (!(await persistMutation())) S.deviceBackup = previousBackup;
   };
   window.aureliaNativeRecoveryBackupResult = async (id, ok, payload, fileName) => {
     if (!pendingDeviceRecovery || String(id) !== String(pendingDeviceRecovery)) return;
@@ -6631,7 +6621,7 @@ module.exports = QRCode;
       const saved = await saveState(true);
       if (!saved) throw new Error("Restored PMS records could not be durably saved.");
       S.deviceBackup = { ...(S.deviceBackup || {}), recoveredAt: new Date().toISOString(), recoveredFile: String(fileName || "") };
-      await persistMutation();
+      if (!(await persistMutation())) throw new Error("The restored workspace was saved, but backup recovery metadata could not be saved.");
       render(); toast("Device backup restored and verified.");
     } catch (error) {
       try {
