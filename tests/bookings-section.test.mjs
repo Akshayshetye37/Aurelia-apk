@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readPmsSource } from "./helpers/read-pms-source.mjs";
 
-const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const html = await readPmsSource(import.meta.url);
 const actionStart = html.indexOf('  document.addEventListener("click", async e => {');
 const actionEnd = html.indexOf('\n  /* Boot only after', actionStart);
 assert.ok(actionStart >= 0 && actionEnd > actionStart, 'async delegated action handler must exist');
