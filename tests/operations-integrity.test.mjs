@@ -61,3 +61,24 @@ test("legacy audit migration normalizes fields consumed by the Audit Log view", 
   assert.match(migration, /a: String\(entry\.a \|\| entry\.action/);
   assert.match(migration, /d: String\(entry\.d \|\| entry\.detail/);
 });
+
+test("settings backup has no in-app destructive sample reset action", () => {
+  assert.doesNotMatch(html, /data-action="reset-demo"/);
+  assert.doesNotMatch(html, /confirm-reset-demo/);
+  assert.doesNotMatch(html, /CONFIRM_ACTIONS/);
+});
+
+test("native backup callbacks reject stale requests and persist metadata before reporting success", () => {
+  assert.match(html, /if \(!pendingDeviceBackup \|\| String\(id\) !== String\(pendingDeviceBackup\.requestId\)\) return/);
+  assert.match(html, /if \(!pendingBackupFolder \|\| String\(id\) !== String\(pendingBackupFolder\)\) return/);
+  assert.match(html, /Device backup file was created, but its verification metadata was not saved/);
+  assert.match(html, /backup recovery metadata could not be saved/);
+});
+
+test("display theme changes are durably persisted with rollback", () => {
+  const themeStart = html.indexOf('document.getElementById("btn-theme-toggle").addEventListener');
+  const themeEnd = html.indexOf('\n  });', themeStart);
+  const theme = html.slice(themeStart, themeEnd);
+  assert.match(theme, /await persistMutation\(\)/);
+  assert.match(theme, /S\.settings\.theme = previousTheme/);
+});
