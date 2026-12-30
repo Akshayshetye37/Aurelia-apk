@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { readPmsSource } from "./helpers/read-pms-source.mjs";
 
-const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+const html = await readPmsSource(import.meta.url);
 const diningStart = html.indexOf("    dining() {", html.indexOf("const VIEWS = {"));
 const diningEnd = html.indexOf("\n    upi() {", diningStart);
 const actionStart = html.indexOf("    /* Dining Actions */");
