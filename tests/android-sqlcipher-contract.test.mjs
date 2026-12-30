@@ -216,14 +216,9 @@ test('booking API omits government ID numbers and ID photos and escapes preview 
   assert.ok(html.includes('esc(String(b.bookingId))'));
   assert.ok(html.includes('esc(String(b.guest.name))'));
 });
-test('confirmation dialogs escape content and accept only constrained internal callbacks', () => {
+test('destructive sample reset controls are absent from the live PMS workspace', () => {
   const html = read('index.html');
-  assert.ok(html.includes('Confirmation action is invalid'));
-  assert.ok(html.includes('function openSafeConfirmation'));
-  assert.ok(html.includes('data-confirm='));
-  assert.ok(html.includes('esc(t)'));
-  assert.ok(html.includes('esc(m)'));
-  assert.ok(html.includes('esc(l)'));
+  assert.doesNotMatch(html, /reset-demo|confirm-reset-demo|CONFIRM_ACTIONS/);
 });
 test('guest WhatsApp uses normalized phone data and a universal URL without unsafe inline arguments', () => {
   const html = read('index.html');
