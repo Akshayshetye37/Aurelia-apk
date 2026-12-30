@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readPmsSource } from "./helpers/read-pms-source.mjs";
 
-const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const html = await readPmsSource(import.meta.url);
 
 test('uploaded Aurelia PMS design keeps its emerald, champagne and warm ivory palette locally', () => {
   assert.match(html, /--bg:\s*#081711/);
