@@ -5666,14 +5666,12 @@ module.exports = QRCode;
     }
 
     if (act === "dining-save-table") {
-      const n = Number(document.getElementById("dt-n").value), seats = Number(document.getElementById("dt-s").value);
-      if (!(n > 0) || S.tables.some(t => t.n === n)) { toast("Enter a unique positive table number."); return; }
-      S.tables.push({ n, s: Math.max(1, seats || 4), guest: "", phone: "", room: "", o: [] });
-      S.activeTable = n;
-      closeModal();
-      render();
-      toast("Table " + n + " added");
-      return;
+      const n = Number(document.getElementById("dt-n")?.value), seats = Number(document.getElementById("dt-s")?.value);
+      if (!Number.isSafeInteger(n) || n < 1 || S.tables.some(t => Number(t.n) === n) || !Number.isSafeInteger(seats) || seats < 1 || seats > 30) { toast("Enter a unique positive table number and 1–30 seats."); return; }
+      const oldTables = S.tables.slice(), oldActive = S.activeTable;
+      S.tables.push({ n, s: seats, guest: "", phone: "", room: "", o: [] }); S.activeTable = n;
+      if (!(await persistMutation())) { S.tables = oldTables; S.activeTable = oldActive; return; }
+      closeModal(); render(); toast("Table " + n + " added"); return;
     }
 
     if (act === "dining-edit-table") {
@@ -5690,12 +5688,11 @@ module.exports = QRCode;
     }
 
     if (act === "dining-update-table") {
-      const t = S.tables.find(x => Number(x.n) === Number(actEl.dataset.table));
-      if (t) t.s = Math.max(1, Number(document.getElementById("dt-es").value) || 2);
-      closeModal();
-      render();
-      toast("Table updated");
-      return;
+      const t = S.tables.find(x => Number(x.n) === Number(actEl.dataset.table)), seats = Number(document.getElementById("dt-es")?.value);
+      if (!t || !Number.isSafeInteger(seats) || seats < 1 || seats > 30) { toast("Enter a valid seating capacity from 1 to 30."); return; }
+      const oldSeats = t.s; t.s = seats;
+      if (!(await persistMutation())) { t.s = oldSeats; return; }
+      closeModal(); render(); toast("Table updated"); return;
     }
 
     if (act === "dining-del-table") {
@@ -5703,11 +5700,10 @@ module.exports = QRCode;
       const t = S.tables.find(x => x.n === n);
       if (t && t.o.length) { toast("Settle open ticket before removing table."); return; }
       if (S.tables.length <= 1) { toast("Keep at least one table."); return; }
-      S.tables = S.tables.filter(x => x.n !== n);
-      S.activeTable = S.tables[0].n;
-      closeModal();
-      render();
-      toast("Table removed");
+      const oldTables = S.tables.slice(), oldActive = S.activeTable;
+      S.tables = S.tables.filter(x => x.n !== n); S.activeTable = S.tables[0].n;
+      if (!(await persistMutation())) { S.tables = oldTables; S.activeTable = oldActive; return; }
+      closeModal(); render(); toast("Table removed");
       return;
     }
 
