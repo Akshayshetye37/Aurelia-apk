@@ -5180,7 +5180,7 @@ module.exports = QRCode;
       const checkInTime = document.getElementById("ci-time")?.value || b.checkInTime || "14:00";
       const todayOffset = offsetFromYmd(ymd(0));
       if (!idn) { toast("Government ID number is mandatory for check-in."); return; }
-      if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(checkInTime)) { toast("Enter a valid actual check-in time."); return; }
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(checkInTime)) { toast("Enter a valid actual check-in time."); return; }
       if (Number(b.in) > todayOffset || Number(b.out) <= todayOffset) { toast("This reservation is not within its check-in date range."); return; }
       const r = getRoom(b.room);
       if (!r || r.s !== "ready" || !isRoomFree(b.room, b.in, b.out, b.id)) {
@@ -5277,7 +5277,7 @@ module.exports = QRCode;
       if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(newDate) || !Number.isFinite(newOut) || ymd(newOut) !== newDate || extra < 1) {
         toast("Choose a valid checkout date later than the current departure."); return;
       }
-      if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(newTime)) { toast("Enter a valid checkout time."); return; }
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(newTime)) { toast("Enter a valid checkout time."); return; }
       const r = getRoom(b.room);
       if (!r || r.s === "out" || !isRoomFree(b.room, b.out, newOut, b.id)) {
         toast("The room is unavailable for the requested extension dates."); return;
