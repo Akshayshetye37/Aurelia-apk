@@ -82,7 +82,7 @@ test('manual folio and checkout payments persist before showing success and roll
 
 test('folio charges and discounts validate input and persist before success', () => {
   assert.match(actions, /Number\.isFinite\(a\).*a <= 0/);
-  assert.match(actions, /dc > roomSubtotal\(b\) \+ chargesSubtotal\(b\)/);
+  assert.match(actions, /dc > subtotal/);
   assert.match(actions, /b\.ch = previousCharges; S\.audit = previousAudit/);
   assert.match(actions, /b\.dc = previousDiscount; S\.audit = previousAudit/);
 });
