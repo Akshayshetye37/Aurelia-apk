@@ -5467,6 +5467,7 @@ module.exports = QRCode;
         S.rooms.push({ n, t, r: rate, s: "ready" });
         addAudit("Room added", `Room ${n} · ${t}`);
       } else {
+        existing.n = n;
         existing.t = t;
         existing.r = rate;
         if (selectedStatus) existing.s = selectedStatus;
