@@ -5560,14 +5560,13 @@ module.exports = QRCode;
     if (act === "dining-toggle-edit") { S.editMenu = !S.editMenu; render(); return; }
 
     if (act === "dining-add-item") {
-      const dish = (S.menu[actEl.dataset.cat] || [])[Number(actEl.dataset.idx)];
-      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
-      if (!dish || !t) return;
-      const ex = t.o.find(x => x.name === dish.name);
-      if (ex) ex.qty++; else t.o.push({ name: dish.name, unit: dish.price, qty: 1 });
-      render();
-      toast(`${dish.name} added to Table ${t.n}`);
-      return;
+      const dish = (S.menu[actEl.dataset.cat] || [])[Number(actEl.dataset.idx)], t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
+      const price = Number(dish?.price);
+      if (!dish || !t || !dish.name || !Number.isFinite(price) || price <= 0) { toast("Invalid menu item or price."); return; }
+      const old = t.o.map(x => ({ ...x })), line = t.o.find(x => x.name === dish.name);
+      if (line) line.qty = Number(line.qty) + 1; else t.o.push({ name: dish.name, unit: price, qty: 1 });
+      if (!(await persistMutation())) { t.o = old; return; }
+      render(); toast(dish.name + " added to Table " + t.n); return;
     }
 
     if (act === "dining-sell-stock") {
@@ -5584,24 +5583,25 @@ module.exports = QRCode;
     }
 
     if (act === "dining-qty") {
-      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
-      const idx = Number(actEl.dataset.idx), delta = Number(actEl.dataset.delta);
-      if (!t || !t.o[idx]) return;
-      t.o[idx].qty += delta;
-      if (t.o[idx].qty <= 0) t.o.splice(idx, 1);
-      render();
-      return;
+      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable)), idx = Number(actEl.dataset.idx), delta = Number(actEl.dataset.delta);
+      if (!t || !Number.isInteger(idx) || ![-1, 1].includes(delta) || !t.o[idx]) return;
+      const old = t.o.map(x => ({ ...x })), qty = Number(t.o[idx].qty);
+      if (!Number.isSafeInteger(qty) || qty < 1) { toast("Invalid ticket quantity."); return; }
+      if (qty === 1 && delta < 0) t.o.splice(idx, 1); else t.o[idx].qty = qty + delta;
+      if (!(await persistMutation())) { t.o = old; return; }
+      render(); return;
     }
 
     if (act === "dining-save-meta") {
-      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable));
-      if (!t) return;
-      t.guest = document.getElementById("dining-guest-name").value.trim();
-      t.phone = document.getElementById("dining-guest-phone").value.trim();
-      t.room = document.getElementById("dining-room-link").value;
-      saveState();
-      toast("Ticket details saved");
-      return;
+      const t = S.tables.find(x => Number(x.n) === Number(S.activeTable)); if (!t) return;
+      const guest = document.getElementById("dining-guest-name")?.value.trim() || "", phone = document.getElementById("dining-guest-phone")?.value.trim() || "", room = document.getElementById("dining-room-link")?.value || "";
+      const booking = room ? S.bookings.find(b => b.st === "in" && String(b.room) === String(room)) : null;
+      if (room && !booking) { toast("Selected room is no longer occupied."); return; }
+      if (phone.length > 40) { toast("Phone number is too long."); return; }
+      const old = { guest: t.guest, phone: t.phone, room: t.room };
+      t.guest = booking ? booking.g : guest; t.phone = phone || (booking ? (getGuest(booking.g)?.ph || booking.ph || "") : ""); t.room = room;
+      if (!(await persistMutation())) { Object.assign(t, old); return; }
+      render(); toast("Ticket details saved"); return;
     }
 
     if (act === "dining-to-room") {
