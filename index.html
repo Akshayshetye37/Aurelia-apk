@@ -2986,18 +2986,25 @@ module.exports = QRCode;
   }
   const getGuest = name => S.guests.find(g => String(g.n || "").toLowerCase() === String(name || "").toLowerCase());
   const nightsOf = b => Math.max(1, Number(b.out) - Number(b.in));
-  const roomSubtotal = b => nightsOf(b) * (Number((getRoom(b.room) || {}).r) || 0);
+  const bookingNightlyRate = b => Number.isFinite(Number(b.rateAtBooking)) && Number(b.rateAtBooking) > 0
+    ? Number(b.rateAtBooking) : (Number((getRoom(b.room) || {}).r) || 0);
+  const roomSubtotal = b => nightsOf(b) * bookingNightlyRate(b);
   const chargesSubtotal = b => (b.ch || []).reduce((s, x) => s + (Number(x.a) || 0), 0);
   const bookingTotal = b => Math.max(0, roomSubtotal(b) + chargesSubtotal(b) - (Number(b.dc) || 0));
   const bookingPaid = b => (b.pays || []).reduce((s, x) => s + (Number(x.a) || 0), 0);
   const bookingDue = b => Math.max(0, bookingTotal(b) - bookingPaid(b));
-  const isRoomFree = (roomNum, start, end, excludeId) => !S.bookings.some(b =>
-    Number(b.id) !== Number(excludeId) &&
-    String(b.room) === String(roomNum) &&
-    b.st !== "done" &&
-    Number(b.in) < Number(end) &&
-    Number(b.out) > Number(start)
-  );
+  const isRoomFree = (roomNum, start, end, excludeId) => {
+    const room = getRoom(roomNum);
+    const from = Number(start), to = Number(end);
+    if (!room || room.s === "out" || !Number.isFinite(from) || !Number.isFinite(to) || to <= from) return false;
+    return !S.bookings.some(b =>
+      Number(b.id) !== Number(excludeId) &&
+      String(b.room) === String(roomNum) &&
+      b.st !== "done" &&
+      Number.isFinite(Number(b.in)) && Number.isFinite(Number(b.out)) &&
+      Number(b.in) < to && Number(b.out) > from
+    );
+  };
   const addAudit = (a, d) => {
     S.audit.unshift({ a, d, at: new Date().toISOString() });
     if (S.audit.length > 120) S.audit.length = 120;
@@ -4610,17 +4617,21 @@ module.exports = QRCode;
     closeModal(); render(); toast(`${label} dining payment recorded: ${fmtMoney(amount)}.`);
   }
 
-  function completeCheckout(bookingId) {
+  async function completeCheckout(bookingId) {
     const b = getBooking(bookingId);
     if (!b || b.st !== "in") { toast("This reservation is not currently checked in."); return; }
     const due = bookingDue(b);
     if (due > 0) { openCheckoutModal(b.id); toast("Settle the remaining balance before checkout."); return; }
-    b.st = "done";
-    b.actualCheckOutAt = new Date().toISOString();
-    const room = getRoom(b.room); if (room) room.s = "clean";
+    const room = getRoom(b.room);
+    const previousBooking = { ...b }, previousRoom = room ? { ...room } : null, previousAudit = S.audit.slice();
+    b.st = "done"; b.actualCheckOutAt = new Date().toISOString();
+    if (room && !S.bookings.some(other => other.id !== b.id && String(other.room) === String(b.room) && other.st === "in")) room.s = "clean";
     addAudit("Check-out", `${b.g} · Room ${b.room} marked for cleaning`);
-    closeModal(); render();
-    toast(`${b.g} checked out. Room ${b.room} sent to Housekeeping.`);
+    if (!(await persistMutation())) {
+      Object.assign(b, previousBooking); if (room && previousRoom) Object.assign(room, previousRoom);
+      S.audit = previousAudit; return;
+    }
+    closeModal(); render(); toast(`${b.g} checked out. Room ${b.room} sent to Housekeeping.`);
   }
 
   function openCheckoutModal(bookingId) {
@@ -5089,46 +5100,60 @@ module.exports = QRCode;
         reg: row.querySelector('[data-nb-veh="reg"]').value.trim().toUpperCase().replace(/\s+/g, " ")
       })).filter(x => x.ty || x.reg);
       const a = offsetFromYmd(ci), z = offsetFromYmd(co);
-      const advance = Math.round((Number(document.getElementById("nb-advance").value) || 0) * 100) / 100;
+      const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(offsetFromYmd(value)) && ymd(offsetFromYmd(value)) === value;
+      const validTime = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+      const advanceRaw = document.getElementById("nb-advance").value.trim();
+      const advance = advanceRaw === "" ? 0 : Math.round(Number(advanceRaw) * 100) / 100;
       const advanceMethod = document.getElementById("nb-advance-method").value;
       const advanceReference = document.getElementById("nb-advance-reference").value.trim();
       const advanceConfirmed = document.getElementById("nb-advance-confirm").checked;
-      if (!name || !selectedRooms.length || z <= a) { toast("Enter guest name, select at least one room, and choose valid dates."); return; }
-      const unavailable = selectedRooms.find(roomNum => !isRoomFree(roomNum, a, z));
+      if (!name || !selectedRooms.length || !validDate(ci) || !validDate(co) || !Number.isFinite(a) || !Number.isFinite(z) || z <= a) {
+        toast("Enter a guest name, select at least one room, and choose valid arrival and departure dates."); return;
+      }
+      if (!validTime(tin) || !validTime(tout)) { toast("Enter valid check-in and check-out times."); return; }
+      if (new Set(selectedRooms).size !== selectedRooms.length) { toast("A room can only be selected once per reservation."); return; }
+      const unavailable = selectedRooms.find(roomNum => !getRoom(roomNum) || !isRoomFree(roomNum, a, z));
       if (unavailable) { toast(`Room ${unavailable} is already booked during those dates.`); return; }
       const reservationValue = selectedRooms.reduce((sum, roomNum) => sum + (Number(getRoom(roomNum)?.r) || 0) * (z - a), 0);
-      if (advance < 0 || advance > reservationValue) { toast(`Advance must be between 0 and the reservation total (${fmtMoney(reservationValue)}).`); return; }
+      if (!Number.isFinite(advance) || advance < 0 || advance > reservationValue) { toast(`Advance must be between 0 and the reservation total (${fmtMoney(reservationValue)}).`); return; }
+      if (advanceMethod !== "upi") { toast("This advance payment method is unavailable."); return; }
       if (advance > 0 && !advanceConfirmed) { toast("Confirm that the advance was actually received and verified."); return; }
       if (advance > 0 && !advanceReference) { toast("Enter the UPI UTR / bank reference for this advance."); return; }
       if (occupants.some(x => !x.n || !x.idn)) { toast("Each additional occupant needs a name and government ID number."); return; }
       if (vehicles.some(x => !x.ty || !x.reg)) { toast("Each vehicle needs a type and registration number."); return; }
-      let g = getGuest(name);
-      if (!g) { S.guests.push({ n: name, ph: phone, em: "", idt, idn, occ: occupants, veh: vehicles }); }
+      const previousBookings = S.bookings.slice();
+      const previousGuests = S.guests.map(guest => ({ ...guest, occ: Array.isArray(guest.occ) ? guest.occ.map(item => ({ ...item })) : guest.occ, veh: Array.isArray(guest.veh) ? guest.veh.map(item => ({ ...item })) : guest.veh }));
+      const previousNextId = S.nextId, previousRevenue = S.todayRevenue, previousAudit = S.audit.slice();
+      const g = getGuest(name);
+      if (!g) S.guests.push({ n: name, ph: phone, em: "", idt, idn, occ: occupants, veh: vehicles });
       else {
         if (phone) g.ph = phone;
         if (idn) { g.idt = idt; g.idn = idn; }
-        g.occ = occupants;
-        g.veh = vehicles;
+        g.occ = occupants; g.veh = vehicles;
       }
       const groupId = "GRP-" + String(Date.now()).slice(-8) + "-" + String(S.nextId + 1);
-      const roomWeights = selectedRooms.map(roomNum => Math.max(0, (Number(getRoom(roomNum)?.r) || 0) * (z - a)));
+      const roomWeights = selectedRooms.map(roomNum => Math.max(0, bookingNightlyRate({ room: roomNum }) * (z - a)));
       const totalWeight = roomWeights.reduce((sum, value) => sum + value, 0) || selectedRooms.length;
       let advanceRemaining = advance;
       selectedRooms.forEach((roomNum, index) => {
+        const rateAtBooking = Number(getRoom(roomNum)?.r) || 0;
         const proportionalShare = totalWeight > 0 ? advance * roomWeights[index] / totalWeight : advance / selectedRooms.length;
         const share = index === selectedRooms.length - 1 ? advanceRemaining : Math.min(advanceRemaining, Math.round(proportionalShare * 100) / 100);
         advanceRemaining = Math.round((advanceRemaining - share) * 100) / 100;
-        const pays = share > 0 ? [{ a: share, m: "Aurelia UPI Advance", r: advanceReference || ("ADV-" + groupId), at: new Date().toISOString() }] : [];
+        const pays = share > 0 ? [{ a: share, m: "Aurelia UPI Advance", r: advanceReference, at: new Date().toISOString() }] : [];
         const createdAt = new Date().toISOString();
-        const nb = { id: ++S.nextId, groupId, groupLead: index === 0, createdAt, g: name, room: roomNum, in: a, out: z, st: "res", checkInTime: tin, checkOutTime: tout, dc: 0, ch: [], pays, oc: occupants, veh: vehicles, extensionHistory: [] };
+        const nb = { id: ++S.nextId, groupId, groupLead: index === 0, createdAt, g: name, room: roomNum, rateAtBooking, in: a, out: z, st: "res", checkInTime: tin, checkOutTime: tout, dc: 0, ch: [], pays, oc: occupants, veh: vehicles, extensionHistory: [] };
         S.bookings.unshift(nb);
       });
       if (advance > 0) S.todayRevenue += advance;
       addAudit("Reservation group confirmed", `${name} · ${selectedRooms.length} room(s): ${selectedRooms.join(", ")} · Advance ${fmtMoney(advance)} · ${fmtDate(a)} – ${fmtDate(z)}`);
+      if (!(await persistMutation())) {
+        S.bookings = previousBookings; S.guests = previousGuests; S.nextId = previousNextId;
+        S.todayRevenue = previousRevenue; S.audit = previousAudit;
+        return;
+      }
       closeModal();
-      S.tab = "stays";
-      S.stayFilter = "res";
-      render();
+      S.tab = "stays"; S.stayFilter = "res"; render();
       toast(`${selectedRooms.length} room(s) reserved under ${name}${advance > 0 ? ` · Advance ${fmtMoney(advance)} recorded` : ""}`);
       return;
     }
@@ -5150,20 +5175,30 @@ module.exports = QRCode;
 
     if (act === "submit-checkin") {
       const b = getBooking(actEl.dataset.id);
-      if (!b) return;
-      const idn = document.getElementById("ci-idn").value.trim();
+      if (!b || b.st !== "res") { toast("Only an active reservation can be checked in."); return; }
+      const idn = document.getElementById("ci-idn")?.value.trim() || "";
+      const checkInTime = document.getElementById("ci-time")?.value || b.checkInTime || "14:00";
+      const todayOffset = offsetFromYmd(ymd(0));
       if (!idn) { toast("Government ID number is mandatory for check-in."); return; }
+      if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(checkInTime)) { toast("Enter a valid actual check-in time."); return; }
+      if (Number(b.in) > todayOffset || Number(b.out) <= todayOffset) { toast("This reservation is not within its check-in date range."); return; }
+      const r = getRoom(b.room);
+      if (!r || r.s !== "ready" || !isRoomFree(b.room, b.in, b.out, b.id)) {
+        toast("This room is not ready or its reservation dates conflict. Resolve the room status or booking conflict first."); return;
+      }
+      const previousBooking = { ...b }, previousRoom = { ...r };
+      const previousGuests = S.guests.map(guest => ({ ...guest }));
+      const previousAudit = S.audit.slice();
       let g = getGuest(b.g);
       if (g) g.idn = idn; else S.guests.push({ n: b.g, ph: "", em: "", idt: ID_TYPES[0], idn, occ: [], veh: [] });
-      b.checkInTime = document.getElementById("ci-time").value || b.checkInTime;
-      b.actualCheckInAt = new Date().toISOString();
-      b.st = "in";
-      const r = getRoom(b.room);
-      if (r) r.s = "occ";
+      b.checkInTime = checkInTime; b.actualCheckInAt = new Date().toISOString(); b.st = "in"; r.s = "occ";
       addAudit("Check-in", `${b.g} · Room ${b.room} at ${b.checkInTime}`);
-      closeModal();
-      render();
-      toast(`${b.g} checked into Room ${b.room}`);
+      if (!(await persistMutation())) {
+        Object.assign(b, previousBooking); Object.assign(r, previousRoom);
+        S.guests = previousGuests; S.audit = previousAudit;
+        return;
+      }
+      closeModal(); render(); toast(`${b.g} checked into Room ${b.room}`);
       return;
     }
 
@@ -5233,21 +5268,29 @@ module.exports = QRCode;
     if (act === "extend-stay") { openExtendStayModal(actEl.dataset.id); return; }
     if (act === "submit-extend") {
       const b = getBooking(actEl.dataset.id);
-      const newDate = document.getElementById("ext-date").value;
-      const newTime = document.getElementById("ext-time").value || b.checkOutTime;
+      if (!b || !["res", "in"].includes(b.st)) { toast("Only an active reservation or in-house stay can be extended."); return; }
+      const newDate = document.getElementById("ext-date")?.value || "";
+      const newTime = document.getElementById("ext-time")?.value || b.checkOutTime || "11:00";
       const newOut = offsetFromYmd(newDate);
       const extra = newOut - Number(b.out);
-      if (!b || extra < 1) return;
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(newDate) || !Number.isFinite(newOut) || ymd(newOut) !== newDate || extra < 1) {
+        toast("Choose a valid checkout date later than the current departure."); return;
+      }
+      if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(newTime)) { toast("Enter a valid checkout time."); return; }
       const r = getRoom(b.room);
-      const added = extra * (Number(r?.r) || 0);
+      if (!r || r.s === "out" || !isRoomFree(b.room, b.out, newOut, b.id)) {
+        toast("The room is unavailable for the requested extension dates."); return;
+      }
+      const rate = bookingNightlyRate(b);
+      const added = extra * rate;
+      const previousBooking = { ...b, extensionHistory: Array.isArray(b.extensionHistory) ? b.extensionHistory.slice() : [] };
+      const previousAudit = S.audit.slice();
       b.extensionHistory = b.extensionHistory || [];
-      b.extensionHistory.push({ from: fmtDate(b.out), to: fmtDate(newOut), nights: extra, added });
-      b.out = newOut;
-      b.checkOutTime = newTime;
+      b.extensionHistory.push({ from: fmtDate(b.out), to: fmtDate(newOut), nights: extra, rate, added, at: new Date().toISOString() });
+      b.out = newOut; b.checkOutTime = newTime;
       addAudit("Stay extended", `${b.g} · Room ${b.room} · +${extra} night(s) · ${fmtMoney(added)}`);
-      closeModal();
-      render();
-      toast(`Stay extended by ${extra} night(s)`);
+      if (!(await persistMutation())) { Object.assign(b, previousBooking); S.audit = previousAudit; return; }
+      closeModal(); render(); toast(`Stay extended by ${extra} night(s)`);
       return;
     }
 
