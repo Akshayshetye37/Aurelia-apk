@@ -5923,8 +5923,8 @@ module.exports = QRCode;
       const idt = String(document.getElementById("gp-idt")?.value || "");
       const idn = String(document.getElementById("gp-idn")?.value || "").trim();
       if (!n || n.length > 100) { toast("Enter a guest name (maximum 100 characters)."); return; }
-      if (ph && !/^\\+?[0-9()\\s-]{7,20}$/.test(ph)) { toast("Enter a valid guest phone number."); return; }
-      if (em && (em.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(em))) { toast("Enter a valid guest email address."); return; }
+      if (ph && (ph.length < 7 || ph.length > 20 || [...ph].some(char => !"+0123456789() -".includes(char)))) { toast("Enter a valid guest phone number."); return; }
+      if (em && (em.length > 254 || em.indexOf("@") <= 0 || em.lastIndexOf(".") <= em.indexOf("@") + 1 || /\s/.test(em))) { toast("Enter a valid guest email address."); return; }
       if (!ID_TYPES.includes(idt) || idn.length > 80 || (idn && !idt)) { toast("Choose a valid ID type and ID number."); return; }
       const duplicate = S.guests.find((guest, guestIndex) => guestIndex !== idx && String(guest.n || "").trim().toLowerCase() === n.toLowerCase());
       if (duplicate) { toast("A guest with this name already exists. Edit the existing profile instead."); return; }
@@ -6128,7 +6128,8 @@ module.exports = QRCode;
       const gst = Number(gstRaw);
       const cin = String(document.getElementById("set-cin")?.value || "14:00");
       const cout = String(document.getElementById("set-cout")?.value || "11:00");
-      if (gstRaw === "" || !Number.isFinite(gst) || gst < 0 || gst > 50 || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(cin) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(cout)) {
+      const validClock = value => value.length === 5 && value[2] === ":" && [...value.slice(0, 2), ...value.slice(3)].every(char => char >= "0" && char <= "9") && Number(value.slice(0, 2)) <= 23 && Number(value.slice(3)) <= 59;
+      if (gstRaw === "" || !Number.isFinite(gst) || gst < 0 || gst > 50 || !validClock(cin) || !validClock(cout)) {
         toast("Enter a GST rate from 0 to 50 and valid check-in / check-out times."); return;
       }
       if (upi && !/^[^\s@]+@[^\s@]+$/.test(upi)) { toast("Enter a valid UPI ID (e.g. hotel@bank)."); return; }
