@@ -5716,14 +5716,11 @@ module.exports = QRCode;
     }
 
     if (act === "dining-save-cat") {
-      const name = document.getElementById("dc-name").value.trim();
-      if (!name || S.menu[name]) { toast("Enter a unique category name."); return; }
-      S.menu[name] = [];
-      S.activeCat = name;
-      closeModal();
-      render();
-      toast("Category added");
-      return;
+      const name = document.getElementById("dc-name")?.value.trim() || "";
+      if (!name || name.length > 60 || Object.keys(S.menu).some(x => x.toLowerCase() === name.toLowerCase())) { toast("Enter a unique category name (maximum 60 characters)."); return; }
+      const oldMenu = { ...S.menu }, oldCategory = S.activeCat; S.menu[name] = []; S.activeCat = name;
+      if (!(await persistMutation())) { S.menu = oldMenu; S.activeCat = oldCategory; return; }
+      closeModal(); render(); toast("Category added"); return;
     }
 
     if (act === "dining-add-dish") {
@@ -5737,23 +5734,21 @@ module.exports = QRCode;
     }
 
     if (act === "dining-save-dish") {
-      const name = document.getElementById("dd-name").value.trim();
-      const desc = document.getElementById("dd-desc").value.trim();
-      const price = Number(document.getElementById("dd-price").value);
-      if (!name || !(price >= 0)) { toast("Enter dish name and valid price."); return; }
-      S.menu[S.activeCat].push({ name, price, desc });
-      closeModal();
-      render();
-      toast("Dish added");
-      return;
+      const name = document.getElementById("dd-name")?.value.trim() || "", desc = document.getElementById("dd-desc")?.value.trim() || "";
+      const raw = document.getElementById("dd-price")?.value.trim() || "", price = Number(raw), category = S.activeCat;
+      if (!name || name.length > 120 || desc.length > 500 || !raw || !Number.isFinite(price) || price <= 0 || !Array.isArray(S.menu[category])) { toast("Enter a dish name, description within 500 characters, and a positive valid price."); return; }
+      if (S.menu[category].some(x => String(x.name).toLowerCase() === name.toLowerCase())) { toast("A dish with this name already exists in this category."); return; }
+      const oldList = S.menu[category].slice(); S.menu[category].push({ name, price, desc });
+      if (!(await persistMutation())) { S.menu[category] = oldList; return; }
+      closeModal(); render(); toast("Dish added"); return;
     }
 
     if (act === "dining-del-dish") {
-      const list = S.menu[actEl.dataset.cat];
-      if (list) list.splice(Number(actEl.dataset.idx), 1);
-      render();
-      toast("Dish removed");
-      return;
+      const category = actEl.dataset.cat, list = S.menu[category], idx = Number(actEl.dataset.idx);
+      if (!Array.isArray(list) || !Number.isInteger(idx) || idx < 0 || idx >= list.length) return;
+      const oldList = list.slice(); list.splice(idx, 1);
+      if (!(await persistMutation())) { S.menu[category] = oldList; return; }
+      render(); toast("Dish removed"); return;
     }
 
     /* Aurelia UPI Actions */
