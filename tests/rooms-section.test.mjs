@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readPmsSource } from "./helpers/read-pms-source.mjs";
 
-const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const html = await readPmsSource(import.meta.url);
 const roomsStart = html.indexOf('    rooms() {', html.indexOf('const VIEWS = {'));
 const roomsEnd = html.indexOf('\n    stays() {', roomsStart);
 assert.ok(roomsStart >= 0 && roomsEnd > roomsStart, 'rooms view must be present');
