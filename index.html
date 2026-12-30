@@ -3709,7 +3709,7 @@ module.exports = QRCode;
       const cats = Object.keys(S.menu);
       if (!cats.includes(S.activeCat)) S.activeCat = cats[0] || "Mains";
       const table = S.tables.find(t => Number(t.n) === Number(S.activeTable)) || S.tables[0];
-      const ticketTotal = (table.o || []).reduce((s, x) => s + x.unit * x.qty, 0);
+      const ticketTotal = (table?.o || []).reduce((sum, line) => sum + (Number(line.unit) || 0) * (Number(line.qty) || 0), 0);
       const inHouse = S.bookings.filter(b => b.st === "in");
       const sellable = S.inventory.filter(x => x.sellable && Number(x.price) > 0 && Number(x.q) > 0);
 
@@ -4603,19 +4603,22 @@ module.exports = QRCode;
     openManualPaymentForm("Settle Dining Bill", `Table ${table.n} · ${esc(table.guest || "Walk-in")} · ${fmtMoney(amount)}`, amount, "dining-record-manual-payment", table.n, false);
   }
 
-  function recordManualDiningPayment(tableId) {
-    const table = S.tables.find(x => Number(x.n) === Number(tableId)); if (!table || !table.o.length) return;
-    const amount = table.o.reduce((sum, item) => sum + Number(item.unit) * Number(item.qty), 0);
-    const entered = Math.round((Number(document.getElementById("manual-pay-amount").value) || 0) * 100) / 100;
-    const method = document.getElementById("manual-pay-method").value;
-    const reference = document.getElementById("manual-pay-reference").value.trim();
-    if (Math.abs(entered - amount) > 0.009) { toast(`Dining bill must be settled in full: ${fmtMoney(amount)}.`); return; }
-    if (!document.getElementById("manual-pay-confirm").checked) { toast("Confirm that the payment was received or approved."); return; }
-    if (!['cash', 'bank'].includes(method)) { toast("This payment method is unavailable. Use Aurelia UPI, cash or bank transfer."); return; }
+  async function recordManualDiningPayment(tableId) {
+    const table = S.tables.find(x => Number(x.n) === Number(tableId));
+    if (!table || !Array.isArray(table.o) || !table.o.length) { toast("There is no open dining bill on this table."); return; }
+    const amount = table.o.reduce((sum, x) => sum + Number(x.unit) * Number(x.qty), 0);
+    const entered = Math.round((Number(document.getElementById("manual-pay-amount")?.value) || 0) * 100) / 100;
+    const method = document.getElementById("manual-pay-method")?.value, reference = document.getElementById("manual-pay-reference")?.value.trim() || "";
+    if (!Number.isFinite(amount) || amount <= 0 || Math.abs(entered - amount) > 0.009) { toast("Dining bill must be settled in full: " + fmtMoney(amount) + "."); return; }
+    if (!document.getElementById("manual-pay-confirm")?.checked) { toast("Confirm that the payment was received or approved."); return; }
+    if (!["cash", "bank"].includes(method) || reference.length > 80) { toast("Use cash or bank transfer and a reference of at most 80 characters."); return; }
     const label = method === "bank" ? "Bank Transfer" : "Cash";
-    const sale = { id: "RS-" + String(Date.now()).slice(-5), t: table.n, guest: table.guest || "Walk-in", phone: table.phone || "", items: table.o.map(x => ({...x})), a: amount, m: label, ref: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), status: "paid", postedToHotel: false };
-    S.sales.push(sale); table.o = []; S.todayRevenue += amount; addAudit("Dining bill settled", `${sale.guest} · Table ${table.n} · ${label} · ${fmtMoney(amount)} · ${reference || label}`);
-    closeModal(); render(); toast(`${label} dining payment recorded: ${fmtMoney(amount)}.`);
+    const oldOrders = table.o.map(x => ({ ...x })), oldSales = S.sales.slice(), oldRevenue = Number(S.todayRevenue) || 0, oldAudit = S.audit.slice();
+    const sale = { id: "RS-" + Date.now() + "-" + (S.sales.length + 1), t: table.n, guest: table.guest || "Walk-in", phone: table.phone || "", items: oldOrders, a: amount, m: label, ref: reference || (method === "cash" ? "CASH-" + Date.now() : ""), at: new Date().toISOString(), status: "paid", postedToHotel: false };
+    S.sales.push(sale); table.o = []; S.todayRevenue = oldRevenue + amount;
+    addAudit("Dining bill settled", sale.guest + " · Table " + table.n + " · " + label + " · " + fmtMoney(amount) + " · " + (reference || label));
+    if (!(await persistMutation())) { table.o = oldOrders; S.sales = oldSales; S.todayRevenue = oldRevenue; S.audit = oldAudit; return; }
+    closeModal(); render(); toast(label + " dining payment recorded: " + fmtMoney(amount) + ".");
   }
 
   async function completeCheckout(bookingId) {
