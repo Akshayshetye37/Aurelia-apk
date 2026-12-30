@@ -60,13 +60,15 @@ async function main() {
     if (!fs.existsSync(required)) throw new Error('Prepared web asset is missing: ' + path.relative(outputDir, required));
   }
 
-  const stayExtensionSource = path.join(root, 'scripts', 'stay-extension.js');
-  if (!fs.existsSync(stayExtensionSource)) throw new Error('Stay extension rules are missing.');
   const scriptsOutput = path.join(outputDir, 'scripts');
   fs.mkdirSync(scriptsOutput, { recursive: true });
-  fs.copyFileSync(stayExtensionSource, path.join(scriptsOutput, 'stay-extension.js'));
+  for (const scriptName of ['stay-extension.js', 'aurelia-safe-storage.js', 'aurelia-pms.js']) {
+    const scriptSource = path.join(root, 'scripts', scriptName);
+    if (!fs.existsSync(scriptSource)) throw new Error('Required browser script is missing: ' + scriptName);
+    fs.copyFileSync(scriptSource, path.join(scriptsOutput, scriptName));
+  }
 
-  console.log('Prepared Aurelia PMS web app, local SVG QR engine and Aurelia UPI modules.');
+  console.log('Prepared Aurelia PMS web app, externalized app scripts, local SVG QR engine and Aurelia UPI modules.');
 }
 
 main().catch(error => {

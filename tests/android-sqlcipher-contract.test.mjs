@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const read = path => fs.readFileSync(path, 'utf8');
+const read = path => {
+  const content = fs.readFileSync(path, 'utf8');
+  if (path === 'index.html') return content + '\n' + fs.readFileSync('scripts/aurelia-safe-storage.js', 'utf8') + '\n' + fs.readFileSync('scripts/aurelia-pms.js', 'utf8');
+  return content;
+};
 const repository = read('android/templates/LocalPmsRepository.java');
 const plugin = read('android/templates/CapacitorPmsStoragePlugin.java');
 const keyManager = read('android/templates/PmsDatabaseKeyManager.java');
@@ -212,14 +216,9 @@ test('booking API omits government ID numbers and ID photos and escapes preview 
   assert.ok(html.includes('esc(String(b.bookingId))'));
   assert.ok(html.includes('esc(String(b.guest.name))'));
 });
-test('confirmation dialogs escape content and accept only constrained internal callbacks', () => {
+test('destructive sample reset controls are absent from the live PMS workspace', () => {
   const html = read('index.html');
-  assert.ok(html.includes('Confirmation action is invalid'));
-  assert.ok(html.includes('function openSafeConfirmation'));
-  assert.ok(html.includes('data-confirm='));
-  assert.ok(html.includes('esc(t)'));
-  assert.ok(html.includes('esc(m)'));
-  assert.ok(html.includes('esc(l)'));
+  assert.doesNotMatch(html, /reset-demo|confirm-reset-demo|CONFIRM_ACTIONS/);
 });
 test('guest WhatsApp uses normalized phone data and a universal URL without unsafe inline arguments', () => {
   const html = read('index.html');

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readPmsSource } from "./helpers/read-pms-source.mjs";
 
-const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const html = await readPmsSource(import.meta.url);
 const actionStart = html.indexOf('  document.addEventListener("click", async e => {');
 const actionEnd = html.indexOf('\n  /* Boot only after', actionStart);
 assert.ok(actionStart >= 0 && actionEnd > actionStart, 'async delegated action handler must exist');
@@ -76,12 +77,12 @@ test('stay extension preserves the booked nightly rate and persists with rollbac
 test('manual folio and checkout payments persist before showing success and roll back on failure', () => {
   assert.match(html, /async function recordManualFolioPayment/);
   assert.match(html, /async function recordCheckoutPayment/);
-  assert.match(actions, /b\.pays = previousPays; S\.todayRevenue = previousRevenue; S\.audit = previousAudit/);
+  assert.match(html, /b\.pays = oldPays; S\.todayRevenue = oldRevenue; S\.audit = oldAudit/);
 });
 
 test('folio charges and discounts validate input and persist before success', () => {
   assert.match(actions, /Number\.isFinite\(a\).*a <= 0/);
-  assert.match(actions, /dc > roomSubtotal\(b\) \+ chargesSubtotal\(b\)/);
+  assert.match(actions, /dc > subtotal/);
   assert.match(actions, /b\.ch = previousCharges; S\.audit = previousAudit/);
   assert.match(actions, /b\.dc = previousDiscount; S\.audit = previousAudit/);
 });
