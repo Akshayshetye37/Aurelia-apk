@@ -59,3 +59,7 @@ test('14-day planner does not offer booking actions for out-of-service rooms', (
   assert.match(planner, /class="out-cell"/);
   assert.match(planner, /data-action="new-booking"/);
 });
+
+test('room number can be renamed when no booking references exist', () => {
+  assert.match(actions, /existing\.n = n/);
+});
