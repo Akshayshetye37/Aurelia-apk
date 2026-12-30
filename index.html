@@ -984,6 +984,27 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Mobile interaction and rendering performance. */
+@media (hover: none) and (pointer: coarse) {
+  button, .btn, .nav-item, .chip, .icon-btn, input, select, textarea {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+  .btn:active, .icon-btn:active, .nav-item:active, .chip:active {
+    opacity: .84;
+  }
+  .room-card:hover { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+
 </style>
 <link rel="stylesheet" href="./assets/aurelia-upi.css">
 </head>
