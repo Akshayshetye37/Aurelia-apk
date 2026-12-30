@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readPmsSource } from "./helpers/read-pms-source.mjs";
 
-const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const html = await readPmsSource(import.meta.url);
 const homeStart = html.indexOf('    home() {', html.indexOf('const VIEWS = {'));
 const homeEnd = html.indexOf('\n    rooms() {', homeStart);
 assert.ok(homeStart >= 0 && homeEnd > homeStart, 'dashboard view must be present');
