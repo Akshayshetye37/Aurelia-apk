@@ -4942,7 +4942,7 @@ module.exports = QRCode;
     };
     S.upiSessions.unshift(sess);
     addAudit("Aurelia UPI session created", `${sess.id} · ${sess.guestName} · ${fmtMoney(sess.amount)}`);
-    persistMutation().then(saved => {
+    persistMutation().then(async saved => {
       if (!saved) return;
       render();
       openUpiIntentModal(sess.id);
