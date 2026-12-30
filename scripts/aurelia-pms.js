@@ -2019,32 +2019,33 @@ module.exports = QRCode;
     catch (error) { cleanup(); toast("The print dialog could not be opened."); }
   }
 
+  let modalReturnFocus = null;
   function openModal(title, subtitle, bodyHtml, options = {}) {
     const root = document.getElementById("modal-root");
     const panel = document.getElementById("modal-panel");
+    if (!root.classList.contains("show")) modalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     panel.classList.toggle("cancellation-modal", options.modalClass === "cancellation-modal");
     panel.innerHTML =
       '<div class="modal-head no-print">' +
-        '<div><h2>' + esc(title) + '</h2>' + (subtitle ? '<div class="muted" style="margin-top:3px">' + esc(subtitle) + '</div>' : '') + '</div>' +
-        '<button class="modal-close" type="button" data-action="close-modal" aria-label="Close">✕</button>' +
+        '<div><h2 id="modal-title">' + esc(title) + '</h2>' + (subtitle ? '<div class="muted" style="margin-top:3px">' + esc(subtitle) + '</div>' : '') + '</div>' +
+        '<button class="modal-close" type="button" data-action="close-modal" aria-label="Close dialog">✕</button>' +
       '</div>' +
       bodyHtml;
     root.classList.add("show");
     renderUpiQrBlocks(panel);
-    if (options.focusId) {
-      const focusTarget = document.getElementById(options.focusId);
-      if (focusTarget) {
-        requestAnimationFrame(() => {
-          focusTarget.focus({ preventScroll: true });
-          focusTarget.scrollIntoView({ block: "center", behavior: "smooth" });
-        });
-      }
-    }
+    requestAnimationFrame(() => {
+      const focusTarget = options.focusId ? document.getElementById(options.focusId) : panel.querySelector("[autofocus], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])");
+      (focusTarget || panel).focus({ preventScroll: true });
+      if (options.focusId) focusTarget?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
   }
 
   function closeModal() {
     document.getElementById("modal-root").classList.remove("show");
     document.getElementById("modal-panel").classList.remove("cancellation-modal");
+    const returnTarget = modalReturnFocus;
+    modalReturnFocus = null;
+    if (returnTarget?.isConnected && typeof returnTarget.focus === "function") requestAnimationFrame(() => returnTarget.focus({ preventScroll: true }));
   }
 
   function buildUpiUri(amount, note, ref) {
@@ -5245,6 +5246,18 @@ module.exports = QRCode;
     render();
   });
   document.addEventListener("keydown", e => {
+    const modalRoot = document.getElementById("modal-root");
+    if (modalRoot?.classList.contains("show")) {
+      if (e.key === "Escape") { e.preventDefault(); closeModal(); return; }
+      if (e.key === "Tab") {
+        const focusable = [...modalRoot.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])")].filter(node => !node.hidden && node.getClientRects().length);
+        if (!focusable.length) { e.preventDefault(); document.getElementById("modal-panel").focus(); return; }
+        const first = focusable[0], last = focusable[focusable.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === modalRoot)) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+      return;
+    }
     if (e.key === "Escape") closeModal();
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
