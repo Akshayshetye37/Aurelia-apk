@@ -2773,8 +2773,8 @@ module.exports = QRCode;
       status: ["reconciled", "RECONCILED"].includes(alert.st) ? "RECONCILED" : "OPEN"
     })).filter(alert => alert.amount > 0);
     const audit = (Array.isArray(value.aud) ? value.aud : []).map(entry => ({
-      action: String(entry.action || entry.a || "Previous PMS event"),
-      detail: String(entry.detail || entry.d || ""),
+      a: String(entry.a || entry.action || "Previous PMS event"),
+      d: String(entry.d || entry.detail || ""),
       at: entry.at || now
     }));
     return {
@@ -4250,21 +4250,29 @@ module.exports = QRCode;
   };
 
   function computeFinancials() {
+    const amount = value => {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) / 100 : 0;
+    };
     const activeStays = S.bookings.filter(b => b.st !== "res");
-    const rooms = activeStays.reduce((s, b) => s + roomSubtotal(b), 0);
-    const dinFolio = activeStays.flatMap(b => b.ch || []).filter(x => x.c === "din").reduce((s, x) => s + (Number(x.a) || 0), 0);
-    const dinSales = S.sales.filter(x => !x.postedToHotel).reduce((s, x) => s + (Number(x.a) || 0), 0);
-    const dining = dinFolio + dinSales;
-    const extras = activeStays.flatMap(b => b.ch || []).filter(x => x.c !== "din").reduce((s, x) => s + (Number(x.a) || 0), 0);
-    const discounts = activeStays.reduce((s, b) => s + (Number(b.dc) || 0), 0);
-    const retention = S.financialLedger.reduce((sum, e) => sum + e.lines.filter(l => l.account === "Cancellation Revenue").reduce((a, l) => a + (l.credit || 0), 0), 0);
-    const refundsPayable = S.financialLedger.reduce((sum, e) => sum + e.lines.filter(l => l.account === "Refunds Payable Liability").reduce((a, l) => a + (l.credit || 0) - (l.debit || 0), 0), 0);
-    const totalRevenue = rooms + dining + extras + retention - discounts;
-    const expenses = S.expenses.filter(e => !e.v).reduce((s, e) => s + (Number(e.a) || 0), 0);
-    const profit = totalRevenue - expenses;
-    const collected = S.bookings.reduce((s, b) => s + bookingPaid(b), 0) + dinSales;
-    const receivables = S.bookings.filter(b => b.st === "in").reduce((s, b) => s + bookingDue(b), 0);
-    const stockVal = S.inventory.reduce((s, x) => s + (Number(x.q) || 0) * (Number(x.u) || 0), 0);
+    const rooms = activeStays.reduce((sum, booking) => sum + amount(roomSubtotal(booking)), 0);
+    const charges = activeStays.flatMap(booking => Array.isArray(booking.ch) ? booking.ch : []);
+    const dinFolio = charges.filter(line => line.c === "din").reduce((sum, line) => sum + amount(line.a), 0);
+    const standaloneDiningSales = S.sales.filter(sale => !sale.postedToHotel).reduce((sum, sale) => sum + amount(sale.a), 0);
+    const dining = dinFolio + standaloneDiningSales;
+    const extras = charges.filter(line => line.c !== "din").reduce((sum, line) => sum + amount(line.a), 0);
+    const discounts = activeStays.reduce((sum, booking) => sum + amount(booking.dc), 0);
+    const ledgerLines = S.financialLedger.flatMap(entry => Array.isArray(entry.lines) ? entry.lines : []);
+    const retention = ledgerLines.filter(line => line.account === "Cancellation Revenue").reduce((sum, line) => sum + amount(line.credit), 0);
+    const refundsPayable = ledgerLines.filter(line => line.account === "Refunds Payable Liability").reduce((sum, line) => sum + amount(line.credit) - amount(line.debit), 0);
+    const totalRevenue = Math.round((rooms + dining + extras + retention - discounts) * 100) / 100;
+    const expenses = S.expenses.filter(expense => !expense.v).reduce((sum, expense) => sum + amount(expense.a), 0);
+    const profit = Math.round((totalRevenue - expenses) * 100) / 100;
+    // Folio-posted dining sales are already included in bookingPaid; only standalone
+    // sales are added here to avoid counting the same collection twice.
+    const collected = S.bookings.reduce((sum, booking) => sum + bookingPaid(booking), 0) + standaloneDiningSales;
+    const receivables = S.bookings.filter(booking => booking.st === "in").reduce((sum, booking) => sum + amount(bookingDue(booking)), 0);
+    const stockVal = S.inventory.reduce((sum, item) => sum + amount(Number(item.q) * Number(item.u)), 0);
     return { rooms, dining, extras, discounts, retention, refundsPayable, totalRevenue, expenses, profit, collected, receivables, stockVal };
   }
   /* Charts */
